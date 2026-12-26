@@ -1,5 +1,6 @@
 ## test_typed_line_echo_names_its_sheet_2379.tcl -- issue 2379: with a second window open, the
-## echo of a line typed in the Command window ends with the sheet the line is carried out on.
+## echo of a line typed in the Command window ends with the sheet the line STARTS on, and a
+## line that has moved the place itself is followed by the sheet it ENDED on.
 ##
 ## Run:  tests/headless/run_suites.sh [--nogui|--logdir] test_typed_line_echo_names_its_sheet_2379
 ##
@@ -13,6 +14,9 @@
 ##    a second window, with two sheets of one file name, with a Waveforms window, with one
 ##    file in two windows, with two tabs, with a tab detached to a window of its own; and
 ##    where the echo asks for them.
+## K  every arm: one level down in a window, the words name the sheet of that level.
+## E  every arm: the words of where a line ended, the place they are compared by, and where
+##    the proc that carries a typed line out asks for them.
 ## C  with a display, one window (alone; again after a second window was closed; with two
 ##    tabs): the echo is the typed line and nothing more.
 ## P  a REAL pointer on the display, two windows: a click in the lower window, the pointer
@@ -23,9 +27,15 @@
 ##    the window's title bar shows.
 ## L  with the session log on: the log holds the line as it was typed, and the lines the
 ##    log gained, given again, act where the session's line acted.
+## G  a line of several commands that moves the place itself and then acts (a load, a way
+##    down, a way up, a switch, each with a netlist or a question after it; a typed load
+##    alone; a line that moves and then fails; a line that saves the sheet under another
+##    name; a line that closes its own window): the echo
+##    ends with the sheet the line started on, the netlist made says where it acted, and
+##    after the line's answer one more tag names the sheet the line ended on.
 ## T  a tab detached to a window of its own.
 ## W  a real Waveforms window (a session opened from a saved state, nothing simulated): the
-##    echo names it as its title bar does.
+##    echo names it by the word Waveforms and its cell.
 source [file join [file dirname [info script]] scratch.tcl]
 
 set fail 0; set npass 0
@@ -57,16 +67,26 @@ proc wfile {p body} { set f [open $p w]; puts $f $body; close $f }
 proc ::store_geom {args} {}
 proc have {p} { return [expr {[llength [info procs $p]] > 0}] }
 
-# THE FIXTURE: three sheets of one resistor each, and a second sheetB.sch in a folder of
-# its own, all in the suite's own folder
+# THE FIXTURE: five sheets of one resistor each, a second sheetB.sch in a folder of its
+# own, and a sheet that holds one block with a sheet of its own (a way down), all in the
+# suite's own folder; the netlists the rows make go to a folder there too
 set head "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {}\nV {}\nS {}\nF {}\nE {}"
 set FX [file join $S fx] ; file mkdir [file join $FX other]
-foreach n {A B C} {
+foreach n {A B C D E} {
   wfile [file join $FX sheet$n.sch] "$head\nN 100 -100 200 -100 {lab=NET$n}\nC {devices/res.sym} 100 -70 0 0 {name=R$n value=1k}\nC {devices/lab_pin.sym} 100 -40 0 0 {name=p1 lab=GND$n}\nC {devices/lab_pin.sym} 200 -100 0 1 {name=p2 lab=NET$n}"
   set F$n [file join $FX sheet$n.sch]
 }
 set FB2 [file join $FX other sheetB.sch]
 wfile $FB2 "$head\nC {devices/res.sym} 100 -70 0 0 {name=RB2 value=2k}"
+file mkdir [file join $FX hier]
+set FT [file join $FX hier top2379.sch] ; set FK [file join $FX hier blk2379.sch] ; set SK [file join $FX hier blk2379.sym]
+wfile $SK "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {type=subcircuit\nformat=\"@name @pinlist @symname\"\ntemplate=\"name=x1\"}\nV {}\nS {}\nF {}\nE {}\nL 4 -20 -20 20 -20 {}\nL 4 -20 20 20 20 {}\nL 4 -20 -20 -20 20 {}\nL 4 20 -20 20 20 {}\nL 4 -40 0 -20 0 {}\nB 5 -42.5 -2.5 -37.5 2.5 {name=A dir=inout}"
+wfile $FK "$head\nC {devices/iopin.sym} 0 0 0 0 {name=p1 lab=A}\nC {devices/res.sym} 100 -70 0 0 {name=RBLK value=7k}\nC {devices/lab_pin.sym} 100 -100 0 0 {name=l1 lab=A}\nC {devices/lab_pin.sym} 100 -40 0 0 {name=l2 lab=A}"
+wfile $FT "$head\nC {$SK} 0 0 0 0 {name=x1}\nC {devices/lab_pin.sym} -40 0 0 0 {name=l1 lab=TOPNET}"
+set SIM [file join $S sim] ; file mkdir $SIM
+set ::netlist_dir $SIM ; set ::local_netlist_dir 0
+proc made {} { set o {} ; foreach f [lsort [glob -nocomplain -directory $::SIM *]] { lappend o [file tail $f] } ; return $o }
+proc clear_made {} { foreach f [glob -nocomplain -directory $::SIM *] { file delete $f } }
 
 proc cur {} { return [xschem get current_win_path] }
 proc go {w} { if {[cur] ne $w} { xschem new_schematic switch $w } }
@@ -92,6 +112,14 @@ proc tgt {{w {}}} {
   if {$w ne {}} { go $w }
   return [ciw_line_target]
 }
+# the tag of where a line ended, asked now
+proc tgt_end {} {
+  if {![have ciw_line_target]} { return {no proc} }
+  if {[catch {ciw_line_target end} w]} { return "raised: $w" }
+  return $w
+}
+# the place a typed line is compared by
+proc place {} { if {![have ciw_line_place]} { return {no proc} } ; return [ciw_line_place] }
 
 if {![info exists ::tabbed_interface] || !$::tabbed_interface} { set ::tabbed_interface 1 ; catch {setup_tabbed_interface} ; catch {update} }
 xschem load $FA
@@ -129,16 +157,27 @@ if {[catch {
   go $WD ; xschem set wave_viewer 1
   dict set ::wviewer::windows $tok [dict create top $tv win_path $WD]
   set title [wviewer::title_for $tok]
-  set h5 [list [string match {Waveforms *} $title] [expr {[tgt $WD] eq "   \[$title\]"}] [tgt $WB]]
+  set h5 [list [string match {Waveforms cell2379 (*)} $title] [tgt $WD] [tgt $WB]]
+  # a second Waveforms window of the same cell (the second window marked as one too, of
+  # another state): the two are told apart by the window's number
+  set tok2 lib2379/cell2379/other2379
+  set tb {} ; foreach e [xschem windows] { if {[lindex $e 0] eq $WB} { set tb [lindex $e 1] } }
+  go $WB ; xschem set wave_viewer 1
+  dict set ::wviewer::windows $tok2 [dict create top $tb win_path $WB]
+  lappend h5 [tgt $WD] [tgt $WB]
+  dict unset ::wviewer::windows $tok2
+  go $WB ; xschem set wave_viewer 0
   # the mark taken off: the same window is a schematic window on a sheet of that name again
   dict unset ::wviewer::windows $tok
   go $WD ; xschem set wave_viewer 0
   lappend h5 [tgt $WB]
 } err]} { set h5 "raised: $err" }
 catch {dict unset ::wviewer::windows lib2379/cell2379/view2379}
+catch {dict unset ::wviewer::windows lib2379/cell2379/other2379}
 catch { go $WD ; xschem set wave_viewer 0 }
-check "H5-2379 A WAVEFORMS WINDOW (the third window marked as one): current, it is named as its title names it; the sheet its context keeps, which nobody sees, is no twin, so the second window's sheet is named alone; with the mark off the two are twins again and the number comes back" \
-  $h5 [list 1 1 {   [sheetB.sch]} "   \[window $nB, sheetB.sch\]"]
+catch { go $WB ; xschem set wave_viewer 0 }
+check "H5-2379 A WAVEFORMS WINDOW (the third window marked as one): current, it is named by the word Waveforms and its cell, without the state's name its title bar adds; the sheet its context keeps, which nobody sees, is no twin, so the second window's sheet is named alone; two Waveforms windows of one cell are told apart by the window's number; with the marks off the two sheets are twins again and the number comes back" \
+  $h5 [list 1 {   [Waveforms cell2379]} {   [sheetB.sch]} "   \[window $nD, Waveforms cell2379\]" "   \[window $nB, Waveforms cell2379\]" "   \[window $nB, sheetB.sch\]"]
 
 # the SAME file in two windows: a second view of the second window's file, in a window of
 # its own, beside the two sheets of that name
@@ -150,8 +189,10 @@ set b [ctxs] ; catch { xschem load_new_window -window $FB } ; catch {update}
 catch {rename ::already_open_question {}} ; catch {rename ::already_open_question_2379 ::already_open_question}
 set WE [newest $b]
 set nE [number_of $WE]
-check "H6-2379 THE SAME FILE IN TWO WINDOWS (a second view of the second window's file): each view is told apart by its window's number (a third window was made; the second view current; the first)" \
-  [list [expr {$WE ne {} && $nE ne {} && $nE ne $nB}] [tgt $WE] [tgt $WB]] [list 1 "   \[window $nE, sheetB.sch\]" "   \[window $nB, sheetB.sch\]"]
+set pe {} ; catch { go $WE ; set pe [place] }
+go $WB ; set pb [place]
+check "H6-2379 THE SAME FILE IN TWO WINDOWS (a second view of the second window's file): each view is told apart by its window's number, and the two are two places, though file and level are the same (a third window was made; the second view current; the first; the places differ)" \
+  [list [expr {$WE ne {} && $nE ne {} && $nE ne $nB}] [tgt $WE] [tgt $WB] [expr {$pe ne $pb}]] [list 1 "   \[window $nE, sheetB.sch\]" "   \[window $nB, sheetB.sch\]" 1]
 
 # (without a display the editor closes no window: the rows of a window that was closed are
 # the display's, C2 and S2 below)
@@ -167,11 +208,38 @@ if {!$detached} {
 close_win $WC
 go $WA
 
+# ── K: one level down ──
+# a window of its own on the sheet that holds one block: the way down into the block, the
+# way up again
+set b [ctxs] ; xschem new_schematic create_window {} $FT ; catch {update}
+set WT [newest $b]
+go $WT
+set k0 [list [xschem get currsch] [tgt]]
+xschem unselect_all ; xschem select instance x1 ; xschem descend ; catch {update}
+set k1 [list [cur] [xschem get currsch] [file tail [xschem get schname]] [tgt]]
+set e2 [tgt_end] ; set p2 [place]
+xschem go_back ; catch {update}
+set k2 [list [xschem get currsch] [tgt]]
+check "K1-2379 ONE LEVEL DOWN IN A WINDOW: the words name the sheet of the level the window is at, the block's sheet after the way down and the upper sheet again after the way up (at the top; one level down: the window, the level, its sheet, the words; up again)" \
+  [list $k0 $k1 $k2] [list [list 0 {   [top2379.sch]}] [list $WT 1 blk2379.sch {   [blk2379.sch]}] [list 0 {   [top2379.sch]}]]
+
+# ── E: where a line ended ──
+set p1 [place] ; set e1 [tgt_end]
+go $WA ; set p0 [place] ; set e0 [tgt_end]
+go $WT ; set p3 [place]
+check "E1-2379 THE TAG OF WHERE A LINE ENDED, AND THE PLACE IT IS COMPARED BY: the tag names the current place as the echo's words do, with an arrow before the name; the place is another one in another window and at another level of one window, and the same one again after the way down and up (the tag in the main window, in the window of the block's upper sheet, one level down; the places differ: two windows, two levels; the same after down and up)" \
+  [list $e0 $e1 $e2 [expr {$p0 ne $p1}] [expr {$p1 ne $p2}] [expr {$p3 eq $p1}]] [list {   [-> sheetA.sch]} {   [-> top2379.sch]} {   [-> blk2379.sch]} 1 1 1]
+close_win $WT
+go $WA
+
 # where the echo asks: before the line is evaluated, and for the echo alone
 set body {} ; catch {set body [info body ciw_exec]}
 set i [string first {[ciw_line_target]} $body] ; set j [string first {uplevel #0 $cmd} $body]
 check "H8-2379 THE ECHO ASKS BEFORE THE LINE IS CARRIED OUT: in the proc that carries a typed line out, the words are asked before the line is evaluated, so a line that makes another window current is named by the window it started in" \
   [list [expr {$i >= 0}] [expr {$j > $i}]] {1 1}
+set k [string first {[ciw_line_target end]} $body] ; set m [string first {ciw_log_outcome $code $cmd $res} $body]
+check "E2-2379 THE TAG OF THE END IS ASKED AFTER THE LINE HAS COME BACK: in that proc it is asked after the line is evaluated and before the session log's lines of the line are written" \
+  [list [expr {$j >= 0 && $k > $j}] [expr {$m > $k}]] {1 1}
 
 if {!$GUI} {
   puts "skip: C1-2379 to W1-2379 the echo in the Command window, a real pointer, the session log (no display: there is no Command window and no pointer)"
@@ -239,7 +307,22 @@ proc typed {text} {
     if {[string match {window * activated: *} $l]} { continue }
     if {[string match {> *} $l]} { lappend echo $l } else { lappend rest $l }
   }
+  set ::t_rest $rest
   return [list $echo [lindex $rest 0]]
+}
+# AFTER A TYPED LINE: the tags of where the line ended that the pane gained (an arrow and a
+# name in brackets after three spaces), and the line that stands before the first of them
+set ::t_rest {}
+proc ended {} {
+  set tags {} ; set before {} ; set i 0
+  foreach l $::t_rest {
+    if {[string match {   \[-> *\]} $l]} {
+      if {![llength $tags]} { set before [lindex $::t_rest [expr {$i - 1}]] }
+      lappend tags $l
+    }
+    incr i
+  }
+  return [list $tags $before]
 }
 
 # ── C: one window ──
@@ -275,18 +358,18 @@ lassign [centre .ciw.c.e] cx cy
 walk_to $cx [lindex [winfo pointerxy .] 1] ; set mid [cur]
 walk_to $cx $cy ; click_here .ciw.c.e
 set r [typed {xschem get schname}]
-check "P2-2379 THE ROAD ROUND THE UPPER WINDOW (to the right of both windows, then up to the Command window): the lower window stays current, the line acts on ITS sheet and the echo ends with its name" \
-  [list $mid [cur] $r] [list $WB $WB [list [list {> xschem get schname   [sheetB.sch]}] $FB]]
+check "P2-2379 THE ROAD ROUND THE UPPER WINDOW (to the right of both windows, then up to the Command window): the lower window stays current, the line acts on ITS sheet and the echo ends with its name; the line moved nowhere, so no tag of an end follows" \
+  [list $mid [cur] $r [lindex [ended] 0]] [list $WB $WB [list [list {> xschem get schname   [sheetB.sch]}] $FB] {}]
 
 into $WB ; to_line
 set r [typed "xschem new_schematic switch $WA"]
-check "P3-2379 A LINE THAT MAKES THE OTHER WINDOW CURRENT, TYPED WITH THE LOWER WINDOW CURRENT: the echo ends with the sheet of the window the line STARTED in; the other window is current after it" \
-  [list [lindex $r 0] [cur]] [list [list "> xschem new_schematic switch $WA   \[sheetB.sch\]"] $WA]
+check "P3-2379 A LINE THAT MAKES THE OTHER WINDOW CURRENT, TYPED WITH THE LOWER WINDOW CURRENT: the echo ends with the sheet of the window the line STARTED in; the other window is current after it, and one tag after the line names the sheet it ENDED on" \
+  [list [lindex $r 0] [cur] [lindex [ended] 0]] [list [list "> xschem new_schematic switch $WA   \[sheetB.sch\]"] $WA [list {   [-> sheetA.sch]}]]
 
 into $WB ; to_line
 set r [typed {nosuch_2379 7}]
-check "P4-2379 A LINE THAT FAILS: its echo ends with the sheet as any line's, its error follows as it did, and the line's own history holds the line as it was typed" \
-  [list $r [lindex $::ciw_history end]] [list [list [list {> nosuch_2379 7   [sheetB.sch]}] {invalid command name "nosuch_2379"}] {nosuch_2379 7}]
+check "P4-2379 A LINE THAT FAILS: its echo ends with the sheet as any line's, its error follows as it did, the line's own history holds the line as it was typed, and no tag of an end follows a line that moved nowhere" \
+  [list $r [lindex $::ciw_history end] [lindex [ended] 0]] [list [list [list {> nosuch_2379 7   [sheetB.sch]}] {invalid command name "nosuch_2379"}] {nosuch_2379 7} {}]
 
 into $WB ; to_line
 set ::ciw_exec_under_way 1
@@ -351,10 +434,102 @@ if {$LOG eq {}} {
   set rc [catch {replay_action_log_run $rf} a] ; update
   check "L2-2379 THOSE LINES GIVEN AGAIN (a file of the lines the log gained, replayed with the upper window current): the replay ends without an error and the line acts on the sheet the session's line acted on" \
     [list $c0 $rc $::l2379] [list $WA 0 sheetB.sch]
+  # a line that moves the place: the tag of its end is the pane's alone
+  set MOVE "set ::l2379 moved ; xschem new_schematic switch $WA"
+  into $WB ; to_line
+  set n [logsize]
+  set r [typed $MOVE]
+  set got [logsince $n]
+  check "L3-2379 A LINE THAT MOVES THE PLACE, THE SESSION LOG ON: the pane gains the tag of where the line ended; no line the log gained and no line of the history holds such a tag, and the history's last line is the line as it was typed (the echo; the tags; such tags in the log's lines; in the history; its last line)" \
+    [list [lindex $r 0] [lindex [ended] 0] [regexp -all -- {\[->} [join $got \n]] [lsearch -glob $::ciw_history {*\[->*}] [lindex $::ciw_history end]] \
+    [list [list "> $MOVE   \[sheetB.sch\]"] [list {   [-> sheetA.sch]}] 0 -1 $MOVE]
 }
 
+# ── G: a line that moves the place itself and then acts ──
+# (two windows: the main one on sheetA above, the second on sheetB below; a typed load
+# brings its sheet up as a tab of the main window, tabs being on)
+foreach w [ctxs] { go $w ; set ::netlist_dir $SIM ; set ::local_netlist_dir 0 }
+go $WA
+into $WB ; to_line ; clear_made
+set b [ctxs]
+set r [typed "xschem load $FE; xschem netlist"]
+set WN [newest $b]
+check "G1-2379 A LOAD AND THEN A NETLIST IN ONE LINE, TYPED WITH THE LOWER WINDOW CURRENT: the echo ends with the sheet the line STARTED on; the one netlist made is the loaded sheet's; after the line's answer one tag names the sheet the line ENDED on (the echo; the netlists made; the tags of the end and the line before them; the sheet current after)" \
+  [list [lindex $r 0] [made] [ended] [file tail [xschem get schname]]] \
+  [list [list "> xschem load -gui $FE; xschem netlist   \[sheetB.sch\]"] sheetE.spice [list [list {   [-> sheetE.sch]}] 0] sheetE.sch]
+if {$WN ne {}} { close_win $WN } ; update
+go $WA
+
+into $WB ; to_line
+set b [ctxs]
+set r [typed "xschem load $FD"]
+set WN [newest $b]
+set tn {} ; foreach e [xschem windows] { if {[lindex $e 0] eq $WN} { set tn [lindex $e 1] } }
+check "G2-2379 A TYPED LOAD ALONE, THE LOWER WINDOW CURRENT, TABS ON: the sheet comes up as a tab of the MAIN window; the echo ends with the sheet the line started on and the tag after it names the loaded sheet (the echo; the tags of the end; the window the new sheet is in; it is current)" \
+  [list [lindex $r 0] [lindex [ended] 0] $tn [expr {$WN ne {} && [cur] eq $WN}]] [list [list "> xschem load -gui $FD   \[sheetB.sch\]"] [list {   [-> sheetD.sch]}] . 1]
+if {$WN ne {}} { close_win $WN } ; update
+go $WA
+
+# a third window on the sheet that holds one block, to the right of the second
+set b [ctxs] ; xschem new_schematic create_window {} $FT ; update
+set WT [newest $b] ; set TT [winfo toplevel $WT]
+lay $TT 480x300+870+400 ; raise $TT ; update ; after 200 ; update
+go $WT ; set ::netlist_dir $SIM ; set ::local_netlist_dir 0
+into $WT ; to_line ; clear_made
+set r [typed {xschem select instance x1; xschem descend; xschem netlist}]
+check "G3-2379 A WAY DOWN AND THEN A NETLIST IN ONE LINE, TYPED WITH THE UPPER SHEET'S WINDOW CURRENT: the echo ends with the upper sheet, the one netlist made is the block's, and the tag after the line's answer names the block's sheet (the echo; the netlists made; the tags of the end and the line before them; the window current after)" \
+  [list [lindex $r 0] [made] [ended] [cur]] \
+  [list [list {> xschem select instance x1; xschem descend; xschem netlist   [top2379.sch]}] blk2379.spice [list [list {   [-> blk2379.sch]}] 0] $WT]
+
+set r [typed {xschem get schname}]
+check "G4-2379 THE NEXT LINE, ONE LEVEL DOWN, MOVES NOWHERE: its echo ends with the sheet of the level the window is at, and no tag of an end follows" \
+  [list $r [lindex [ended] 0]] [list [list [list {> xschem get schname   [blk2379.sch]}] $FK] {}]
+
+set r [typed {xschem go_back; xschem get schname}]
+check "G5-2379 A WAY UP AND THEN A QUESTION IN ONE LINE: the echo ends with the block's sheet, where the line started; the answer is the upper sheet's, and the tag after it names the upper sheet" \
+  [list $r [ended]] [list [list [list {> xschem go_back; xschem get schname   [blk2379.sch]}] $FT] [list [list {   [-> top2379.sch]}] $FT]]
+
+# a line that gives the sheet another file name (a file in the suite's own folder): the
+# file is part of the place
+set FZ [file join $FX hier top2379_as.sch]
+set r [typed "xschem saveas $FZ schematic"]
+check "G10-2379 A LINE THAT SAVES THE SHEET UNDER ANOTHER NAME: the echo ends with the name the sheet had when the line started, and the tag after the line names the new one (the echo; the tags of the end; the file is there; the window's sheet after)" \
+  [list [lindex $r 0] [lindex [ended] 0] [file exists $FZ] [file tail [xschem get schname]]] \
+  [list [list "> xschem saveas $FZ schematic   \[top2379.sch\]"] [list {   [-> top2379_as.sch]}] 1 top2379_as.sch]
+
+# a line that closes its own window, two others left: the tag names the sheet of the
+# window that is current after it, and the pane it is written in is the Command window's
+into $WT ; to_line
+set ::g6err {} ; catch {rename ::bgerror ::bgerror_2379} ; proc ::bgerror {m} { lappend ::g6err $m }
+set r [typed "xschem new_schematic destroy $WT {}"] ; update ; after 200 ; update
+set after_ [cur]
+check "G6-2379 A LINE THAT CLOSES ITS OWN WINDOW, TWO OTHERS LEFT: the echo ends with the sheet of the window the line started in; that window is gone, the main window is current after the line and one tag names ITS sheet (the echo; the window is there; the window current after; the tags of the end; errors in the background)" \
+  [list [lindex $r 0] [winfo exists $TT] $after_ [lindex [ended] 0] $::g6err] \
+  [list [list "> xschem new_schematic destroy $WT {}   \[top2379_as.sch\]"] 0 $WA [list {   [-> sheetA.sch]}] {}]
+catch {rename ::bgerror {}} ; catch {rename ::bgerror_2379 ::bgerror}
+if {[lsearch -exact [ctxs] $WT] >= 0} { close_win $WT } ; update
+go $WA
+
+into .drw ; to_line ; clear_made
+set r [typed "xschem new_schematic switch $WB; xschem netlist"]
+check "G7-2379 A SWITCH TO THE OTHER WINDOW AND THEN A NETLIST IN ONE LINE, TYPED WITH THE UPPER WINDOW CURRENT: the echo ends with the upper window's sheet, the one netlist made is the lower window's sheet's, and the tag after the line's answer names that sheet (the echo; the netlists made; the tags of the end and the line before them; the window current after)" \
+  [list [lindex $r 0] [made] [ended] [cur]] \
+  [list [list "> xschem new_schematic switch $WB; xschem netlist   \[sheetA.sch\]"] sheetB.spice [list [list {   [-> sheetB.sch]}] 0] $WB]
+
+into .drw ; to_line
+set GONE "xschem new_schematic switch $WB; nosuch_2379 8"
+set r [typed $GONE]
+check "G8-2379 A LINE THAT MOVES THE PLACE AND THEN FAILS: its error follows the echo as any error does, the tag of where the line ended follows the error, and the line's own history holds the line as it was typed" \
+  [list $r [ended] [lindex $::ciw_history end]] \
+  [list [list [list "> $GONE   \[sheetA.sch\]"] {invalid command name "nosuch_2379"}] [list [list {   [-> sheetB.sch]}] {invalid command name "nosuch_2379"}] $GONE]
+
 # ── C again, T: one window, tabs, a detached tab ──
-close_win $WB ; update
+# the second window is closed by a line typed with it current: ONE window is left
+into $WB ; to_line
+set r [typed "xschem new_schematic destroy $WB {}"] ; update ; after 200 ; update
+check "G9-2379 A LINE THAT CLOSES ITS OWN WINDOW, THE MAIN WINDOW ALONE LEFT: the echo ends with the closed window's sheet, and the tag after the line names the main window's sheet, though one window is left (the echo; windows left; the window is there; the tags of the end)" \
+  [list [lindex $r 0] [tops] [winfo exists $TB] [lindex [ended] 0]] [list [list "> xschem new_schematic destroy $WB {}   \[sheetB.sch\]"] 1 0 [list {   [-> sheetA.sch]}]]
+if {[lsearch -exact [ctxs] $WB] >= 0} { close_win $WB } ; update
 go $WA
 into .drw ; to_line
 set c2a [typed {xschem get instances}]
@@ -363,8 +538,12 @@ set WC [newest $b]
 into .drw ; to_line ; set c2b [list [cur] [typed {xschem get schname}]]
 go $WA ; update
 into .drw ; to_line ; set c2c [list [cur] [typed {xschem get schname}]]
-check "C2-2379 ONE WINDOW AGAIN AFTER THE SECOND WAS CLOSED, THEN TWO TABS IN IT: the echo is the line and nothing more (one tab; the second tab in front; the first tab in front)" \
-  [list [tops] $c2a $c2b $c2c] [list 1 [list [list {> xschem get instances}] 3] [list $WC [list [list {> xschem get schname}] $FC]] [list $WA [list [list {> xschem get schname}] $FA]]]
+# a line that puts the other tab in front: the place moves, and nothing says so
+set r [typed "xschem new_schematic switch $WC"]
+set c2d [list [lindex $r 0] [lindex [ended] 0] [cur]]
+go $WA ; update
+check "C2-2379 ONE WINDOW AGAIN AFTER THE SECOND WAS CLOSED, THEN TWO TABS IN IT: the echo is the line and nothing more, and a line that puts the other tab in front gets no tag at either end (one tab; the second tab in front; the first tab in front; the line that changes the tab: its echo, the tags of an end, the tab in front after)" \
+  [list [tops] $c2a $c2b $c2c $c2d] [list 1 [list [list {> xschem get instances}] 3] [list $WC [list [list {> xschem get schname}] $FC]] [list $WA [list [list {> xschem get schname}] $FA]] [list [list "> xschem new_schematic switch $WC"] {} $WC]]
 
 xschem new_schematic detach $WC ; update ; after 300 ; update
 set TC {.} ; catch {set TC [winfo toplevel $WC]}
@@ -416,11 +595,13 @@ if {![file exists $stf] || ![llength [info commands ::ase::state_load]] || ![lle
     set ::wstep {a line is typed with the main window current}
     into .drw ; set c1 [cur] ; to_line
     set rb [typed {xschem get schname}]
-    set w1 [list $opened [tops] [expr {$c0 eq $vdrw}] [string match {Waveforms *} $title] [expr {$ra eq [list [list "> xschem get instances   \[$title\]"] 0]}] $c1 $rb]
+    set ::wstep {a line typed with the main window current makes the Waveforms window current}
+    set rc [typed "xschem new_schematic switch $vdrw"]
+    set w1 [list $opened [tops] [expr {$c0 eq $vdrw}] [string match {Waveforms test_nfet_final (*)} $title] $ra $c1 $rb [lindex $rc 0] [lindex [ended] 0]]
   } err]} { set w1 "raised at the step `$::wstep`: $err" }
   after cancel $::wdead
-  check "W1-2379 A REAL WAVEFORMS WINDOW BESIDE THE MAIN WINDOW (a session opened from a saved state, nothing simulated): a line typed with the Waveforms window current acts on its context, and the echo ends with the window's title; one typed with the main window current ends with the main window's sheet" \
-    $w1 [list 1 2 1 1 1 $WA [list [list {> xschem get schname   [sheetA.sch]}] $FA]]
+  check "W1-2379 A REAL WAVEFORMS WINDOW BESIDE THE MAIN WINDOW (a session opened from a saved state, nothing simulated): a line typed with the Waveforms window current acts on its context, and the echo ends with the word Waveforms and the cell, without the state's name the title bar adds; one typed with the main window current ends with the main window's sheet; a line that makes the Waveforms window current is followed by a tag that names it the same way" \
+    $w1 [list 1 2 1 1 [list [list {> xschem get instances   [Waveforms test_nfet_final]}] 0] $WA [list [list {> xschem get schname   [sheetA.sch]}] $FA] [list "> xschem new_schematic switch $vdrw   \[sheetA.sch\]"] [list {   [-> Waveforms test_nfet_final]}]]
 }
 
 t_finish

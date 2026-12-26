@@ -1,7 +1,8 @@
-# R15-B10e: with a second window open, the echo of a typed line ends with the sheet it is carried out on (issue 2379)
+# R15-B10e: with a second window open, the echo of a typed line ends with the sheet the line started on, and a line that moved is followed by the sheet it ended on (issue 2379)
 
-Procs changed or added, by full name: `ciw_line_target` (new, `src/ciw.tcl`), `ciw_exec` (one line of
-it, `src/ciw.tcl`). No C function. No other proc.
+Procs changed or added, by full name: `ciw_line_target`, `ciw_line_place` and `ciw_waves_name` (new,
+`src/ciw.tcl`), `ciw_exec` (the echo's line and the tag after the line's answer, `src/ciw.tcl`). No C
+function. No other proc.
 
 ## What was asked
 
@@ -30,13 +31,39 @@ second window, a detached tab and a Waveforms window each have their own.
 ## What changed
 
 - `ciw_line_target` (new): the words the echo ends with. Empty while every row of `xschem windows`
-  names one window. Else three spaces and, in brackets, the file name of the sheet in front in the
-  current window; a Waveforms window by its title (the viewer's own record, as `notify_window_active`
-  asks it); `window <n>, <name>` where another open sheet has the same file name (the sheet a
-  Waveforms window keeps is not counted). It calls nothing of Tk.
-- `ciw_exec`: the echo is `> <line><words>`. The words are read on the line before the echo, under a
-  `catch`, before the line is evaluated. The history, the evaluation and the session log's line get
-  the typed line as before.
+  names one window. Else three spaces and, in brackets, the file name of the sheet the current window
+  shows (the tab in front, at the level the window is at); a Waveforms window by the word Waveforms
+  and its cell (`ciw_waves_name`, from the viewer's own record); `window <n>, <words>` where another
+  open sheet or Waveforms window goes by the same words (the sheet a Waveforms window keeps is not
+  counted). Asked as `ciw_line_target end` it answers the same words with an arrow before them,
+  however many windows are left. It calls nothing of Tk.
+- `ciw_line_place` (new): the place a line is compared by, the window's number, the level and the
+  file.
+- `ciw_exec`: the echo is `> <line><words>`. The words and the place are read before the echo, under
+  a `catch`, before the line is evaluated: they are where the line STARTED. When the line has come
+  back, its answer or its error is written as before; then, only where the echo carried the words and
+  the place is another one, one more tag is written: `   [-> <words>]`, where the line ENDED. The
+  history, the evaluation and the session log's lines get the typed line as before.
+
+## What the first build did not hold, measured on it before the change
+
+On the commit of the first build (`0920f6194`), a private display, two windows, the suite's new rows
+red there first:
+
+- a line of several commands that moves the place itself and then acts was echoed with the sheet it
+  did NOT act on: `xschem load <sheetE>; xschem netlist` typed with sheetB current was echoed
+  `[sheetB.sch]` and wrote `sheetE.spice` (row G1); `xschem select instance x1; xschem descend;
+  xschem netlist` was echoed `[top2379.sch]` and wrote `blk2379.spice` (G3); `xschem go_back; xschem
+  get schname` was echoed `[blk2379.sch]` and answered the upper sheet's path (G5); `xschem
+  new_schematic switch <the other window>; xschem netlist` was echoed `[sheetA.sch]` and wrote
+  `sheetB.spice` (G7);
+- a typed `xschem load <file>` with the second window current was echoed `[sheetB.sch]` and its
+  sheet came up as a tab of the MAIN window (G2);
+- the words of a Waveforms window carried the state's name (`[Waveforms test_nfet_final
+  (ngspice_state1)]`), long enough to break in the pane (H5, W1);
+- no row held the level the window is at (K1 holds it now).
+
+The echo's words stay what they were: where the line started. What is new is the second tag.
 
 ## Every choice built that the request does not spell out
 
@@ -45,38 +72,74 @@ second window, a detached tab and a Waveforms window each have their own.
    line `window 5 activated:` says. The other option: the number on every echo, or the folder. The
    cards show the name alone and say nothing of twins.
 2. The sheet's name is its file name without the folder, as the title bar shows it.
-3. A Waveforms window is named by its title, as the line `window <n> activated:` names it since
-   issue 2123, not by the sheet of no name its context keeps.
+3. A Waveforms window is named by the word Waveforms and its cell, not by the sheet of no name its
+   context keeps and without the state's name or `(unsaved)` that its title bar adds. Two Waveforms
+   windows of one cell are told apart by the window's number, as twins are.
 4. A sheet in a tab that is not in front counts as a twin too (the rule reads every open sheet).
 5. A line that fails is echoed with the words like any other; a line refused while another is under
    way has no echo, as before.
-6. The words share the echo's blue; they are part of the one echo line.
+6. The words share the echo's blue; they are part of the one echo line. The tag of the end is a
+   line of its own in the same blue.
+7. The place is compared as it is (the window's number, the level, the file), not by the words: a
+   line that closes the twin's window changes the words of its own window and moves nowhere.
+8. The tag of the end names the place however many windows are left: a line that closes its own
+   window, the last beside the main one, is followed by the main window's sheet.
+9. A line that gives the sheet another file name counts as a move.
 
 ## Rows, and how each was seen red
 
 A new suite, `tests/headless/test_typed_line_echo_names_its_sheet_2379.tcl`, registered in both lists
-(the Command window's own suite has no bench of two windows and no real pointer). Red on the code
-before: the suite run through that tree's launcher from this copy's file, on the three arms. Rows H1
-to H8 are red there for want of the proc; P1, P2, P3, P4, S1, S2, T1, W1 and L1 are red because the
-echo ends with nothing; C1, C2, P0, P5 and L2 are green there and are the controls (one window as
-before, the pointer's own road, the refusal as before, the replay as before).
+(the Command window's own suite has no bench of two windows and no real pointer).
 
-Mutants, each written into `src/ciw.tcl`, the suite run, the text put back and compared:
+The first build's rows, red on the code before it (`5c4b0a0c4`), the suite run through that tree's
+launcher from this copy's file, on the three arms: rows H1 to H8 red there for want of the proc; P1,
+P2, P3, P4, S1, S2, T1, W1 and L1 red because the echo ends with nothing; C1, C2, P0, P5 and L2 green
+there, the controls (one window as before, the pointer's own road, the refusal as before, the replay
+as before).
+
+The rows of the second tag, red on the first build (`0920f6194`: this copy's suite text, `src/ciw.tcl`
+as committed there): H5 (the Waveforms words), H6 (two views of one file are two places), E1, E2, P3,
+G1, G2, G3, G5, G10, G6, G7, G8, G9 and W1 with a display, H5, H6, E1 and E2 without one, and L3 with
+the session log on. Green before and after, the controls: K1 (the first build named the level
+already; no row held it), G4 (a line that moves nowhere), C1 and C2 (one window: no tag at either
+end), P2 and P4 (no tag of an end after a line that moved nowhere), L1 and L2.
+
+One window, the pane compared whole: a probe that types nine lines in one window (a typed load that
+makes a tab, a line that changes the tab and asks, a load and a question in one line, a line that
+fails, a line that prints) wrote the same pane text, byte for byte, on the code before the item
+(`5c4b0a0c4`), on the first build and on this text.
+
+Mutants of the repaired text, each written into `src/ciw.tcl`, the suite run, the text put back and
+compared:
 
 | mutant | rows red |
 |---|---|
-| the words whatever the number of windows | H1 H2 C1 C2 |
-| no words | H3 H4 H5 H6 H7 P1 P2 P3 P4 S1 S2 T1 W1, L1 with the log |
-| the echo written after the line was carried out | H8 P3 |
-| no number for two sheets of one name | H4 H5 H6 S1 |
+| no tag of the end | E2 P3 G1 G2 G3 G5 G6 G7 G8 G9 W1, L3 with the log |
+| the tag of the end whether the place moved or not | P2 P4 G4 |
+| the tag of the end also where the echo carried no words | C2 |
+| the tag of the end written before the line's answer | G1 G3 G5 G7 G8 |
+| the tag of the end empty when one window is left | G9 |
+| the tag of the end without its arrow | E1 P3 G1 G2 G3 G5 G6 G7 G8 G9 W1 |
+| the tag of the end in the session log too | L3 (with the log) |
+| the tag of the end in the line's history too | G8, L3 with the log |
+| a Waveforms window named as its title bar names it | H5 W1 |
+| the place without the level and the file | E1 G3 G5 G10 |
+| the place without the window | H6 |
+| the words whatever the number of windows | H1 H2 (no display) |
+| no words | H3 H4 H5 H6 H7 K1 E1 P1 P2 P3 P4 S1 S2 G1 to G9 T1 W1 |
+| the echo's words read after the line was carried out | H8 P3 G1 G2 G3 G5 G6 G7 G8 G9 W1 |
+| no number for two sheets of one name | H4 H5 H6 (no display) |
 | the sheet a Waveforms window keeps counts as a twin | H5 |
-| a Waveforms window named by the sheet it keeps | H5 W1 |
-| the rule counts sheets, not windows | H2 C2 |
-| the words in the session log's line | L1 L2 (with the log only) |
-| the words made part of the line itself | P1 P2 P3 P4 S1 S2 L1 L2 T1 W1 |
+| a Waveforms window named by the sheet it keeps | H5 |
+| the rule counts sheets, not windows | H2 (no display) |
+| the echo's words in the session log's line | E2 L1 L2 (with the log) |
+| the words made part of the line itself | P1 P2 P3 P4 S1 S2 L1 L2 L3 G1 to G9 T1 W1 (with the log) |
+| the words name the window's TOP sheet, not the level it is at | K1 E1 G3 G4 G5 |
 
-With the words in the session log's line the display arm stays green: the log's line is guarded by
-rows L1 and L2, which run with the session log on (the whole regression's display lane).
+The last line is another hand's mutant, which redefines the proc in the running program and then
+runs the suite's own text; its file was taken with two lines changed (where its note goes; the proc's
+argument list, since the proc has one now). Row G10 was added after these runs and was run under the
+mutant of the place alone.
 
 ## In the user's form
 
@@ -105,12 +168,25 @@ Two tabs in one window (nothing added); a second window closed again (nothing ad
 detached; two files of one name in two folders; one file in two windows (a second view); a real
 Waveforms window from a saved state; a line that makes another window current; a line that fails; a
 line while another is under way; the session log on; no display (the rule answers, no echo exists).
-Not tried: a window one level down (the name is then the block's sheet, by `xschem get schname`), a
-second ASE-L session window (it holds no sheet a typed line can act on), a campaign under way.
+Tried with the second tag: a window one level down and up again; a load, a way down, a way up and a
+switch, each followed by a netlist or a question in the same line; a typed load alone; a line that
+moves and then fails; a line that closes its own window, with two windows left and with one; one
+window with two tabs and a line that changes the tab; two Waveforms windows of one cell.
+A line that saves the sheet under another name (row G10).
+Not tried: a second ASE-L session window (it holds no sheet a typed line can act on), a campaign
+under way, a line that closes the Command window itself, a line that waits at a box while the
+pointer goes into another window.
 
 ## Gaps I know of
 
 - The words tell; they do not stop the line. The wider cure of card 994 is not built.
+- A line of several commands is one line to the two tags: they do not say which command acted where,
+  and a line that goes away and comes back (`xschem descend; xschem netlist; xschem go_back`) gets no
+  tag of an end. Work a line delays (`after 1500 {xschem netlist}`) is done on the window current
+  then, and no tag knows of it. A tag at the end of a line longer than the pane is wide can break
+  inside its brackets (the pane's wrapping is as it was).
+- The in-the-user's-form drive below is the first build's: its Waveforms line reads
+  `[Waveforms tb_bandgap]` now. The second tag was not driven in that form.
 - Tools > `Execute TCL command` has no echo of this kind and gets nothing.
 - With the session log on, the pane already shows the log's own line of a window
   (`xschem new_schematic switch <window> <file>`) after the answer of the first line typed in another
@@ -118,12 +194,18 @@ second ASE-L session window (it holds no sheet a typed line can act on), a campa
 
 ## Join
 
-- `src/ciw.tcl`: one new proc above `ciw_exec`, and in `ciw_exec` the two lines that end with
-  `ciw_echo "> $cmd$where_" input`. The join's grep: `/usr/bin/grep -c 'ciw_echo "> \$cmd\$where_" input' src/ciw.tcl`
-  answers 1, and the line stands before `set code [catch {uplevel #0 $cmd} res]`.
+- `src/ciw.tcl`: three new procs above `ciw_exec` (`ciw_waves_name`, `ciw_line_place`,
+  `ciw_line_target`); in `ciw_exec` the three lines that end with `ciw_echo "> $cmd$where_" input`,
+  and the block that writes the tag of the end, between the echo of the line's answer and
+  `ciw_log_outcome $code $cmd $res`. The join's greps: `/usr/bin/grep -c 'ciw_echo "> \$cmd\$where_" input' src/ciw.tcl`
+  answers 1 and the line stands before `set code [catch {uplevel #0 $cmd} res]`;
+  `/usr/bin/grep -c 'set end_ \[ciw_line_target end\]' src/ciw.tcl` answers 1 and the line stands
+  after it.
 - `tests/run_regression.tcl`: one line after `"headless/test_ciw_names_waveforms_window_2123"` in each
   list. `doc/claude/issues/NUMBERING.md`: one line after the line of 2397; the pointer line untouched.
   `src/startup_quiz_bank.tcl`: the question `ciw-echo-names-sheet` after `ciw-close-log`, in a topic
   of its own (`CIW and windows`).
 - A row of another item that reads the WHOLE echo of a typed line while a second window, a detached
-  tab or a Waveforms window is open must expect the words at its end.
+  tab or a Waveforms window is open must expect the words at its end; one that reads the LAST line
+  the pane gained after such a line must expect the tag of the end there when the line moved the
+  place (a load, a descend, a go_back, a switch, a window closed).

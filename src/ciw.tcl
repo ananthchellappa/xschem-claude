@@ -776,48 +776,74 @@ proc ciw_interactive_load {cmd} {
   return $cmd
 }
 
-## Issue 2379: WHERE A TYPED LINE IS CARRIED OUT, SAID AT THE END OF ITS ECHO. A line typed
-## here acts on the current window, and that is the window whose drawing area the pointer
-## went into last: with a second schematic window open, a pointer that crossed the other
-## sheet on its way here sent `xschem netlist` or `xschem save` to that sheet, and the echo
-## said nothing of it. ciw_line_target answers the words the echo ends with, in brackets
-## after three spaces (`> xschem netlist   [sheetB.sch]`), and the empty word where the line
-## could go nowhere else:
+## Issue 2379: WHERE A TYPED LINE STARTED, SAID AT THE END OF ITS ECHO, AND WHERE IT ENDED,
+## SAID AFTER IT. A line typed here acts on the current window, and that is the window whose
+## drawing area the pointer went into last: with a second schematic window open, a pointer
+## that crossed the other sheet on its way here sent `xschem netlist` or `xschem save` to
+## that sheet, and the echo said nothing of it. ciw_line_target answers the words the echo
+## ends with, in brackets after three spaces (`> xschem netlist   [sheetB.sch]`), and the
+## empty word where the line could go nowhere else:
 ##   * nothing, while every sheet the editor holds is in ONE window (`xschem windows`, the
 ##     toplevel of each row: the tabs of one window share theirs), so with one window, tabs
 ##     or not, the echo is what it always was;
-##   * else the file name of the sheet in front in the current window; a Waveforms window is
-##     named as its title names it (as notify_window_active does);
-##   * where another sheet that is open has the same file name, the window's number stands
-##     before the name (`window 4, sheetB.sch`), the number the title bar shows in brackets
-##     and the line `window 4 activated:` says.
-## It is asked once, where the echo is written: before the line is evaluated, so a line that
-## makes another window current is still named by the window it started in. Only the echo
-## carries it: the history and the session log hold the line as it was typed.
-proc ciw_line_target {} {
-  if {[catch {xschem windows} rows]} { return {} }
-  set tops {}
-  foreach e $rows { if {[lsearch -exact $tops [lindex $e 1]] < 0} { lappend tops [lindex $e 1] } }
-  if {[llength $tops] < 2} { return {} }
-  set cur {} ; catch {set cur [xschem get current_win_path]}
-  set name {}
-  catch {
-    set tok [wviewer::token_for_canvas $cur]
-    if {$tok ne {}} { set name [wviewer::title_for $tok] }
+##   * else the file name of the sheet the current window shows, at the level the window is
+##     at; a Waveforms window is named `Waveforms <cell>` (ciw_waves_name: its title bar's
+##     words without the state's name, which made the echo long);
+##   * where another window or tab that is open goes by the same words, the window's number
+##     stands before them (`window 4, sheetB.sch`), the number the title bar shows in
+##     brackets and the line `window 4 activated:` says.
+## The echo's words are asked once, where the echo is written: before the line is evaluated.
+## They name the sheet the line STARTED on. A line of several commands can move the place
+## itself and act afterwards (`xschem load <file>; xschem netlist`, a way down or up, a
+## switch to another window, a typed load that opens its sheet as a tab of the main window):
+## what it did after the move was done on another sheet than the echo names. So ciw_exec
+## keeps the place the line started on (ciw_line_place: the window's number, the level and
+## the file, compared as they are, not by the words) and, when the line has come back and
+## the place is another one, writes one more tag after what the line printed, with an arrow:
+## `   [-> sheetC.sch]`, the sheet the line ENDED on, in the same words (asked as
+## `ciw_line_target end`, which names the place however many windows are left: a line that
+## closed its own window is followed by the sheet of the window that is current after it).
+## That tag is written only where the echo carried the first one, a line that raised an
+## error gets it too, and it goes to this window's pane alone: the history and the session
+## log hold the line as it was typed.
+proc ciw_waves_name {ctx} {
+  set tok {} ; catch {set tok [wviewer::token_for_canvas $ctx]}
+  if {$tok eq {}} { return {} }
+  set cell {} ; catch {set cell [dict get [ase::session_state $tok] design cell]}
+  if {$cell eq {}} { set cell [lindex [split $tok /] 1] }
+  return [string trim "Waveforms $cell"]
+}
+
+proc ciw_line_place {} {
+  set place {}
+  foreach what {window_number currsch schname} {
+    set v {} ; catch {set v [xschem get $what]}
+    lappend place $v
   }
-  if {$name ne {}} { return "   \[$name\]" }
-  catch {set name [file tail [xschem get schname]]}
+  return $place
+}
+
+proc ciw_line_target {{at start}} {
+  if {[catch {xschem windows} rows]} { return {} }
+  if {$at eq {start}} {
+    set tops {}
+    foreach e $rows { if {[lsearch -exact $tops [lindex $e 1]] < 0} { lappend tops [lindex $e 1] } }
+    if {[llength $tops] < 2} { return {} }
+  }
+  set cur {} ; catch {set cur [xschem get current_win_path]}
+  set name [ciw_waves_name $cur]
+  if {$name eq {}} { catch {set name [file tail [xschem get schname]]} }
   set twin 0
   foreach e $rows {
-    if {[lindex $e 0] eq $cur || [file tail [lindex $e 4]] ne $name} { continue }
-    ## (a Waveforms window keeps a sheet of no name that nobody made: it is no twin)
-    set tok {} ; catch {set tok [wviewer::token_for_canvas [lindex $e 0]]}
-    if {$tok eq {}} { set twin 1 }
+    if {[lindex $e 0] eq $cur} { continue }
+    ## (a Waveforms window keeps a sheet of no name that nobody made: it goes by its own words)
+    set other [ciw_waves_name [lindex $e 0]]
+    if {$other eq {}} { set other [file tail [lindex $e 4]] }
+    if {$other eq $name} { set twin 1 }
   }
   set num {} ; catch {set num [xschem get window_number]}
-  if {($twin || $name eq {}) && $num ne {}} {
-    return "   \[[string trim "window $num, $name" {, }]\]"
-  }
+  if {($twin || $name eq {}) && $num ne {}} { set name [string trim "window $num, $name" {, }] }
+  if {$at ne {start}} { set name "-> $name" }
   return "   \[$name\]"
 }
 
@@ -853,6 +879,7 @@ proc ciw_exec {} {
   .ciw.c.e delete 1.0 end
   ## issue 2379: with a second window open the echo ends with the sheet the line starts on
   set where_ {} ; catch {set where_ [ciw_line_target]}
+  set from_ {} ; if {$where_ ne {}} { catch {set from_ [ciw_line_place]} }
   ciw_echo "> $cmd$where_" input
   ## Capture the command's stdout/stderr `puts` into the log pane, scoped to exactly this command
   ## (spec: ciw_puts_capture.md). Redefine puts around the eval and restore it right after; the
@@ -887,6 +914,15 @@ proc ciw_exec {} {
     ciw_echo $res error
   } elseif {$res ne {}} {
     ciw_echo $res result
+  }
+  ## issue 2379: a line that moved the place itself is followed by the sheet it ended on
+  if {$where_ ne {}} {
+    catch {
+      if {[ciw_line_place] ne $from_} {
+        set end_ [ciw_line_target end]
+        if {$end_ ne {}} { ciw_echo $end_ input }
+      }
+    }
   }
   ciw_log_outcome $code $cmd $res
 }

@@ -2184,6 +2184,13 @@ fullscreen <window>` acted on the current window whatever name it was given.
   (`xschem new_schematic switch <window> <file>`), the line of a click made on the way. The rows
   of issue 2379's suite read "the last line", were green on the display arm and red with
   `--logdir` (the echo first, the answer second, the log's lines last).
+- **A row about WHERE a typed line acts types a line of several commands and reads what was
+  made, not the echo alone.** Issue 2379's first rows typed one command a line; a line that moves
+  the place itself and then acts (`xschem load <file>; xschem netlist`, a `descend`, a `go_back`,
+  a `switch`, each with a netlist after it) was echoed with the sheet it started on while the
+  netlist's file said another sheet. The rows now give the suite a netlist folder of its own and
+  compare the files made there. A typed `xschem load` gains `-gui` in its echo, and with tabs on
+  its sheet comes up as a tab of the MAIN window whichever window was current.
 - **The family of the typed line is wider than the suites that name `ciw_exec`.** Two fixture
   files hold the helper that types a line (`ase_state_lines_fixture_2257.tcl`,
   `new_tab_doors_fixture_2109.tcl`), and the suites that source them name neither the proc nor

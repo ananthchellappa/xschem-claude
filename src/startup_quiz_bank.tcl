@@ -300,15 +300,17 @@ startup_quiz::add ciw-close-log {
 startup_quiz::add ciw-echo-names-sheet {
   type tf  kind myth  topic {CIW and windows}
   q   {With two schematic windows open, nothing tells you which sheet a line typed in the
-       CIW was carried out on.}
+       CIW started on, or which sheet it ended on.}
   ok  false
-  why {The echo of the line ends with the sheet in brackets, as in
-       "> xschem netlist   [sheetB.sch]", with the window's number where two open sheets
-       share a file name. A typed line acts on the window whose drawing area the pointer
-       entered last, so read the echo. With one window, tabs or not, the echo is the line
-       alone.}
+  why {The echo ends with the sheet the line started on, as in
+       "> xschem netlist   [sheetB.sch]" (with the window's number where two open sheets
+       share a file name): a typed line starts on the window the pointer entered last. A
+       line that moves the place itself, such as a load and a netlist in one line, is
+       followed by one more tag, "[-> sheetC.sch]": the sheet it ended on. With one window
+       the echo is the line alone.}
   proof {[P_proc ::ciw_line_target] && [P_body ::ciw_exec {set where_ [ciw_line_target]}]
-         && [P_body ::ciw_line_target {[llength $tops] < 2}]}
+         && [P_body ::ciw_line_target {[llength $tops] < 2}]
+         && [P_proc ::ciw_line_place] && [P_body ::ciw_exec {[ciw_line_target end]}]}
 }
 
 # ---------------------------------------------------------------------- Selection
