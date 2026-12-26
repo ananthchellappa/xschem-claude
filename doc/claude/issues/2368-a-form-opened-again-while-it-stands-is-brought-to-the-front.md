@@ -141,6 +141,9 @@ current_dirname]/stimuli.[file rootname [file tail [xschem get schname]]]` and n
   window manager's shade) is raised as before and nothing else. Not driven.
 - **The stimuli window keeps the file it was opened with.** Picked again from another sheet
   it comes to the front as it is. Read in the code, not driven.
+  (Since issue 2382 the window stands for the file its last `Save` or `Reload` was given, and
+  its title names that file; picked again while it stands it still comes to the front as it
+  is.)
 - **`Show resulting XSCHEM_LIBRARY_PATH`** of the library paths form closes an editor that
   stands and opens its own, as before. By the code, an edit typed into the editor that
   went is lost with it, with no word (not driven with an edit typed); its caller is

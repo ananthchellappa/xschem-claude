@@ -688,6 +688,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_tab_menu_close_in_a_busy_window_2381" \
                  "headless/test_image_put_down_gets_its_lines_2367" \
                  "headless/test_form_opened_again_2368" \
+                 "headless/test_stimuli_save_named_file_2382" \
                  "headless/test_form_own_answer_2369" \
                  "headless/test_keyboard_where_2370" \
                  "headless/test_failed_command_is_a_comment_as_a_whole_2371" \
@@ -2690,6 +2691,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_tab_menu_close_in_a_busy_window_2381" \
                  "headless/test_image_put_down_gets_its_lines_2367" \
                  "headless/test_form_opened_again_2368" \
+                 "headless/test_stimuli_save_named_file_2382" \
                  "headless/test_form_own_answer_2369" \
                  "headless/test_keyboard_where_2370" \
                  "headless/test_failed_command_is_a_comment_as_a_whole_2371" \

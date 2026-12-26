@@ -3315,6 +3315,26 @@ fullscreen <window>` acted on the current window whatever name it was given.
   that refills the form, and open the form on a text that is not empty (over an empty
   start every wrong rule about "untouched" agrees with the right one).
 
+### A question that names a file, and its box (issue 2382)
+
+- **"The named file holds the text" is green on a code that writes two files.** The row
+  types a word of its own, lists EVERY file of its folders that holds the word, and compares
+  the first file's bytes with what they were. Read alone, the named file says nothing about
+  "and only that file".
+- **A box of `tk_messageBox` goes when its own wait is given the turn again, not when its
+  button is pressed.** A step taken from a timer runs on top of that wait: it pressed OK by
+  a real click and then waited, in the same body, for the box to be gone; the box stood
+  until the bound and was destroyed by script (the row was green and its note said the box
+  had been closed by script). Press, return, and let the NEXT step wait for the box.
+- **A bare name given to a question lands in the folder the program works in.** A second
+  xschem that drives one works in a folder of its own (`cd` before anything else): started
+  by a suite it inherits the folder the suite was started in, and a whole regression's row
+  about litter reads that folder.
+- **A folder that takes no new file** is an EMPTY folder with its write permission taken
+  (`file attributes -permissions 0555`): the second xschem and the suite both give it back,
+  and the sweep of a run that died can still remove an empty one. For root every folder
+  takes a file: the row prints `skip:` there.
+
 ### A tab's menu and an image's lines (issues 2366, 2367)
 
 - **A tip's proof pins the TEXT of a statement.** `P_body ::<proc> {<literal>}` of

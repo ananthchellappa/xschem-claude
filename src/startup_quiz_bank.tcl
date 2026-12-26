@@ -11321,6 +11321,25 @@ startup_quiz::add editor-asked-again-says-which-text {
          && [P_body ::editdata_other_text_say {close it with OK or Cancel, then ask again.}]}
 }
 
+# issue 2382: the stimuli editor's Save writes the file whose name was given.
+startup_quiz::add stimuli-save-writes-the-named-file {
+  type tf  kind shipped  topic {A form's answer}
+  q   {In the stimuli editor (Simulation > Utile Stimuli Editor (GUI)) you press Save, change
+       the name in the question to another file and press OK. The text goes into the file
+       you named, and the file the window was opened with stays as it was.}
+  ok  true
+  why {Save and Reload take the name you give, and the window then stands for that file: its
+       title names it, the next Save shows it, and Translate writes and translates it. A name
+       that cannot be written changes nothing and says so in a box over the window and in
+       the Command window. Before, the first file was written whatever name was given (issue
+       2382).}
+  proof {[P_proc ::inutile_named]
+         && [P_body ::inutile_named {inutile_write_data .inutile.text $f}]
+         && [P_body ::inutile_named {inutile_stands_for [file normalize $f]}]
+         && [P_body ::inutile {-command {inutile_named save}}]
+         && [P_body ::inutile {inutile_translate $::inutile_file}]}
+}
+
 # issue 2384: the editor's own symbols are asked of the library registry first; one that is
 # found nowhere places nothing and says why.
 startup_quiz::add own-symbols-through-the-registry {

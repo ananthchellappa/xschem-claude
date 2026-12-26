@@ -22,6 +22,8 @@
 
 ### INUTILE integration (spice stimuli generator from a higher level description language)
 proc inutile_line {txtlabel} {
+   ## issue 2382: the question's own answer (the comment at its end)
+   set shown_ $tctx::retval ; unset -nocomplain ::inutile_line_answer
    toplevel .inutile_line -class Dialog
    set X [expr {[winfo pointerx .inutile_line] - 60}]
    set Y [expr {[winfo pointery .inutile_line] - 35}]
@@ -35,10 +37,12 @@ proc inutile_line {txtlabel} {
    button .inutile_line.b1 -text "OK" -takefocus 0 -command \
    {
      set tctx::retval [.inutile_line.e1 get ]
+     set ::inutile_line_answer $tctx::retval
      destroy .inutile_line
    }
    bind .inutile_line <Return> {
      set tctx::retval [.inutile_line.e1 get ]
+     set ::inutile_line_answer $tctx::retval
      destroy .inutile_line
    }
    pack .inutile_line.l1 -side top -fill x
@@ -47,7 +51,12 @@ proc inutile_line {txtlabel} {
    grab set .inutile_line
    focus .inutile_line.e1
    tkwait window .inutile_line
-   return $tctx::retval
+   ## Issue 2382: THE QUESTION ANSWERS WITH WHAT ITS OWN BUTTON OR KEY GAVE, and left by its
+   ## corner with the name it showed. Since that issue the answer names the file that is
+   ## written, and the slot the question shows its name from (tctx::retval) is one that other
+   ## forms write: whatever one of them left there while the question stood is not a name.
+   if {![info exists ::inutile_line_answer]} { return $shown_ }
+   return $::inutile_line_answer
 }
 
 proc inutile_write_data {w f} {
@@ -143,6 +152,55 @@ proc inutile_translate {f} {
   if {$rc} { return -options $opts $res }
 }
 
+## Issue 2382: THE STIMULI EDITOR'S Save WRITES THE FILE THAT WAS NAMED, AND THE WINDOW THEN
+## STANDS FOR THAT FILE. `Save` and `Reload` ask `Filename` and show the file's name. The
+## buttons' commands were made with the name the window was opened with written into them,
+## so the answer of the question went nowhere: whatever name was given, the first file was
+## written (and read). Now the window keeps the file it stands for (::inutile_file), the
+## three buttons read it when they are pressed, and a file that was written or read under
+## the name that was given becomes that file: the title names it, its last part first, the
+## next question shows it, and `Translate` writes and translates it. A name that cannot be
+## written (or read) changes nothing and says one sentence, in a box over the stimuli window
+## (where the designer looks: the window has no line of its own, and the tool's own word
+## for a missing name is a box) and in the Command window. The question left by its corner
+## answers the name it showed, as before.
+proc inutile_stands_for {f} {
+  set ::inutile_file $f
+  catch {wm title .inutile "[file tail $f] - (IN)UTILE (Stefan Schippers, sschippe) - $f"}
+}
+proc inutile_say {msg} {
+  if {[info procs ciw_echo] ne {}} { catch {ciw_echo $msg error} }
+  set over . ; if {[winfo exists .inutile]} { set over .inutile }
+  catch {tk_messageBox -parent $over -type ok -icon warning -message $msg}
+}
+# `what`: save (the window's text into the named file) or load (the named file into the window)
+proc inutile_named {what} {
+  set tctx::retval $::inutile_file
+  set f [inutile_line {Filename}]
+  set did [expr {$what eq {save} ? {saved} : {loaded}}] ; set press [expr {$what eq {save} ? {Save} : {Reload}}]
+  if {![winfo exists .inutile.text]} {
+    set gone [expr {$what eq {save} ? {, and its text went with it. Nothing was written.} : {.}}]
+    inutile_say "NOT $did: the stimuli window was closed while its question stood$gone"
+    return
+  }
+  set still "the window still stands for '$::inutile_file'"
+  if {$f eq {}} {
+    inutile_say "NOT $did: no file name was given. [string toupper $still 0 0]. Press $press again and give a name."
+    return
+  }
+  if {$what eq {save}} { set rc [catch {inutile_write_data .inutile.text $f} err] } else { set rc [catch {inutile_read_data .inutile.text $f} err] }
+  if {$rc} {
+    if {[lindex $::errorCode 0] eq {POSIX}} { set err [lindex $::errorCode 2] }
+    if {$what eq {save}} {
+      inutile_say "NOT saved: the stimuli file '$f' could not be written ($err). [string toupper $still 0 0]. Press Save again and give the name of a file that can be written."
+    } else {
+      inutile_say "NOT loaded: the stimuli file '$f' could not be read ($err). The text in the window is as it was, and $still. Press Reload again and give the name of a file that is there."
+    }
+    return
+  }
+  inutile_stands_for [file normalize $f]
+}
+
 proc inutile { {filename {}} {wait {}} } {
   global XSCHEM_SHAREDIR netlist_dir
 
@@ -152,7 +210,8 @@ proc inutile { {filename {}} {wait {}} } {
   ## command in the session log as a failed line whose second line was live. The window's
   ## presence is asked first, before the busy mark of a call that waits is taken, and the
   ## wrapper is told that the door did nothing (door_press_declined). The window that stands
-  ## keeps the file it was opened with.
+  ## keeps the file it stands for (issue 2382: the one it was opened with, or the one its last
+  ## Save or Reload was given).
   ## A window that was minimized is brought back first: raised alone it stayed minimized.
   if {![catch {winfo exists .inutile} up_] && $up_} {
     catch { if {[wm state .inutile] eq {iconic}} { wm deiconify .inutile } }
@@ -171,25 +230,20 @@ proc inutile { {filename {}} {wait {}} } {
   # wm transient .inutile [xschem get topwindow]
   set utile_path $XSCHEM_SHAREDIR/utile
   set tctx::retval {}
+  inutile_stands_for $filename   ;# issue 2382: the file the buttons below read when they are pressed
   frame .inutile.buttons -takefocus 0
   pack .inutile.buttons -side bottom -fill x -pady 2m
-  button .inutile.buttons.translate -takefocus 0 -text Translate -command "
-    inutile_write_data .inutile.text \"$filename\"
-    inutile_translate \"$filename\"
-    inutile_get_time"
+  button .inutile.buttons.translate -takefocus 0 -text Translate -command {
+    inutile_write_data .inutile.text $::inutile_file
+    inutile_translate $::inutile_file
+    inutile_get_time}
   button .inutile.buttons.dismiss -takefocus 0 -text Dismiss -command "destroy .inutile"
   button .inutile.buttons.code -takefocus 0 -text "Help" \
      -command "inutile_help_window .inutile.help $utile_path/utile.txt"
   text .inutile.text -undo 1 -relief sunken -bd 2 -yscrollcommand ".inutile.scroll set" -setgrid 1 -height 30
   scrollbar .inutile.scroll -command {.inutile.text yview}
-  button .inutile.buttons.save -takefocus 0 -text Save -command "
-    set tctx::retval \"$filename\"
-    set filename \[inutile_line {Filename}\]
-    inutile_write_data .inutile.text \"$filename\""
-  button .inutile.buttons.load -takefocus 0 -text Reload -command "
-    set tctx::retval \"$filename\"
-    set filename \[inutile_line {Filename}\]
-    inutile_read_data .inutile.text \"$filename\""
+  button .inutile.buttons.save -takefocus 0 -text Save -command {inutile_named save}
+  button .inutile.buttons.load -takefocus 0 -text Reload -command {inutile_named load}
   button .inutile.buttons.send -takefocus 0 -text "Template" -command "
     if { !\[string compare \[.inutile.text get 0.0 {end - 1 chars}\]  {}\]} {
       inutile_template  .inutile.text  $utile_path/template.stimuli}"
