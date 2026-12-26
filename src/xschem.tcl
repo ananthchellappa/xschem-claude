@@ -22363,8 +22363,13 @@ proc tab_ctx_cmd {tab_but what} {
       # named the sheet in front (`<cell>: UNSAVED data: want to exit?`): OK there dropped
       # that sheet's unsaved edit and left its form on the screen over another sheet. Now
       # nothing is asked, nothing is closed and one sentence names the cure (tab_busy_say);
-      # no line is written to the session log. `Close tab` on the tab that IS in front does
-      # not come here and is as it was.
+      # no line is written to the session log. `Close tab` on the tab in front of the window
+      # that is busy does not come here and is as it was. WHERE THE BUSY PLACE IS ANOTHER
+      # WINDOW (a tab that was detached, a second schematic window, its form up) and the main
+      # window is free, no tab of the main window can be looked at from there, the one in
+      # front neither: the entry asked about THE OTHER WINDOW's sheet and closed that window.
+      # Every tab's `Close tab` comes here then, closes nothing, and its sentence names the
+      # other window (tab_other_window_say).
       if {[xschem get current_win_path] ne $win_path} { tab_busy_say close $filename ; return }
       # issue 2292: THE ENTRY OF A TAB THAT IS NOT IN FRONT NAMES ITS TAB IN THE SESSION LOG.
       # The close's line closes the tab in front, and the log held it alone: given again with
@@ -22413,6 +22418,7 @@ proc tab_ctx_cmd {tab_but what} {
     } elseif {[regexp {^open } $what]} {
       set counterpart [lindex $what 1]
       set filetype  [lindex $what 2]
+      set asked_ $filename   ;# the file of the tab the menu was put up for (the loop below reuses the name)
 
       # see if $counterpart already open, in this case switch to it
       set found 0
@@ -22436,6 +22442,11 @@ proc tab_ctx_cmd {tab_but what} {
         set before_ [xschem get current_win_path]
         xschem new_schematic switch $tabname {} 1 ;# draw
         if {$before_ ne $tabname && [xschem get current_win_path] eq $tabname} { catch {tab_line_log} }
+        # issue 2381: the tab that holds the view could not be brought in front (the window
+        # is busy with another command): nothing came in front and nothing was said
+        if {[xschem get current_win_path] ne $tabname} {
+          tab_busy_say [list open [expr {$filetype ne {symbol} ? {Open symbol} : {Open schematic}}] $counterpart] $asked_
+        }
       } elseif {[tab_other_view_not_there $counterpart]} {
         tab_other_view_say $counterpart   ;# issue 2346: nothing is opened, the door for a new view is named
       } elseif {[hi_descend_house_full]} {
@@ -22536,6 +22547,11 @@ proc tab_context_menu {tab_but} {
   ## own file and the terminal's entry opens nothing and says so (the third word `unread`,
   ## tab_simterm_say): the folder it would open is another tab's.
   set looked_ [expr {[xschem get current_win_path] eq $win_path}]
+  ## issue 2381: WHERE THE LOOK WAS NOT MADE, THE KIND IS THE KIND OF THE TAB'S OWN FILE. The
+  ## kind read above is then the kind of the sheet that stayed current: the menu of a
+  ## symbol's tab, put up while a schematic's tab in front was busy, offered `Open symbol`
+  ## and `Edit netlist`. A file that ends in .sym is a symbol, every other one a schematic.
+  if {!$looked_} { set filetype [expr {[file extension $filename] eq {.sym} ? {symbol} : {schematic}}] }
   set cell_ {} ; set simterm_ [list simterm {} unread]
   if {$looked_} {
     set cell_ [xschem get current_name]
@@ -23623,28 +23639,56 @@ proc save_door {} {
 ## was asked for. Nothing is saved, written into the session log or changed.
 proc tab_save_busy_say {f} {
   set name {that tab} ; if {$f ne {}} { set name "'[file tail $f]'" }
+  # issue 2381: the busy place is another window than the main one: that window is named
+  if {[tab_other_window_say "Save of $name"]} { return 0 }
   if {[info procs ciw_echo] ne {}} {
     catch {ciw_echo "Save of $name: nothing was saved. This window is busy with another command, so the tab could not be brought up for its save. Let the command under way end (close its dialog, or wait for it), then choose Save in the tab's menu again." error}
   }
   catch {xschem::field_say "NOT saved: let the command under way end, then Save again (this window is busy: $name)"}
   return 0
 }
-## Issue 2381: THE ONE SENTENCE OF THE TAB MENU'S `Close tab` AND `Edit netlist` WHERE THEIR TAB
-## COULD NOT BE LOOKED AT (`what`: close, netlist), in the form of the Save's above: whole in
-## the Command window, short in the status line of the window in front, the way out first.
-## Nothing was closed or shown, so nothing is written to the session log.
+## Issue 2381: THE ONE SENTENCE OF AN ENTRY OF THE TAB'S MENU WHOSE TAB COULD NOT BE LOOKED AT:
+## `Close tab` and `Edit netlist` (`what`: close, netlist), and `Open symbol` / `Open schematic`
+## where the view is in a tab already and that tab could not be brought in front (`what`: the
+## list of `open`, the entry's label and the view's file). In the form of the Save's above:
+## whole in the Command window, short in the status line, the way out first. Nothing was
+## closed, shown or brought in front, so nothing is written to the session log.
+## WHERE THE BUSY PLACE IS ANOTHER WINDOW the words and the place are those of a press on a
+## window's bars (tab_other_window_say).
 proc tab_busy_say {what f} {
   set name {that tab} ; if {$f ne {}} { set name "'[file tail $f]'" }
+  set entry [expr {$what eq {close} ? {Close tab} : $what eq {netlist} ? {Edit netlist} : [lindex $what 1]}]
+  if {[tab_other_window_say "$entry of $name"]} { return 0 }
   if {$what eq {close}} {
     set long "Close tab of $name: nothing was closed. This window is busy with another command, so the tab could not be brought up for its close. Let the command under way end (close its dialog, or wait for it), then choose Close tab in the tab's menu again."
     set short "NOT closed: let the command under way end, then Close tab again (this window is busy: $name)"
-  } else {
+  } elseif {$what eq {netlist}} {
     set long "Edit netlist of $name: no netlist was shown. This window is busy with another command, so the tab could not be brought up for its netlist. Let the command under way end (close its dialog, or wait for it), then choose Edit netlist in the tab's menu again."
     set short "NOT shown: let the command under way end, then Edit netlist again (this window is busy: $name)"
+  } else {
+    set long "$entry of $name: nothing was brought in front. This window is busy with another command, so the tab of '[file tail [lindex $what 2]]' could not be brought up. Let the command under way end (close its dialog, or wait for it), then choose $entry in the tab's menu again."
+    set short "NOT opened: let the command under way end, then $entry again (this window is busy: $name)"
   }
   if {[info procs ciw_echo] ne {}} { catch {ciw_echo $long error} }
   catch {xschem::field_say $short}
   return 0
+}
+## Issue 2381: THE BUSY PLACE IS ANOTHER WINDOW THAN THE ONE WHOSE TAB BAR WAS PRESSED. The tab
+## bar is the main window's. Where the place that stayed current after the look is a window
+## of its own (a tab that was detached, a second schematic window, a Waveforms window: its
+## form is up, so it is not left), "this window is busy" was untrue of the window the designer
+## pressed in, and the short form went into the status line of the OTHER window, the current
+## one. There the entry says what a press on a window's bars says when it could not make its
+## window current (bar_press_refused_say, issue 2375): a command is under way in the other
+## window, named by its sheet; whole in the Command window, short in the status line of the
+## main window (the tab it shows), where it comes down once no window is busy any more.
+## `what`: the entry and its tab, as the sentence names them. 1 where that sentence was said;
+## 0 where the place that stayed current is a tab of the main window (the caller's own words).
+proc tab_other_window_say {what} {
+  set top {} ; catch {set top [xschem get top_path]}
+  if {$top eq {}} { return 0 }
+  bar_press_refused_say [xschem get drw_front_win] [xschem get current_win_path] $what
+  return 1
 }
 ## ISSUE 2032 -- THE WINDOW'S SAVE DOORS ON A SHEET THAT WAS NEVER SAVED DO WHAT THE KEY DOES.
 ## File > Save from the menu, the toolbar's Save and the tab menu's wrote untitled.sch into the

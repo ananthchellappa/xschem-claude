@@ -11181,7 +11181,7 @@ startup_quiz::add tab-menu-close-in-a-busy-window {
        change its tab, so the other tab cannot be brought up for its close. One sentence
        says so in the Command window and, short, in the status line: close the form, then
        pick Close tab again. Edit netlist of the same menu does the same there (issue 2381).}
-  proof {[P_proc ::tab_busy_say]
+  proof {[P_proc ::tab_busy_say] && [P_proc ::tab_other_window_say]
          && [P_body ::tab_ctx_cmd {tab_busy_say close $filename}]
          && [P_body ::tab_busy_say {nothing was closed}]}
 }

@@ -199,6 +199,13 @@ a private display on 17 December 2026.
    (Built as `refuse` by issue 2381.)
 4. CONFIRM. **`Save` in a busy window saves nothing and says its sentence.** Options: as
    built; `wait` (the entry saves once the window is free; not built).
+   (Since issue 2381: where the place that is busy is ANOTHER WINDOW than the main one, a
+   tab that was detached or a second schematic window with its form up, the sentence above
+   said `this window is busy` of a window that was free and its short form stood in the
+   other window's status line. There the entry now says what a press on a window's bars
+   says, issue 2375: a command is under way in the other window, named by its sheet; the
+   short form stands in the main window's status line. Still nothing is saved. Rows `W1`
+   and `W2` of `test_tab_menu_close_in_a_busy_window_2381`.)
 5. CONFIRM. **The line of `Open symbol` / `Open schematic` is the entry's own command**,
    `xschem new_schematic create 1 <file>` (it asks no `Already open`, as the entry asks
    none). Options: as built; `load` (the line a load into a new tab writes, `xschem

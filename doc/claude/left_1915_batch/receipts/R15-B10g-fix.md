@@ -43,14 +43,49 @@ in front.
 
 The sentences as the product prints them are in the issue file, copied from a run.
 
+### The second commit: another window busy, the two `Open` entries, the menu's kind
+
+A second reading of the first commit found the fault below; it and its family are cured in a
+second commit on the first.
+
+- **Another window is the busy place.** With a tab detached into a window of its own, or a
+  second schematic window, its property form up, and the main window FREE: the look at a tab
+  of the main window is not made either (the other window stays the current place). On the
+  code before, `Close tab` there asked about THE OTHER WINDOW's sheet (`t3.sch: UNSAVED data:
+  want to exit?`). On the first commit nothing was closed, but the short form went into the
+  other window's status line and said `this window is busy` of a window that was free; the
+  main window's status line kept its readout. Now `tab_other_window_say` hands the entry and
+  its tab to `bar_press_refused_say` (issue 2375): whole in the Command window, short in the
+  status line of the main window, the other window named by its sheet; it comes down once no
+  window is busy. `tab_busy_say` (Close tab, Edit netlist, the `Open` entries) and
+  `tab_save_busy_say` (the menu's Save, issue 2344) ask it first. In one window every word is
+  as it was.
+- **`Close tab` on the main window's tab IN FRONT while another window is busy** is refused
+  the same way (it asked about the other window's sheet before): the comment in `tab_ctx_cmd`
+  and the issue file's "What is as it was" say so.
+- **`Open symbol` / `Open schematic`** on a tab that could not be looked at, where the view
+  is in a tab already and that tab could not be brought in front: the sentence
+  (`tab_busy_say`, `what` a list of `open`, the label and the view's file). Nothing else of
+  the entry changed.
+- **The menu's kind**: `tab_context_menu`, where the look was not made, reads symbol or
+  schematic from the asked tab's own file name. Entries that hang on more than the kind are
+  as they were (a limit of the issue).
+- The suite pins the tab's name in each sentence of the Command window and counts it.
+- The issue file: the second window, the forms that do not mark their window busy (Create
+  Instance, Add Wire Label, the options form that F3 brings: under one of them the look is
+  made and `Close tab` closes the asked tab as in a free window; taken from the records of
+  the second reading, not measured again here), the kind's limit; issue 2344's file: a note
+  at its entry 4.
+
 ## Every entry of the tab's menu in a busy window
 
 Measured on the code before by script (the window marked busy as a point of a campaign marks
 it), on a tab that is not in front. The table is in the issue file. Two entries acted on the
 tab in front in the place of the tab asked: `Close tab` and `Edit netlist`; both are cured
-the same way. Two things are listed and not changed: `Open symbol` / `Open schematic` where
-the view is in a tab already brings nothing in front and says nothing; the menu of a
-symbol's tab offers the entries of the kind of the tab in front.
+the same way. Two things were listed and not changed by the first commit: `Open symbol` /
+`Open schematic` where the view is in a tab already brought nothing in front and said
+nothing; the menu of a symbol's tab offered the entries of the kind of the tab in front.
+The second commit cures both (above).
 
 ## Rows and sentences that held the opposite
 
@@ -62,8 +97,9 @@ its box over the form): not touched, and row `S2` holds it for a busy window.
 
 ## Rows
 
-`tests/headless/test_tab_menu_close_in_a_busy_window_2381.tcl`: 15 checks on the display arm
-and on the arm with the session log; without a display three `skip:` lines and no check.
+`tests/headless/test_tab_menu_close_in_a_busy_window_2381.tcl`: 21 checks on the display arm
+and on the arm with the session log (15 at the first commit); without a display `skip:`
+lines and no check.
 Every second xschem has a home of its own in its folder, and the suite puts the X pointer
 back where it found it (its rows of the hand's road move the real one): row `Y`.
 
@@ -79,22 +115,40 @@ back where it found it (its rows of the hand's road move the real one): row `Y`.
 | `S3` | a session with no Command window: the status line alone | RED |
 | `N1` | `Edit netlist` in a busy window; the menu's `Save` there; free | RED (`myeditor tb.spice` was started) |
 | `C1` to `C4` | guards, a free window: the tab not in front and the tab in front, edited (`Cancel`, `OK`) and not | green |
+| `W1` | a tab DETACHED into a window of its own, its form up, the picks in the free main window (`Close tab`, `Edit netlist`, `Save`, `Open symbol` on the tab not in front; `Close tab` on the tab in front): nothing asked, started or written, four places stay, the sentence once in the Command window, the short form in the MAIN window's status line, the other window's status line untouched, no line | RED (the box asked about `t3.sch`; the editor's box came up; the Save's sentence stood in the other window); RED on the first commit too (the short form in the other window, `this window`) |
+| `W1b` | then that form closed: every sheet keeps its wire and its mark, the short form is down, the same `Close tab` asks about its own sheet | green (a guard) |
+| `W2`, `W2b` | the same with a second schematic window | as `W1`, `W1b` |
+| `O1` | `Open symbol` on a schematic's tab in a busy window, the symbol in a tab already: the sentence, nothing in front; free: the symbol's tab comes in front with its line | RED (nothing said); RED on the first commit |
+| `K1` | the menus of the schematic's tab and of the symbol's tab, free and busy, offer the same entries; `Open schematic` picked on the symbol's tab in the busy window says its sentence | RED (the symbol's tab offered `Open symbol` and `Edit netlist`); RED on the first commit |
 | `Y` | the test home and the X pointer are left as they were found | green |
 | `Z` | nothing of the second xschems is left | green |
 
 How each red was seen: the suite's file of this tree run through the launcher of the built
-tree of `5c4b0a0c4` (`run_suites.sh --logdir <path of the suite>`): `7 FAILED (8 passed)`.
+tree of `5c4b0a0c4` (`run_suites.sh --logdir <path of the suite>`): `7 FAILED (8 passed)`
+at the first commit; with the rows of the second commit `11 FAILED (10 passed)`, red `H1 H1b
+H2 S1 R1 S3 N1 W1 W2 O1 K1`. The same file on the first commit: red `W1 W2 O1 K1`.
 
 ## Faults put in, each seen red
 
+Run again at the second commit, each alone on the arm with the session log:
+
 | the fault | rows red |
 |---|---|
-| the test of the look dropped at `Close tab` | `H1` `H1b` `H2` `S1` `R1` `S3` |
-| the sentence dropped (`tab_busy_say` returns at once) | `H1` `H2` `S1` `S3` `N1` |
-| the test of the look dropped at `Edit netlist` | `N1` |
-| the refusal widened to every busy window, the tab in front too | `S2` |
+| the test of the look dropped at `Close tab` | `H1` `H1b` `H2` `S1` `R1` `S3` `W1` `W2` |
+| the sentence dropped (`tab_busy_say` returns at once) | `H1` `H2` `S1` `S3` `N1` `W1` `W2` `O1` `K1` |
+| the test of the look dropped at `Edit netlist` | `N1` `W1` `W2` |
+| the refusal widened to every busy window, the tab in front too | `S2` (and `W2b` once, by the one early look for the menu that the suite no longer makes) |
 | the refusal writes a live line (`xschem exit`) into the session log | `H1` `H2` `S1` `R1` |
-| the short form in the status line dropped | `H1` `H2` `S1` `S3` `N1` |
+| the short form in the status line dropped | `H1` `H2` `S1` `S3` `N1` `O1` `K1` |
+| the other window's branch dropped in `tab_busy_say` | `W1` `W2` |
+| the other window's branch dropped at the menu's `Save` | `W1` `W2` |
+| the sentence of the `Open` entries dropped | `W1` `W2` `O1` `K1` |
+| the menu's kind read from the sheet that stayed current again | `K1` |
+| the other window's short form put into the status line of the current window | `W1` `W2` |
+| the `Open` sentence names the view's file in the place of its tab's | `W1` `W2` `O1` `K1` |
+| the sentence of `Close tab` names the sheet in front in the place of its tab | `H1` `H2` `S1` |
+| each sentence said twice in the Command window | `H1` `H2` `S1` `N1` `O1` `K1` |
+| both of the last two at once (green on the rows of the first commit, which looked for the sentence from its middle) | `H1` `H2` `S1` `N1` `O1` `K1` |
 | (in a copy of the suite) the second xschems share the suite's home | `Y` (`.xschem/geometry` was made there) |
 | (in a copy of the suite) the pointer is not put back | `Y` |
 
@@ -115,8 +169,11 @@ tree of `5c4b0a0c4` (`run_suites.sh --logdir <path of the suite>`): `7 FAILED (8
   which is not the true one there (a limit of the issue; the menu's `Save` does the same).
 
 Not driven: a real point of a campaign; the layout of a workarea's own start line; a
-Waveforms window's place or a separate schematic window in front while the main window is
-busy; a block one level down.
+Waveforms window as the place that is busy (`bar_press_refused_say` has its words for it;
+rows `W1` and `W2` hold a detached tab and a second schematic window); the main window busy
+while the view asked by an `Open` entry is in a window of its own; a block one level down.
+In rows `W1`, `W2`, `O1` and `K1` the menu is put up by its own proc and its entry pressed by
+its button, not by a real pointer (rows `H1` and `H2` use the real one).
 
 ## The suites near the change, on three arms
 
@@ -131,22 +188,37 @@ session log: all PASS. The fences (`test_startup_quiz`, `test_selflog_grep_guard
 `test_no_untitled_litter`, `test_ase_saved_results_1705`) on the three arms: 21 starts,
 all PASS.
 
+At the second commit, the same way: the 30 registered suites that name `tab_ctx_cmd`,
+`tab_context_menu`, `tab_busy_say` or `tab_save_busy_say`, or stand beside the rule (the 28
+above, `test_toolbar_own_window_2375` for the sentence that is borrowed and
+`test_client_switch_that_does_not_arrive_2376`): 90 starts, 88 PASS and the same 2 that
+skip themselves with no display; no FAIL, no TIMEOUT. This suite and
+`test_tab_menu_save_names_its_tab_2344` are among them, green on the three arms. The fences
+`test_startup_quiz`, `test_selflog_grep_guard`, `test_home_isolation`, `test_issue_stamp`
+on the three arms: 12 starts, all PASS.
+
 ## Quiz
 
 One question, `tab-menu-close-in-a-busy-window`, topic `A tab's menu` (two questions now).
-Its proof reads `tab_busy_say` and the call in `tab_ctx_cmd`.
+Its proof reads `tab_busy_say`, the call in `tab_ctx_cmd` and, since the second commit, that
+`tab_other_window_say` is there. What it states holds in both states.
 
 ## Decisions that are the user's
 
 1. `Edit netlist` in a busy window refuses too (not named when `Close tab` was asked for).
    The other option: leave it showing the netlist of the tab in front.
 2. The words of the two sentences.
-3. `Open symbol` / `Open schematic` where the view is in a tab already says nothing in a
-   busy window (not changed).
-4. The menu of a symbol's tab in a busy window offers the entries of the kind of the tab in
-   front (not changed).
+3. `Open symbol` / `Open schematic` where the view is in a tab already says its sentence in
+   a busy window (built by the second commit; the words).
+4. The menu of a tab that could not be looked at offers the entries of its own kind, read
+   from its file's name (built by the second commit).
 5. A tip-of-the-day question was added.
+6. Where another window is the busy place, the tab menu's entries, the `Save` of issue 2344
+   among them, say the words of a press on a window's bars (issue 2375) in the main window's
+   status line.
 
 ## What is left
 
-Nothing of the item. The two listed entries of the menu (3 and 4 above) wait for an answer.
+Nothing of the item. Limits that stand are in the issue file: the tabbed interface turned
+off by a script, the forms that do not mark their window busy, the entries of the menu that
+hang on more than the kind.

@@ -3931,6 +3931,24 @@ on the socket was empty too.
 * **A helper that reads every tab by looking at it reads the tab in front for each while the
   window is busy** (as the first bullet of the section above): rows read `xschem tab_list`
   while the mark or the form is up, and each sheet's own count and unsaved mark after it.
+* **"The window that is busy" and "the window that was pressed in" are two windows as soon as
+  a tab was detached or a second schematic window is open.** Rows that held one window were
+  green while the short form went into the other window's status line and said `this window`
+  of a window that was free. A row about a sentence of the tab bar is made in both states
+  (the form up in a tab of the main window; the form up in a window of its own, the pick in
+  the main one) and reads BOTH status lines (rows `T2381-W1`, `T2381-W2`).
+* **A sentence looked for from its middle does not pin its beginning, nor that it is said
+  once.** `said {: nothing was closed. This window ...}` stayed green with the tab's name
+  gone and with the sentence said twice. Give the sentence whole, with the name, and COUNT
+  how often it stands in the Command window.
+* **Which place is in front after a form closes follows where the pointer rests**, in a
+  session with a window of its own: the same steps gave the main window's tab once and the
+  other window once. A row after the form leaves that word and the way-back line out, and
+  makes the state it needs by `xschem new_schematic switch` itself.
+* **One look for the menu at a fixed moment is a flake under load.** The menu put up by
+  `tab_context_menu` came later than the one look at 300 ms once in some twenty runs, on a
+  machine that ran other work: the row read `no menu`. Look every 100 ms up to a bound and
+  act at the second look that finds the menu shown (`menu_watch` of the suite).
 
 ### Pixels of small letters, a helper's name, and where a form stands (issue 2389)
 

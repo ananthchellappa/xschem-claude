@@ -1,6 +1,6 @@
-# 2381 — In a busy window the tab menu's `Close tab` on a tab that is not in front closes nothing and says why (it closed the tab IN FRONT, with its unsaved edit); `Edit netlist` there the same
+# 2381 — In a busy window the tab menu's `Close tab` on a tab that is not in front closes nothing and says why (it closed the tab IN FRONT, with its unsaved edit, or ANOTHER WINDOW); `Edit netlist` and the two `Open` entries there the same
 
-**STAMP:** `v1 claim=fixed tree=5c4b0a0c4 stamped=2026-12-26 fix=taken open=5`
+**STAMP:** `v1 claim=fixed tree=5c4b0a0c4 stamped=2026-12-26 fix=taken open=6`
 
 Written down on 17 December 2026 as a limit of issue 2344 and as entry 3 of its open list;
 older than that issue. **A hand's road**: a form of a command is up in the tab in front (the
@@ -40,6 +40,18 @@ it went on and closed whatever was in front.
 window: `t2.spice`). It writes nothing; the designer reads another sheet's netlist under the
 name of the tab they pressed.
 
+**The same fault with a second window.** A third sheet, `t3.sch`, is in a window of its own
+(a tab that was detached with the menu's `Detach to window`, or a second schematic window),
+with an unsaved wire; the pointer was last on it, its wire is selected and its property form
+is open. The main window is free and holds no form. A right click on a tab of the MAIN
+window, `Close tab`. Measured on the code before (26 December 2026): the box asked `t3.sch:
+UNSAVED data: want to exit?`, the sheet of the OTHER window, for a tab that is not in front
+and for the tab in front alike, and `OK` **closed the other window**, with its unsaved wire,
+and left its form up (driven with real keys and a real pointer, the box answered `OK`; and
+by script with the box answered `Cancel`). `Edit netlist` there looked for the netlist of
+the other window's sheet. The cause is the same: the window whose form is up is the current
+place and is not left, so no tab of the main window can be looked at from it.
+
 ## What it does now
 
 1. **`Close tab` on a tab that could not be looked at closes nothing and asks nothing.** One
@@ -65,14 +77,53 @@ name of the tab they pressed.
 
    `NOT shown: let the command under way end, then Edit netlist again (this window is busy: 't2.sch')`
 
-The two sentences are one proc, `tab_busy_say`, in the form of the Save's
-(`tab_save_busy_say`).
+3. **`Open symbol` / `Open schematic` where the view is in a tab already, and that tab could
+   not be brought in front**, says so (nothing came in front and nothing was said):
+
+   `Open symbol of 't2.sch': nothing was brought in front. This window is busy with another command, so the tab of 't2.sym' could not be brought up. Let the command under way end (close its dialog, or wait for it), then choose Open symbol in the tab's menu again.`
+
+   and in the status line:
+
+   `NOT opened: let the command under way end, then Open symbol again (this window is busy: 't2.sch')`
+
+   `Open schematic` on a symbol's tab says the same with its own label. Nothing else of the
+   two entries is changed.
+4. **Where the busy place is ANOTHER window** (the second shape above), the entries `Close
+   tab`, `Edit netlist`, `Open symbol` / `Open schematic` (the view in a tab already) and
+   `Save` (issue 2344) of the main window's tab menu do nothing, on a tab that is not in
+   front and on the tab in front alike, and say what a press on a window's toolbar says
+   when it could not make its window the current one (issue 2375, `bar_press_refused_say`),
+   with the entry and its tab in the place of the button's name. In the Command window:
+
+   `Close tab of 't2.sch': nothing was done. A command is under way in the other window ('t3.sch'), so the window of this press could not be made the current one. Let that command end there (close its dialog, or wait for it), then press again.`
+
+   and short in the status line of the MAIN window, whose tab bar was pressed:
+
+   `Not done: let the command under way in the other window ('t3.sch') end, then press again (Close tab of 't2.sch')`
+
+   The other window's status line gets no line. Nothing is closed, asked, shown, saved or
+   brought in front, and no line is written to the session log. When the other window's
+   form is closed the short form comes down, and the same pick asks and does what it did.
+   (After the first cut of this issue the refusal was already made there, but its short form
+   stood in the OTHER window's status line and said `this window is busy`.)
+5. **The menu put up for a tab that could not be looked at offers the entries of that tab's
+   own kind**, read from its file: a file that ends in `.sym` is a symbol (`Open schematic`,
+   no `Edit netlist`), every other one a schematic (`Open symbol`, `Edit netlist`). It
+   offered the entries of the kind of the sheet that stayed current.
+
+The sentences of 1 to 3 are one proc, `tab_busy_say`, in the form of the Save's
+(`tab_save_busy_say`); where the busy place is another window both procs hand over to
+`tab_other_window_say`, which says the sentence of issue 2375.
 
 **What is as it was**: `Close tab` in a free window, on the tab in front and on a tab that
 is not, with an unsaved edit and without one (the box `<cell>: UNSAVED data: want to exit?`
 with `OK` and `Cancel`, issue 2050's kept doors; the lines of the close, issue 2292);
-`Close tab` on the tab that IS in front of a busy window (it asks its box as before); the
-menu's `Save` in a busy window (issue 2344).
+`Close tab` on the tab that is in front of THE WINDOW THAT IS BUSY (the form is up in that
+very tab: the entry asks its box as before); the menu's `Save` in a busy window where the
+busy place is the main window (issue 2344: its words and its place). **Where another window
+is the busy place, `Close tab` on the tab in front of the free main window is refused like
+every other tab's**: before, it asked about the other window's sheet and closed that
+window; it could not close its own tab in either state.
 
 ## The menu's other entries in a busy window, on a tab that is not in front
 
@@ -86,22 +137,41 @@ of a campaign marks it; what an entry starts outside xschem was noted, not start
 | `Open circuit dir. term.` | a terminal in the asked tab's folder (read in the code) | the same |
 | `Open sim. dir. term.` | the sentence of issue 2366, no terminal | the same |
 | `Edit netlist` | the netlist of the tab in front | nothing shown, the sentence (above) |
-| `Open symbol` / `Open schematic`, the view in a tab already | nothing comes in front, nothing is said | the same (Open, 3) |
+| `Open symbol` / `Open schematic`, the view in a tab already | nothing comes in front, nothing is said | nothing comes in front, the sentence (above) |
 | `Open symbol` / `Open schematic`, the view in no tab | the tab is made (issue 2344, Limits) | the same |
 | `Save` | the sentence of issue 2344, no file | the same |
 | `Close tab` | the tab in front was asked about and closed | nothing closed, the sentence (above) |
 | `Detach to window` | the asked tab becomes a window | the same |
 
-The menu itself, put up for a SYMBOL's tab while a schematic's tab in front is busy, offers
+The menu itself, put up for a SYMBOL's tab while a schematic's tab in front is busy, offered
 `Open symbol` and `Edit netlist`, the entries of the kind of the tab in front (free: `Open
-schematic`, and no `Edit netlist`). Not changed (Open, 4); `Edit netlist` picked there now
-says its sentence.
+schematic`, and no `Edit netlist`). Now it offers the entries of the tab's own kind (above).
 
 ## Limits
 
 - **`Close tab` on the tab that is in front of a busy window** is not under this rule: it
   asks its own box over the form, as before (issue 2050's open questions; issue 2265,
   Limits).
+- **The forms that do not mark their window busy**: the Create Instance form, the Add Wire
+  Label form and the options form that F3 brings (`Wire options`). With one of them up the
+  look at the other tab is made, and `Close tab` on a tab that is not in front asks about
+  that tab's own sheet and closes it, as before (driven with real keys on the code before
+  and after: the same). The forms that do mark it, each driven: the property form (the key
+  `q`, and the typed `xschem edit_prop`), Insert text, Find, the box `Ask Save` of an Open
+  over a changed sheet.
+- **The second window** was a tab detached to a window and a window made by `xschem
+  new_schematic create_window`, each with the property form of its wire up. With the second
+  window free and the main window current the entries are as they were. A Waveforms window
+  as the busy place was not driven (the sentence then names `the Waveforms window`, by the
+  code of issue 2375).
+- **The kind of a tab that could not be looked at is read from its file's name alone**: a
+  symbol kept under another extension than `.sym` is offered a schematic's entries there.
+  The entries that hang on more than the kind are as they were: `Open sim. dir. term.`
+  opens nothing and says so (issue 2366), and with `search_schematic` at 1 the other view
+  is found from the tab's own file, not from the cell's name.
+- **`Open symbol` / `Open schematic` where the view is in NO tab** makes a new tab in a busy
+  window, which comes in front while the other sheet's form stays up (issue 2344's Limits).
+  Not changed.
 - **The busy window was a form's and a script's mark.** The hand's road was driven with the
   property form of a wire; the campaign's point was stood in by the mark it puts on its
   window (`xschem wait_mark`). Not driven during a real point of a campaign.
@@ -117,7 +187,7 @@ says its sentence.
   sense: the look at the other tab is made and `Close tab` asks about that tab's own sheet,
   as before (driven by script with a wire in hand and with a move in hand, the box answered
   `Cancel`, on the code before and after: the same).
-- **Where the look cannot be made for another reason than a busy window** the two entries do
+- **Where the look cannot be made for another reason than a busy window** the entries do
   nothing too and say the same sentence, whose reason is then not the true one. Only a
   script makes such a state: `set tabbed_interface 0` while tabs are open (driven: before,
   `Close tab` on the other tab asked about the tab in front there as well; now nothing is
@@ -132,14 +202,18 @@ says its sentence.
    `leave` (it shows the netlist of the tab in front, as before).
 2. CONFIRM. **The words** of the two sentences and of their short forms, made after the
    Save's of issue 2344. Options: as built; other words.
-3. DECIDE. **`Open symbol` / `Open schematic` where the view is in a tab already**, in a
-   busy window: nothing comes in front and nothing is said. Options: `say` (one sentence in
-   the same form); `leave` (as now).
-4. DECIDE. **The menu of a symbol's tab in a busy window offers the entries of the kind of
-   the tab in front.** Options: `own` (the kind is read from the tab's own file where the
-   look cannot be made); `leave` (as now).
+3. CONFIRM. **`Open symbol` / `Open schematic` where the view is in a tab already says its
+   sentence** where that tab could not be brought in front, also when the menu is the one
+   of the tab in front. Options: as built; `leave` (nothing is said, as before).
+4. CONFIRM. **The menu of a tab that could not be looked at offers the entries of the tab's
+   own kind**, read from its file's name. Options: as built; `leave` (the kind of the sheet
+   that stayed current, as before).
 5. CONFIRM. **A tip-of-the-day question** was added under `A tab's menu`
    (`tab-menu-close-in-a-busy-window`). Options: as built; `none`.
+6. CONFIRM. **Where another window is the busy place, the words and the place are those of
+   issue 2375's sentence**, for `Close tab`, `Edit netlist`, the two `Open` entries and the
+   menu's `Save` of issue 2344 (whose own words stood there before, in the other window's
+   status line). Options: as built; `own` (each entry keeps words of its own there).
 
 ## Tests
 
@@ -159,10 +233,24 @@ saved.
 - `S3`: the busy window in a session with no Command window: the status line alone.
 - `N1`: `Edit netlist` on the other tab in a busy window; the menu's `Save` there (issue
   2344) as before; free, `Edit netlist` shows that tab's netlist.
+- `W1`, `W1b` (a tab detached to a window) and `W2`, `W2b` (a second schematic window): the
+  other window current with the property form of its wire up, the main window free; `Close
+  tab`, `Edit netlist`, `Save`, `Open symbol` on a tab of the main window and `Close tab` on
+  its tab in front: nothing done, the sentence once in the Command window, the short form
+  in the MAIN window's status line and none in the other window's, no line; then the form
+  closed: the short form has come down and the same `Close tab` asks about its own tab.
+- `O1`: `Open symbol` where the symbol is in a tab already, in a busy window: the sentence;
+  free, the symbol's tab comes in front with its line.
+- `K1`: the menus of a schematic's tab and of a symbol's tab in a free window and in a busy
+  one are the same; `Open schematic` picked on the symbol's tab there says its sentence;
+  the mirror, a symbol's tab in front and busy.
 - `C1` to `C4`: guards in a free window: `Close tab` on the tab that is not in front and on
   the tab in front, with an unsaved edit (`Cancel`, then `OK`) and without one.
 - `Y`, `Z`: the suite leaves the test home and the X pointer as it found them (every second
   xschem has a home of its own), and nothing of the second xschems is left.
 
-Seen red on the code before: `H1`, `H1b`, `H2`, `S1`, `R1`, `S3`, `N1`. `H2b`, `S2`, `C1`
-to `C4`, `Y` and `Z` are guards and were green there.
+The rows that read a sentence in the Command window give it whole, with the name of its
+tab, and count it: said once is 1.
+
+Seen red on the code before: `H1`, `H1b`, `H2`, `S1`, `R1`, `S3`, `N1`, `W1`, `W2`, `O1`,
+`K1`. `H2b`, `S2`, `W1b`, `W2b`, `C1` to `C4`, `Y` and `Z` are guards and were green there.
