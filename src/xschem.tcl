@@ -362,10 +362,19 @@ proc execute_fileevent {id} {
         }
       }
 
+      ## issue 2377: THE END OF THE RUN IS CARRIED OUT WHATEVER ITS STEP DOES. The step (what
+      ## the caller handed over for the run's end: simulate's, a run of ASE-L's) is caught,
+      ## the run's records are taken away and the list of processes is told, as after a step
+      ## that raised nothing, and then what the step raised is raised, so that it is shown as
+      ## it was shown. Before, a step that raised left the records behind: a press with the
+      ## simulator in the foreground waits on execute(pipe,<id>) and never came back, its
+      ## window stayed in the middle of a command, and whoever takes that record for "the
+      ## run is alive" was told so for the rest of the session.
+      set step_rc 0
       if {[info exists execute(callback,$id)] && $execute(callback,$id) ne {}} {
         # puts  $execute(callback,$id)
         # puts $execute(win_path,$id)
-        eval uplevel #0 [list $execute(callback,$id)]
+        set step_rc [catch {uplevel #0 $execute(callback,$id)} step_res step_opt]
       }
       catch {unset execute(callback,$id)}
 
@@ -377,6 +386,7 @@ proc execute_fileevent {id} {
       unset execute(win_path,$id)
       # apply a delay, process does not disappear immediately.
       if {[info exists has_x] && [winfo exists .processlist]} { after 250 {insert_running_cmds .processlist.f2.lb}}
+      if {$step_rc} { return -options $step_opt $step_res }
   }
 }
 
@@ -6720,8 +6730,16 @@ proc simulate {{callback {}}} {
 ## simulate_callback_step makes the step `simulate` hands to the run's end (`callback`: the
 ## caller's commands; `mark`: the token of this window's busy mark where the simulator runs
 ## in the foreground and the window waits for it, else 0). It notes the window of the
-## press, the sheet that window shows at its top level, and the number of the press. A
-## press with nothing to follow hands on no step, as before.
+## press by its own number, the sheet that window shows at its top level, and the number
+## of the press. A press with nothing to follow hands on no step, as before.
+## simulate_callback_window finds the window of the press again at the run's end: by its
+## own number, which no other tab or window is ever given and which stays with the sheet
+## where the engine gives the sheet another place. The close of the first tab (with
+## separate windows: of the main window's sheet) gives the first place to a sheet that is
+## left (swap_tabs(), swap_windows(), src/xinit.c): the name the window had at the press is
+## gone then, while its sheet, its hierarchy and its run live on under the first name. By
+## the name alone that window read as closed, and a tab made later at the place of a closed
+## one read as the window of the press.
 ## simulate_callback_own is that step. The commands run where the window of the press is
 ## still open and still shows the sheet of the press at its top level (one level down in it
 ## too: simulate_run_here's rule; a File > Save as that worked meanwhile gave the sheet a new
@@ -6751,15 +6769,22 @@ proc simulate_callback_step {callback mark} {
   incr ::simulate_callback_press
   if {[string trim $callback] eq {}} { return {} }
   set win [xschem get current_win_path]
-  return [list simulate_callback_own $win [window_top_sheet $win] $::simulate_callback_press $mark $callback]
+  set num {}
+  catch {foreach e [xschem windows] { if {[lindex $e 0] eq $win} { set num [lindex $e 5] } }}
+  return [list simulate_callback_own $num [window_top_sheet $win] $::simulate_callback_press $mark $callback]
 }
-proc simulate_callback_own {win sheet press mark callback} {
-  set cur {} ; set open 0
+## the name the window with the number `num` has now; {} where no window has it (closed)
+proc simulate_callback_window {num} {
+  set now {}
+  catch {foreach e [xschem windows] { if {$num ne {} && [lindex $e 5] eq $num} { set now [lindex $e 0] } }}
+  return $now
+}
+proc simulate_callback_own {num sheet press mark callback} {
+  set cur {}
   catch {set cur [xschem get current_win_path]}
-  catch {foreach e [xschem windows] { if {[lindex $e 0] eq $win} { set open 1 } }}
-  # (a Waveforms window that took the closed window's place is not the window of the press)
-  catch { if {$open && [window_is_viewer $win]} { set open 0 } }
-  if {!$open} { return [simulate_callback_not_run gone $sheet {}] }
+  # (the name the window of the press has NOW)
+  set win [simulate_callback_window $num]
+  if {$win eq {}} { return [simulate_callback_not_run gone $sheet {}] }
   set top [window_top_sheet $win]
   set same [expr {$top eq $sheet}]
   if {!$same} {
@@ -6845,7 +6870,8 @@ proc simulate_callback_back {win front cur queue} {
 }
 ## The one sentence of commands that were not run: whole in the Command window (on stderr
 ## where there is none), and its short form in the status line of the window the editor is
-## on, which is where the designer is (xschem::short_say, src/ciw.tcl). `why`: gone (the
+## on, which is where the designer is (xschem::short_say, src/ciw.tcl; the sheet's name
+## stands behind the words that point to the Command window). `why`: gone (the
 ## window of the press is closed), other (it shows the sheet `now`), busy (the window that
 ## is current could not be left), held (the window of the press is in the middle of a
 ## command). `sheet`: the sheet of the press. The way out it names is the one that holds
@@ -6888,14 +6914,16 @@ proc simulate_callback_not_run {why sheet now} {
     }
   }
   set long "Simulate: the simulation of $cell has ended, and the commands that were to follow it were not run: $because. $cure"
-  set short "Simulate: the commands that were to follow the simulation of $cell were not run"
+  # (the short form: what was not run first, the sheet's name behind everything else, so
+  # that a narrow window or a long name cuts the name and never the message)
+  set short "Simulate: the commands to follow were not run"
   set long [string map [list "\n" { }] $long]
   set shown 0
   catch {
     if {[llength [info commands winfo]] && [winfo exists .ciw.l.t]} { ciw_echo $long error ; set shown 1 }
   }
   if {!$shown} { catch {puts stderr $long} }
-  catch {xschem::short_say $short}
+  catch {xschem::short_say $short -tail "($cell)"}
   return
 }
 

@@ -7472,7 +7472,10 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
             my_snprintf(s, S(s), "#%02x%02x%02x", c[0], c[1], c[2]);
             Tcl_SetResult(interp, s, TCL_VOLATILE);
           }
-          else if(!strcmp(argv[2], "semaphore")) { /* used for debug */
+          else if(!strcmp(argv[2], "semaphore")) { /* (xschem get semaphore [win]) count of the
+            * commands under way in the current window (above 0: it is in the middle of one);
+            * with the name of a tab or window after it (or of a cell that one shows) the count
+            * of that one, read without making it current; -1 where none has that name */
             if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
             /* issue 2377: with the name of a tab or window after it, the count of THAT one, read
              * without making it current (a window in the middle of a command cannot be left

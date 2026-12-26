@@ -200,19 +200,85 @@ set went [t_end]
 check "N4-2377 `xschem simulate <name of a proc>`: the proc runs at the simulator's end in the one window, as before" \
   [list $went $::seen] [list 1 [list [list proc $WA sheetA.sch]]]
 
-# commands that raise: what they raise comes up as a background error, as before
+# commands that raise: what they raise comes up as a background error, as before, and the
+# end of the run is carried out all the same
 set ::bg {}
 if {[llength [info procs ::bgerror]]} { rename ::bgerror ::t_bgerror0 }
 proc ::bgerror {msg} { lappend ::bg $msg }
 set id [t_run "$CB ; error boom2377"]
 t_rm $HOLD
 set went [t_until {expr {[llength $::bg] > 0}} 30000]
-check "N5-2377 COMMANDS THAT RAISE: they ran in the one window and what they raised is raised as before: a background error, and the run's record is left behind as it always was (a background error; what they saw; the error; the record left)" \
-  [list $went $::seen $::bg [info exists ::execute(pipe,$id)]] [list 1 [list [list $WA sheetA.sch]] boom2377 1]
+check "N5-2377 COMMANDS THAT RAISE: they ran in the one window, what they raised is raised as before (a background error), and the end of the run is carried out all the same: its records are taken away (a background error; what they saw; the error; the run's pipe, text and step still on record)" \
+  [list $went $::seen $::bg [list [info exists ::execute(pipe,$id)] [info exists ::execute(data,$id)] [info exists ::execute(callback,$id)]]] [list 1 [list [list $WA sheetA.sch]] boom2377 {0 0 0}]
+# (where the end was not carried out the record is taken away here, for the rows that follow)
+foreach k [list pipe,$id data,$id callback,$id status,$id cmd,$id win_path,$id] { catch {unset ::execute($k)} }
+
+## A press in the foreground that does not come back by itself is ended by a timer, which
+## takes the records of the runs away (the wait ends there) and notes that it had to.
+proc t_rescue_arm {ms} {
+  set ::t_rescued 0
+  set ::t_rescue_id [after $ms {set ::t_rescued 1 ; foreach k [array names ::execute pipe,*] { unset ::execute($k) }}]
+}
+proc t_rescue_off {} { catch {after cancel $::t_rescue_id} }
+
+set ::bg {} ; set ::seen {}
+catch {t_rm $HOLD}
+t_sim_set 1
+t_rescue_arm 6000
+catch {uplevel #0 [list simulate "$CB ; error boom2377fg"]}
+t_rescue_off
+set id $::execute(id)
+t_until {expr {[llength $::bg] > 0}} 5000
+check "N11-2377 A SIMULATOR IN THE FOREGROUND AND COMMANDS THAT RAISE: the press comes back by itself, its window is free, the run's record is taken away, and what the commands raised is shown as before (came back by itself; what they saw; the count after; the record left; the error)" \
+  [list [expr {!$::t_rescued}] $::seen [xschem get semaphore] [info exists ::execute(pipe,$id)] $::bg] [list 1 [list [list $WA sheetA.sch]] 0 0 boom2377fg]
+catch {xschem set semaphore 0}
+
+# a step handed to `execute` by another caller (the way a run of ASE-L hands its own)
+set ::bg {} ; set ::seen {}
+set ::execute(callback) {lappend ::seen other-caller ; error boom2377other}
+set id [execute 0 sh -c {echo other}]
+set went [t_until [list expr "!\[info exists ::execute(pipe,$id)\]"] 6000]
+t_until {expr {[llength $::bg] > 0}} 5000
+check "N15-2377 ANOTHER CALLER'S STEP THAT RAISES (handed to `execute` the way a run of ASE-L hands its own): the end of that run is carried out too: its records are taken away and the error is shown as before (the run's record gone; what the step did; the step still on record; the error)" \
+  [list $went $::seen [info exists ::execute(callback,$id)] $::bg] [list 1 other-caller 0 boom2377other]
+foreach k [list pipe,$id data,$id callback,$id status,$id cmd,$id win_path,$id] { catch {unset ::execute($k)} }
+
+set ::bg {} ; set ::seen {}
+t_mark
+t_rescue_arm 6000
+catch {uplevel #0 [list simulate "$CB ; return ; lappend ::seen behind-the-return"]}
+t_rescue_off
+set id $::execute(id)
+catch {update}
+check "N12-2377 A `return` IN THE COMMANDS ends the commands and nothing else: what stood before it ran, what stands behind it did not, the press in the foreground comes back by itself, its window is free, the run's record is taken away, and nothing is said (came back by itself; what ran; the count after; the record left; sentences; errors)" \
+  [list [expr {!$::t_rescued}] $::seen [xschem get semaphore] [info exists ::execute(pipe,$id)] [t_heard] $::bg] [list 1 [list [list $WA sheetA.sch]] 0 0 {} {}]
+catch {xschem set semaphore 0}
+t_sim_set 0
+
+# the documented shape (src/xschemrc): `$execute(...)` and a variable of the caller's own are
+# read by their bare names, and a variable is set
+set ::bg {}
+set ::t2377_rawfile /a/b2377.raw ; catch {unset ::t2377_got}
+set id [t_run {set t2377_got [list $t2377_rawfile $execute(exitcode,last) [info level] [string trim $execute(data,last)]]}]
+set went [t_end]
+catch {update}
+check "N13-2377 THE DOCUMENTED SHAPE OF THE COMMANDS (src/xschemrc: `\$execute(data,last)` and a variable of the caller's own, read by their bare names): they run at the top level, where those names are in reach, and a variable they set is the caller's afterwards (ended; the caller's variable, the exit code, the level, the simulator's text; errors)" \
+  [list $went [expr {[info exists ::t2377_got] ? $::t2377_got : {not set}}] $::bg] [list 1 [list /a/b2377.raw 0 0 simulated] {}]
+
+# the order at the run's end: the Simulate mark, the relay of the simulator's lines, the commands
+proc t_order_mark {args} { lappend ::t_order mark }
+proc t_order_relay {args} { lappend ::t_order relay }
+set id [t_run {lappend ::t_order commands}]
+set ::t_order {}
+trace add execution set_simulate_button enter t_order_mark
+trace add execution relay_sim_case_collisions enter t_order_relay
+set went [t_end]
+trace remove execution set_simulate_button enter t_order_mark
+trace remove execution relay_sim_case_collisions enter t_order_relay
+check "N14-2377 THE ORDER AT THE RUN'S END is the one it was: the Simulate mark, the relay of the simulator's own lines, then the commands (ended; the order)" \
+  [list $went $::t_order] [list 1 {mark relay commands}]
 rename ::bgerror {}
 if {[llength [info procs ::t_bgerror0]]} { rename ::t_bgerror0 ::bgerror }
-# (the run's record stays behind an error of its commands, as it always did: taken away here)
-catch {unset ::execute(pipe,$id)}
 
 xschem load $FT ; catch {update}
 set id [t_run $CB]
@@ -431,8 +497,13 @@ check "R1-2377 THE WINDOW OF THE PRESS IS CLOSED BEFORE THE SIMULATOR ENDS: the 
   [list $left $went $::seen [made] [t_one "the simulation of 'sheetB.sch' has ended, and the commands that were to follow it were not run: the window that started it is closed." "Open 'sheetB.sch' again, then press Simulate there once more, or give there by hand the commands that were to follow$SAYS_RESULTS"] [cur]] \
   [list [list $WA] 1 {} {} {1 pane 1 1} $c0]
 set st {} ; catch {set st [xschem get statusmsg]}
-check "R2-2377 AND ITS SHORT FORM STANDS IN THE STATUS LINE OF THE WINDOW THE DESIGNER IS IN" \
-  $st "Simulate: the commands that were to follow the simulation of 'sheetB.sch' were not run; see the Command window"
+check "R2-2377 AND ITS SHORT FORM STANDS IN THE STATUS LINE OF THE WINDOW THE DESIGNER IS IN: what was not run first, the sheet's name last, so that a narrow window cuts the name and not the message" \
+  $st "Simulate: the commands to follow were not run; see the Command window ('sheetB.sch')"
+set r10 {} ; catch {set r10 [xschem::short_say {t2377 a later short form}]}
+set st {} ; catch {set st [xschem get statusmsg]}
+check "R10-2377 THAT SHORT FORM GIVES WAY TO A LATER ONE, as every short form does while it is held (where the later one was written; the status line)" \
+  [list $r10 $st] [list status {t2377 a later short form; see the Command window}]
+xschem statusmsg {}
 clear_made
 xschem statusmsg {}
 
@@ -555,7 +626,7 @@ set went [t_end]
 set heard [t_heard]
 set st {} ; catch {set st [xschem get statusmsg]}
 check "R7-2377 WITH THE COMMAND WINDOW CLOSED the sentence is in its pane, where it is read when the window is opened again, and its short form is in the status line of the window the designer is in (ended; sentences; where; the status line)" \
-  [list $went [llength $heard] [lindex $heard 0 0] $st] [list 1 1 pane "Simulate: the commands that were to follow the simulation of 'sheetB.sch' were not run; see the Command window"]
+  [list $went [llength $heard] [lindex $heard 0 0] $st] [list 1 1 pane "Simulate: the commands to follow were not run; see the Command window ('sheetB.sch')"]
 xschem statusmsg {}
 
 # ── K: a File > Save as during the run ──
@@ -689,6 +760,115 @@ if {![info exists ::tabbed_interface] || !$::tabbed_interface} {
     [list [expr {$TC ne {.}}] $went $::seen [cur]] [list 1 1 [list [list $WC sheetC.sch]] $WA]
   catch { go $WC ; xschem set_modify 0 ; xschem new_schematic destroy $WC {} ; update }
   go $WA
+}
+
+# ── S: the first tab or window is closed while the run of the second is under way ──
+## the window's own number (it stays with the sheet where the engine gives the sheet another place)
+proc t_num {w} { set n {} ; foreach e [xschem windows] { if {[lindex $e 0] eq $w} { set n [lindex $e 5] } } ; return $n }
+proc t_places {num} {
+  set o {}
+  foreach e [xschem windows] { lappend o [list [lindex $e 0] [file tail [lindex $e 4]] [expr {[lindex $e 5] eq $num}]] }
+  return $o
+}
+t_reset
+catch { go $WB ; xschem set_modify 0 ; xschem new_schematic destroy $WB {} ; update }
+go $WA ; update
+if {![info exists ::tabbed_interface] || !$::tabbed_interface} {
+  puts "skip: S1-2377 S3-2377 S4-2377 S5-2377 the first tab closed while the second tab's simulator runs; a tab at the place of a closed one (the tabs are off here)"
+} else {
+  xschem new_schematic create {} $FB ; update
+  set W2 [cur]
+  set ::netlist_dir $SIM ; set ::local_netlist_dir 0
+  clear_made
+  set n2 [t_num $W2]
+  set id [t_run "$CB ; xschem netlist -noalert"]
+  go $WA ; update
+  xschem set_modify 0
+  t_mark
+  # File > Close schematic in the first tab: nothing is asked (it has no run and no edit)
+  close_schematic_entry ; update
+  set left [t_places $n2]
+  set went [t_end]
+  check "S1-2377 TABS, THE FIRST TAB CLOSED WHILE THE SECOND TAB'S SIMULATOR RUNS (Simulate with commands in the second tab, the first tab brought in front and closed by File > Close schematic: the sheet of the press is given the first place and its old name is gone): the commands run on the sheet of the press, in the window that shows it, its netlist is written, and nothing is said (the second tab is another one; what is open after the close, with the number of the press; ended; what the commands saw; the netlist written; sentences)" \
+    [list [expr {$W2 ne $WA}] $left $went $::seen [made] [t_heard]] [list 1 [list [list $WA sheetB.sch 1]] 1 [list [list $WA sheetB.sch]] sheetB.spice {}]
+  clear_made
+
+  # the control: the window of the press itself is closed
+  go $WA ; update
+  xschem new_schematic create {} $FC ; update
+  set W3 [cur]
+  set id [t_run "$CB ; xschem netlist -noalert"]
+  xschem set_modify 0 ; xschem new_schematic destroy $W3 {} ; update
+  t_mark
+  set went [t_end]
+  check "S3-2377 THE CONTROL: THE TAB OF THE PRESS ITSELF IS CLOSED: the commands are not run, no netlist is written, and the sentence says the window is closed (ended; what the commands saw; the netlist written; one sentence, in the pane, with the reason and the way out)" \
+    [list $went $::seen [made] [t_one "were not run: the window that started it is closed." "Open 'sheetC.sch' again"]] [list 1 {} {} {1 pane 1 1}]
+  clear_made
+
+  # a tab made at the place of the closed one, showing another sheet
+  go $WA ; update
+  xschem new_schematic create {} $FC ; update
+  set W3 [cur]
+  set id [t_run "$CB ; xschem netlist -noalert"]
+  xschem set_modify 0 ; xschem new_schematic destroy $W3 {} ; update
+  go $WA ; update
+  xschem new_schematic create {} $FD ; update
+  set W4 [cur]
+  t_mark
+  set went [t_end]
+  check "S4-2377 A TAB AT THE PLACE OF THE CLOSED TAB OF THE PRESS, SHOWING ANOTHER SHEET, is not the window of the press: the commands are not run and the sentence says the window is closed (the same name; ended; what the commands saw; the netlist written; one sentence, in the pane, with the reason and the way out)" \
+    [list [expr {$W4 eq $W3}] $went $::seen [made] [t_one "were not run: the window that started it is closed." "Open 'sheetC.sch' again"]] [list 1 1 {} {} {1 pane 1 1}]
+  clear_made
+  catch { go $W4 ; xschem set_modify 0 ; xschem new_schematic destroy $W4 {} ; update }
+
+  # a tab made at the place of the closed one, showing the sheet of the press again
+  go $WA ; update
+  xschem new_schematic create {} $FC ; update
+  set W3 [cur]
+  set id [t_run "$CB ; xschem netlist -noalert"]
+  xschem set_modify 0 ; xschem new_schematic destroy $W3 {} ; update
+  go $WA ; update
+  xschem new_schematic create {} $FC ; update
+  set W4 [cur]
+  t_mark
+  set went [t_end]
+  check "S5-2377 CLOSED STAYS CLOSED: the tab of the press closed and the same sheet opened again in a tab at its place: that tab is another window, the commands are not run in it, and the sentence says the window is closed (the same name; ended; what the commands saw; the netlist written; one sentence, in the pane, with the reason and the way out)" \
+    [list [expr {$W4 eq $W3}] $went $::seen [made] [t_one "were not run: the window that started it is closed." "Open 'sheetC.sch' again"]] [list 1 1 {} {} {1 pane 1 1}]
+  clear_made
+  catch { go $W4 ; xschem set_modify 0 ; xschem new_schematic destroy $W4 {} ; update }
+  go $WA ; update
+}
+
+# two windows, the tabs turned off: the main window's sheet closed while the other window's simulator runs
+t_reset
+catch { go $WB ; xschem set_modify 0 ; xschem new_schematic destroy $WB {} ; update }
+go $WA ; update
+set tabs0 0 ; catch {set tabs0 $::tabbed_interface}
+set s2 {}
+if {[catch {
+  set ::tabbed_interface 0 ; setup_tabbed_interface ; update
+  xschem new_schematic create {} $FB ; update
+  set W2 [cur]
+  set T2 [winfo toplevel $W2]
+  set ::netlist_dir $SIM ; set ::local_netlist_dir 0
+  clear_made
+  set n2 [t_num $W2]
+  set id [t_run "$CB ; xschem netlist -noalert"]
+  go $WA ; update
+  xschem set_modify 0
+  t_mark
+  close_schematic_entry ; update
+  set left [t_places $n2]
+  set went [t_end]
+  set s2 [list [expr {$T2 ne {.}}] $left $went $::seen [made] [t_heard]]
+} err]} { set s2 "raised: $err" }
+check "S2-2377 TWO WINDOWS, THE TABS TURNED OFF, THE MAIN WINDOW'S SHEET CLOSED WHILE THE OTHER WINDOW'S SIMULATOR RUNS (File > Close schematic in the main window: the sheet of the press is taken into the main window and its own window goes): the commands run on the sheet of the press, in the window that shows it, its netlist is written, and nothing is said (the press was in a window of its own; what is open after the close, with the number of the press; ended; what the commands saw; the netlist written; sentences)" \
+  $s2 [list 1 [list [list $WA sheetB.sch 1]] 1 [list [list $WA sheetB.sch]] sheetB.spice {}]
+clear_made
+catch {
+  foreach w [ctxs] { if {$w ne $WA} { go $w ; xschem set_modify 0 ; xschem new_schematic destroy $w {} ; update } }
+  go $WA ; update
+  set ::tabbed_interface $tabs0 ; setup_tabbed_interface ; update
 }
 
 # ── L: the session log ──

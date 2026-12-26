@@ -173,8 +173,9 @@ proc xschem::field_say {short} {
 # seen. Issue 1970 cured that for the doors it names (xschem::field_say); this is the one
 # proc for a door whose whole sentence stays the Command window's and that points there.
 #
-# xschem::short_say <short> ?-win <window>? ?-viewer <session>?
-#   The short form `<short>; see the Command window`, said once, in ONE place, WHETHER OR
+# xschem::short_say <short> ?-win <window>? ?-viewer <session>? ?-tail <words>?
+#   The short form `<short>; see the Command window` (with -tail, those words behind it:
+#   a name that a narrow place may cut, so that the message is not), said once, in ONE place, WHETHER OR
 #   NOT THE COMMAND WINDOW IS IN VIEW (as xschem::field_say does: the program cannot tell
 #   a pane that hangs over the screen's edge, lies under another program's window or is
 #   on another workspace):
@@ -216,6 +217,12 @@ proc xschem::short_say {short args} {
     switch -exact -- $o {
       -win    { set win $v }
       -viewer { set viewer $v }
+      -tail   {
+        ## issue 2377: words that stand BEHIND `; see the Command window` (a sheet's name):
+        ## where the line is too long for its place the cut falls in them
+        set v [string trim [string map [list "\n" { } "\r" { } "\t" { }] $v]]
+        if {$v ne {}} { append text " $v" }
+      }
       default { return {} }
     }
   }
@@ -241,7 +248,7 @@ proc xschem::short_say {short args} {
       ## of src/xschem.h)
       set busy [expr {[xschem get ui_state] & (32 | 64 | 256 | 1024 | 8192 | 16384)}]
       ## (a held line that is itself a short form of this proc gives way to the next one)
-      set other [expr {[xschem get statusmsg_hold] && ![string match {*; see the Command window} [xschem get statusmsg]]}]
+      set other [expr {[xschem get statusmsg_hold] && ![string match {*; see the Command window*} [xschem get statusmsg]]}]
       if {!$busy && !$other} { set r [xschem statusmsg -hold -win $win $text] }
     } else {
       set r [xschem statusmsg -hold -polite -win $win $text]

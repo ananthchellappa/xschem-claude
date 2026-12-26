@@ -1,6 +1,6 @@
 # 2377 — What follows a Simulate runs in the window that asked, or is not run and says so
 
-**STAMP:** `v1 claim=fixed tree=5c4b0a0c4 stamped=2026-12-26 fix=taken open=4`
+**STAMP:** `v1 claim=fixed tree=5c4b0a0c4 stamped=2026-12-26 fix=taken open=3`
 
 Commands handed to Simulate to follow it (`simulate_from_button { ... }`, the form
 `src/xschemrc` shows: read the results, redraw) were carried out in whatever window was
@@ -39,6 +39,11 @@ ASE-L does not come this way.
   before still goes to the tab it went to, and the Command window gets no line of a window
   that became the active one. A copy or a move that rides the pointer in the window you
   are in still rides it afterwards.
+- **The window of the press is known by its own number, not by its place.** Where the
+  first tab is closed while the simulator of the second runs (with separate windows: the
+  main window's sheet, by File > `Close schematic`), the sheet that is left is given the
+  first place and the name its window had at the press is gone. The commands run on the
+  sheet of the press, in the window that shows it now.
 - **Still the sheet of the press.** The window must still show, at its top level, the sheet
   it showed when Simulate was pressed. One level down in that sheet counts (the commands
   then run at the level the window is at, as before), and so does the same sheet after a
@@ -58,16 +63,23 @@ ASE-L does not come this way.
 
   > Simulate: the simulation of 'sheetA.sch' has ended, and the commands that were to follow it were not run: a command is under way in the window that started it. Let that command end (close its dialog, or wait for it), then go to the window of 'sheetA.sch' and press Simulate there once more, or give there by hand the commands that were to follow (for its results: Waves > Load first analysis found).
 
-  The status line reads `Simulate: the commands that were to follow the simulation of
-  'sheetB.sch' were not run; see the Command window`. In Cadence mode the words in brackets
-  are left out: the Waves entries are turned off there. A Waveforms window in front that is
+  The status line reads `Simulate: the commands to follow were not run; see the Command
+  window ('sheetB.sch')`: what was not run first, the sheet's name last, so that a narrow
+  window or a long name cuts the name and not the message (Limits). In Cadence mode the
+  words in brackets about Waves are left out: the Waves entries are turned off there. A Waveforms window in front that is
   in the middle of a command is named as `the Waveforms window`.
 - **With the window of the press current, everything is as it was**: the commands run in
   it, also while a form of that window is open, and while it waits for a simulator in the
-  foreground. What the commands raise is raised as before.
-- **A `return` in the commands ends the commands.** Before, it also cut the run's end
-  short: the run's record stayed, and a window that waited for a simulator in the
-  foreground went on waiting.
+  foreground. They run at the top level, as they did: a variable of your own and
+  `$execute(...)` are read by their bare names (the form `src/xschemrc` shows), after the
+  Simulate mark is set and the simulator's own lines are relayed.
+- **Commands that raise: the error is shown as before, and the run still ends.** Before,
+  what the commands raised cut the end of the run short: the run stayed on record as
+  alive, and with a simulator in the foreground the press never came back and its window
+  refused every command from then on. Now the end is carried out first (the press comes
+  back, the window is free, the run is off the list of runs) and then the error is shown.
+  This is the end of every run that was handed something to follow it, a run of ASE-L
+  too. A `return` in the commands ends the commands and nothing else.
 - **A simulator in the foreground** whose window is not the current one when it ends (a tab
   or a window was made while the window waited): the commands run in the window that
   waited, and the window you are in is the current one again.
@@ -78,15 +90,18 @@ ASE-L does not come this way.
   behind the line of the window they ran in, so the log given again writes the same
   sheet's netlist.
 - **For a script:** `xschem get semaphore <window>` answers the count of that tab or window
-  without making it current (`-1` for a name that is not open). A window in the middle of
+  without making it current (`-1` for a name that is not open). The name of a cell that a
+  tab or window shows is taken too, as everywhere a window is named. A window in the middle of
   a command cannot be left again, so a visit asks first.
 
 ## How
 
 `simulate` hands `execute` the step for the run's end. The caller's commands in it are now
 the call `simulate_callback_own <window> <sheet> <press> <mark> <commands>`, made by
-`simulate_callback_step`; `simulate_callback_back` is the way back and
-`simulate_callback_not_run` the sentence (all in `src/xschem.tcl`). The window is made
+`simulate_callback_step`; `simulate_callback_window` finds the window of the press again by
+its number (`xschem windows`, the sixth field), `simulate_callback_back` is the way back and
+`simulate_callback_not_run` the sentence (all in `src/xschem.tcl`). `execute_fileevent`
+catches the step of a run's end, carries the end out, and raises what the step raised. The window is made
 current with `xschem new_schematic switch <window> {} 0`, which draws nothing and writes no
 line, and the answer is read from `xschem get current_win_path`. The rule sits where
 `simulate` composes the step, not in `execute_fileevent`: the one other caller that hands
@@ -104,11 +119,18 @@ session and finds its design's window itself.
 - **A simulator in a terminal window** with commands to follow, and a File > `Save as`
   during its run: the note of the press does not follow the new name there (issue 2308's
   rule for such a simulator), so the commands are not run and the sentence says so.
-- **A window at the place of a closed one.** Windows are named by their place. Where the
-  window of the press was closed and another one was opened at its place, the commands
-  run there only if it shows the sheet of the press; else the sentence says the window
-  "shows another sheet now". A Waveforms window at that place is not taken for the window
-  of the press: the sentence says the window is closed.
+- **Closed stays closed.** A tab or window made later at the place of the closed window of
+  the press is another window, whatever it shows: another sheet, a Waveforms window, or
+  the sheet of the press opened again. The commands are not run there and the sentence
+  says the window is closed.
+- **The first tab or window closed during the run of another** (above): the commands run
+  on the sheet of the press. The Simulate mark of that run is still given to the name the
+  window had at the press (older: the mark is addressed by the name). A File > `Save as`
+  of the sheet of the press during the same run was not driven.
+- **The short form at 1366x768**, the main window at its own width (the status line then
+  has 677 pixels): the message needs 532 and stands whole; behind it a name of up to about
+  fifteen letters stands whole, and a longer one is cut (`'intuitive_interface` of
+  `intuitive_interface_cheatsheet.sch`). The Command window has the whole sentence.
 - **Commands that make a third window current themselves** (they open a window) leave that
   window current, as they did before with one window alone.
 - **Commands that wait** (a box of their own) while the pointer goes into another window:
@@ -121,9 +143,6 @@ session and finds its design's window itself.
   line, and a netlist's line is not carried out by a log given again (issue 2298), so the
   form `src/xschemrc` shows is not met by this. The session itself is right. A tab's line
   is written at a click on a tab (issue 2171); a visit made by the program writes none.
-- **Commands that raise** leave the run's record behind (`execute(pipe,<id>)`), as they
-  did before this issue; with a simulator in the foreground its window then goes on
-  waiting and stays busy, as it did (Open 4).
 
 ## Open (the user's to decide)
 
@@ -136,10 +155,6 @@ session and finds its design's window itself.
 3. **The session log with tabs alone** (the Limit above): a tab's line written before the
    commands' own first line, which is a line of the log's writer for a visit made by the
    program (issue 2313, Open 3; issue 2232's open points).
-4. **Commands that raise, with a simulator in the foreground** (older, the Limit above):
-   the window goes on waiting. A cure, not built: the run's end is carried out to its end
-   (`execute_fileevent`, the end of every run, ASE-L's too) and what the commands raised is
-   raised after it.
 
 ## Tests
 

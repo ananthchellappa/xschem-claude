@@ -312,3 +312,198 @@ named first, and the other way is one line away.
 - The manual's line for `xschem get semaphore` (`doc/xschem_man/developer_info.html`) is
   not changed.
 - Open points 1 to 4 of the issue file.
+
+## Repair pass (after the second reader, 26 December 2026)
+
+The reader's report: `/home/analog/gbs15/driver/read15_B10c.md` (1 high, 1 medium, 3 low).
+Each finding was reproduced in this copy at `0301f7444` before anything was changed: the
+new and the turned rows were written first and run on the unrepaired product
+(`/home/analog/gbs15/R15/B10/c/repair/out/red0_*.txt`), and on the landed code
+(`before0_*.txt`).
+
+**Procs changed in this pass**: `execute_fileevent`, `simulate_callback_step`,
+`simulate_callback_own` (its first parameter is the window's number, no longer its name),
+`simulate_callback_not_run` (the short form), `xschem::short_say` (`src/ciw.tcl`: the option
+`-tail`, and the test for a held short form). **Added**: `simulate_callback_window`.
+**C**: the comment of the key `semaphore` of `xschem get` (no code); the manual's line
+(`doc/xschem_man/developer_info.html`).
+
+### The first tab or window closed while the run of the second is under way (the reader's F1, high)
+
+Reproduced (rows `S1`, `S2` on `0301f7444`): Simulate with commands in the second tab, the
+first tab closed by File > `Close schematic`: `xschem windows` shows `.drw sheetB.sch` with
+the number of the press, nothing was run, and the pane said `the window that started it is
+closed`. The same with the tabs turned off and the main window's sheet closed. On the landed
+code both rows are green (the commands run on sheetB).
+Cause: `simulate_callback_own` looked for the window of the press by the NAME it had at the
+press. The close of the first tab or window gives the first place to a sheet that is left
+(`swap_tabs()`, `swap_windows()`, `src/xinit.c`): the name is gone, the sheet and its run
+live on under the first name.
+Changed: `simulate_callback_step` notes the window's own number (the sixth field of `xschem
+windows`: never given again, and it stays with the sheet across that swap);
+`simulate_callback_window` answers the name the window with that number has now, or nothing:
+closed. The name of the press is no longer carried. A tab made later at the place of a
+closed one has another number: it is not the window of the press, whatever it shows (rows
+`S4`, `S5`: on `0301f7444` the first said "shows another sheet now" and the second RAN the
+commands in the new tab). The test for a Waveforms window at the place is taken out: the
+number says it (row `R9` stays green).
+
+### Commands that raise (the builder's F1 of the first pass, ruled into this item)
+
+Reproduced (rows `N5`, `N11` on `0301f7444` and on the landed code): the run's records stay
+(`execute(pipe,<id>)`, its text, its step), and a press with the simulator in the foreground
+comes back only by the row's own timer.
+Changed, in `execute_fileevent`: the step is caught, the end is carried out as after a step
+that raised nothing (the `unset` lines, the list of processes), then what the step raised is
+raised with its own options (`return -options`): a background error, as it was. A `return`
+in a step ends the step and the end is carried out; a `break` or `continue` in a step is the
+error it was.
+The reach, read before the change: two setters of `execute(callback)` in `src/` (`simulate`,
+and `ase::run_deck` with `ase::run_done`). Every reader of `execute(pipe,<id>)` takes the
+record for "the run is alive" (`execute_wait`, the two waits of `simulate`, the stop of a
+run, the list of runs, the sweep of what ends with xschem; ASE-L's run lock, whose own
+comment says "its absence means the run is over HOWEVER it ended", `ase::wait`, the campaign,
+the run entries of `ase::ui`). None relies on the record being left behind.
+Row `N5` is TURNED: it pinned the record that was left behind; it now holds that the records
+are taken away and the error is still shown.
+
+### Rows and mutants of this pass
+
+| row | what it holds | `0301f7444` | landed code | red under |
+|---|---|---|---|---|
+| `S1` | tabs: the first tab closed while the second tab's simulator runs: the commands run on the sheet of the press | red | green | r01 |
+| `S2` | two windows, the tabs turned off, the main window's sheet closed: the same | red | green | r01 |
+| `S3` | the control: the tab of the press itself closed: the sentence, as before | green | red (no sentence there) | r02 |
+| `S4` | a tab at the place of the closed one, showing another sheet: closed | red | red | r01, r02 |
+| `S5` | the same sheet opened again at the place: closed stays closed | red | red | r01, r02 |
+| `N5` (turned) | commands that raise: the error shown, the run's records taken away | red | red | r03, r04 |
+| `N11` | the foreground press with commands that raise comes back by itself | red | red | r03, r04 |
+| `N15` | a step handed to `execute` by another caller (the way a run of ASE-L hands its own) that raises: the same end | (red on the landed code, whose `execute_fileevent` is the one of `0301f7444`) | red | r03, r04 |
+| `N12` | a `return` in the commands ends the commands; the foreground press comes back | green | red | r05 |
+| `N13` | the documented shape: bare `$execute(...)` and a bare variable of the caller's, at level 0 | green | green | r06 (the reader's) |
+| `N14` | the order: mark, relay, commands | green | green | r07 (the reader's) |
+| `R2`, `R7` (turned) | the short form: what was not run first, the sheet's name last | red | red | r08, r09 |
+| `R10` | a held short form with words behind it gives way to a later one | green (no words behind the form there) | red (no sentence there) | r10 |
+
+Mutants of this pass (`/home/analog/gbs15/R15/B10/c/repair/mut/`, made in memory, display
+arm, verdicts in `repair/out/mutants.txt`); each is red, in the rows named:
+
+| mutant | red rows |
+|---|---|
+| r01 the window of the press found by the name of its place | R9 S1 S2 S4 S5 |
+| r02 a closed window of the press not asked for (the commands run in the current window) | R1 R9 S3 S4 S5 |
+| r03 the step of the run's end not caught (the line as it was) | N5 N11 N15 |
+| r04 what the step raised is not raised | N5 N11 N15 A6 |
+| r05 the two places as they were (the commands typed into the step, the step not caught) | N12 and 32 more |
+| r06 the reader's: the commands carried out in the proc's scope (`eval`) | N13 |
+| r07 the reader's: the caller's step before the mark and the relay | N14 |
+| r08 the sheet's name not put behind the short form | R2 R7 |
+| r09 the short form not said | R2 R7 |
+| r10 a held short form with words behind it does not give way | R10 |
+
+The eighteen mutants of the first pass on the repaired product: fifteen are red in the rows
+they were red in (m01 to m10, m12, m13, m15, m16, m18; rows added since are theirs where
+they belong, none lost); three say `MUTANT DID NOT APPLY`, because the line each swapped is
+gone: m11 (open not asked: now r02), m14 (the short form dropped: now r09), m17 (a Waveforms
+window at the place: the number says it now, r01 and r02 hold row `R9`).
+`N12` (a `return`) is held twice, by the step being a proc's call and by the catch in
+`execute_fileevent`: no single change turns it red; r05 does, and so does the landed code.
+
+### The short form (the reader's F4)
+
+`Simulate: the commands to follow were not run; see the Command window ('sheetB.sch')`.
+`xschem::short_say` takes `-tail <words>`: they stand behind `; see the Command window`.
+Measured on a private display at 1366x768 (`repair/p/p_width.tcl`): the main window at its
+own width is 1110 px, the status label 677 px (673 for text); the message needs 532 px;
+with `('sheetA.sch')` 631 px, whole; with the tree's longest example cell name
+(`intuitive_interface_cheatsheet.sch`) 796 px, shown as `... see the Command window
+('intuitive_interface`. The Command window's sentence is not changed.
+
+### Runs of this pass
+
+Every start through `run_suites.sh`, `AUDIT_DISPLAY=private`, behind the guard and the lock,
+one at a time. Checks per arm (`--nogui` / display / `--logdir`); every run `ALL PASS` unless
+said:
+
+| what | `--nogui` | display | `--logdir` |
+|---|---|---|---|
+| this suite on `0301f7444`, the new rows written first | 2 red of 14 (`N5 N11`) | 8 red of 45 (`N5 N11 R2 R7 S1 S2 S4 S5`) | the same 8 of 47 |
+| this suite on the landed code (`5c4b0a0c4`), the last suite | red: `N5 N11 N12 N15` and `N7 N8 N9` | (before `N15`: 34 red of 45; `S1 S2 N13 N14` green) | not run |
+| this suite, repaired | 15 | 47 | 49 |
+| `test_ase_core` before / after | 699 / 699 | 699 / 699 | 699 / 699 |
+| `test_ase_campaign_gui_1464` before / after | 78 / 78 | 164 / 164 | 164 / 164 |
+| `test_viewjob_silence` before / after | skips itself (needs Tk) | 31 / 31 | 31 / 31 |
+| `test_netlist_case_collision` before / after | 40 / 40 | 41 / 41 | 41 / 41 |
+
+The suites that name `xschem::short_say`, the first pass's family and the fences, on the
+repaired product (32 suites, 96 runs, none red, none timed out):
+
+| suite | `--nogui` | display | `--logdir` |
+|---|---|---|---|
+| `test_same_cell_refusal_where_you_look_2348` | 6 | 34 | 35 |
+| `test_short_line_where_you_look_2321` | 7 | 40 | 38 |
+| `test_through_wire_stays_and_far_label_stays_2394` | 390 | 398 | 400 |
+| `test_ctrl_w_asks_while_simulate_runs_2308` | 3 | 33 | 36 |
+| `test_toolbar_own_window_2375` | 2 | 28 | 30 |
+| `test_terminal_several_words_and_end_step_2216` | 7 | 14 | 14 |
+| `test_terminal_setting_unread_says_one_sentence_2215` | 10 | 13 | 15 |
+| `test_simulate_no_terminal_said_2061` | 26 | 28 | 30 |
+| `test_working_folder_put_back_2160` | 14 | 18 | 18 |
+| `test_replay_holds_editor_simulate_and_netlist_2298` | 2 | 13 | 13 |
+| `test_quit_asks_again_1998` | 11 | 34 | 34 |
+| `test_sim_plain_run` | PASS ALL PASS (54 checks, 0 skipped) | PASS ALL PASS (54 checks, 0 skipped) | PASS ALL PASS (54 checks, 0 skipped) |
+| `test_sim_run_profile` | 37 | 37 | 37 |
+| `test_terminal_doors_no_terminal_said_2159` | 14 | 25 | 27 |
+| `test_wait_marks_same_window_1963` | 3 | 15 | 15 |
+| `test_client_switch_that_does_not_arrive_2376` | 42 | 44 | 46 |
+| `test_key_mark_own_window_2078` | 0 | 36 | 36 |
+| `test_netlist_holds_window_1924` | 17 | 133 | 133 |
+| `test_startup_quiz` | 866 | 951 | 951 |
+| `test_selflog_grep_guard` | 394 | 394 | 398 |
+| `test_home_isolation` | 123 | 123 | 123 |
+| `test_issue_stamp` | 102 | 102 | 102 |
+| `test_registered_banner_1626` | 10 | 10 | 10 |
+| `test_ase_simchoice_1395` | 31 | 31 | 31 |
+| `test_no_untitled_litter` | 30 | 31 | 31 |
+| `test_fluid_capture_1817` | PASS ALL PASS | PASS ALL PASS | PASS ALL PASS |
+| `test_opa_engine` | 321 | 320 | 320 |
+| `test_run_says_stale_netlist_1969` | 7 | 16 | 16 |
+| `test_notice_in_log_and_status_field_1970` | 3 | 11 | 11 |
+| `test_edited_sheets_say_it_1950` | 12 | 33 | 33 |
+| `test_netlist_lacks_said_at_run_end_2011` | 4 | 15 | 15 |
+| `test_ase_log_last_line_names_the_door_2014` | 4 | 13 | 13 |
+
+`skip:` lines of this suite: `--nogui` `A1-2377 to L2-2377` (no second window is made: the
+rows `S` are in that range); display `L1-2377 L2-2377` (no session log); `--logdir` none.
+The 41 registered suites that name `xschem get semaphore` were not run for this pass: that
+branch got a comment, no code; six of them are in the table above.
+
+### Join, added by this pass
+
+- `src/xschem.tcl`: `execute_fileevent` (two hunks: the step caught; one line at its end).
+  An item that changes the end of a run meets them.
+- `src/ciw.tcl`: `xschem::short_say` (one arm of its options, one pattern, two lines of its
+  header). Issue 2379's item changes `ciw_exec` and `ciw_line_target` in the same file:
+  other procs.
+- `src/scheduler.c`: the comment on the line of the key `semaphore` (no code);
+  `doc/xschem_man/developer_info.html`: that key's line.
+- The step is now `simulate_callback_own <number> <sheet> <press> <mark> <commands>`.
+
+### Decisions that are the user's, added by this pass
+
+1. **Closed stays closed, also for the same sheet opened again at the place** (row `S5`).
+   At `0301f7444` the commands ran in such a tab. The other way: run where exactly one
+   window shows the sheet of the press.
+2. **The words of the short form**: `the commands to follow were not run`, the name in
+   brackets at the end.
+
+### What is left after this pass
+
+- Not repaired, as ruled (older): after the first tab is closed the Simulate mark of the
+  run whose sheet moved is given to the name the window had at the press; `xschem simulate
+  <commands>` splices its word unquoted.
+- Not driven: a File > `Save as` and a close of the first tab during one run; the short
+  form with the user's own settings and fonts (stock settings measured); a raising
+  `ase::run_done` in a real ASE-L run (its suites are green; no row makes it raise).
+- No new tip-of-the-day question: the one of the first pass is still true and its proof
+  still holds (the sentence it quotes is not changed).

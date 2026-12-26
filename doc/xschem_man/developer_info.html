@@ -837,7 +837,7 @@ C {verilog_timescale.sym} 1050 -100 0 0 {name=s1 timestep="1ns" precision="1ns" 
      <li><kbd> rectcolor </kbd> current layer number </li>
      <li><kbd> rects </kbd> (xschem get rects n) number of rectangles on layer 'n' </li>
      <li><kbd> sellayer </kbd> layer number for selection </li>
-     <li><kbd> semaphore </kbd> used for debug </li>
+     <li><kbd> semaphore </kbd> (xschem get semaphore [win]) count of the commands under way in the current window (above 0: it is in the middle of one); with the name of a tab or window after it (or of a cell that one shows) the count of that one, read without making it current; -1 where none has that name </li>
      <li><kbd> schname </kbd> get full path of current sch. if 'n' given get sch of level 'n' </li>
      <li><kbd> schprop </kbd> get schematic "spice" global attributes </li>
      <li><kbd> schvhdlprop </kbd> get schematic "vhdl" global attributes </li>

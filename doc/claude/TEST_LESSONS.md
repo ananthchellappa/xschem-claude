@@ -3688,6 +3688,21 @@ on the socket was empty too.
 * **A window in the middle of a command cannot be left again**: a helper that goes to a
   window to read its count stays there. `xschem get semaphore <window>` reads it from
   outside.
+* **Commands whose every name is `::`-qualified cannot tell at which level they run.** A
+  mutant that carried the caller's commands out inside a proc passed every row: the rows'
+  commands wrote `::seen`. One row gives the commands the documented shape (a variable of
+  the caller's and `$execute(...)` by their bare names) and reads `info level`.
+* **A press that may never come back needs a bound of its own, or the red is a stall.** A
+  press with the simulator in the foreground waits on `execute(pipe,<id>)`; a timer armed
+  before the press takes the runs' records away after its time (the wait ends there) and
+  notes that it had to (`t_rescue_arm`): the row then reads "did not come back by itself".
+* **Commands that raise at a run's end raise in the event loop**: Tk's own `bgerror` puts
+  up a box, and a suite on a display stands at it. The rows keep a collector of their own
+  in place while such commands run.
+* **A tab or window is the same one by its number, not by its name.** The close of the
+  first tab gives the first place to a sheet that is left, and a tab made after a close
+  takes the closed one's name: a row about "the window of the press" compares the sixth
+  field of `xschem windows`.
 
 ### Pixels of small letters, a helper's name, and where a form stands (issue 2389)
 
