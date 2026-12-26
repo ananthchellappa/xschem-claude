@@ -2208,6 +2208,30 @@ fullscreen <window>` acted on the current window whatever name it was given.
   and `xschem log` after it (the file is opened anew each time). A sentence that is said on the
   standard error where there is no window is then a row of the `--nogui` arm, with no child
   process.
+- **A row about a line of the session log must TYPE the line.** A command a script evaluates
+  writes no line there, whatever the command did, so "the door wrote no live line" was green for
+  the two doors with a distance while a hand's typed line stood live in the log. Type it through
+  the Command window's own entry and `ciw_exec` (the suite's `typed`); where that window is not
+  there, make `ciw_exec`'s own sequence, its first step included: it clears
+  `::typed_line_declined`, the mark `ciw_log_outcome` reads to write the comment.
+- **A typed line that is refused is read by three things: its log line, the selection after it,
+  and the log given again.** `deselect` as the last word of a refused move let the selection go:
+  the sentence was said, nothing moved, and the row that read only the sheet was green. The rows
+  `A2396-T` read the comment, the selection and the mark after each line, then give the
+  session's lines to a fresh xschem and compare the end state.
+- **One session a kind in a row that types several lines.** After the first line that let the
+  selection go every later line met no selection, and the rows of the turns went red for what a
+  move's line had done. Each kind loads the sheet again and selects by a typed line.
+- **"Small" and "out of reach" are statements at one snap step and one drawn size.** The control
+  "a box of 14 by 14 with its pin on a corner is not small" is true at snap 10 and false at snap
+  20; a sheet pin is not small at its stock size and is small at half of it. A control says the
+  snap step and the size it stands at, and a row at the other value holds the other answer
+  (`A2396-R2s`, `A2396-R3`, `A2396-R4`).
+- **A place given in units is a different place of the reach on each arm when no crosshair
+  stands for the pointer**: the reach is 12 pixels times Tk's scaling, which is 1 with no
+  display. At 30 pixels a snap step the place 5 units from a pin was inside the reach on the
+  display arm and outside it with `--nogui`, where the click selected nothing. The row's place is
+  3 units from the pin, inside the reach on every arm.
 
 ## 4. `xschem` command and data traps
 

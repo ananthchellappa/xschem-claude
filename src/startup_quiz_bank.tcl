@@ -826,15 +826,19 @@ startup_quiz::add small-device-body-click {
        {It cannot be clicked: drag a rectangle round it}
        {Click on the wire beside one of its pins}}
   ok  0
-  why {A device whose whole body lies within one snap step of its own pins (a bus tap, a
-       no-connect mark, a probe) is taken by a click on its body, nearer the body's middle
-       than the pin. Nearer the pin, and on the wire beside it, the click takes the pin. The
-       dashed outline shows which. With only pins selected, m and c take nothing up and say
-       so: a pin is not moved by itself.}
+  why {A device whose drawn body lies within reach of its own pins is taken by a click on
+       its body, nearer the body's middle than the pin: at the stock snap a bus tap, a
+       no-connect mark, a probe, a sheet pin drawn at half size; at snap 20 a ground
+       too. Nearer the pin, and on the wire beside it, the click takes the pin. The dashed
+       outline shows which. With only pins selected, m and c take nothing up and say so.}
   proof {[P_has src/findnet.c {int pin_yields_to_body(int i, int j, double rx, double ry)}]
+         && [P_order src/findnet.c {int pin_yields_to_body(int i, int j, double rx, double ry)} {ps = inst_pin_scale(i);}]
+         && [P_order src/findnet.c {ps = inst_pin_scale(i);} {reach = MAJOR(tclgetcadsnap(), PIN_REACH_MAX);}]
          && [P_has src/callback.c {static int press_takes_body(const Selected *psel, Selected *sel, int *already_selected)}]
          && [P_has src/move.c {Nothing taken up: only pins are selected}]
-         && [P_file xschem_library/devices/bus_tap.sym]}
+         && [P_file xschem_library/devices/bus_tap.sym] && [P_file xschem_library/devices/noconn.sym]
+         && [P_file xschem_library/devices/ngspice_probe.sym] && [P_file xschem_library/devices/ipin.sym]
+         && [P_file xschem_library/devices/gnd.sym]}
 }
 
 # Issue 2330: where a plain press would begin a wire from a wire's end, the dashed hover

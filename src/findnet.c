@@ -747,8 +747,15 @@ int find_closest_pin(double mx, double my, Selected *r)
  * whose whole drawn body lies within that step of its own pins has then no place of the
  * body that takes the device: a bus tap is one line between its two pins, and a click on
  * the line took the pin at the nearer end in every view, so a hand could not select the
- * tap by its body. The other kinds of the tree's libraries that are so: the no-connect
- * mark and the simulator's probe (one pin and a short stub).
+ * tap by its body. At the stock snap step the kinds of the tree's libraries that are so
+ * are the bus tap, the no-connect mark and the simulator's probe (one pin and a short stub).
+ * The body is measured AS DRAWN and against the reach IN FORCE, so two more are small:
+ *   - a sheet pin drawn at half its stock size (pin_scale, issue 2284; the smallest size
+ *     there is): a click on its body takes its symbol and a press and a drag there moves it,
+ *     as on the body of the stock-size pin; its point, its lead beside the point and the
+ *     wire's side of the point take the pin and begin a wire, as before;
+ *   - the reach grows with the snap step (pins_in_pick_radius(), issue 2305): at snap 20 a
+ *     ground, and any body that lies within 20 of its own pins.
  *
  * 1 when pin j of instance i gives way to the instance itself for a pointer at (rx,ry),
  * the RAW pointer in the sheet's units (not the snap point a crosshair acts at: on such a

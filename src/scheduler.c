@@ -4477,8 +4477,12 @@ static int xschem_cmds_c(Tcl_Interp *interp, int argc, const char *argv[], int *
        * that still waits for its click, with everything its door raised (leave_draw_for_move(),
        * callback.c): after them it would take down what this very line raises. */
       /* issue 2396: with nothing but pins selected the door raises nothing and waits for nothing;
-       * a line typed for it goes into the session log as its comment */
-      if(!(argc > 3 + nparam) && pins_alone_block()) {
+       * a line typed for it goes into the session log as its comment. The form with a distance
+       * too, where no copy is under way: its START would be refused (copy_objects()), so the
+       * line is refused here, before `kissing` and `stretch` raise anything and before
+       * `deselect` lets the selection go after a copy that was not made. It answers as it did,
+       * with no error: a script and a log given again go on. */
+      if((!(argc > 3 + nparam) || !(xctx->ui_state & STARTCOPY)) && pins_alone_block()) {
         typed_line_declined();
         Tcl_ResetResult(interp);
         return TCL_OK;
@@ -11859,8 +11863,12 @@ static int xschem_cmds_m(Tcl_Interp *interp, int argc, const char *argv[], int *
          * a distance is the line of a replay and of a script, and it is the waiting move's own
          * carrying out (issue 2245): it is not gated and gives nothing up. */
         /* issue 2396: with nothing but pins selected the door raises nothing and waits for nothing;
-         * a line typed for it goes into the session log as its comment */
-        if(!(argc > 3 + nparam) && pins_alone_block()) {
+         * a line typed for it goes into the session log as its comment. The form with a distance
+         * too, where no move is under way: its START would be refused (move_objects()), so the
+         * line is refused here, before `kissing` and `stretch` raise anything and before
+         * `deselect` lets the selection go after a move that was not made. It answers as it did,
+         * with no error: a script and a log given again go on. */
+        if((!(argc > 3 + nparam) || !(xctx->ui_state & STARTMOVE)) && pins_alone_block()) {
           typed_line_declined();
           Tcl_ResetResult(interp);
           return TCL_OK;

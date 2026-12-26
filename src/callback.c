@@ -6617,8 +6617,12 @@ static void unselect_at_mouse_pos(int mx, int my)
        xctx->my_double_save=xctx->mousey_snap;
        action_pos(&ax, &ay);
        /* issue 2396: on the body of a small device the click is on the DEVICE, as the press that
-        * selects it (press_takes_body()); the position alone names the wire on its pin there */
-       if(tclgetboolvar("en_pin_select") && find_closest_pin(ax, ay, &psel))
+        * selects it (press_takes_body()); the position alone names the wire on its pin there.
+        * Asked where the press looks for a pin at all (pin selection on, in the intuitive
+        * interface or the Cadence mode): elsewhere the press takes what the position names, and
+        * so does this click */
+       if(tclgetboolvar("en_pin_select") && (xctx->intuitive_interface || tclgetboolvar("cadence_compat")) &&
+          find_closest_pin(ax, ay, &psel))
          k = pin_gives_way_to((int)psel.n, (int)psel.col, xctx->mousex, xctx->mousey);
        if(k >= 0) {
          psel.type = ELEMENT; psel.n = k; psel.col = 0;
@@ -6677,9 +6681,12 @@ static void deselect_mode_click(int mx, int my)
     double ax, ay;  /* the pin under the one position, as the press that selected it (issue 2162) */
     action_pos(&ax, &ay);
     /* issue 2396: not where that pin gives way to the body of a small device: the click is
-     * then on the device (unselect_at_mouse_pos()), as the press that selects */
+     * then on the device (unselect_at_mouse_pos()), as the press that selects. Under that
+     * function's own condition: where the press looks for no pin the pin under the click is
+     * taken off as it was */
     if(find_closest_pin(ax, ay, &psel) &&
-       pin_gives_way_to((int)psel.n, (int)psel.col, xctx->mousex, xctx->mousey) < 0) {
+       (!(xctx->intuitive_interface || tclgetboolvar("cadence_compat")) ||
+        pin_gives_way_to((int)psel.n, (int)psel.col, xctx->mousex, xctx->mousey) < 0)) {
       int i = (int)psel.n, j = (int)psel.col;
       if(xctx->inst[i].pin_sel && j < xctx->inst[i].pin_sel_size && xctx->inst[i].pin_sel[j]) {
         select_pin(i, j, 0, 0);          /* deselect just this pin */
