@@ -106,7 +106,11 @@ line, reads `xschem get current_win_path` to see that the switch arrived, and go
 of `ciform::after_drop` go through it; `ciform::is_recursive` reads the place's stack from
 `xschem windows`. `ciform::install_drop_hook` and `ciform::grab_place_esc` put the form's
 two canvas bindings on the own drawing area of a window of its own; `ciform::not_placed`
-says the sentence. All in `src/create_instance.tcl`.
+says the sentence. All in `src/create_instance.tcl`. (Since issue 2399 the way there and
+back is one piece of code for three forms: `ciform::visit` and the bodies of
+`ciform::where`, `ciform::abort_in_place`, `ciform::note_place`, `ciform::grab_place_esc`,
+`ciform::release_place_esc` and the sentences live in the namespace `formplace` of
+`src/xschem.tcl`, and the Create Instance form calls them there.)
 
 ## Limits
 
@@ -120,8 +124,9 @@ says the sentence. All in `src/create_instance.tcl`.
   window always did.
 - **Escape typed in another tab of the main window** closes the form, as before; a symbol
   the form holds in hand in its own tab, which is not in front, is given up by a visit.
-- **The other forms that arm for the current window** are as they were: the Add Wire Label
-  form, the Add Pin form (measured, see Open 4) and the Library Manager's `Place symbol`.
+- **The Library Manager's `Place symbol`** arms for the current window, as it did (measured,
+  see Open 4). The Add Wire Label form and the Add Pin form, which did the same, took this
+  issue's rule in issue 2399.
 - **The form's status line is one line**, and the form grows as wide as its line, as it
   did for a long cell name. A form made narrower by hand cuts the line's end; its buttons
   stay in view.
@@ -145,7 +150,7 @@ says the sentence. All in `src/create_instance.tcl`.
    symbol`, the Add Wire Label form and the Add Pin form (opened from one window, the
    pointer across another to the form, the name typed: the label or the pin is in hand in
    the window that was crossed). The Library Manager has no window it was opened for; the
-   two forms have one, and could take this issue's rule.
+   two forms have one, and took this issue's rule in issue 2399 (their own file).
 
 ## Tests
 

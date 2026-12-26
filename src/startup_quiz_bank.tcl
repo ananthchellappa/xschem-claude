@@ -11005,8 +11005,24 @@ startup_quiz::add create-instance-places-in-its-own-window {
        another tab in front by then, nothing is armed and the form's status line says so:
        open Create Instance again in the sheet you mean (issue 2378).}
   proof {[P_proc ::ciform::note_place]
-         && [P_body ::ciform::arm {set did [ciform::visit $win}]
-         && [P_body ::ciform::not_placed {the window this form was opened from is closed}]}
+         && [P_body ::ciform::arm {set did [formplace::visit $win}]
+         && [P_body ::formplace::sentence {the window this form was opened from is closed}]}
+}
+
+startup_quiz::add label-and-pin-forms-place-in-their-own-window {
+  type tf  kind myth  topic {Label and pin forms}
+  q   {You press the key of Add Wire Label in one window and move the pointer to the form
+       across another window's sheet. The name you then type is in hand in the window the
+       pointer crossed last.}
+  ok  false
+  why {The label comes into hand in the window the form was opened from, and the Add Pin form
+       does the same. After each drop there the next name of the list is armed, in a window of
+       its own too. If that window is closed or has another tab in front, nothing is armed and
+       the form's status line says how to go on (issue 2399).}
+  proof {[P_proc ::addlabel::note_place] && [P_proc ::addpin::note_place]
+         && [P_body ::addlabel::arm {set did [formplace::visit $win}]
+         && [P_body ::addpin::arm {set did [formplace::visit $win}]
+         && [P_body ::formplace::sentence {the window this form was opened from is closed}]}
 }
 
 # issue 2376: a switch to a window that does not arrive is an error for a message another

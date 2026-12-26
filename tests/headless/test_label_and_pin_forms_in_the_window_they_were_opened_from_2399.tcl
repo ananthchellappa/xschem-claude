@@ -1,0 +1,710 @@
+## test_label_and_pin_forms_in_the_window_they_were_opened_from_2399.tcl -- issue 2399: the Add
+## Wire Label form and the Add Pin form put their label or pin in hand in the tab or window they
+## were opened from, not in whatever window the pointer crossed on its way to the form.
+##
+## Run:  tests/headless/run_suites.sh [--nogui|--logdir] test_label_and_pin_forms_in_the_window_they_were_opened_from_2399
+##
+## WHAT WAS MET. Each form is a window of its own, and every arming (a key typed in the name
+## field, a drop that arms the next name) called its `-place` command for whatever window was
+## current. Opened from one window by the key, the pointer crossing another window's sheet on
+## its way to the form: the label was in hand in that other window, none followed the pointer
+## back in the window of the key, the first click there put nothing down, and a name could be
+## taken off the form's list though nothing was placed. In a window of its own a form armed no
+## next name after a drop, and Escape typed in that window's sheet left the form up.
+##
+## Every group of rows runs once for each form: the rows of Add Wire Label end in `w`, the rows
+## of Add Pin in `p`.
+## N  one window, as before: the form's words, the drop on the wire and the next name, the
+##    list run out, F3, Escape; the same with `persistent_command` off.
+## A  two windows, a REAL pointer: the key in the main window, the pointer across the other
+##    window to the form, two names typed, back, two clicks. Escape typed in the form. The
+##    files after a Save. The form's `Close`.
+## B  the form opened in the other window and used there: the next name after a drop, Escape
+##    typed in its sheet; the form opened again from another window moves there; a click in a
+##    window the form was not opened from is no drop of its label.
+## R  nothing armed, one sentence in the form: the window of the key closed; another tab in
+##    front of it; a command under way in the window in front; in the window of the key; a move
+##    in hand in the window in front. The way out each sentence names.
+## T  tabs in one window: opened in a tab and used in that tab, as before; tabs and a window.
+## V  the Add Pin form asked in a symbol sheet while the other window shows a schematic.
+## L  with the session log on: the lines of a placement are the same whether the pointer
+##    crossed another window or not, and none is a line of a switch.
+##
+## Every wait is a poll with a bound. No sheet outside the suite's own scratch folder is saved.
+source [file join [file dirname [info script]] scratch.tcl]
+
+set fail 0; set npass 0
+proc check {name got exp} {
+  global fail npass
+  if {$got eq $exp} { puts "ok:   $name"; incr npass } \
+  else { puts "FAIL: $name -> {$got} (exp {$exp}) : FAIL"; incr fail }
+  flush stdout
+}
+proc t_finish {} {
+  global fail npass
+  catch {xschem fluid_trace stop}
+  catch {destroy .addlabel} ; catch {destroy .addpin}
+  catch { foreach e [xschem windows] { catch { xschem new_schematic switch [lindex $e 0] ; xschem set semaphore 0 ; xschem abort_operation ; xschem set_modify 0 } } }
+  if {$fail == 0} {
+    puts "OVERALL: ok ($npass checks)"
+    puts "RESULT: ALL PASS ($npass checks)"
+  } else {
+    puts "RESULT: $fail FAILED ($npass passed)"
+  }
+  flush stdout
+  exit [expr {$fail == 0 ? 0 : 1}]
+}
+set no_recent_files 1
+set ::autosave_backup 0
+set S [test_scratch forms_2399]
+set GUI [expr {[info exists ::has_x] && $::has_x && [info commands winfo] ne {}}]
+proc wfile {p body} { file mkdir [file dirname $p] ; set f [open $p w]; puts $f $body; close $f }
+proc rfile {p} { set f [open $p r]; set t [read $f]; close $f; return $t }
+proc ::store_geom {args} {}
+proc t_until {script {ms 8000}} {
+  set t0 [clock milliseconds]
+  while {[clock milliseconds] - $t0 < $ms} {
+    catch {update}
+    if {![catch {uplevel #0 $script} r] && $r} { return 1 }
+    after 20
+  }
+  return 0
+}
+
+# THE FIXTURE, in the suite's own folder: sheets of one resistor and one wire each
+set head "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {}\nV {}\nS {}\nF {}\nE {}"
+set FX [file join $S fx]
+proc t_sheets {} {
+  foreach n {A B C D} {
+    wfile [file join $::FX sheet$n.sch] "$::head\nN 100 -100 200 -100 {lab=NET$n}\nC {devices/res.sym} 100 -70 0 0 {name=R$n value=1k}"
+    set ::F$n [file join $::FX sheet$n.sch]
+  }
+}
+t_sheets
+proc cur {} { return [xschem get current_win_path] }
+proc front {} { return [xschem get drw_front_win] }
+proc sheet {} { return [file tail [xschem get schname]] }
+proc ctxs {} { set o {} ; foreach e [xschem windows] { lappend o [lindex $e 0] } ; return $o }
+proc is_tab {w} { foreach e [xschem windows] { if {[lindex $e 0] eq $w} { return [expr {[lindex $e 1] eq {.}}] } } ; return 0 }
+## something of the tab or window $w is read by a visit; the caller's window is current again
+## (a tab is left the way the tab menu leaves one it only looked at)
+proc in_win {w script} {
+  set c [cur]
+  set q {} ; catch {set q $::tctx::tab_queue}
+  if {$c ne $w} { xschem new_schematic switch $w {} 0 }
+  set rc [catch {uplevel #0 $script} r]
+  if {$c ne $w} { if {[is_tab $c]} { xschem new_schematic switch $c } else { xschem new_schematic switch $c {} 0 } }
+  catch {set ::tctx::tab_queue $q}
+  if {$rc} { return "ERR $r" }
+  return $r
+}
+## 1 where the device $name of the tab or window $w sits at the place ($x, $y) of the sheet
+proc sits_at {w name x y} {
+  set c [in_win $w [list xschem instance_coord $name]]
+  return [expr {![catch {expr {abs([lindex $c 2] - $x) < 1e-6 && abs([lindex $c 3] - $y) < 1e-6}} r] && $r}]
+}
+## 1 where a label or a pin of a form is in hand in the tab or window $w
+proc hand {w} { return [expr {([in_win $w {xschem get ui_state}] & 16384) != 0}] }
+proc names {w} { return [in_win $w { set o {} ; for {set i 0} {$i < [xschem get instances]} {incr i} { lappend o [xschem getprop instance $i name] } ; set o }] }
+## the engine's line of a gesture armed while another one was still armed, counted in its trace
+proc trace_on {} { set ::TR [file join $::S fltrace_[clock milliseconds].log] ; xschem fluid_trace start $::TR }
+proc trace_twice {} {
+  catch {xschem fluid_trace stop}
+  set n 0
+  catch { foreach l [split [rfile $::TR] \n] { if {[string match {*leaked-armed*} $l]} { incr n } } }
+  return $n
+}
+
+xschem load $FA ; catch {update}
+set WA [cur]
+
+# ── every arm ──
+set r0w [catch {xschem add_wire_label} e0]
+set r0p [catch {xschem add_symbol_pin} e0]
+if {!$GUI} {
+  check "N0-2399 WITHOUT A DISPLAY the forms are not opened and nothing is raised, as before (raised: Add Wire Label, Add Pin; a label or pin in hand)" \
+    [list $r0w $r0p [expr {([xschem get ui_state] & 16384) != 0}]] {0 0 0}
+  puts "skip: N1w-2399 to V1p-2399 the two forms, two windows, a real pointer, tabs, the refusals, the session log, a symbol sheet (no display: each form is a window)"
+  t_finish
+}
+catch {destroy .addlabel} ; catch {destroy .addpin} ; update
+check "N0-2399 `xschem add_wire_label` and `xschem add_symbol_pin` raise nothing (each form came up and is closed again)" \
+  [list $r0w $r0p [winfo exists .addlabel] [winfo exists .addpin]] {0 0 0 0}
+
+if {![winfo exists .ciw]} { catch {ciw_create} ; update }
+proc lay {top geo} { catch {wm geometry $top $geo} ; update ; after 150 ; update }
+proc warp_to {X Y} {
+  event generate . <Motion> -warp 1 -x [expr {$X - [winfo rootx .]}] -y [expr {$Y - [winfo rooty .]}]
+  update
+}
+proc walk_to {X Y} {
+  lassign [winfo pointerxy .] x0 y0
+  set n [expr {int(max(abs($X-$x0), abs($Y-$y0)) / 30) + 1}]
+  for {set i 1} {$i <= $n} {incr i} { warp_to [expr {$x0 + ($X-$x0)*$i/$n}] [expr {$y0 + ($Y-$y0)*$i/$n}] }
+  update ; after 40 ; update
+}
+proc under {} { return [winfo containing {*}[winfo pointerxy .]] }
+proc centre {w} { return [list [expr {[winfo rootx $w] + [winfo width $w]/2}] [expr {[winfo rooty $w] + [winfo height $w]/2}]] }
+## the pointer into a drawing area, as a hand moves it: the window it shows is current then
+proc into {cv {dx 0} {dy 0}} {
+  catch {if {[winfo exists .infotext] && [winfo ismapped .infotext]} { wm withdraw .infotext ; update }}
+  lassign [centre $cv] x y
+  if {[under] eq $cv} { warp_to [expr {[winfo screenwidth .] - 3}] [expr {[winfo screenheight .] - 3}] }
+  warp_to $x $y ; walk_to [expr {$x + 30 + $dx}] [expr {$y + $dy}]
+  t_until [list expr "\[winfo containing {*}\[winfo pointerxy .\]\] eq {$cv}"] 3000
+}
+## the pointer, already in the drawing area $cv of the tab or window $w, onto the point ($x, $y)
+## of its sheet; answers where the engine has the pointer then
+proc onto {w cv x y} {
+  lassign [in_win $w {list [xschem get xorigin] [xschem get yorigin] [xschem get zoom]}] xo yo z
+  set X [expr {[winfo rootx $cv] + int(round(($x + $xo) / $z))}]
+  set Y [expr {[winfo rooty $cv] + int(round(($y + $yo) / $z))}]
+  if {[under] ne $cv} { lassign [centre $cv] cx cy ; warp_to $cx $cy }
+  walk_to $X $Y ; update ; after 60 ; update
+  return [in_win $w {list [xschem get mousex_snap] [xschem get mousey_snap]}]
+}
+## a press and a release of button 1 where the pointer is, on the drawing area under it. Each
+## click carries a time of its own, two seconds after the click before (clicks with no time on
+## them count as a double click at any pace)
+set ::t_clock 100000
+proc click_here {} {
+  set cv [under]
+  set x [expr {[winfo pointerx .] - [winfo rootx $cv]}] ; set y [expr {[winfo pointery .] - [winfo rooty $cv]}]
+  incr ::t_clock 2000
+  event generate $cv <ButtonPress-1> -x $x -y $y -time $::t_clock ; update
+  event generate $cv <ButtonRelease-1> -x $x -y $y -time [expr {$::t_clock + 60}] ; update ; after 100 ; update
+}
+## a key typed in the drawing area under the pointer
+proc key {k} {
+  set cv [under]
+  focus -force $cv ; update
+  set x [expr {[winfo pointerx .] - [winfo rootx $cv]}] ; set y [expr {[winfo pointery .] - [winfo rooty $cv]}]
+  event generate $cv <KeyPress-$k> -x $x -y $y ; update
+  event generate $cv <KeyRelease-$k> -x $x -y $y ; update ; after 60 ; update
+}
+## the form's own key typed in the drawing area under the pointer
+proc key_form {} {
+  key $::K
+  t_until {winfo exists $::FORM} 3000
+  catch {wm geometry $::FORM +1250+200} ; update ; after 150 ; update
+}
+## the pointer onto the form: straight (`how` direct), across the drawing area `how`, or round
+## under the windows (`how` round)
+proc to_form {how} {
+  lassign [centre $::FORM] fx fy
+  if {$how eq {round}} {
+    lassign [winfo pointerxy .] x0 y0
+    walk_to $x0 700 ; walk_to $fx 700
+  } elseif {$how ne {direct}} {
+    lassign [centre $how] bx by
+    walk_to $bx $by
+  }
+  walk_to $fx $fy
+}
+## the pointer back into the drawing area $cv round under the windows, never across another one
+proc back_into {cv {dx 40} {dy 20}} {
+  lassign [centre $cv] x y
+  lassign [winfo pointerxy .] x0 y0
+  walk_to $x0 700 ; walk_to $x 700 ; walk_to $x $y ; walk_to [expr {$x + $dx}] [expr {$y + $dy}]
+  t_until [list expr "\[winfo containing {*}\[winfo pointerxy .\]\] eq {$cv}"] 3000
+}
+proc go {w} { if {[cur] ne $w} { xschem new_schematic switch $w } ; catch {update} }
+## the names typed into the form: the field's value, and a key released in it
+proc typed {text} {
+  set ::${::NS}::name $text
+  focus -force $::FORM.f.ename ; update
+  event generate $::FORM.f.ename <KeyRelease-a> ; update ; after 60 ; update
+}
+proc says {} { set s {} ; catch {set s [$::FORM.status cget -text]} ; return $s }
+proc field {} { return [set ::${::NS}::name] }
+## the form's line of a name in hand: in the window in front, or (with `in`) in the sheet named
+proc line {name more {in {}}} {
+  if {$::NS eq {addlabel}} {
+    if {$in eq {}} { return "placing '$name'$more -- click ON a wire or pin to drop; Esc finishes" }
+    return "placing '$name'$more in '$in' -- click ON a wire or pin there to drop; Esc finishes"
+  }
+  if {$in eq {}} { return "placing '$name' (inout)$more -- click to place; Ctrl+MMB cycles type; Esc finishes" }
+  return "placing '$name' (inout)$more in '$in' -- click there to place; Ctrl+MMB cycles type; Esc finishes"
+}
+set Q { (+1 queued)}
+proc all_placed {} {
+  return [expr {$::NS eq {addlabel} ? {all labels placed -- type more names, or Esc/Close to finish} : {all pins placed -- type more names, or Esc/Close to finish}}]
+}
+## THE STATE A GROUP OF ROWS BEGINS WITH, whatever the rows before left: no form, nothing in
+## hand, every tab and window but the main one closed unasked, the main window on sheetA, and
+## (with `two`) a window of its own made anew on sheetB in the middle of the screen; every
+## sheet whole in its window
+proc t_reset {{two 1}} {
+  catch {destroy .addlabel} ; catch {destroy .addpin} ; catch {update}
+  foreach w [ctxs] { catch { xschem new_schematic switch $w ; xschem set semaphore 0 ; xschem abort_operation ; xschem set_modify 0 } }
+  catch {xschem new_schematic switch $::WA}
+  foreach w [ctxs] {
+    if {$w eq $::WA} { continue }
+    catch { xschem new_schematic switch $w ; xschem set_modify 0 ; xschem new_schematic destroy $w {} ; update }
+  }
+  catch { xschem new_schematic switch $::WA ; xschem set_modify 0 }
+  t_sheets
+  xschem load $::FA ; catch {update}
+  lay . 560x500+0+60 ; raise .
+  xschem zoom_full ; update
+  set ::WB {} ; set ::TB {}
+  if {$two} {
+    xschem new_schematic create_window {} $::FB ; update
+    foreach w [ctxs] { if {$w ne $::WA} { set ::WB $w } }
+    set ::TB [winfo toplevel $::WB]
+    lay $::TB 560x500+600+60 ; raise $::TB ; update ; after 200 ; update
+    in_win $::WB {xschem zoom_full} ; update
+  }
+  catch {xschem statusmsg {}}
+}
+## how many times a command made another tab or window current while `script` ran
+proc t_switch_seen {cmd op} { if {[lindex $cmd 1] eq {new_schematic} && [lindex $cmd 2] eq {switch}} { incr ::t_sw } }
+proc t_switches {script} {
+  set ::t_sw 0
+  trace add execution xschem enter t_switch_seen
+  catch {uplevel #0 $script}
+  trace remove execution xschem enter t_switch_seen
+  return $::t_sw
+}
+## the lines the session log got since the mark, the comments left out
+set LOG {}
+catch {set LOG [xschem get actionlog_filename]}
+proc log_mark {} { set ::lm [string length [rfile $::LOG]] }
+proc log_new {} {
+  set o {}
+  foreach l [split [string range [rfile $::LOG] $::lm end] \n] { if {$l ne {} && [string index $l 0] ne {#}} { lappend o $l } }
+  return $o
+}
+## the key the menu shows for an entry of the Symbol menu is set (and answered as it was)
+proc menu_key {label {to {}}} {
+  set m .menubar.sym
+  set was {}
+  for {set i 0} {$i <= [$m index end]} {incr i} {
+    if {[$m type $i] eq {command} && [$m entrycget $i -label] eq $label} {
+      set was [$m entrycget $i -accelerator]
+      $m entryconfigure $i -accelerator $to
+    }
+  }
+  return $was
+}
+
+foreach {T K FORM NS DEV AGAIN MENU WHAT} {
+  w l .addlabel addlabel l {press l} {Add Wire Label}   {ADD WIRE LABEL}
+  p p .addpin   addpin   p {press P} {Place symbol pin} {ADD PIN}
+} {
+  set D12 "RA ${DEV}1 ${DEV}2"
+  set GONE   "not placing: $AGAIN in the sheet you mean (the window this form was opened from is closed)"
+  set OTHER  "not placing: $AGAIN in the sheet you mean (the window this form was opened from shows another sheet now)"
+  set INHAND "not placing: put down what is in hand in the window in front, or press Esc there, then $AGAIN in the sheet you mean"
+  set HELD   "not placing: let the command under way in the window this form was opened from end, then $AGAIN there"
+  set BUSY   "not placing: let the command under way in the window in front end, then $AGAIN in the sheet you mean"
+
+  # ── N: one window, as before ──
+  set one {}
+  foreach pc {1 0} {
+    set ::persistent_command $pc
+    t_reset 0
+    if {$pc} { trace_on }
+    into $WA
+    key_form
+    set c0 [cur]
+    to_form direct
+    typed "n1 n2"
+    set s1 [says] ; set h1 [hand $WA] ; set e1 [field]
+    set p1 [onto $WA .drw 150 -100]
+    click_here
+    set a1 [list [names $WA] [hand $WA] [field] [says] [sits_at $WA ${DEV}1 150 -100]]
+    onto $WA .drw 180 -100
+    click_here
+    set a2 [list [names $WA] [hand $WA] [field] [says] [sits_at $WA ${DEV}2 180 -100]]
+    click_here
+    set a3 [list [names $WA] [hand $WA] [winfo exists $FORM]]
+    lappend one [list $c0 $s1 $h1 $e1 $p1 $a1 $a2 $a3]
+    if {$pc} {
+      to_form direct
+      typed "n3"
+      onto $WA .drw 160 -100
+      key F3
+      set f1 [list [hand $WA] [winfo exists $FORM] [names $WA]]
+      key Escape
+      set f2 [list [winfo exists $FORM] [hand $WA] [names $WA]]
+      click_here
+      set f3 [hand $WA]
+      set tw [trace_twice]
+    }
+  }
+  check "N1$T-2399 $WHAT, ONE WINDOW, AS BEFORE: the key in the sheet, two names typed: the first is in hand there and the form says its line; one click on the wire puts it down where the pointer is, the form's list is one name shorter and the next name is in hand; a second click puts that one down and the form says that all are placed; a third click arms nothing (the form's window; its line; in hand; the list; the pointer; after one click: devices, in hand, the list, the line, put down at the pointer; after two; after three: devices, in hand, the form)" \
+    [lindex $one 0] [list $WA [line n1 $Q] 1 {n1 n2} {150 -100} [list $D12 1 n2 [line n2 {}] 1] [list $D12 0 {} [all_placed] 1] [list $D12 0 1]]
+  check "N2$T-2399 $WHAT, ONE WINDOW, AS BEFORE: with a name in hand, F3 typed in the sheet changes nothing (this form is the command's own form), and Escape typed in the sheet ends the placing and closes the form; what was put down stays, the one in hand is gone, and a click afterwards arms nothing (after F3: in hand, the form, devices; after Escape: the form, in hand, devices; in hand after a click)" \
+    [list $f1 $f2 $f3] [list [list 1 1 "$D12 ${DEV}3"] [list 0 0 $D12] 0]
+  check "N3$T-2399 $WHAT, ONE WINDOW, AS BEFORE: with `persistent_command` off every answer of row N1 is the same" [expr {[lindex $one 1] eq [lindex $one 0]}] 1
+  check "N4$T-2399 no engine line of a gesture armed twice in these rows" $tw 0
+  set ::persistent_command 1
+
+  # ── A: two windows, a real pointer ──
+  t_reset
+  trace_on
+  into $WA
+  set c0 [cur]
+  key_form
+  to_form $WB
+  set u1 [under] ; set c1 [cur]
+  typed "n1 n2"
+  set s1 [says] ; set c2 [cur]
+  set h1 [list [hand $WA] [hand $WB]]
+  check "A1$T-2399 $WHAT, A REAL POINTER: the key in the main window, the pointer across the other window's sheet to the form (that window is the current one then), two names typed: the first is in hand in the window of the KEY and none in the window that was crossed; the form's line names the sheet it waits in; the window in front is the current one again and holds nothing new (current at the key; the form up; under the pointer on the way; current then; the line; current after; in hand in the window of the key, in the other; the other's devices)" \
+    [list $c0 [winfo exists $FORM] [expr {[winfo toplevel $u1] eq $FORM}] $c1 $s1 $c2 $h1 [names $WB]] \
+    [list $WA 1 1 $WB [line n1 $Q sheetA.sch] $WB {1 0} RB]
+  back_into $WA
+  set c3 [cur]
+  onto $WA .drw 150 -100
+  click_here
+  set g1 [list [names $WA] [names $WB] [list [hand $WA] [hand $WB]] [field] [says] [sits_at $WA ${DEV}1 150 -100]]
+  onto $WA .drw 180 -100
+  click_here
+  set g2 [list [names $WA] [names $WB] [list [hand $WA] [hand $WB]] [field] [says]]
+  check "A2$T-2399 $WHAT, THE POINTER BACK IN THE WINDOW OF THE KEY, TWO CLICKS on its wire: the first name is put down there, where the pointer is, and the second is in hand there; the second click puts that one down and the form says that all are placed; the other window holds nothing new and nothing in hand (current; after one click: devices of the window of the key, of the other, in hand, the list, the line, put down at the pointer; after two)" \
+    [list $c3 $g1 $g2] [list $WA [list $D12 RB {1 0} n2 [line n2 {}] 1] [list $D12 RB {0 0} {} [all_placed]]]
+  check "A3$T-2399 the engine wrote no line of a gesture armed while another one was still armed" [trace_twice] 0
+
+  # Escape typed in the FORM after the pointer crossed the other window again
+  trace_on
+  lassign [centre $WB] bx by
+  lassign [winfo pointerxy .] x0 y0
+  walk_to $x0 700 ; walk_to $bx 700 ; walk_to $bx $by
+  to_form direct
+  typed "n3"
+  set h0 [list [cur] [hand $WA] [hand $WB]]
+  focus -force $FORM.f.ename ; update
+  event generate $FORM.f.ename <KeyPress-Escape> ; update ; after 100 ; update
+  check "A4$T-2399 $WHAT, ESCAPE TYPED IN THE FORM, the other window crossed on the way: the form closes and the name it had in hand in the window of the key is given up; nothing is in hand anywhere and what was put down stays (before: current, in hand in the window of the key, in the other; the form; in hand; devices)" \
+    [list $h0 [winfo exists $FORM] [list [hand $WA] [hand $WB]] [names $WA] [names $WB]] [list [list $WB 1 0] 0 {0 0} $D12 RB]
+  set wasB [rfile $FB]
+  go $WA ; xschem save ; go $WB ; xschem save
+  # (the devices of the first file but its own resistor)
+  set newA -1 ; foreach l [split [rfile $FA] \n] { if {[string match "C \{*" $l]} { incr newA } }
+  check "A5$T-2399 $WHAT, THE FILES AFTER A SAVE of both sheets: the sheet of the key holds the two that were put down, and the other sheet's file is what it was, byte for byte (new devices in the first file; the second file unchanged; an engine line of a gesture armed twice)" \
+    [list $newA [expr {[rfile $FB] eq $wasB}] [trace_twice]] {2 1 0}
+
+  # the form's `Close` button with a name in hand in the window of the key
+  t_reset
+  into $WA
+  key_form
+  to_form $WB
+  typed "n1"
+  set h0 [list [cur] [hand $WA] [hand $WB]]
+  catch {$FORM.b.close invoke} ; update
+  check "A8$T-2399 $WHAT, THE FORM'S `Close` BUTTON, the other window crossed on the way: the form goes and the name it had in hand in the window of the key is given up; nothing is in hand anywhere and the window in front is still the current one (before: current, in hand in the window of the key, in the other; after: the form, current, in hand, devices of the window of the key)" \
+    [list $h0 [winfo exists $FORM] [cur] [list [hand $WA] [hand $WB]] [names $WA]] [list [list $WB 1 0] 0 $WB {0 0} RA]
+
+  # ── B: the form opened in the other window and used there ──
+  t_reset
+  trace_on
+  set esc0 [bind $WB <Key-Escape>]
+  into $WB
+  key_form
+  set c0 [cur]
+  to_form direct
+  typed "n1 n2"
+  set s1 [says] ; set h1 [list [hand $WA] [hand $WB]]
+  onto $WB $WB 150 -100
+  click_here
+  set n1 [list [names $WB] [hand $WB] [field] [says]]
+  onto $WB $WB 180 -100
+  click_here
+  check "B1$T-2399 $WHAT, OPENED IN A WINDOW OF ITS OWN AND USED THERE: the first name is in hand in that window, the form says its line; one click puts it down, THE FORM'S LIST IS ONE NAME SHORTER AND THE NEXT NAME IS IN HAND, as in the main window, and a second click puts that one down too; the main window holds nothing new and nothing in hand (the form's window; its line; in hand main, other; after one click: devices, in hand, the list, the line; after two; the main window's devices; in hand there)" \
+    [list $c0 $s1 $h1 $n1 [list [names $WB] [hand $WB] [field] [says]] [names $WA] [hand $WA]] \
+    [list $WB [line n1 $Q] {0 1} [list "RB ${DEV}1 ${DEV}2" 1 n2 [line n2 {}]] [list "RB ${DEV}1 ${DEV}2" 0 {} [all_placed]] RA 0]
+  to_form direct
+  typed "n3"
+  onto $WB $WB 160 -100
+  set h0 [hand $WB]
+  key Escape
+  set e1 [list [winfo exists $FORM] [hand $WB] [names $WB]]
+  click_here
+  check "B2$T-2399 $WHAT, ESCAPE TYPED IN THAT WINDOW'S SHEET with a name in hand ends the placing and closes the form, as in the main window; a click afterwards arms nothing, and the sheet's Escape is what it was before the form (in hand before; the form, in hand, devices; in hand after a click; the binding as before; an engine line of a gesture armed twice)" \
+    [list $h0 $e1 [hand $WB] [expr {[bind $WB <Key-Escape>] eq $esc0}] [trace_twice]] [list 1 [list 0 0 "RB ${DEV}1 ${DEV}2"] 0 1 0]
+
+  t_reset
+  trace_on
+  into $WA
+  key_form
+  to_form round
+  typed "n1 n2"
+  set h0 [list [hand $WA] [hand $WB]]
+  back_into $WB
+  key_form
+  set c1 [cur]
+  set h1 [list [hand $WA] [hand $WB]] ; set s1 [says]
+  onto $WB $WB 150 -100
+  click_here
+  set n1 [list [names $WA] [names $WB]] ; set h2 [list [hand $WA] [hand $WB]]
+  back_into $WA
+  click_here
+  check "B3$T-2399 $WHAT, THE FORM OPENED AGAIN FROM ANOTHER WINDOW MOVES THERE (the way out every sentence names): opened from the main window, then the key in the other window: what the form held in hand in the main window is given up and the name is in hand in the window of the second key; a click there puts it down and arms the next; a click in the main window then puts nothing down and arms nothing (in hand after the first key; current at the second; in hand after it; the line; devices after a click; in hand; the main window after a click there; an engine line of a gesture armed twice)" \
+    [list $h0 $c1 $h1 $s1 $n1 $h2 [list [names $WA] [hand $WA]] [trace_twice]] [list {1 0} $WB {0 1} [line n1 $Q] [list RA "RB ${DEV}1 ${DEV}2"] {0 1} {RA 0} 0]
+
+  t_reset
+  into $WB
+  key_form
+  to_form direct
+  typed "n1 n2"
+  set h0 [list [hand $WA] [hand $WB]] ; set s0 [says]
+  back_into $WA
+  onto $WA .drw 150 -100
+  set sw [t_switches click_here]
+  set h1 [list [hand $WA] [hand $WB] [names $WA] [field] [expr {[says] eq $s0}] $sw]
+  back_into $WB
+  onto $WB $WB 150 -100
+  click_here
+  check "B4$T-2399 $WHAT, A CLICK IN A WINDOW THE FORM WAS NOT OPENED FROM IS NO DROP OF ITS NAME: the form opened in the other window, a name in hand there: a click on the main window's wire puts nothing down, takes no name off the form's list, leaves the form's line as it was, and the form's window is not made current for it, not even for a moment; the name is still in hand in the form's window, and a click on that window's wire then puts it down and arms the next (in hand main, other; after a click in the main window: in hand, its devices, the list, the line as before, windows made current by a command during the click; after a click in the form's window: its devices, in hand, the list, the main window's devices)" \
+    [list $h0 $h1 [list [names $WB] [hand $WB] [field] [names $WA]]] [list {0 1} [list 0 1 RA {n1 n2} 1 0] [list "RB ${DEV}1 ${DEV}2" 1 n2 RA]]
+
+  # ── R: nothing armed, one sentence ──
+  t_reset
+  into $WB
+  key_form
+  to_form direct
+  typed "n1"
+  set h0 [list [hand $WA] [hand $WB]]
+  catch { go $WB ; xschem abort_operation ; xschem set_modify 0 ; xschem new_schematic destroy $WB {} ; update }
+  set gone [expr {$WB ni [ctxs]}]
+  into $WA
+  to_form round
+  typed "n1 n2"
+  set r1 [list [says] [hand $WA] [set ::${NS}::armed]]
+  back_into $WA
+  onto $WA .drw 150 -100
+  click_here
+  set r2 [list [says] [hand $WA] [names $WA] [field]]
+  key_form
+  set r3 [list [says] [hand $WA]]
+  check "R1$T-2399 $WHAT, THE WINDOW OF THE KEY IS CLOSED while the form is up: names typed arm nothing in the window that is left, and the form says one sentence that names the way out; a click in the window that is left puts nothing down and takes no name off the list; the way out (the key in the sheet that is meant) arms there (in hand before; the window closed; the sentence, in hand, armed; after a click: the sentence, in hand, devices, the list; after the key: the line, in hand)" \
+    [list $h0 $gone $r1 $r2 $r3] [list {0 1} 1 [list $GONE 0 0] [list $GONE 0 RA {n1 n2}] [list [line n1 $Q] 1]]
+  # the sentence where the menu shows no key for the form: the menu's entry is named
+  t_reset
+  into $WB
+  key_form
+  catch { go $WB ; xschem abort_operation ; xschem set_modify 0 ; xschem new_schematic destroy $WB {} ; update }
+  set mk [menu_key $MENU {}]
+  go $WA
+  typed "n1"
+  set s0 [says]
+  menu_key $MENU $mk
+  check "R6$T-2399 $WHAT, THE WAY OUT IS NAMED AS IT CAN BE TAKEN: where the menu shows no key for the form, the sentence names the menu's entry" \
+    $s0 "not placing: use Symbol > $MENU in the sheet you mean (the window this form was opened from is closed)"
+
+  t_reset 0
+  go $WA
+  xschem new_schematic create {} $FC ; update
+  set WC [cur]
+  if {$WC eq $WA || ![is_tab $WC]} {
+    puts "skip: R2$T-2399 R7$T-2399 S1$T-2399 T1$T-2399 T2$T-2399 another tab in front of the tab of the key; the form opened in a tab and used there; a tab of the main window and a window of its own (the tabs are off here)"
+  } else {
+    xschem zoom_full ; update
+    go $WA ; update
+    into .drw
+    key_form
+    to_form direct
+    typed "n1 n2"
+    set h0 [list [hand $WA] [hand $WC]]
+    go $WC ; update
+    set q1 [tab_queue LIST]
+    trace_on
+    into .drw
+    click_here
+    set qa [tab_queue LIST] ; set ca [cur] ; set fa [front]
+    set r1 [list [says] [hand $WA] [hand $WC] [names $WC] $ca $fa [expr {$qa eq $q1}] [field]]
+    to_form direct
+    typed "n1 n2"
+    set ca [cur] ; set fa [front]
+    set r2 [list [says] [hand $WA] [hand $WC] $ca $fa]
+    # and the way out the sentence names: the key in the tab that is meant
+    into .drw
+    key_form
+    set r3 [list [says] [hand $WA] [hand $WC]]
+    check "R2$T-2399 $WHAT, ANOTHER TAB IN FRONT OF THE TAB OF THE KEY: a click in the tab that is in front puts nothing down there and takes no name off the list, the name the form left in hand in the tab of the key is given up, and the form says one sentence; the tab in front stays in front and current and the order of the tabs is as it was; names typed say the same; and the way out the sentence names (the key in the tab that is meant) makes that tab the form's: the name is in hand in the tab of the second key (in hand before; after a click in the other tab: the sentence, in hand, its devices, current, in front, the order, the list; after the names; after the key: the line, in hand first tab, this tab; an engine line of a gesture armed twice)" \
+      [list $h0 $r1 $r2 $r3 [trace_twice]] \
+      [list {1 0} [list $OTHER 0 0 RC $WC $WC 1 {n1 n2}] [list $OTHER 0 0 $WC $WC] [list [line n1 $Q] 0 1] 0]
+    catch {destroy $FORM} ; update
+    go $WC ; xschem abort_operation ; xschem set_modify 0 ; xschem load $FC ; update ; xschem zoom_full ; update
+    go $WA ; xschem abort_operation ; xschem set_modify 0 ; xschem load $FA ; update ; xschem zoom_full ; update
+
+    # Escape typed in the tab in front while the form holds a name in hand in the tab of the key
+    go $WA ; update
+    into .drw
+    key_form
+    to_form direct
+    typed "n1"
+    set h0 [list [hand $WA] [hand $WC]]
+    go $WC ; update
+    into .drw
+    key Escape
+    set ca [cur] ; set fa [front]
+    check "R7$T-2399 $WHAT, ESCAPE TYPED IN ANOTHER TAB while the form holds a name in hand in the tab of the key: the form closes, as before, and the name in the tab that is not in front is given up; the tab in front stays in front and current (in hand before; the form; current; in front; in hand after)" \
+      [list $h0 [winfo exists $FORM] $ca $fa [list [hand $WA] [hand $WC]]] [list {1 0} 0 $WC $WC {0 0}]
+    catch {destroy $FORM} ; update
+    go $WA ; xschem abort_operation ; xschem set_modify 0 ; xschem load $FA ; update
+
+    # the first tab closed while the form of the second tab is up: the sheet of the key is given
+    # the first tab's name, and the form finds it by its number
+    go $WC ; update
+    into .drw
+    key_form
+    set n0 {} ; catch {set n0 [set ::${NS}::place]}
+    go $WA ; update
+    xschem set_modify 0
+    close_schematic_entry ; update
+    set left {} ; foreach e [xschem windows] { lappend left [list [lindex $e 0] [file tail [lindex $e 4]] [expr {[lindex $e 5] eq $n0}]] }
+    to_form direct
+    typed "n1"
+    set s1 [list [says] [sheet] [expr {([xschem get ui_state] & 16384) != 0}]]
+    catch {destroy $FORM} ; update
+    check "S1$T-2399 $WHAT, THE FIRST TAB CLOSED WHILE THE FORM OF THE SECOND TAB IS UP (File > Close schematic in the first tab): the sheet of the key is the one that is left, under the first tab's name and with the number the form noted; a name typed is in hand in it (what is left: name, sheet, the noted number; the line, the sheet, in hand)" \
+      [list $left $s1] [list [list [list $WA sheetC.sch 1]] [list [line n1 {}] sheetC.sch 1]]
+    xschem abort_operation ; xschem set_modify 0 ; xschem load $FA ; update ; xschem zoom_full ; update
+    xschem new_schematic create {} $FC ; update
+    set WC [cur]
+    xschem zoom_full ; update
+
+    # tabs in one window: opened in a tab and used in that tab
+    go $WC ; update
+    into .drw
+    key_form
+    set c0 [cur]
+    to_form direct
+    typed "n1 n2"
+    set s1 [says] ; set h1 [list [hand $WA] [hand $WC]]
+    onto $WC .drw 150 -100
+    click_here
+    check "T1$T-2399 $WHAT, TABS IN ONE WINDOW, AS BEFORE: the key in the tab in front, two names typed, one click on the wire: the first name is put down in that tab and the next is in hand there; the other tab holds nothing new and nothing in hand (the form's tab; its line; in hand first tab, this tab; devices; in hand; the list; the first tab's)" \
+      [list $c0 $s1 $h1 [names $WC] [list [hand $WA] [hand $WC]] [field] [names $WA]] [list $WC [line n1 $Q] {0 1} "RC ${DEV}1 ${DEV}2" {0 1} n2 RA]
+    key Escape
+    catch {destroy $FORM} ; update
+    go $WC ; xschem abort_operation ; xschem set_modify 0 ; xschem load $FC ; update ; xschem zoom_full ; update
+
+    # the user's way: tabs in the main window AND a window of its own beside it
+    xschem new_schematic create_window {} $FB ; update
+    set WB {} ; foreach w [ctxs] { if {$w ni [list $WA $WC]} { set WB $w } }
+    set TB [winfo toplevel $WB]
+    lay $TB 560x500+600+60 ; raise $TB ; update ; after 200 ; update
+    in_win $WB {xschem zoom_full} ; update
+    go $WC ; update
+    trace_on
+    into .drw
+    key_form
+    set c0 [cur]
+    to_form $WB
+    set c1 [cur]
+    typed "n1 n2"
+    set s1 [says] ; set c2 [cur] ; set f2 [front]
+    set h1 [list [hand $WA] [hand $WC] [hand $WB]]
+    back_into .drw
+    onto $WC .drw 150 -100
+    click_here
+    check "T2$T-2399 $WHAT, TABS IN THE MAIN WINDOW AND A WINDOW OF ITS OWN BESIDE IT: the key in the second tab, the pointer across the other window to the form, two names typed: the first is in hand in the tab of the key, which is still the tab in front; one click there puts it down and arms the next; the first tab and the other window hold nothing new and nothing in hand (the tab of the key; current on the way; the line; current after; in front; in hand first tab, tab of the key, other window; after the click: devices of the three; in hand; an engine line of a gesture armed twice)" \
+      [list $c0 $c1 $s1 $c2 $f2 $h1 [list [names $WA] [names $WC] [names $WB]] [list [hand $WA] [hand $WC] [hand $WB]] [trace_twice]] \
+      [list $WC $WB [line n1 $Q sheetC.sch] $WB $WC {0 1 0} [list RA "RC ${DEV}1 ${DEV}2" RB] {0 1 0} 0]
+  }
+
+  t_reset
+  into $WA
+  key_form
+  to_form $WB
+  set c0 [cur]
+  xschem set semaphore 1
+  typed "n1 n2"
+  set s1 [says] ; set c1 [cur] ; set m1 [xschem get semaphore]
+  xschem set semaphore 0
+  set h1 [list [hand $WA] [hand $WB]]
+  back_into $WA
+  key_form
+  check "R3$T-2399 $WHAT, A COMMAND UNDER WAY IN THE WINDOW IN FRONT (it cannot be left): nothing is armed anywhere, the form says one sentence, and the window in front stays current and as busy as it was; the way out as it is written (the command ended, the key in the sheet that is meant) arms the name there (current; the sentence; current after; its count; in hand; then the line and in hand)" \
+    [list $c0 $s1 $c1 $m1 $h1 [list [says] [hand $WA] [hand $WB]]] [list $WB $BUSY $WB 1 {0 0} [list [line n1 $Q] 1 0]]
+
+  t_reset
+  into $WA
+  key_form
+  go $WA
+  xschem set semaphore 1
+  xschem new_schematic create_window {} $FD ; update
+  set WD [cur]
+  typed "n1 n2"
+  set s1 [says] ; set c1 [cur] ; set m1 [xschem get semaphore $WA]
+  go $WA ; xschem set semaphore 0
+  go $WD
+  set h1 [list [hand $WA] [hand $WD]]
+  catch { go $WD ; xschem abort_operation ; xschem set_modify 0 ; xschem new_schematic destroy $WD {} ; update }
+  into $WA
+  key_form
+  check "R4$T-2399 $WHAT, A COMMAND UNDER WAY IN THE WINDOW OF THE KEY while another window is current (a window was made meanwhile): the window of the key is not gone to, nothing is armed, one sentence; the new window stays current and the window of the key as busy as it was; the way out as it is written (the command ended, the key there) arms the name (a new window; the sentence; current; the count of the window of the key; in hand; then the line and in hand)" \
+    [list [expr {$WD ni [list $WA $WB]}] $s1 [expr {$c1 eq $WD}] $m1 $h1 [list [says] [hand $WA]]] [list 1 $HELD 1 1 {0 0} [list [line n1 $Q] 1]]
+
+  t_reset
+  trace_on
+  into $WA
+  key_form
+  go $WB
+  xschem select_all
+  xschem move_objects start 100 -70
+  set u0 [expr {([xschem get ui_state] & 32) != 0}]
+  typed "n1 n2"
+  set s1 [says] ; set u1 [expr {([xschem get ui_state] & 32) != 0}] ; set c1 [cur]
+  xschem abort_operation
+  set h1 [list [hand $WA] [hand $WB]]
+  back_into $WA
+  key_form
+  check "R5$T-2399 $WHAT, A MOVE IN HAND IN THE WINDOW IN FRONT (the engine keeps one record of a gesture under way for the whole program): nothing is armed in the window of the key, the move is still in hand, one sentence; the way out as it is written (the move given up there, the key in the sheet that is meant) arms the name; no engine line of a gesture armed twice (a move in hand; the sentence; still in hand; current; a name in hand; then the line and in hand; the engine's line)" \
+    [list $u0 $s1 $u1 $c1 $h1 [list [says] [hand $WA] [hand $WB]] [trace_twice]] [list 1 $INHAND 1 $WB {0 0} [list [line n1 $Q] 1 0] 0]
+
+  # ── L: the session log ──
+  t_reset
+  if {$LOG eq {} || ![file exists $LOG]} {
+    puts "skip: L1$T-2399 the lines of a placement in the session log are the same whether the pointer crossed another window or not, and none is a line of a switch (no session log: run with --logdir)"
+  } else {
+    set got {}
+    foreach how {round cross} {
+      t_reset
+      into $WA
+      log_mark
+      key_form
+      if {$how eq {cross}} { to_form $WB } else { to_form round }
+      set c1 [cur]
+      typed "n1"
+      back_into $WA
+      onto $WA .drw 150 -100
+      click_here
+      key Escape
+      lappend got [list [expr {$c1 eq ($how eq {cross} ? $WB : $WA)}] [names $WA] [log_new]]
+    }
+    lassign $got g1 g2
+    set sw 0 ; foreach l [lindex $g2 2] { if {[string match {*new_schematic switch*} $l]} { incr sw } }
+    set named 0 ; foreach l [lindex $g2 2] { if {[string match {*n1*} $l]} { incr named } }
+    check "L1$T-2399 $WHAT, THE SESSION LOG: the key in the main window, a name typed, one click on the wire there, Escape: the lines are the same whether the pointer went round the other window or across it, a line names what was put down, and none is a line of a switch to another window (the window crossed was current on the way: round 0, across 1; the devices; the same lines; a line with the name; lines of a switch)" \
+      [list [lindex $g1 0] [lindex $g2 0] [lindex $g1 1] [lindex $g2 1] [expr {[lindex $g1 2] eq [lindex $g2 2]}] [expr {$named >= 1}] $sw] [list 1 1 "RA ${DEV}1" "RA ${DEV}1" 1 1 0]
+  }
+}
+
+# ── V: the Add Pin form asked in a SYMBOL sheet, the other window showing a schematic ──
+set K p ; set FORM .addpin ; set NS addpin
+t_reset
+set FSYM [file join $FX cell.sym]
+wfile $FSYM "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {type=subcircuit\nformat=\"@name @pinlist @symname\"\ntemplate=\"name=X1\"}\nV {}\nS {}\nF {}\nE {}\nL 4 -40 -20 40 -20 {}\nL 4 -40 20 40 20 {}"
+go $WA ; xschem load $FSYM ; update ; xschem zoom_full ; update
+trace_on
+into $WA
+key_form
+to_form $WB
+set c1 [cur]
+typed "q1"
+set v1 [list $c1 [hand $WA] [hand $WB] [in_win $WA {xschem get rects 5}] [names $WB] [says]]
+back_into $WA
+click_here
+check "V1p-2399 ADD PIN ASKED IN A SYMBOL SHEET, the pointer across a window that shows a schematic: the pin in hand is a pin of the SYMBOL, in the window of the key (the view that picks the kind of pin is that window's), and the schematic gets no pin device; one click in the symbol sheet puts the pin down (current on the way, in hand in the window of the key, in the other, pins of the symbol, the schematic's devices, the line; after the click: pins, in hand, the schematic's devices, the line; an engine line of a gesture armed twice)" \
+  [list $v1 [list [in_win $WA {xschem get rects 5}] [hand $WA] [hand $WB] [names $WB] [says]] [trace_twice]] \
+  [list [list $WB 1 0 1 RB [line q1 {} cell.sym]] [list 1 0 0 RB [all_placed]] 0]
+catch {destroy .addpin} ; update
+go $WA ; xschem abort_operation ; xschem set_modify 0
+
+t_reset 0
+t_finish

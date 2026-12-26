@@ -3747,6 +3747,29 @@ on the socket was empty too.
   `ciform::legacy`; the call is made for the window the form was opened from now, so the
   row holds the call itself with no symbol named. A row that pins a whole body pins every
   later change of it: pin the least text that proves the point.
+* **A form's key of the engine's own table runs the form's door in the middle of that key's
+  command (issue 2399).** The Add Wire Label form (`l`) and the Add Pin form (`p`) are
+  opened by keys of the engine's table: while their door runs, the window of the key
+  cannot be left, and a quiet switch away from it does not arrive. The Create Instance form
+  of the Cadence key file is opened by a Tk binding and knows no such moment. A row that
+  asks a form again from another window presses the form's REAL key: a call of the door
+  from the suite's own script would have passed with the name still in hand in the window
+  before. The cure for such a door: do nothing now, and run again from `after idle`.
+* **A press on an OBJECT in one window while a thing is in hand in another** arms the
+  engine's one record again (a `leaked-armed` line of `xschem fluid_trace`); a press on an
+  empty place does not. A row that counts that line says where it clicks, and a row about
+  "a click elsewhere arms nothing" clicks an empty place.
+* **The forms' older headless rows call `arm` and `after_drop` with `winfo` stood in for
+  and no `bind` at all** (`test_add_wire_label` W3 to W11, `test_sch_add_pin`). Code added
+  to those procs must not reach a Tk command there: the new calls return before `bind`
+  where the place's drawing area is the main canvas. Run the forms' own suites with
+  `--nogui` after any change of those procs.
+* **The pointer onto a point of a sheet**: the screen place is `(x + xorigin) / zoom` of that
+  window's own `xorigin`, `yorigin` and `zoom` (read by a visit), from the drawing area's
+  corner; `xschem zoom_full` after every load, so that the wire is inside the window. The
+  answer to check is `xschem get mousex_snap` and `mousey_snap` of that window.
+* **A mutant's old text is handed over as a braced word**, so its braces must pair: take a
+  piece of the line that has none (`eq {busy} && $later ne {}`, not the whole `if`).
 
 ### Pixels of small letters, a helper's name, and where a form stands (issue 2389)
 

@@ -17940,6 +17940,10 @@ namespace eval addpin {
   # ::overbar_default (overbar_first); after that it is the last tick this form saw.
   variable overbar        0
   variable overbar_seen   0
+  # issue 2399: the tab or window the form was opened from, by its own number (formplace::note),
+  # and what the own canvas of that window had for Escape before the form took it
+  variable place          {}
+  variable esc_was        {}
 }
 
 ## issue 2389: THE OVERBAR. A wire label or a pin whose instance carries overbar=true shows a
@@ -17977,6 +17981,30 @@ proc addpin::placing {} { return [expr {[xschem get ui_state] & 16384}] }
 # E1 compare, so a stale value silently suppressed the pause.
 proc addpin::drops {} { return [xschem get sympin_drops_pin] }
 proc addpin::abort_if_placing {} { if {[addpin::placing]} { catch {xschem abort_operation} } }
+# Issue 2399: THE FORM PUTS THE PIN IN HAND IN THE TAB OR WINDOW IT WAS OPENED FROM (the rule,
+# its reason and the one way there and back of the three forms: formplace::visit, above
+# canvas_esc_release). addpin::where answers where that place is now; addpin::abort_in_place
+# gives up there what the form holds in hand; addpin::not_placed is a pin that was not put in
+# hand: nothing is armed anywhere and the status line says the one sentence that names the way
+# out (the place closed; a tab with another tab in front; a window that could not be left or
+# gone to; a move in hand in the window in front).
+proc addpin::where {} { variable place ; return [formplace::where $place] }
+proc addpin::abort_in_place {} { formplace::give_up addpin }
+proc addpin::not_placed {why} {
+  variable armed ; variable last
+  formplace::give_up addpin
+  set armed 0 ; set last {}
+  addpin::status [formplace::sentence $why [formplace::again sym Symbol {Place symbol pin}]]
+  return
+}
+# the tab or window that asks is the form's place; asked again from another one, the form
+# moves there and arms anew
+proc addpin::note_place {{later {}}} {
+  variable last
+  set moved [formplace::note addpin $later]
+  if {$moved > 0} { set last {} }
+  return $moved
+}
 
 # map the human Direction label to the stored dir token (in/out/inout)
 proc addpin::dirtok {} {
@@ -18010,19 +18038,30 @@ proc addpin::place_verb {} {
 # Re-arm the next pin after each canvas drop, so placement continues until Esc. Appended
 # (+) to the canvas ButtonRelease so it runs AFTER xschem handled the drop; a no-op unless
 # a preview is armed and a drop just completed (mirror of ciform::after_drop).
+# Issue 2399: the hook is put on the own canvas of a window of its own as well (formplace::hook).
+# `w` is the canvas the release came through: a release in a window that is not the one the
+# form was opened from is no drop of its pin, takes no name off the list and arms nothing.
+# Whether the pin is still in hand, and the count of its drops, are read in the form's place.
 proc addpin::install_drop_hook {} {
   variable hook_installed
-  if {$hook_installed} return
-  if {![winfo exists .drw]} return
-  bind .drw <ButtonRelease> {+addpin::after_drop %b}
-  set hook_installed 1
+  if {!$hook_installed && [winfo exists .drw]} {
+    bind .drw <ButtonRelease> {+addpin::after_drop %b %W}
+    set hook_installed 1
+  }
+  formplace::hook [lindex [addpin::where] 2] {addpin::after_drop %b %W}
 }
-proc addpin::after_drop {b} {
+proc addpin::after_drop {b {w {}}} {
   variable armed; variable pending; variable current; variable name; variable drop_snap
   if {$b != 1} return             ;# only a LEFT-click drops (Ctrl+MMB must not count)
   if {!$armed} return
   if {![winfo exists .addpin]} { set armed 0; return }
-  if {[addpin::placing]} return   ;# preview still attached -> no drop happened
+  lassign [addpin::where] st win cv
+  if {$st ne {gone} && $w ne {} && $w ne $cv} return
+  if {$st ne {ok}} { return [addpin::not_placed $st] }
+  set did [formplace::visit $win {list [addpin::placing] [addpin::drops]}]
+  if {[lindex $did 0] ne {ok}} return
+  lassign [lindex $did 1] placing drops
+  if {$placing} return            ;# preview still attached -> no drop happened
   # issue 0122 E1: require a REAL PIN commit. If MY part of the drop count did not rise, this
   # ButtonRelease is not our pin drop. Two ways that happens, and both end here (issue 0246):
   #  - an unrelated canvas gesture (wire/move) abandoned the preview (placing cleared, armed ours);
@@ -18031,7 +18070,7 @@ proc addpin::after_drop {b} {
   # Either way do not consume a name: disarm and tell the user placement paused (E1-F2) -- editing
   # the name or reopening re-arms. Saying so is the point: the sibling's `-place` already tore this
   # form's preview down, so staying armed and silent was a lie about the gesture (0244/0267/0270).
-  if {[addpin::drops] == $drop_snap} {
+  if {$drops == $drop_snap} {
     set armed 0
     addpin::status "placement paused (another action took over) -- edit the name or reopen to resume"
     return
@@ -18064,31 +18103,57 @@ proc addpin::start_pass {} {
 # (nothing to place yet), aborting any attached one. `-place` re-issues are undo-safe (see the
 # C side), so calling this on every keystroke / dir change / Ctrl+MMB cycle is fine. The verb is
 # view-aware (add_sch_pin in a schematic, add_symbol_pin in a symbol view).
+# Issue 2399: all of it in the tab or window the form was opened from (addpin::where), which is
+# made current for the arming where another window is (formplace::visit): the view that picks
+# the verb, the pin in hand and the count of drops are that window's. Where that window is
+# closed, shows another sheet or could not be reached, nothing is armed anywhere and the status
+# line says so (addpin::not_placed). Armed from another window, the line names the sheet the pin
+# waits in.
 proc addpin::arm {} {
   variable current; variable armed; variable last; variable pending
   if {![winfo exists .addpin]} { set armed 0; return }
   if {[string trim $current] eq {}} {
+    addpin::abort_in_place
     set armed 0; set last {}
-    addpin::abort_if_placing
     addpin::status "type a Pin Name (space-separated for several), then move onto the canvas"
     return
   }
   set d [addpin::dirtok]
   variable overbar
-  # nothing changed AND a preview is still attached -> don't rebuild it (a non-editing key
-  # fired KeyRelease).
-  if {[list $current $d $overbar] eq $last && [addpin::placing]} return
+  lassign [addpin::where] st win
+  if {$st ne {ok}} { return [addpin::not_placed $st] }
+  set there [expr {[xschem get current_win_path] eq $win}]
+  set same [expr {[list $current $d $overbar] eq $last}]
+  set did [formplace::visit $win {
+    if {$same && [addpin::placing]} {
+      # nothing changed AND a preview is still attached -> don't rebuild it (a non-editing key
+      # fired KeyRelease).
+      set got kept
+    } else {
+      set ::pin_new_name $current
+      set ::pin_new_dir  $d
+      set ::pin_new_overbar [expr {$overbar ? 1 : 0}]   ;# issue 2389: written new at every arm
+      xschem [addpin::place_verb] -place ;# self-aborts the previous preview (no undo) and re-arms
+      set got [list armed [addpin::drops]]
+    }
+    set got
+  }]
+  if {[lindex $did 0] ne {ok}} { return [addpin::not_placed [lindex $did 0]] }
+  if {[lindex $did 1] eq {kept}} return
   set last [list $current $d $overbar]
-  set ::pin_new_name $current
-  set ::pin_new_dir  $d
-  set ::pin_new_overbar [expr {$overbar ? 1 : 0}]   ;# issue 2389: written new at every arm
-  xschem [addpin::place_verb] -place ;# self-aborts the previous preview (no undo) and re-arms
   set armed 1
   variable drop_snap
-  set drop_snap [addpin::drops]  ;# issue 0122 E1 / 0246: PIN witness baseline for THIS preview
+  set drop_snap [lindex $did 1 1]  ;# issue 0122 E1 / 0246: PIN witness baseline for THIS preview
+  # (the canvas of that window can be another one than at the key: a tab made a window of its own)
+  formplace::hook [lindex [addpin::where] 2] {addpin::after_drop %b %W}
+  formplace::grab_esc addpin
   set nleft [llength $pending]
   set more [expr {$nleft > 1 ? " (+[expr {$nleft-1}] queued)" : {}}]
-  addpin::status "placing '$current' ($d)$more -- click to place; Ctrl+MMB cycles type; Esc finishes"
+  if {$there} {
+    addpin::status "placing '$current' ($d)$more -- click to place; Ctrl+MMB cycles type; Esc finishes"
+  } else {
+    addpin::status "placing '$current' ($d)$more in '[formplace::sheet $win]' -- click there to place; Ctrl+MMB cycles type; Esc finishes"
+  }
 }
 
 # Name entry edited -> rebuild the queue. Direction combobox picked -> re-arm current with new dir.
@@ -18128,6 +18193,194 @@ proc addpin::cycle_type {} {
   }
 }
 
+## Issues 2378 and 2399: THE THREE FORMS THAT ASK A NAME FIRST PUT THEIR THING IN HAND IN THE
+## WINDOW THEY WERE OPENED FROM. Create Instance (ciform, create_instance.tcl), Add Wire Label
+## (addlabel) and Add Pin (addpin) are windows of their own, and every arming of each (a key
+## typed in a field, a drop that arms the next) called its placing command for whatever window
+## was current. The current window follows the pointer onto a drawing area: on its way from
+## the sheet where the key was pressed to the form the pointer crosses another window's sheet,
+## and the symbol, the label or the pin was then in hand THERE. None followed the pointer back
+## in the window of the key, the first click there put nothing down, and the label and pin
+## forms could take a name off their list for a drop that never was.
+## Each form notes at its opening the tab or window that asked (formplace::note), by its own
+## number: no other tab or window is ever given that number, and it stays with the sheet where
+## the close of the first tab gives a sheet another name (simulate_callback_own has the same
+## rule). Everything a form does to what is in hand (arm it, give it up, ask whether it is
+## still there) it does in that place, through formplace::visit: the ONE way there and back of
+## the three forms. A sheet loaded into that same tab or window, and a way down or up in it, is
+## still that place: a form goes on in what its window shows, as it always did with one window.
+namespace eval formplace {}
+## the number of the tab or window that is current ({} where the engine gives none)
+proc formplace::number {} {
+  set num {} ; catch {set num [xschem get window_number]}
+  return $num
+}
+## Where the place `place` (a number of formplace::number) is now, as a list of three:
+##   ok     <name> <canvas>   it is open and its window shows it
+##   other  <name> <canvas>   it is a tab of the main window and another tab is in front: the
+##                            window the form was opened from shows another sheet
+##   gone   {}     {}         it is closed
+## <canvas> is the drawing area its clicks and keys come through (the main canvas for a tab).
+## With no note (`place` empty: the form was never opened by its own door) the place is the
+## current window.
+proc formplace::where {place} {
+  set cur {} ; catch {set cur [xschem get current_win_path]}
+  set win {} ; set top .
+  catch {
+    foreach e [xschem windows] {
+      if {($place ne {} && [lindex $e 5] eq $place) || ($place eq {} && [lindex $e 0] eq $cur)} {
+        set win [lindex $e 0] ; set top [lindex $e 1]
+      }
+    }
+  }
+  if {$win eq {}} { return [list gone {} {}] }
+  if {$top ne {.}} { return [list ok $win $win] }
+  set front $win ; catch {set front [xschem get drw_front_win]}
+  return [list [expr {$front eq $win ? {ok} : {other}}] $win .drw]
+}
+## the name of the sheet the tab or window `win` shows, for a form's line
+proc formplace::sheet {win} {
+  set in {}
+  catch { foreach e [xschem windows] { if {[lindex $e 0] eq $win} { set in [file tail [lindex $e 4]] } } }
+  return $in
+}
+## `script` is carried out, at the caller's level, with the tab or window `win` current. Where
+## another one is current, `win` is made current by a switch that draws nothing and writes no
+## line into the session log, the answer of the switch is read from the window that IS current
+## afterwards, and then the window that was current is current again, with tabs the tab that
+## was in front in front again (simulate_callback_back: the way back of issue 2377, used as it
+## stands). Answers {ok <what the script answered>}, or one word where nothing was carried out:
+##   inhand  a move or a copy rides the pointer in the window that is current (a label or a pin
+##           of a form in hand there is one too). The engine keeps ONE record of a gesture
+##           under way for the whole program (fluid_gesture_arm(), move.c): a thing put in
+##           hand, or given up, in another window would take that record from the gesture that
+##           is under way
+##   held    `win` is in the middle of a command (a window that is cannot be left again)
+##   busy    the window that is current is in the middle of a command and could not be left
+proc formplace::visit {win script} {
+  set cur {} ; catch {set cur [xschem get current_win_path]}
+  if {$cur eq $win} { return [list ok [uplevel 1 $script]] }
+  if {[xschem get ui_state] & 96} { return inhand }
+  set held 1
+  catch {set held [expr {[xschem get semaphore $win] > 0}]}
+  if {$held} { return held }
+  set front {} ; set queue {}
+  catch {set front [xschem get drw_front_win]}
+  catch {set queue $::tctx::tab_queue}
+  catch {xschem new_schematic switch $win {} 0}
+  set now {} ; catch {set now [xschem get current_win_path]}
+  if {$now ne $win} { return busy }
+  set rc [catch {uplevel 1 $script} r o]
+  simulate_callback_back $win $front $cur $queue
+  if {$rc} { return -options $o $r }
+  return [list ok $r]
+}
+## The form of the namespace `ns` (its variables `place` and `armed`, its proc
+## `abort_if_placing`) is opened: the tab or window that is current is its place. Opened again
+## from another one (the way out every sentence of formplace::sentence names), the form moves
+## there: what it holds in hand in the place before is given up, and that place's own canvas
+## gets its Escape back. Answers 1 where the place moved, 0 where it is the same.
+## `later` is the form's own door as a script. The label and the pin form are asked by keys of
+## the engine's own table: their door then runs in the middle of that key's command, and the
+## window of the key cannot be left for the place before while it does (formplace::visit
+## answers busy). The thing in hand there must be given up BEFORE one is put in hand here (the
+## engine keeps one record of a gesture under way), so nothing is done now: `later` is run
+## once the key's command is over, and the answer is -1. With `later` empty (that second
+## run) the form moves at once, whatever the place before answers.
+proc formplace::note {ns {later {}}} {
+  upvar #0 ${ns}::place place
+  set num [formplace::number]
+  set moved [expr {$place ne {} && $place ne $num}]
+  if {$moved} {
+    if {[formplace::give_up $ns] eq {busy} && $later ne {}} {
+      after idle $later
+      return -1
+    }
+    formplace::release_esc $ns
+  }
+  set place $num
+  return $moved
+}
+## What the form `ns` holds in hand is given up where it put it: in its place. With that one
+## current this is the form's own abort_if_placing, as it always was. From another window it
+## is a visit, made only while the form has something armed (`armed`), and also to a tab that
+## is not in front: a thing the form left in hand there is given up, so that none waits in a
+## sheet nobody sees. Called BEFORE `armed` is cleared. Answers the word of formplace::visit
+## where the place could not be gone to (inhand, held, busy), else nothing.
+proc formplace::give_up {ns} {
+  upvar #0 ${ns}::place place ${ns}::armed armed
+  lassign [formplace::where $place] st win
+  if {$st eq {gone}} return
+  set cur {} ; catch {set cur [xschem get current_win_path]}
+  if {$cur eq $win} { ${ns}::abort_if_placing ; return }
+  if {!$armed} return
+  set did {}
+  catch {set did [formplace::visit $win [list ${ns}::abort_if_placing]]}
+  if {[lindex $did 0] in {inhand held busy}} { return [lindex $did 0] }
+  return
+}
+## How a form is asked again, for the sentences below: by the key the menu of the main window
+## shows for its entry `label` of the menu `menu` (`press l`), else by that entry itself, named
+## with its menu's title `title` (`use Symbol > Add Wire Label`)
+proc formplace::again {menu title label} {
+  set key {}
+  catch {
+    set m .menubar.$menu
+    for {set i 0} {$i <= [$m index end]} {incr i} {
+      if {[$m type $i] eq {command} && [$m entrycget $i -label] eq $label} { set key [$m entrycget $i -accelerator] }
+    }
+  }
+  if {$key ne {}} { return "press $key" }
+  return "use $title > $label"
+}
+## The one sentence of a thing that was not put in hand, for the form's status line. `why`:
+## gone, other (formplace::where), inhand, held, busy (formplace::visit). `again` is how the
+## form is asked again (`press i`): the way out the sentence names is the one that holds in
+## every case, the form asked again in the sheet that is meant, which makes that sheet's window
+## the one the form places in. (The way out stands before the reason: the status line is one
+## line, and a form made narrow by hand cuts its end.)
+proc formplace::sentence {why again} {
+  switch -exact -- $why {
+    gone    { return "not placing: $again in the sheet you mean (the window this form was opened from is closed)" }
+    other   { return "not placing: $again in the sheet you mean (the window this form was opened from shows another sheet now)" }
+    inhand  { return "not placing: put down what is in hand in the window in front, or press Esc there, then $again in the sheet you mean" }
+    held    { return "not placing: let the command under way in the window this form was opened from end, then $again there" }
+    default { return "not placing: let the command under way in the window in front end, then $again in the sheet you mean" }
+  }
+}
+## A form's hook of the button's release (`script`) on the own drawing area `cv` of a window
+## of its own. The hook of the main canvas is never copied to a canvas made later (a new
+## canvas keeps its own binding of the release), so in a window of its own a form put ONE
+## thing in hand and armed no next one after the drop.
+proc formplace::hook {cv script} {
+  if {$cv eq {} || $cv eq {.drw} || ![winfo exists $cv]} return
+  if {[string first $script [bind $cv <ButtonRelease>]] < 0} { bind $cv <ButtonRelease> +$script }
+}
+## The Escape of the form `ns` (its toplevel .<ns>, its proc canvas_escape, its variable
+## esc_was) on the own drawing area of its place, the same total script the form has on the
+## main canvas: there Escape gave up the thing in hand and left the form up. What that canvas
+## had for Escape is kept ({canvas script} in esc_was) and put back when the form goes or
+## moves to another window (formplace::release_esc), unless something else took the key
+## meanwhile.
+proc formplace::grab_esc {ns} {
+  upvar #0 ${ns}::place place ${ns}::esc_was esc_was
+  set cv [lindex [formplace::where $place] 2]
+  if {$cv eq {} || $cv eq {.drw} || ![winfo exists $cv]} return
+  set mine "if {\[winfo exists .$ns\]} {${ns}::canvas_escape} else {xschem escape}; break"
+  set has [bind $cv <Key-Escape>]
+  if {$has eq $mine} return
+  if {[lindex $esc_was 0] ne $cv} { formplace::release_esc $ns }
+  set esc_was [list $cv $has]
+  bind $cv <Key-Escape> $mine
+}
+proc formplace::release_esc {ns} {
+  upvar #0 ${ns}::esc_was esc_was
+  lassign $esc_was cv was
+  set esc_was {}
+  if {$cv eq {} || ![winfo exists $cv]} return
+  if {[string first ${ns}::canvas_escape [bind $cv <Key-Escape>]] >= 0} { bind $cv <Key-Escape> $was }
+}
+
 # issue 0122 E2 / 0245: THREE modeless placement forms (.addpin, .addlabel, .ciform) share the
 # single `.drw <Key-Escape>` slot. canvas_esc_release is the one owner-handoff: the dying form
 # names itself and the slot goes to the first surviving sibling, or is cleared if there is none.
@@ -18151,20 +18404,20 @@ proc canvas_esc_release {self} {
 # gone -> straight to the C Escape terminal. The else arm matters because a grab can outlive its
 # form -- clone_canvas_bindings copies a live grab onto every newly created canvas and release_esc
 # only ever unbinds `.drw` (0122-F3) -- and a stale grab with an empty else swallows Escape forever.
-# SCOPE (0122-F3): like the whole form mechanism (the `.drw <ButtonRelease>` drop hook in
-# install_drop_hook), this targets the MAIN window canvas `.drw` only -- not a detached window
-# / non-first tab (`.xN.drw`). Pre-existing single-canvas assumption. (The sibling ciform puts
-# its hook and its Escape on the own canvas of a window of its own as well: issue 2378.)
+# SCOPE (0122-F3): this slot is the MAIN window canvas `.drw`. In a window of its own
+# (`.xN.drw`) each of the three forms puts its release hook and its Escape on that window's own
+# canvas as well (formplace::hook, formplace::grab_esc: issues 2378 and 2399).
 proc addpin::grab_esc {} {
   bind .drw <Key-Escape> {if {[winfo exists .addpin]} {addpin::canvas_escape} else {xschem escape}; break}
+  formplace::grab_esc addpin
 }
 proc addpin::release_esc {} { canvas_esc_release .addpin }
 
 # Esc / Close: end placement and dismiss the form.
 proc addpin::escape {} {
   variable armed
+  addpin::abort_in_place   ;# issue 2399: in the tab or window the form was opened from
   set armed 0
-  addpin::abort_if_placing
   catch {destroy .addpin}
 }
 # The CANVAS Escape (issue 0245). Everything ::escape does, and THEN the C Escape terminal that
@@ -18183,10 +18436,12 @@ proc addpin::canvas_escape {} {
 # Form destroyed by any means: abort an armed preview and hand canvas-Esc back to the sibling form.
 # Also wipe the Pin Name so a NEW invocation opens blank (never retains the previous names).
 proc addpin::on_destroy {} {
-  variable armed; variable last; variable pending; variable current; variable name
+  variable armed; variable last; variable pending; variable current; variable name; variable place
+  catch {addpin::abort_in_place}   ;# issue 2399: in the tab or window the form was opened from
   set armed 0; set last {}; set pending {}; set current {}; set name {}
   catch {addpin::release_esc}
-  addpin::abort_if_placing
+  catch {formplace::release_esc addpin}
+  set place {}
 }
 
 # ---------------------------------------------------------------------------
@@ -18362,9 +18617,12 @@ proc schpin::edit_form {} {
   return {}
 }
 
-proc addpin::open {} {
+proc addpin::open {{again 0}} {
   if {[xschem get readonly]} { readonly_notice; return }
   set w .addpin
+  # issue 2399: the tab or window that asks is where the pin goes in hand (`again`: the second
+  # run of this door, once the key's command is over: formplace::note)
+  if {[addpin::note_place [expr {$again ? {} : {addpin::open 1}}]] < 0} return
   addpin::install_drop_hook
   if {[winfo exists $w]} {
     raise_activate_toplevel $w
@@ -18474,6 +18732,10 @@ namespace eval addlabel {
   # Not the shared total: a drop committed by the Add-Pin form must leave it equal, so this form
   # pauses instead of draining a name it never placed.
   variable drop_snap      0
+  # issue 2399: the tab or window the form was opened from, by its own number (formplace::note),
+  # and what the own canvas of that window had for Escape before the form took it
+  variable place          {}
+  variable esc_was        {}
 }
 
 proc addlabel::status {msg} { catch {.addlabel.status configure -style TLabel -text $msg} }
@@ -18483,6 +18745,24 @@ proc addlabel::status_error {msg} { catch {.addlabel.status configure -style Add
 # START_SYMPIN (xschem.h) = 16384: a preview is attached to the cursor.
 proc addlabel::placing {} { return [expr {[xschem get ui_state] & 16384}] }
 proc addlabel::abort_if_placing {} { if {[addlabel::placing]} { catch {xschem abort_operation} } }
+# Issue 2399: THE FORM PUTS THE LABEL IN HAND IN THE TAB OR WINDOW IT WAS OPENED FROM (the rule,
+# its reason and the one way there and back of the three forms: formplace::visit, above
+# canvas_esc_release; the Add Pin form's procs of the same names are the twins of these).
+proc addlabel::where {} { variable place ; return [formplace::where $place] }
+proc addlabel::abort_in_place {} { formplace::give_up addlabel }
+proc addlabel::not_placed {why} {
+  variable armed ; variable last
+  formplace::give_up addlabel
+  set armed 0 ; set last {}
+  addlabel::status [formplace::sentence $why [formplace::again sym Symbol {Add Wire Label}]]
+  return
+}
+proc addlabel::note_place {{later {}}} {
+  variable last
+  set moved [formplace::note addlabel $later]
+  if {$moved > 0} { set last {} }
+  return $moved
+}
 # issue 0246: MY committed drops -- the LABEL half of the split C witness (see addpin::drops).
 proc addlabel::drops {} { return [xschem get sympin_drops_label] }
 
@@ -18600,25 +18880,36 @@ proc addlabel::name_ok1 {n} {
 # Re-arm the next label after each committed canvas drop (mirror of addpin::after_drop). A no-op
 # unless a preview is armed and a drop just COMMITTED (a refused drop leaves the preview attached,
 # so placing==1 and we do not advance).
+# Issue 2399: the hook is put on the own canvas of a window of its own as well (formplace::hook).
+# `w` is the canvas the release came through: a release in a window that is not the one the
+# form was opened from is no drop of its label, takes no name off the list and arms nothing.
+# Whether the label is still in hand, and the count of its drops, are read in the form's place.
 proc addlabel::install_drop_hook {} {
   variable hook_installed
-  if {$hook_installed} return
-  if {![winfo exists .drw]} return
-  bind .drw <ButtonRelease> {+addlabel::after_drop %b}
-  set hook_installed 1
+  if {!$hook_installed && [winfo exists .drw]} {
+    bind .drw <ButtonRelease> {+addlabel::after_drop %b %W}
+    set hook_installed 1
+  }
+  formplace::hook [lindex [addlabel::where] 2] {addlabel::after_drop %b %W}
 }
-proc addlabel::after_drop {b} {
+proc addlabel::after_drop {b {w {}}} {
   variable armed; variable pending; variable current; variable name; variable drop_snap
   if {$b != 1} return
   if {!$armed} return
   if {![winfo exists .addlabel]} { set armed 0; return }
-  if {[addlabel::placing]} return   ;# preview still attached (not committed, or refused) -> wait
+  lassign [addlabel::where] st win cv
+  if {$st ne {gone} && $w ne {} && $w ne $cv} return
+  if {$st ne {ok}} { return [addlabel::not_placed $st] }
+  set did [formplace::visit $win {list [addlabel::placing] [addlabel::drops]}]
+  if {[lindex $did 0] ne {ok}} return
+  lassign [lindex $did 1] placing drops
+  if {$placing} return   ;# preview still attached (not committed, or refused) -> wait
   # issue 0122 E1 / 0246: require a REAL LABEL commit -- a stray ButtonRelease after an external
   # gesture abandoned the preview, or after the ALSO-open Add-Pin form's own drop committed
   # (add_wire_label.md #8, cross-form drop cross-talk: a pin commit moves the PIN part only), must
   # not consume a queued label (see addpin::after_drop). Disarm and tell the user placement paused
   # (E1-F2); editing the name or reopening re-arms.
-  if {[addlabel::drops] == $drop_snap} {
+  if {$drops == $drop_snap} {
     set armed 0
     addlabel::status "placement paused (another action took over) -- edit the name or reopen to resume"
     return
@@ -18655,26 +18946,63 @@ proc addlabel::start_pass {} {
 # (Re)arm the cursor preview from the CURRENT queued name. Empty -> no preview (abort any attached
 # one). `-place` re-issues are undo-safe (the C driver owns one baseline), so calling this on
 # every keystroke / Split-bus toggle is fine.
+# Issue 2399: all of it in the tab or window the form was opened from (addlabel::where), which
+# is made current for the arming where another window is (formplace::visit). Where that window
+# is closed, shows another sheet or could not be reached, nothing is armed anywhere and the
+# status line says so (addlabel::not_placed). Armed from another window, the line names the
+# sheet the label waits in.
 proc addlabel::arm {} {
   variable current; variable armed; variable last; variable pending
   if {![winfo exists .addlabel]} { set armed 0; return }
   if {[string trim $current] eq {}} {
+    addlabel::abort_in_place
     set armed 0; set last {}
-    addlabel::abort_if_placing
     addlabel::status "type a Label Name (space/comma-separated for several), then move onto the canvas"
     return
   }
   # Enforce syntax at placement time: an invalid head does NOT arm a preview (nothing to drop) --
   # red status prompts the user to fix the name; editing the field re-runs start_pass -> arm.
   if {![addlabel::name_ok $current]} {
+    addlabel::abort_in_place     ;# never leave a stale preview attached to the cursor
     set armed 0; set last {}
-    addlabel::abort_if_placing   ;# never leave a stale preview attached to the cursor
     addlabel::status_error "'$current' has a syntax error -- fix it to place (use \[\] or <> for buses)"
     return
   }
   variable overbar
-  if {[list $current $overbar] eq $last && [addlabel::placing]} return
+  lassign [addlabel::where] st win
+  if {$st ne {ok}} { return [addlabel::not_placed $st] }
+  set there [expr {[xschem get current_win_path] eq $win}]
+  set same [expr {[list $current $overbar] eq $last}]
+  set did [formplace::visit $win {
+    if {$same && [addlabel::placing]} {
+      set got kept
+    } else {
+      addlabel::arm_here
+      set got [list armed [addlabel::drops]]
+    }
+    set got
+  }]
+  if {[lindex $did 0] ne {ok}} { return [addlabel::not_placed [lindex $did 0]] }
+  if {[lindex $did 1] eq {kept}} return
   set last [list $current $overbar]
+  set armed 1
+  variable drop_snap
+  set drop_snap [lindex $did 1 1]  ;# issue 0122 E1 / 0246: LABEL witness baseline for THIS preview
+  # (the canvas of that window can be another one than at the key: a tab made a window of its own)
+  formplace::hook [lindex [addlabel::where] 2] {addlabel::after_drop %b %W}
+  formplace::grab_esc addlabel
+  set nleft [llength $pending]
+  set more [expr {$nleft > 1 ? " (+[expr {$nleft-1}] queued)" : {}}]
+  if {$there} {
+    addlabel::status "placing '$current'$more -- click ON a wire or pin to drop; Esc finishes"
+  } else {
+    addlabel::status "placing '$current'$more in '[formplace::sheet $win]' -- click ON a wire or pin there to drop; Esc finishes"
+  }
+}
+# the label of the current name is put in hand in the window that is current (addlabel::arm
+# makes the form's place current first)
+proc addlabel::arm_here {} {
+  variable current; variable overbar
   set ::label_new_name $current
   set ::label_new_overbar [expr {$overbar ? 1 : 0}]   ;# issue 2389: written new at every arm
   # ⚠ ZERO, republished on EVERY arm, and that is load-bearing (issue 1625, row V20c).
@@ -18685,12 +19013,6 @@ proc addlabel::arm {} {
   # turn it off. The flag is set per instance on the Edit Properties form instead.
   set ::label_new_vjust 0
   xschem add_wire_label -place   ;# self-aborts the previous preview (no undo) and re-arms
-  set armed 1
-  variable drop_snap
-  set drop_snap [addlabel::drops]  ;# issue 0122 E1 / 0246: LABEL witness baseline for THIS preview
-  set nleft [llength $pending]
-  set more [expr {$nleft > 1 ? " (+[expr {$nleft-1}] queued)" : {}}]
-  addlabel::status "placing '$current'$more -- click ON a wire or pin to drop; Esc finishes"
 }
 
 proc addlabel::on_name_change  {} { addlabel::start_pass }
@@ -18708,14 +19030,15 @@ proc addlabel::on_reject {} {
 # the C Escape terminal); release_esc hands the slot to the first surviving sibling.
 proc addlabel::grab_esc {} {
   bind .drw <Key-Escape> {if {[winfo exists .addlabel]} {addlabel::canvas_escape} else {xschem escape}; break}
+  formplace::grab_esc addlabel
 }
 proc addlabel::release_esc {} { canvas_esc_release .addlabel }
 
 # Esc / Close: end placement and dismiss the form.
 proc addlabel::escape {} {
   variable armed
+  addlabel::abort_in_place   ;# issue 2399: in the tab or window the form was opened from
   set armed 0
-  addlabel::abort_if_placing
   catch {destroy .addlabel}
 }
 # The CANVAS Escape (issue 0245) -- ::escape, then the C Escape terminal the seized slot would
@@ -18728,15 +19051,20 @@ proc addlabel::canvas_escape {} {
 # Hand canvas-Esc back to the sibling form on close; wipe the Label Name so a NEW invocation opens
 # blank (never retains the previous names).
 proc addlabel::on_destroy {} {
-  variable armed; variable last; variable pending; variable current; variable name
+  variable armed; variable last; variable pending; variable current; variable name; variable place
+  catch {addlabel::abort_in_place}   ;# issue 2399: in the tab or window the form was opened from
   set armed 0; set last {}; set pending {}; set current {}; set name {}
   catch {addlabel::release_esc}
-  addlabel::abort_if_placing
+  catch {formplace::release_esc addlabel}
+  set place {}
 }
 
-proc addlabel::open {} {
+proc addlabel::open {{again 0}} {
   if {[xschem get readonly]} { readonly_notice; return }
   set w .addlabel
+  # issue 2399: the tab or window that asks is where the label goes in hand (`again`: the second
+  # run of this door, once the key's command is over: formplace::note)
+  if {[addlabel::note_place [expr {$again ? {} : {addlabel::open 1}}]] < 0} return
   addlabel::install_drop_hook
   if {[winfo exists $w]} {
     raise_activate_toplevel $w
