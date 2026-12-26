@@ -1440,11 +1440,22 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
     a tied pin; ties that ride took it along, while `connect_by_kissing()` had already made the
     short wire at that pin for it (the label is an unselected pin touching a moving one): the
     short wire was left with a free end and the label stood in the pin column. So a label on a
-    pin of a moving device with a wire there that is carried whole is no rider: it stays on the
-    far end of its short wire (rows `B2393-O4`, `B2393-O5`). Asked only in the connected drag
-    (no short wire is made otherwise) and before issue 2394's question for a wire held by one
-    end (`r->part`), which is untouched: a label on the held end of such a wire goes with the
-    pin; where both kinds of wire meet at the pin the label stays.
+    pin of a moving device under a TIE (a wire carried whole whose two ends both stand on pins
+    of what moves) is no rider: it stays on the far end of its short wire (rows `B2393-O4`,
+    `B2393-O5`). A wire carried whole that goes on elsewhere (one the user picked with the
+    device) is no tie and carries its label as before (row `B2393-O7`). Asked only in the
+    connected drag (no short wire is made otherwise) and before issue 2394's question for a
+    wire held by one end (`r->part`), which is untouched: a label on the held end of such a
+    wire goes with the pin; where a tie and such a wire meet at the pin the label stays.
+    **The label kept so is not something that stood for a pin to land on.** The END's picture
+    of the user's own move (`fluid_user_picture()`, issue 1819) takes every pin that stays as
+    a place where a moved pin may land. A label kept on its short wire is joined to a pin of
+    the moving device by copper this move made: another pin of that device that comes down on
+    it is shorted to the labelled pin's net, by no landing. `label_ride_capture()` lists these
+    labels at every START (`fluid_kept_label[]`; sheet pins on a tied pin too, which never
+    ride), and the picture leaves them out, so the move is refused (rows `B2393-O6`,
+    `B2393-O6b`). Nothing else of what a landing excuses is changed: a wire that stays and
+    passes the labelled pin, or a pin of a device that stays there, is still a place to land.
     **A run is tied only to copper of the fed pin's own net; the stem of a T on a pin of another
     net is not cut.** Both are asked of the START names. (a) Where a pin that was on another
     net stands on the run's last piece beyond the last crossed pin, far end included

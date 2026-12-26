@@ -663,3 +663,52 @@ before the item** (two probes of small arrangements, and that tree's records of 
 is not asked in the plain form; the two probes of small arrangements hold both and lose no
 line). A label on a pin of a moving device under a wire that the move holds by one end only
 is issue 2394's and was not changed or measured again beyond that issue's suite.
+
+## The repair, part five
+
+**What was wrong after part four.**
+1. *A move the tree before refuses was made, with a free pin on the label's net.* The device
+   with ties over its first three pins, a label nobody picked on the middle one, moved 40 up
+   its column with the user's key `m`: the label stays on its short wire (part four), the free
+   fourth pin comes down on the label's place, and the move's check took that as the user's own
+   landing: made, the pin on the label's net, nothing said; moved back, a wire nobody drew
+   stayed. Traced in both trees: the tree before's check prints the same `landing:` line for
+   that pin and counts no device short either (`p2_merges=0`); it refuses for another reason,
+   `net change 1 (a pin off its net)`: its own layout of the ties, which it held at the pin's
+   old place, takes two tied pins off their net. With the ties riding nothing is taken off,
+   and only the landing was left to answer.
+2. *A wire the user picked with the device left the label behind.* Part four's question asked
+   for any wire carried whole on the label's place; a wire picked with the device that passes
+   the pin and goes on is carried whole too, the label stayed inside it, and the move back took
+   the label 40 off its pin.
+
+**What changed (`src/move.c` only).**
+- `label_ride_on_carried_pin()` asks for a TIE: a wire carried whole whose two ends both stand
+  on pins of what moves (`label_ride_moving_pin_at()`). A picked wire that goes on elsewhere
+  carries its label as before.
+- `label_ride_capture()` lists, at every start of a move, the net labels and sheet pins that
+  stand so (`fluid_kept_label[]`), and `fluid_user_picture()` leaves them out of what stood: a
+  pin of the moving device that comes down on such a label is shorted to the labelled pin over
+  the short wire of this very move, and that is no landing. Nothing else of the landing rule
+  is touched.
+
+**Rows.** `B2393-O4`, `B2393-O5`: the pin's label first in the sheet with a name of its own
+(the first label of a net names it), the loaded nets held. New: `B2393-O6` (the move up the
+column, a label and then a sheet pin: refused, the sheet as loaded; with the refusal off only
+that the program is there), `B2393-O6b` (what it says, display arm), `B2393-O7` (a picked wire
+that passes the labelled pin: the label goes with the pin, 40 right and 40 back is the loaded
+sheet). The three new rows red on the binary of the commit before (3 FAILED, 45 passed, on a
+display), all green after.
+
+**Measured, the user's form, the refusal on.**
+- A probe of small arrangements of a label nobody picked on a pin of a moved device,
+  against the tree before the item: of the first moves it refuses that were made with other
+  nets, two are left: a wire that stays and passes the labelled pin, and a pin of a device
+  that stays on the labelled pin. In both the free pin comes down on copper that stood there,
+  which is a landing by the rule as it is in the tree before too (its trace prints the
+  `landing:` lines for them and refuses for a pin off its net). Not changed: that is the
+  landing rule's own ground.
+- The arrangements with a picked wire and no tie: every line equal to the tree before's.
+- The two probes of part four: no line changed.
+- The whole lists over the tree's own sheets (single moves and two moves in a row, the seven
+  sheets left out): no line differs from part four's records.

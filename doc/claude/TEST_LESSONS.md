@@ -3804,6 +3804,15 @@ on the socket was empty too.
   nets saw it (the nets were kept, nothing was slanted; the NEXT move was refused). Read where
   the label stands (`places`) after the first move and make the next one (rows `B2393-O4`,
   `B2393-O5`); a move and the move back must give the loaded sheet again.
+* **Two labels on one net: the first of the sheet names it, so put the label under test first
+  and give it a name of its own.** With the same name on the pin's label and on the feed's far
+  label, "the nets are the loaded ones" cannot see the pin's label off its net; with the pin's
+  label second, the far label's name is the net's and it cannot either.
+* **A label that stays on a short wire is a new place in the pin column: make the move that
+  brings another pin of the device onto it.** The move's check takes a free pin that comes
+  down on something that stood there as the user's own connection, and a first row of "the
+  label stays, the next move is made" never asks it (row `B2393-O6`). A sheet pin (`ipin`,
+  `opin`, `iopin`) on the same place never rides and needs the same row.
 * **`touch(x1,y1,x2,y2,xa,ya)` with a first segment of no length** answers yes for every point
   with the segment's row: "is this point on that wire" is asked with the stored (ordered) wire
   first and the point last.

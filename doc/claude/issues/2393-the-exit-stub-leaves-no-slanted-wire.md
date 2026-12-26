@@ -108,16 +108,29 @@ that stays holds it. While the ties were left at the pin's old place they held t
 the ties riding, the label rode too, its short wire was left with one free end, and the label
 stood in the pin column, where the next move along the column was refused.
 `label_ride_on_carried_pin()` now answers before the ride is taken: a label on a pin of a
-device that moves, with a wire there that the move carries whole, is not a rider. It stays
-where it stood, the short wire joins it to the pin, the ties ride, and the next move is made
-(rows `O4`, `O5`); moved back, the short wire has no length and is gone, and the sheet is the
-loaded one again (row `O5`). The same holds for a wire picked together with the device. How
-this meets the rule for a label on a wire that the move holds by ONE end (issue 2394): that
-rule is untouched and asked as before, a label on the held end goes with the pin and a label
-elsewhere on the wire stays if its place is still on its net. The new question is asked first
-and only where a wire carried whole lies on the label's place at the pin; where such a wire
-and a wire held by one end meet at the pin, the label stays. A label that is picked rides as
-before. The plain form of the move makes no short wire, and its labels are as they were.
+device that moves, under a TIE (a wire that the move carries whole and whose two ends both
+stand on pins of what moves), is not a rider. It stays where it stood, the short wire joins it
+to the pin, the ties ride, and the next move is made (rows `O4`, `O5`); moved back, the short
+wire has no length and is gone, and the sheet is the loaded one again (row `O5`). A wire that
+the user picks together with the device and that goes on elsewhere is no tie: it carries the
+label on the pin as it always did, and where such a wire passes the pin, 40 right and 40 back
+is the loaded sheet (row `O7`). How this meets the rule for a label on a wire that the move
+holds by ONE end (issue 2394): that rule is untouched and asked as before, a label on the held
+end goes with the pin and a label elsewhere on the wire stays if its place is still on its
+net. The new question is asked first and only where a tie lies on the label's place at the
+pin; where a tie and a wire held by one end meet at the pin, the label stays. A label that is
+picked rides as before. The plain form of the move makes no short wire, and its labels are as
+they were.
+
+**No other pin of the moving device can land on such a label.** The label that stays is
+joined to its pin by the short wire of this very move. A move along the pin column that would
+bring a free pin of the device down on the label's place would short that pin to the tied
+pins over that short wire. The move's own check takes a free pin that comes down on something
+that stood there as the user's own connection (issues 1819, 1822, 1824); a label kept this way
+did not stand there for another pin: it is left out of that check's picture of what stood
+(`fluid_user_picture()`, the list `label_ride_capture()` writes at the start of the move), a
+sheet pin (`ipin`, `opin`, `iopin`) on a tied pin likewise. The move is refused, the sheet is
+as it was, and the move says `move refused: would short/merge nets ...` (rows `O6`, `O6b`).
 
 **A run is tied only to copper of the fed pin's own net.** The tie joins the slid run, and
 with it the fed pin, to what the run's last piece goes on to. Where a pin that was on another
@@ -203,7 +216,8 @@ the toggle `wire_exit_stub` on the pass is the one it was (above).
   also on three resistors side by side with their upper pins on one rail that goes on to a
   label, and on the same three with the rail going on to a fourth resistor that stays: all
   three 40 up and then 40 up again by the plain form, the second move is refused where the tree
-  before made it. By the user's form that second move is refused in both trees.
+  before made it; with `fluid_enforce_invariants` 0 it is made and the three upper pins end on
+  another net. By the user's form that second move is refused in both trees.
 - **Where the pass declines at a T, the move's own layout can leave a wire end on another
   wire's middle.** Measured on one sheet of the tree (LD2QHDX4stef.sch, instance 27 moved 5 to
   the left with `m`): the pass lays nothing (`a T in the leg's line ... no wire leaves the far
@@ -250,16 +264,33 @@ the toggle `wire_exit_stub` on the pass is the one it was (above).
   from a sheet that held its slanted wire after the first; given this tree's straight sheet
   after the first move, its binary refuses the second too. The sheet is left as it was and the
   move's sentence says so.
-- **A second move that puts a free pin onto a wire that stood there is a landing, and is
-  made.** Two resistors moved together, the feed of one lifted over the free pin of the other,
-  then that other one moved back 40: its pin comes down on the feed (in one arrangement on the
-  label that stands on it) and is on the feed's net after the move, with the refusal on too.
-  The pin is moved onto copper that stood there before that move began, which the move's check
-  takes as a landing everywhere (issues 1822, 1824); the pass lays nothing in that move. The
-  tree before kept that pin free only by the slanted wire its first move had left. Measured on
-  two arrangements by the user's form and on one of them by the plain form. The device with
-  ties and a label on its middle tied pin behaves the same way when it is moved along its
-  column until its free pins come down on its own feed, or one of them onto that label.
+- **A free pin that comes down on copper that stood there is a landing, and the move is made.**
+  Two resistors moved together, the feed of one lifted over the free pin of the other, then
+  that other one moved back 40: its pin comes down on the feed (in one arrangement on the label
+  that stands on it) and is on the feed's net after the move, with the refusal on too. The pin
+  is moved onto copper that stood there before that move began, which the move's check takes
+  as a landing everywhere (issues 1822, 1824); the pass lays nothing in that move. The tree
+  before kept that pin free only by the slanted wire its first move had left. The device with
+  ties and a label on a tied pin is treated by the same rule when it is moved along its column:
+  a free pin that comes down on the device's own feed, on a wire that stays and passes the
+  labelled pin, or on a pin of a device that stays and stands on the labelled pin, is on that
+  net after the move. The tree before refused the last two (its own layout of the ties took a
+  tied pin off its net there). Only the label, or sheet pin, that the move keeps on its short
+  wire is no place to land (the paragraph above): that move is refused. A second move that
+  brings a free pin onto a label that stayed in the move before is a landing again, and made.
+- **With `fluid_enforce_invariants` 0 the move up the column onto the kept label is made**
+  and does not keep the nets: the free pin ends on the label's net, a tied pin can come off
+  it and a wire can be left slanted. The tree before did not keep the nets in that move
+  either.
+- **Ties, and a feed with a free far end that ends on the labelled pin.** The device 40 to the
+  right and then 40 up: the second move is refused where the tree before made it (the feed
+  stays, and a free pin would come down on its end); 40 right and 40 back leaves a tail of the
+  feed beyond the pin. Nets are kept in both. With a name on the feed's far end, or the feed
+  going on to something, the second move is made.
+- **A tie AND a wire picked with the device on the labelled pin.** The label stays (the tie
+  decides). Where the picked wire then lies over the label's place, 40 right and 40 back
+  leaves the label 40 off its pin, on the wire, nets kept. The tree before left it on another
+  pin of the device with a wire's free end beside it.
 - **The last two of those with `fluid_enforce_invariants` 0** (test_ac_xyce.sch and
   test_ac.sch, instance 7 50 to the left, then 40 up): nothing refuses, the second move is made
   and ends in another circuit: the pins `m1.g`, `m3.d`, `m3.g` and `IBIAS.m` leave the net `GN`
@@ -335,7 +366,12 @@ the toggle `wire_exit_stub` on the pass is the one it was (above).
   column moved sideways and then along the column (`O3`).
 - `O4`, `O5` a label nobody picked on a tied pin: on the middle tied pin of that device, the
   first move and the next (`O4`); on the bulk of the library's four-pin transistor with drain,
-  bulk and source tied, moved and moved back to the loaded sheet (`O5`).
+  bulk and source tied, moved and moved back to the loaded sheet (`O5`). In both the pin's
+  label has a name of its own and is the first of the sheet, so the tied pins carry its name.
+- `O6`, `O6b` the move up the column that would bring a free pin down on that label, or on a
+  sheet pin there: refused, the sheet as loaded (`O6`), and what it says (`O6b`, display arm).
+- `O7` a wire picked with the device that passes the labelled pin: the label goes with the
+  pin, and 40 right and 40 back is the loaded sheet.
 - `Q1` to `Q5` other copper, a label or a pin where the cut and the tie would land: seven
   arrangements made straight with the nets kept (`Q1`), the one with no clean place (`Q2`),
   the last place the cut is tried at and the one beyond it, the other net's comb with a device

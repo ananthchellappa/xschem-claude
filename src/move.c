@@ -5685,6 +5685,21 @@ static int fluid_item_net(const fluid_item_t *t)
   return t->pin >= 0 ? fluid_g.snap_id[t->pin] : fluid_start_wire_net(t->wire);
 }
 
+/* issue 2393: the net labels (instance index) that this move's START kept on a pin of a device that
+ * moves, on the short wire of the connected drag (label_ride_capture(), label_ride_on_carried_pin());
+ * sheet pins that stand so are listed too.
+ * Written at every START before the gesture is armed, read by fluid_user_picture(). A label beyond the
+ * array's end is not recorded and is asked as any label that stays. */
+static int fluid_kept_label[64];
+static int fluid_kept_nlabel;
+
+static int fluid_label_kept(int i)
+{
+  int j;
+  for(j = 0; j < fluid_kept_nlabel; ++j) if(fluid_kept_label[j] == i) return 1;
+  return 0;
+}
+
 /* is instance i a net label on a wire that the drag holds, and so about to ride away with it? Not one on
  * the anchored end of a wire held at the other. Asked before label_ride_apply(). */
 static int fluid_label_rides(int i)
@@ -5723,6 +5738,10 @@ static int fluid_user_picture(fluid_item_t **pmoved, fluid_item_t **pstill, int 
       fluid_item_t *t;
       if(!fluid_g.snap_pinnet[k]) continue;              /* a pin the netlister skips joins nothing */
       if(!settled && fluid_label_rides(i)) continue;
+      /* issue 2393: a label kept on a pin of the device that moves is joined to that pin by the short
+       * wire this move made. It did not stand there for another pin of what moves to come down on:
+       * a pin that does is shorted to the labelled pin's net over that short wire, by no landing. */
+      if(fluid_label_kept(i)) continue;
       t = xctx->inst[i].sel ? &moved[nm++] : &still[ns++];
       get_inst_pin_coord(i, p, &t->x1, &t->y1);
       t->x2 = t->x1; t->y2 = t->y1; t->pin = k; t->wire = -1; t->drag = 0;
@@ -11951,24 +11970,11 @@ static int label_ride_anchor_held(double ax, double ay, int skip_inst)
   return 0;
 }
 
-/* issue 2393: does the label at (ax,ay), which nobody picked, stand on a pin of a device that
- * moves, with a wire there that the move carries whole (a tie along the device's own pin column,
- * a wire picked with the device)? In the connected drag connect_by_kissing() has made the short
- * wire at that pin, and the drag stretches it from the label's place to the pin's new place: the
- * label is the far end of that short wire and stays on it. Carried along with the wire, it would
- * leave the short wire with a free end, and the label in the pin column where the next move is
- * refused. A wire the move holds by one end only is not this question: its label is issue 2394's
- * (label_ride_capture(), r->part). Exact coordinates, as connect_by_kissing() compares them. */
-static int label_ride_on_carried_pin(double ax, double ay)
+/* issue 2393: is (x,y) exactly a pin of a device that moves (a selected instance that is no net
+ * label)? Exact coordinates, as connect_by_kissing() compares them. */
+static int label_ride_moving_pin_at(double x, double y)
 {
-  int i, carried = 0;
-  for(i = 0; i < xctx->wires && !carried; ++i) {
-    const xWire *o = &xctx->wire[i];
-    if(!o->sel || o->sel == SELECTED1 || o->sel == SELECTED2) continue;  /* not carried whole */
-    if(o->x1 == o->x2 && o->y1 == o->y2) continue;             /* degenerate: touch() matches all */
-    if(touch(o->x1, o->y1, o->x2, o->y2, ax, ay)) carried = 1;
-  }
-  if(!carried) return 0;
+  int i;
   for(i = 0; i < xctx->instances; ++i) {
     int p, np;
     if(!xctx->inst[i].sel) continue;                           /* only a device that moves */
@@ -11978,10 +11984,32 @@ static int label_ride_on_carried_pin(double ax, double ay)
     for(p = 0; p < np; ++p) {
       double px, py;
       get_inst_pin_coord(i, p, &px, &py);
-      if(px == ax && py == ay) return 1;
+      if(px == x && py == y) return 1;
     }
   }
   return 0;
+}
+
+/* issue 2393: does the label at (ax,ay), which nobody picked, stand on a pin of a device that
+ * moves, under a TIE: a wire that the move carries whole and whose two ends both stand on pins of
+ * what moves (a tie along a device's own pin column)? In the connected drag connect_by_kissing()
+ * has made the short wire at that pin, and the drag stretches it from the label's place to the
+ * pin's new place: the label is the far end of that short wire and stays on it. Carried along with
+ * the tie, it would leave the short wire with a free end, and the label in the pin column where the
+ * next move is refused. A wire that is carried whole and goes on elsewhere (one the user picked
+ * with the device) is no tie: it carries its label, as it always did. A wire the move holds by
+ * one end only is not this question: its label is issue 2394's (label_ride_capture(), r->part). */
+static int label_ride_on_carried_pin(double ax, double ay)
+{
+  int i, tie = 0;
+  for(i = 0; i < xctx->wires && !tie; ++i) {
+    const xWire *o = &xctx->wire[i];
+    if(!o->sel || o->sel == SELECTED1 || o->sel == SELECTED2) continue;  /* not carried whole */
+    if(o->x1 == o->x2 && o->y1 == o->y2) continue;             /* degenerate: touch() matches all */
+    if(!touch(o->x1, o->y1, o->x2, o->y2, ax, ay)) continue;
+    tie = label_ride_moving_pin_at(o->x1, o->y1) && label_ride_moving_pin_at(o->x2, o->y2);
+  }
+  return tie && label_ride_moving_pin_at(ax, ay);
 }
 
 /* Capture, at move START -- after connect_by_kissing() and after movelastsel was refreshed,
@@ -12010,8 +12038,23 @@ static void label_ride_capture(void)
   int i, w;
   int leash_on, ride_on;
   label_ride_free();                       /* defensive: a gesture that never reached END/ABORT */
+  fluid_kept_nlabel = 0;                   /* issue 2393: this START's own list */
   leash_on = xctx->connect_by_kissing != 0;  /* LEASH is the connected drag only (spec §5.6) */
   ride_on  = tclgetboolvar("label_ride");    /* RIDE: R3, behind its own preference (spec §7 S3) */
+  /* issue 2393: the naming anchors nobody picked (net labels, sheet pins) on a tied pin of a device
+   * that moves stay on the short wire the connected drag has made there, whatever the ride's own
+   * preference says. Listed for the END's picture of the user's own move (fluid_user_picture()). */
+  if(leash_on) for(i = 0; i < xctx->instances; ++i) {
+    const char *type;
+    double ax, ay;
+    if(xctx->inst[i].sel || xctx->inst[i].ptr < 0) continue;
+    type = (xctx->inst[i].ptr + xctx->sym)->type;
+    if(!type || !IS_LABEL_OR_PIN(type)) continue;
+    if((xctx->inst[i].ptr + xctx->sym)->rects[PINLAYER] < 1) continue;
+    get_inst_pin_coord(i, 0, &ax, &ay);
+    if(fluid_kept_nlabel < (int)(sizeof(fluid_kept_label) / sizeof(fluid_kept_label[0])) &&
+       label_ride_on_carried_pin(ax, ay)) fluid_kept_label[fluid_kept_nlabel++] = i;
+  }
   if(!leash_on && !ride_on) return;
   for(i = 0; i < xctx->instances; ++i) {
     const xSymbol *sym;
