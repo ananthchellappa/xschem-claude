@@ -297,6 +297,19 @@ startup_quiz::add ciw-close-log {
   proof {[P_has src/ciw.tcl {wm protocol .ciw WM_DELETE_WINDOW {wm withdraw .ciw}}]
          && ![P_hasre src/ciw.tcl {\.ciw WM_DELETE_WINDOW[^\n]*(nolog|log_action|destroy)}]}
 }
+startup_quiz::add ciw-echo-names-sheet {
+  type tf  kind myth  topic {CIW and windows}
+  q   {With two schematic windows open, nothing tells you which sheet a line typed in the
+       CIW was carried out on.}
+  ok  false
+  why {The echo of the line ends with the sheet in brackets, as in
+       "> xschem netlist   [sheetB.sch]", with the window's number where two open sheets
+       share a file name. A typed line acts on the window whose drawing area the pointer
+       entered last, so read the echo. With one window, tabs or not, the echo is the line
+       alone.}
+  proof {[P_proc ::ciw_line_target] && [P_body ::ciw_exec {set where_ [ciw_line_target]}]
+         && [P_body ::ciw_line_target {[llength $tops] < 2}]}
+}
 
 # ---------------------------------------------------------------------- Selection
 startup_quiz::add sel-look {

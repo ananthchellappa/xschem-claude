@@ -776,6 +776,51 @@ proc ciw_interactive_load {cmd} {
   return $cmd
 }
 
+## Issue 2379: WHERE A TYPED LINE IS CARRIED OUT, SAID AT THE END OF ITS ECHO. A line typed
+## here acts on the current window, and that is the window whose drawing area the pointer
+## went into last: with a second schematic window open, a pointer that crossed the other
+## sheet on its way here sent `xschem netlist` or `xschem save` to that sheet, and the echo
+## said nothing of it. ciw_line_target answers the words the echo ends with, in brackets
+## after three spaces (`> xschem netlist   [sheetB.sch]`), and the empty word where the line
+## could go nowhere else:
+##   * nothing, while every sheet the editor holds is in ONE window (`xschem windows`, the
+##     toplevel of each row: the tabs of one window share theirs), so with one window, tabs
+##     or not, the echo is what it always was;
+##   * else the file name of the sheet in front in the current window; a Waveforms window is
+##     named as its title names it (as notify_window_active does);
+##   * where another sheet that is open has the same file name, the window's number stands
+##     before the name (`window 4, sheetB.sch`), the number the title bar shows in brackets
+##     and the line `window 4 activated:` says.
+## It is asked once, where the echo is written: before the line is evaluated, so a line that
+## makes another window current is still named by the window it started in. Only the echo
+## carries it: the history and the session log hold the line as it was typed.
+proc ciw_line_target {} {
+  if {[catch {xschem windows} rows]} { return {} }
+  set tops {}
+  foreach e $rows { if {[lsearch -exact $tops [lindex $e 1]] < 0} { lappend tops [lindex $e 1] } }
+  if {[llength $tops] < 2} { return {} }
+  set cur {} ; catch {set cur [xschem get current_win_path]}
+  set name {}
+  catch {
+    set tok [wviewer::token_for_canvas $cur]
+    if {$tok ne {}} { set name [wviewer::title_for $tok] }
+  }
+  if {$name ne {}} { return "   \[$name\]" }
+  catch {set name [file tail [xschem get schname]]}
+  set twin 0
+  foreach e $rows {
+    if {[lindex $e 0] eq $cur || [file tail [lindex $e 4]] ne $name} { continue }
+    ## (a Waveforms window keeps a sheet of no name that nobody made: it is no twin)
+    set tok {} ; catch {set tok [wviewer::token_for_canvas [lindex $e 0]]}
+    if {$tok eq {}} { set twin 1 }
+  }
+  set num {} ; catch {set num [xschem get window_number]}
+  if {($twin || $name eq {}) && $num ne {}} {
+    return "   \[[string trim "window $num, $name" {, }]\]"
+  }
+  return "   \[$name\]"
+}
+
 proc ciw_exec {} {
   set cmd [string trim [.ciw.c.e get 1.0 end-1c]]
   if {$cmd eq {}} return
@@ -806,7 +851,9 @@ proc ciw_exec {} {
   set ::ciw_hist_pos [llength $::ciw_history]
   set ::ciw_hist_pending {}
   .ciw.c.e delete 1.0 end
-  ciw_echo "> $cmd" input
+  ## issue 2379: with a second window open the echo ends with the sheet the line starts on
+  set where_ {} ; catch {set where_ [ciw_line_target]}
+  ciw_echo "> $cmd$where_" input
   ## Capture the command's stdout/stderr `puts` into the log pane, scoped to exactly this command
   ## (spec: ciw_puts_capture.md). Redefine puts around the eval and restore it right after; the
   ## rename pair is balanced and the catch keeps an error from skipping the restore. puts still

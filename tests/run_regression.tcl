@@ -475,6 +475,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_no_at_a_save_writes_autosave_2098" \
                  "headless/test_run_from_session_keeps_windows_2122" \
                  "headless/test_ciw_names_waveforms_window_2123" \
+                 "headless/test_typed_line_echo_names_its_sheet_2379" \
                  "headless/test_run_key_answers_busy_2124" \
                  "headless/test_run_key_log_line_2125" \
                  "headless/test_thing_in_hand_given_up_by_u_2117" \
@@ -2438,6 +2439,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_no_at_a_save_writes_autosave_2098" \
                  "headless/test_run_from_session_keeps_windows_2122" \
                  "headless/test_ciw_names_waveforms_window_2123" \
+                 "headless/test_typed_line_echo_names_its_sheet_2379" \
                  "headless/test_run_key_answers_busy_2124" \
                  "headless/test_run_key_log_line_2125" \
                  "headless/test_thing_in_hand_given_up_by_u_2117" \

@@ -2178,6 +2178,25 @@ fullscreen <window>` acted on the current window whatever name it was given.
   and the row reads `xschem get statusmsg`.
 - **A door's row that counts what the Command window was told counts its own sentence by its first
   words.** With the session log on, the lines the log echoes there arrive beside it.
+- **A row that reads the answer of a typed line reads the line that FOLLOWS its echo, not the last
+  line the pane gained.** With the session log on, the pane gains the log's own lines after the
+  answer: the line of the window when the line is the first one of work in another window
+  (`xschem new_schematic switch <window> <file>`), the line of a click made on the way. The rows
+  of issue 2379's suite read "the last line", were green on the display arm and red with
+  `--logdir` (the echo first, the answer second, the log's lines last).
+- **The family of the typed line is wider than the suites that name `ciw_exec`.** Two fixture
+  files hold the helper that types a line (`ase_state_lines_fixture_2257.tcl`,
+  `new_tab_doors_fixture_2109.tcl`), and the suites that source them name neither the proc nor
+  the Command window's line: grep for the fixtures' names too. Whether a suite ever types with a
+  second window, a detached tab or a Waveforms window open is not told by its text; a copy of
+  `ciw_exec` that notes each echo that ends with a sheet's name (the suite's name from a variable
+  of the environment) tells it in one pass (issue 2379's receipt).
+- **Without a display the editor closes no window**: `xschem new_schematic destroy <window> {}`
+  answers and the window's row stays in `xschem windows`. A row that needs "one window again"
+  is a row of the display arm; on the other arm the states are built in an order that never
+  needs a close (issue 2379's rows H: the tabs first, then the windows). Two windows with a
+  sheet never named are `untitled.sch` and `untitled-1.sch`, never twins; an open file is given
+  a second window by `xschem load_new_window -window <file>`, not by `create_window`.
 - **Two starts on one copy of a sheet find each other's autosave file**: the second start's first
   edit says `this edit replaced the autosave file ...` and keeps a copy beside the sheet. Each
   start of a probe gets its own copy of the sheet.
