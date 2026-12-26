@@ -7474,6 +7474,17 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
           }
           else if(!strcmp(argv[2], "semaphore")) { /* used for debug */
             if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+            /* issue 2377: with the name of a tab or window after it, the count of THAT one, read
+             * without making it current (a window in the middle of a command cannot be left
+             * again, so a visit asks first: simulate_callback_own, xschem.tcl); -1 where no tab
+             * or window has that name */
+            if(argc > 3) {
+              int n = get_tab_or_window_number(argv[3]);
+              Xschem_ctx *c = NULL;
+              if(xctx->current_win_path && !strcmp(argv[3], xctx->current_win_path)) c = xctx;
+              else if(n >= 0 && n < MAX_NEW_WINDOWS) c = get_save_xctx()[n];
+              Tcl_SetResult(interp, my_itoa(c ? c->semaphore : -1), TCL_VOLATILE);
+            } else
             Tcl_SetResult(interp, my_itoa(xctx->semaphore),TCL_VOLATILE);
           }
           else if(!strcmp(argv[2], "statusmsg")) { /* issue 0248: the last line that actually

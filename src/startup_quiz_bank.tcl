@@ -10976,6 +10976,23 @@ startup_quiz::add toolbar-press-acts-on-its-own-window {
          && [P_body ::bar_press_refused_say {nothing was done. A command is under way in}]}
 }
 
+# issue 2377: the commands handed to Simulate for its end run in the window that started it.
+startup_quiz::add simulate-callback-runs-in-its-own-window {
+  type tf  kind shipped  topic {Separate windows}
+  q   {The commands you hand to Simulate to follow it (simulate_from_button with commands
+       that read the results and redraw) run in the window that started the simulation,
+       also when the pointer is in another window when the simulator ends.}
+  ok  true
+  why {They run in the window of the press while it still shows that sheet, and the window
+       you were in is the current one again afterwards. Before, they ran in whatever window
+       was current, so the results went into the other sheet. If the window of the press is
+       closed or shows another sheet by then, they are not run and one sentence in the
+       Command window says so (issue 2377).}
+  proof {[P_proc ::simulate_callback_own]
+         && [P_body ::simulate {simulate_callback_step $callback $waitmark}]
+         && [P_body ::simulate_callback_not_run {the window that started it is closed}]}
+}
+
 # issue 2376: a switch to a window that does not arrive is an error for a message another
 # program sent, and for a script that writes the word -strict.
 startup_quiz::add switch-strict-word-for-a-script {

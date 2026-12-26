@@ -3664,6 +3664,31 @@ on the socket was empty too.
   at all; dry-check every mutant both ways before the first run; make the script say so
   loudly when a take-out fails.
 
+### What follows a Simulate, a second window and a stand-in simulator (issue 2377)
+
+* **The simulator settings are the window's own.** `sim` is one of the arrays a switch of
+  window swaps, so settings made once at a suite's top are gone after the first switch:
+  `simulate` then takes the default entry, whose terminal program is not there, and its
+  alert stands with nobody at it. Set the stand-in in the window that asks, right before
+  `simulate` (`t_sim_set` of the suite).
+* **A row that is red must not leave the next one at a question.** A row whose commands
+  were to close a window left it open where the commands did not run; the next group opened
+  the same sheet in a new window, the editor asked about a sheet that is open twice, and the
+  run stood to its bound (a mutant's run, 300 s). Each group of rows begins from a known
+  state: every tab and window but the main one closed unasked, the main window free and on
+  its sheet, the second window made anew (`t_reset`).
+* **A mutant made in memory leaves the tree as it is**: a file that swaps a piece of a
+  proc's body (`proc <name> [info args <name>] [string map ...]`) and then sources the
+  suite, started through `run_suites.sh` by its path. A piece written as a braced word
+  needs balanced braces: one that did not parse ended the run with exit 0 and no verdict
+  (`NORESULT`), which is no red row.
+* **A window marked as a Waveforms window changes the log's lines for the rest of the
+  run**: a window's line ends with the word `sheet` from then on. A row that compares such
+  lines asks `xschem get wave_viewer_was_open`, as the writers do.
+* **A window in the middle of a command cannot be left again**: a helper that goes to a
+  window to read its count stays there. `xschem get semaphore <window>` reads it from
+  outside.
+
 ### Pixels of small letters, a helper's name, and where a form stands (issue 2389)
 
 * **Small antialiased letters hold almost no pixel of the text's pure colour.** A measure

@@ -6652,14 +6652,16 @@ proc simulate {{callback {}}} {
     #  {}        .drw         {}        .drw
     #  .x1       .x1.drw      {}        .x1.drw
     #  .x2       .x2.drw      {}        .x2.drw
-    set execute(callback) "
-       set_simulate_button [list [xschem get top_path] [xschem get current_win_path]]
-       relay_sim_case_collisions
-       $callback
-    "
     ## issue 1963: see execute_wait
     set waitmark 0
     if {$fg eq {execute_wait}} {set waitmark [xschem wait_mark]}
+    ## issue 2377: what the caller gave to follow the run is run in THIS window, or is not
+    ## run and says so (simulate_callback_step, below; it is told the mark of this wait)
+    set execute(callback) "
+       set_simulate_button [list [xschem get top_path] [xschem get current_win_path]]
+       relay_sim_case_collisions
+       [simulate_callback_step $callback $waitmark]
+    "
 
     set save [pwd]
     cd $netlist_dir
@@ -6686,6 +6688,8 @@ proc simulate {{callback {}}} {
       ## issue 2308: and beside it the sheet this window shows at its top level at the press
       ## (simulate_run_here: a tab that takes this tab's place later has not this run)
       catch {set tctx::[xschem get current_win_path]_simulate_sheet [window_top_sheet [xschem get current_win_path]]}
+      ## issue 2377: and which press wrote that note (simulate_callback_own reads the two together)
+      catch {set tctx::[xschem get current_win_path]_simulate_press $::simulate_callback_press}
       set button_path [xschem get top_path].menubar
       catch {$button_path entryconfigure Simulate -background orange}
       set tctx::[xschem get current_win_path]_simulate orange
@@ -6703,6 +6707,196 @@ proc simulate {{callback {}}} {
   } else {
     return -1
   }
+}
+
+## Issue 2377: WHAT FOLLOWS A Simulate RUNS IN THE WINDOW THAT ASKED, OR IS NOT RUN AND SAYS
+## SO. `simulate <callback>`, `simulate_from_button <callback>` and `xschem simulate <name>`
+## take commands of the caller's own that are carried out when the simulator has ended (the
+## form src/xschemrc shows: read the results, redraw). They were carried out in whatever
+## window was current at that moment. With the pointer in another window by then, the
+## results were read into that window's sheet, a callback that writes a netlist wrote the
+## other sheet's netlist, and with the window of the press closed they ran on a third sheet.
+## Nothing was said.
+## simulate_callback_step makes the step `simulate` hands to the run's end (`callback`: the
+## caller's commands; `mark`: the token of this window's busy mark where the simulator runs
+## in the foreground and the window waits for it, else 0). It notes the window of the
+## press, the sheet that window shows at its top level, and the number of the press. A
+## press with nothing to follow hands on no step, as before.
+## simulate_callback_own is that step. The commands run where the window of the press is
+## still open and still shows the sheet of the press at its top level (one level down in it
+## too: simulate_run_here's rule; a File > Save as that worked meanwhile gave the sheet a new
+## name, which the window's note of the press follows, and the note is read only where this
+## press wrote it). Where another window is current, the window of the press is made current
+## for the commands by a switch that draws nothing and writes no line into the session log,
+## the answer of the switch is read from the window that IS current afterwards, and then the
+## window that was current is current again, with tabs the tab that was in front in front
+## again (simulate_callback_back). The settings each window keeps for itself are the asking
+## window's while the commands run and the other window's own again after the way back.
+## THE COMMANDS ARE NOT RUN, and simulate_callback_not_run says one sentence, where the
+## window of the press is closed, where it shows another sheet, where the window that is
+## current could not be left (a command is under way in it), and where the window of the
+## press is not the current one and is itself in the middle of a command other than the
+## wait for this simulator (`xschem get semaphore <window>` is asked before it is gone to: a
+## window in the middle of a command cannot be left again). With the window of the press
+## current they run as they always did, also while a form of that window is open. A
+## simulator in the foreground whose window is not the current one at its end (a tab or a
+## window was made while it waited): the commands run in the window of the press, and the
+## mark of its wait comes off before the way back instead of right after it. What the
+## commands raise is raised after the way back, as it was raised before.
+## Only this step: the Simulate mark (set_simulate_button) and the relay of the simulator's
+## lines are given their window as before, and a run of ASE-L hands `execute` its own step
+## (ase::run_done), which finds its session's window itself.
+set ::simulate_callback_press 0
+proc simulate_callback_step {callback mark} {
+  incr ::simulate_callback_press
+  if {[string trim $callback] eq {}} { return {} }
+  set win [xschem get current_win_path]
+  return [list simulate_callback_own $win [window_top_sheet $win] $::simulate_callback_press $mark $callback]
+}
+proc simulate_callback_own {win sheet press mark callback} {
+  set cur {} ; set open 0
+  catch {set cur [xschem get current_win_path]}
+  catch {foreach e [xschem windows] { if {[lindex $e 0] eq $win} { set open 1 } }}
+  # (a Waveforms window that took the closed window's place is not the window of the press)
+  catch { if {$open && [window_is_viewer $win]} { set open 0 } }
+  if {!$open} { return [simulate_callback_not_run gone $sheet {}] }
+  set top [window_top_sheet $win]
+  set same [expr {$top eq $sheet}]
+  if {!$same} {
+    # a Save as that worked: the window's note of the press names the sheet's new name
+    catch {
+      if {[set ::tctx::${win}_simulate_press] eq $press && [set ::tctx::${win}_simulate_sheet] eq $top} { set same 1 }
+    }
+  }
+  if {!$same} { return [simulate_callback_not_run other $sheet $top] }
+  set back 0
+  set front {} ; set queue {}
+  catch {set front [xschem get drw_front_win]}
+  catch {set queue $::tctx::tab_queue}
+  if {$cur ne $win} {
+    # a window in the middle of a command cannot be left again: asked before it is gone to.
+    # The wait for this simulator in the foreground is this run's own mark and is not such
+    # a command.
+    set held 1
+    catch {set held [expr {[xschem get semaphore $win] > ($mark != 0)}]}
+    if {$held} { return [simulate_callback_not_run held $sheet {}] }
+    catch {xschem new_schematic switch $win {} 0}
+    set now {}
+    catch {set now [xschem get current_win_path]}
+    if {$now ne $win} { return [simulate_callback_not_run busy $sheet {}] }
+    set back 1
+  }
+  set rc [catch {uplevel #0 $callback} r o]
+  if {$back} {
+    # the mark of this run's own wait comes off here, so that its window can be left; the
+    # wait ends as this step returns
+    if {$mark != 0} { catch {xschem wait_unmark $mark} }
+    simulate_callback_back $win $front $cur $queue
+  }
+  return -options $o $r
+}
+## The way back after the commands ran in the window of the press (`win`): the window that
+## was current (`cur`) is current again. With tabs the tab that was in front (`front`) is in
+## front again: the way back to a tab draws it; the way back to a window of its own leaves
+## the main window as it was where nothing was drawn in the tab that was visited, and where
+## the commands drew there (the engine then has that tab in front) `front` is brought back
+## first. The order in which the tabs were last in front (`queue`, what the key of the tab
+## before reads) is as it was where the commands made or closed no tab.
+## Nothing is done where `cur` is current already, where `cur` is not there any more (the
+## commands closed it), and where the commands themselves made a third window current and
+## left their own open: that is then the window they chose, as it was before this issue
+## with one window alone.
+## A switch to `w` that draws its tab and writes no line into the Command window: a tab that
+## is drawn tells the Command window that it became the active window (notify_window_active),
+## and the way back is no activation by the designer. The window the designer made active
+## last stays on record.
+proc simulate_callback_quiet_switch {w} {
+  set had [info exists ::last_active_window]
+  if {$had} { set was $::last_active_window }
+  catch { foreach e [xschem windows] { if {[lindex $e 0] eq $w} { set ::last_active_window [lindex $e 5] } } }
+  catch {xschem new_schematic switch $w}
+  if {$had} { set ::last_active_window $was } else { unset -nocomplain ::last_active_window }
+}
+proc simulate_callback_back {win front cur queue} {
+  set now {} ; set there 0 ; set mine 0
+  catch {set now [xschem get current_win_path]}
+  if {$now eq $cur} { return 0 }
+  catch {
+    foreach e [xschem windows] {
+      if {[lindex $e 0] eq $cur} { set there 1 }
+      if {[lindex $e 0] eq $win} { set mine 1 }
+    }
+  }
+  if {!$there} { return 0 }
+  if {$now ne $win && $mine} { return 0 }
+  simulate_callback_quiet_switch $cur
+  if {$front ne {} && $front ne $cur} {
+    set f {}
+    catch {set f [xschem get drw_front_win]}
+    if {$f ne {} && $f ne $front} {
+      simulate_callback_quiet_switch $front
+      simulate_callback_quiet_switch $cur
+    }
+  }
+  catch {
+    if {[lsort $queue] eq [lsort $::tctx::tab_queue]} { set ::tctx::tab_queue $queue }
+  }
+  return 1
+}
+## The one sentence of commands that were not run: whole in the Command window (on stderr
+## where there is none), and its short form in the status line of the window the editor is
+## on, which is where the designer is (xschem::short_say, src/ciw.tcl). `why`: gone (the
+## window of the press is closed), other (it shows the sheet `now`), busy (the window that
+## is current could not be left), held (the window of the press is in the middle of a
+## command). `sheet`: the sheet of the press. The way out it names is the one that holds
+## whatever the commands were: the simulation started once more from that sheet's window,
+## or the commands given there by hand; for the results the menu bar's own entry is named
+## where it loads them (not in Cadence mode, where that entry is turned off). Nothing is
+## run, written into the session log or changed. Answers nothing.
+proc simulate_callback_not_run {why sheet now} {
+  set cell [file tail $sheet]
+  if {$cell eq {}} { set cell {the sheet} } else { set cell "'$cell'" }
+  set res { (for its results: Waves > Load first analysis found)}
+  catch { if {[info exists ::cadence_compat] && [expr {$::cadence_compat ? 1 : 0}]} { set res {} } }
+  set again "press Simulate there once more, or give there by hand the commands that were to follow$res"
+  switch -exact -- $why {
+    gone {
+      set because "the window that started it is closed"
+      set cure "Open $cell again, then $again."
+    }
+    other {
+      set shows [file tail $now]
+      set because "the window that started it shows another sheet now[expr {$shows eq {} ? {} : " ('$shows')"}]"
+      set cure "Bring $cell back into a window, then $again."
+    }
+    busy {
+      set in {the window in front}
+      catch {
+        if {[window_is_viewer [xschem get current_win_path]]} {
+          set in {the Waveforms window}
+        } else {
+          set f [file tail [xschem get schname]]
+          if {$f ne {}} { set in "the window in front ('$f')" }
+        }
+      }
+      set because "a command is under way in $in, so the window that started the simulation could not be made the current one"
+      set cure "Let that command end (close its dialog, or wait for it), then go to the window of $cell and $again."
+    }
+    default {
+      set because "a command is under way in the window that started it"
+      set cure "Let that command end (close its dialog, or wait for it), then go to the window of $cell and $again."
+    }
+  }
+  set long "Simulate: the simulation of $cell has ended, and the commands that were to follow it were not run: $because. $cure"
+  set short "Simulate: the commands that were to follow the simulation of $cell were not run"
+  set long [string map [list "\n" { }] $long]
+  set shown 0
+  catch {
+    if {[llength [info commands winfo]] && [winfo exists .ciw.l.t]} { ciw_echo $long error ; set shown 1 }
+  }
+  if {!$shown} { catch {puts stderr $long} }
+  catch {xschem::short_say $short}
+  return
 }
 
 ## RELAY THE SIMULATOR'S OWN CASE-COLLISION LINE -- casemode item 14(a).
