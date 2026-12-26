@@ -129,8 +129,9 @@ sheet. Unchanged.
   The tree before made that 40 up after any first move, since the stray piece of the first
   move was there to hold the label. Where the first move took the pin past the feed's far end
   (140 toward and beyond it) its result had the label on its pin and the nets right, with the
-  stray piece beside it. Now that second move is refused there as well, as it is from the
-  loaded sheet in both trees, and the sheet is as it was (row `F2397-C5`).
+  stray piece beside it. Now that second move is refused there as well, with `autotrim_wires`
+  on or off (with it off the tree before refused it too), as it is from the loaded sheet in
+  both trees, and the sheet is as it was (row `F2397-C5` holds it with the tidy on).
 - **A transistor with a label on its fed gate, moved along the gate's feed by the distance from
   gate to bulk, is refused** (the bulk pin comes to stand where the gate stood, on the short
   wire's end): 40 toward the feed's other end from the loaded sheet, and the 40 back after 40
@@ -174,7 +175,11 @@ sheet. Unchanged.
   the turned device's pin, and the feed as laid anew, from the pin to the place the label
   left, with a slanted piece in it, is taken out like the far label's piece above
   (`tests/headless/test_through_wire_stays_and_far_label_stays_2394.tcl`, the steps named in
-  its `OGONE`). A wire from before the press is never cut in such a move.
+  its `OGONE`). A wire from before the press is never cut in such a move. So in one of those
+  steps (the transistor with its gate on an upright run, turned half round in hand and put
+  down two grids on) the leftover keeps its last piece: the piece at the pin is the feed's own
+  wire from before the press, it stays, and its other end is free. What is left there is
+  never more than the tree before left.
 - **With `fluid_enforce_invariants` 0 (the refusal off) nothing is taken out**: the short wire
   is left as before this issue, and every move ends as it did then. A move that joins nets is
   made there; the short wire can then lie over another pin of the device, and cut back to
@@ -187,6 +192,14 @@ sheet. Unchanged.
   The first piece goes, the second stays: the feed runs on past the pin, one end free. It is
   shorter than what stood there before, the label is on the pin, the nets are kept. With the
   tidy on both pieces go.
+- **A feed with a label at each end, the device moved neither along nor across it, keeps a
+  short piece at the pin.** A label on the fed pin and one at the feed's far end, a label on
+  another pin of the device that has no wire, the device 10 to the right and 40 down (the fed
+  pin comes to stand beside that label): both labels stand on the pin and the nets are kept,
+  and from the pin a short piece runs back to a free end, with the tidy on or off. It is the
+  feed's own wire from before the press, which is not cut there. The tree before left more:
+  a loose piece where the far label stood, and a wire from the pin back to where the pin
+  stood, its end free. No row holds this arrangement.
 - **A label on a tied pin, and a tie with a picked wire on the labelled pin** are issue 2393's
   (its Limits): the label stays there and is not this issue's rider.
 

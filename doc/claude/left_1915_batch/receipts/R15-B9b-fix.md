@@ -37,8 +37,8 @@ without a display.
    records in that item's folder): cleared the free ends, dropped a piece of a wire the user
    drew, refused one move of the tree's sheets that is made.
 2. No short wire for a label that goes with the pin (`connect_by_kissing()` asking the ride's own
-   questions; kept as a diff in the item's records): every free-end line of the reader's
-   arrangements gone and 46 lines made that the base refuses, but the move of `x3` in
+   questions; kept as a diff in the item's records): every free-end line of the 35
+   arrangements (below) gone and 46 lines made that the base refuses, but the move of `x3` in
    `xschem_library/binto7seg/top.sch` 30 to the right and 20 up refused again. Its trace has the
    reason: during the attempts the pins of the three fed nets read `#net1`, `#net2` where the
    START had `bcd2[1:0]`, `bcd1[3:0]`, `bcd0[3:0]`. The ride is applied after the passes; until
@@ -79,7 +79,7 @@ Records in the item's folder of the batch. The base's side is the record of the 
 at the last landing (the commit before the ledger commit of the base), named there. The lists
 were run on two machines: at one and the same source they gave the same record line for line.
 
-**The reader's 35 arrangements** (a five-pin device or a transistor of the PDK, an anchor on a
+**The 35 arrangements** (a five-pin device or a transistor of the PDK, an anchor on a
 pin, ties, feeds, a picked wire; each moved four ways, then back or on, by the user's form with
 the refusal on and off, and by the plain form): 1997 lines on each side. The figures are
 those of the final source.
@@ -102,8 +102,8 @@ two kinds):
 - 12 that differ in wires or a label's place only: second moves that both sides refuse,
   whose sheet has no leftover now.
 
-**The one-tie arrangements** of the same reader (eight cases, the refusal on and off) and
-**its chains of ties** (a tie over three pins and a label on one of them, two moves; the
+**The one-tie arrangements** (eight cases, the refusal on and off) and
+**the chains of ties** (a tie over three pins and a label on one of them, two moves; the
 refusal on and off): no line differs.
 
 **The tree's own sheets**, the user's form, the refusal on (222 sheets; the seven imported
@@ -146,7 +146,8 @@ refusal-off parts of `A3`, `D2` and `D8` came with the second reading (below).
 
 **Rows that are green on the base's binary** (the suite files of this change run on it): of
 the 2397 suite `A4` and `A5` (the plain form of the move; `fluid_editing` off), `B7` and
-`D10` (they hold what must stay as it was), `E1`; every row of the 2393 suite, `B2393-O6`,
+`D10` (they hold what must stay as it was), `C2` and `C3` (the wire that passes the labelled
+pin, picked with the device and not), `E1`; every row of the 2393 suite, `B2393-O6`,
 `O6c`, `O6d`, `O7` and `O8` among them: those hold code of issue 2393 that is on the base,
 their evidence is the sheet and the child's standard error, and only the faults below show
 them red; of the 2326 suite every row but `D12`, `D14`, `D27` and `K2b`.
@@ -206,8 +207,8 @@ turns far more rows red than before the widening (then `F2397-B1` `C4` and seven
 
 The last one turns no row red, on the display arm either; the 15 live moves with a picked
 wire under valgrind show nothing with or without it (the part "After the second reading").
-The fault before it, on the second reader's list, gives the first form's record line for line:
-the 33 lines with a slanted wire and the 3 with the join are there again.
+The fault before it, run on the list of the second reading, gives the first form's record
+line for line: the 33 lines with a slanted wire and the 3 with the join are there again.
 
 ## The far label
 
@@ -240,7 +241,7 @@ for line:
   moves now end in another sheet (the 84 of the part "Measured" and this one); made, refused,
   slanted wires, pins by net, joined pins, undo and redo are the same number in every line;
 - the 6816 pairs of moves: no line differs;
-- the reader's arrangements (1997 lines), the one-tie arrangements and the chains of ties: no
+- the 35 arrangements (1997 lines), the one-tie arrangements and the chains of ties: no
   line differs;
 - the arrangements made for this issue (2,649 lines): 17 lines differ, all of the tail with a
   label at each end. In each the wire `480,-40-480,-20`, which stood with both ends free
@@ -300,7 +301,7 @@ The mark made at every press of the connected move (in that statement
 `xctx->connect_by_kissing == 2` in place of `leash_on && xctx->kissing`; the press notes the
 newest wire's id in both cases) was built once and measured, for the record. The three suites
 pass without a display. Of the 8733 single moves and the 6816 pairs no step differs from the
-widened mark's record; no line of the reader's arrangements or of its one-tie arrangements
+widened mark's record; no line of the 35 arrangements or of the one-tie arrangements
 does. Of the far label's arrangements 70 lines differ: the scene without the label on the bare
 pin loses its loose wire all four ways round, and in two lines a far label's leftover that lay
 over a free end the user drew is cut back to that end, which is free again as on the loaded
