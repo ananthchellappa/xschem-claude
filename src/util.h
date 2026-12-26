@@ -98,7 +98,7 @@ extern void log_front_loan(Xschem_ctx *lender); /* issue 2313: the window in fro
 extern void log_front_forget(Xschem_ctx *ctx);  /* issue 2313: a tab's or window's context is freed */
 /* Outcome-level logging (action_log_absorb.md): stash a provisional select_at,
  * flush the held line, or let `descend` absorb it into one stable line. */
-extern void log_action_stash_select_at(double x, double y, int add, int inst, int click, double pick);
+extern void log_action_stash_select_at(double x, double y, int add, int inst, int click, double pick, double wpick);
 extern void log_action_flush_pending(void);
 extern void log_action_descend(const char *verb, int inst_n, const char *instname);
 extern void log_action_argv(int argc, const char *const *argv); /* defined in callback.c */

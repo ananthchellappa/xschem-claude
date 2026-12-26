@@ -856,6 +856,27 @@ startup_quiz::add small-device-body-click {
          && [P_file xschem_library/devices/gnd.sym]}
 }
 
+# Issue 2385: where a crosshair stands for the pointer a wire answers no further than a pin
+# does: on the wire and one snap step beside it.
+startup_quiz::add crosshair-wire-one-snap-step {
+  type mc  kind howto  topic {Crosshair}
+  q   {The crosshair stands for the pointer (the Cadence-style settings) and the sheet is
+       zoomed far out. Which click selects a wire?}
+  a   {{A click on the wire, or one snap step beside it}
+       {A click anywhere within about 12 pixels of the wire on the screen}
+       {Only a click exactly on the wire}}
+  ok  0
+  why {With the crosshair every click is at a snap point, and there a wire answers from one
+       snap step at most (ten units, or your snap where that is coarser), as a pin does. A
+       click on a transistor's body two steps from the wire on its base takes the
+       transistor. With the arrow and no crosshair a wire still answers within about 12
+       pixels. The dashed outline shows which.}
+  proof {[P_has src/findnet.c {static double wire_pick_dist2(void)}]
+         && [P_has src/findnet.c {return MINOR(pick_dist2(), g * g);}]
+         && [P_has src/util.c {" -wire %.10g"}]
+         && [P_has src/xschem.h {#define CADWIREMINDIST 12.0}]}
+}
+
 # Issue 2330: where a plain press would begin a wire from a wire's end, the dashed hover
 # outline is a box on that end.
 startup_quiz::add hover-box-on-a-wire-corner {
@@ -10390,7 +10411,7 @@ startup_quiz::add ctrl-press-line-takes-beside {
 # issue 2250: the line of a click carries the pick distance of the view.
 startup_quiz::add click-line-carries-pick-distance {
   type tf  kind shipped  topic {What the session log holds}
-  q   {The session log's line of a click ends with -pick and a distance, and a replay finds
+  q   {The session log's line of a click carries -pick and a distance, and a replay finds
        a wire that was clicked beside it at any zoom.}
   ok  true
   why {A wire is picked within a few pixels of the place, so on the sheet that distance

@@ -593,9 +593,9 @@ void log_action_flush_pending(void)
  * if the hit was not a single instance (only instance targets are absorbable).
  * A prior held line (a click with no follow-up) is flushed first, so at most
  * one select_at is ever pending. */
-void log_action_stash_select_at(double x, double y, int add, int inst, int click, double pick)
+void log_action_stash_select_at(double x, double y, int add, int inst, int click, double pick, double wpick)
 {
-  char pickword[40];
+  char pickword[40], wireword[40];
   if(!actionlog_fp || actionlog_suppress) return;
   log_action_flush_pending();
   if(start_let_go_due(0)) start_let_go_write(); /* issue 2303: before this click's line, after an older one's */
@@ -632,13 +632,22 @@ void log_action_stash_select_at(double x, double y, int add, int inst, int click
    * place. That line names the snap point as it always did and ends with the word. A line
    * without the word, of an older log or typed, is read with the view's own distance, as
    * before. */
+  /* AND THE DISTANCE A WIRE ANSWERED FROM, WHERE THAT WAS ANOTHER ONE (issue 2385). Where a
+   * crosshair stands for the pointer a wire answers from one snap step at most (findnet.c),
+   * the other kinds from the view's distance: `wpick` is the wire's, in the sheet's units, 0
+   * for none, and it is written as ` -wire <d>` after the view's word where the two differ.
+   * Without it the line of a click that took a device two snap steps from a wire's end, or
+   * nothing two steps beside a wire, would find the WIRE when given again (`-pick` alone is
+   * read for every kind, as the lines of the logs written before this have it). */
   pickword[0] = '\0';
+  wireword[0] = '\0';
   if(click && action_follows_crosshair()) { x = snap_to_grid(x); y = snap_to_grid(y); }
   if(pick > 0.0) my_snprintf(pickword, S(pickword), " -pick %.10g", pick);
+  if(wpick > 0.0 && wpick != pick) my_snprintf(wireword, S(wireword), " -wire %.10g", wpick);
   if(x == 0.0) x = 0.0; /* never "-0" in the log */
   if(y == 0.0) y = 0.0;
   my_snprintf(actionlog_pending, S(actionlog_pending),
-              "xschem select_at %.10g %.10g%s%s", x, y, add ? " add" : "", pickword);
+              "xschem select_at %.10g %.10g%s%s%s", x, y, add ? " add" : "", pickword, wireword);
   actionlog_pending_inst = inst;
 }
 

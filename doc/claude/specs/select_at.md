@@ -20,7 +20,7 @@ the coordinate. `select_at` is the missing member of that family.
 ## Command
 
 ```
-xschem select_at <x> <y> [add] [nodraw] [-pick <d>]
+xschem select_at <x> <y> [add] [nodraw] [-pick <d>] [-wire <d>]
 ```
 
 - `<x> <y>` — **schematic** coordinates (the same space as `xctx->mousex/mousey`
@@ -35,6 +35,11 @@ xschem select_at <x> <y> [add] [nodraw] [-pick <d>]
   stretch of the screen, so on the sheet it follows the zoom). A wire, a line, a polygon, an
   arc and the border of a rectangle are found by that distance; a device and a text by their
   box. A `<d>` that is no number above 0 is refused, and nothing is let go.
+- `-wire <d>` (issue 2385) — a WIRE is looked for within `<d>`; the other kinds as `-pick` or
+  the view has it. Without it a wire is looked for within the `-pick` distance, and with
+  neither word within the view's own (`view_wire_pick_dist()`, findnet.c): the screen's
+  distance, or one snap step where that is smaller and a crosshair stands for the pointer.
+  Refused as `-pick` is.
 - **Returns** the hit object as one **bare** `type index col id` row (`type` ∈
   wire|instance|rect|line|poly|arc|text; `id` = stable id where the type carries
   one, else −1). Bare-single mirrors `xschem object` vs the brace-wrapped list rows
@@ -117,7 +122,11 @@ what replaying that click means.
 **The view is not in the log, so the line of a click carries the pick distance of its view**
 (issue 2250): every click's line ends with `-pick <d>`, whatever the click found (near a
 wire's end the distance also decides between the wire and the device beside it), and the
-replay looks within that distance at any zoom. The place the line names is the arrow's own
+replay looks within that distance at any zoom. **Where a crosshair stood for the pointer and
+a wire answered from one snap step only, the line carries that distance too**, after the
+view's: `xschem select_at 310 -310 -pick 35.75716328 -wire 10` (issue 2385). A line with
+`-pick` alone, as the logs written before have it, looks for a wire within that distance
+and so takes what its own session took. The place the line names is the arrow's own
 where no crosshair stands for the pointer (issue 2225) and the snap point where one does. A
 press with Shift OR Ctrl held writes `add` when something was selected at the press (an
 object or a pin) and the plain line when nothing was (issue 2249: the plain line lets go in

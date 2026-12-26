@@ -16944,7 +16944,7 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
       drawtempline(xctx->gc[SELLAYER], END, 0.0, 0.0, 0.0, 0.0);
     }
 
-    /* select_at <x> <y> [add] [nodraw] [-pick <d>]
+    /* select_at <x> <y> [add] [nodraw] [-pick <d>] [-wire <d>]
      *   Select the closest object at SCHEMATIC coordinate (x,y) -- the replayable
      *   form of a mouse click (doc/claude/specs/select_at.md). Default replaces the
      *   current selection (plain click); `add` augments it (shift-click); `nodraw`
@@ -16952,14 +16952,19 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
      *   place, in the sheet's units, where the view's own pick distance (a stretch of the
      *   screen, so it follows the zoom) is read without it; the session log writes it on
      *   the line of a click, so that the line finds the same object at any zoom. A <d>
-     *   that is no number above 0 is refused. Returns the hit object as one `{type index col id}` row
+     *   that is no number above 0 is refused. `-wire <d>` (issue 2385): a WIRE is looked
+     *   for within <d>, the other kinds as `-pick` or the view has it; the session log
+     *   writes it where a crosshair stood for the pointer and a wire answered from one
+     *   snap step only. Without it a wire is looked for within the `-pick` distance, and
+     *   with neither word within the view's, which is one snap step at most where a
+     *   crosshair stands for the pointer. Returns the hit object as one `{type index col id}` row
      *   (== an `xschem selection` row), or "" on a miss. Logs `xschem select_at
      *   x y [add]` via the holding area (like the interactive click): deferred one
      *   action, and a following `descend` absorbs it into a single coordinate-free
      *   line. doc/claude/specs/action_log_absorb.md */
     else if(!strcmp(argv[1], "select_at"))
     {
-      double x, y, pick = 0.0;
+      double x, y, pick = 0.0, wpick = 0.0;
       int add = 0, draw = 1, i;
       Selected s;
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
@@ -16983,12 +16988,25 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
           }
           i++;
         }
+        else if(!strcmp(argv[i], "-wire")) {
+          /* issue 2385: the distance a wire answered from. Refused as `-pick` is, before
+           * anything is let go. */
+          char *end = NULL;
+          if(i + 1 < argc) wpick = strtod(argv[i + 1], &end);
+          if(i + 1 >= argc || end == argv[i + 1] || *end || !(wpick > 0.0) || wpick > 1e30) {
+            Tcl_SetResult(interp, "xschem select_at: -wire needs a distance above 0.", TCL_STATIC);
+            return TCL_ERROR;
+          }
+          i++;
+        }
       }
       if(!add) unselect_all(1);
       select_at_suppress_log = 1;        /* the command logs its own line (with `add`) below */
       set_pick_dist(pick);               /* issue 2250: 0 = the view's own distance */
+      set_wire_pick_dist(wpick);         /* issue 2385: 0 = as `-pick`, else the view's own */
       s = select_object(x, y, SELECTED, 0, NULL);
       set_pick_dist(0.0);
+      set_wire_pick_dist(0.0);
       select_at_suppress_log = 0;
       rebuild_selected_array();
       if(draw && has_x) draw_selection(xctx->gc[SELLAYER], 0);
@@ -17021,7 +17039,7 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
         /* Stash (not write): identical to the interactive funnel, so a following
          * `descend` absorbs this into one stable line; else the next action flushes
          * it verbatim. Deferred by one action. doc/claude/specs/action_log_absorb.md */
-        log_action_stash_select_at(x, y, add, s.type == ELEMENT ? s.n : -1, 0, pick); /* 0: the place as given; pick: the distance as given, 0 for none (issue 2250) */
+        log_action_stash_select_at(x, y, add, s.type == ELEMENT ? s.n : -1, 0, pick, wpick); /* 0: the place as given; pick: the distance as given, 0 for none (issue 2250); wpick: a wire's, as given (issue 2385) */
         /* one object -> a BARE `type index col id` row (mirrors `xschem object`'s
          * bare single vs `xschem objects`'/`selection`'s brace-wrapped list rows) */
         my_snprintf(row, S(row), "%s %d %d %d", tname, n, c, id);

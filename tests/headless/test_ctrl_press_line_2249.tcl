@@ -42,7 +42,7 @@ set ::autosave_backup 0
 
 # 1 when a line is a click's and carries the word `add` (with no crosshair standing for the
 # pointer the pick distance of the view follows it, issue 2250: `... add -pick <d>`)
-proc hasadd {line} { expr {[string match {xschem select_at *} $line] && [regexp { add( -pick \S+)?$} $line]} }
+proc hasadd {line} { expr {[string match {xschem select_at *} $line] && [regexp { add( -pick \S+( -wire \S+)?)?$} $line]} }
 # the further steps: the Delete key; `u`; the redo; the key `m` with the pointer on the empty
 # sheet (between R1 and RD), the pointer taken 100 down, a click
 set DEL {pl_hover 275 70 ; pl_key 65535}

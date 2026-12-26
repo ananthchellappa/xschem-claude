@@ -178,3 +178,5 @@ select_at ...`), and that line given again here and in a fresh xschem selects th
    Limits above (the bar of `Q2` and `Q1`) take the wire on the base, where they took the base
    pin. The options: leave it (the outline says what the click takes) | the bound of ten units
    for a wire too | a device under the pointer goes before a wire that is not under it.
+   Since issue 2385 a wire has the pin's bound where a crosshair stands for the pointer; the
+   bar of `Q2` and `Q1` takes the transistor there.

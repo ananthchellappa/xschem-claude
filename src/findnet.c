@@ -58,6 +58,51 @@ static double pick_dist2(void)
   return CADWIREMINDIST * CADWIREMINDIST * xctx->zoom * xctx->zoom * tk_scaling * tk_scaling;
 }
 
+/* ISSUE 2385 -- WHERE A CROSSHAIR STANDS FOR THE POINTER, A WIRE ANSWERS NO FURTHER THAN A PIN DOES.
+ * A pin answers from one snap step of the sheet at most (pins_in_pick_radius(), issue 2305): the
+ * larger of PIN_REACH_MAX units and the snap step of the window asked. A wire answered from the
+ * whole distance of the screen, which grows on the sheet as the drawing shrinks: in the view of
+ * a whole sheet a place inside a device's box, out of every pin's reach, two and three snap
+ * steps from the end of the wire on a pin, took the WIRE and not the device it was on.
+ * So where the place asked is the crosshair's (action_follows_crosshair(), callback.c: every
+ * action is then at a snap point) a wire answers from the smaller of the screen's distance and
+ * that same snap step, its edge counted as there: on the wire and one snap step beside it.
+ * Without a crosshair the place is the arrow's own, and one snap step seen from far away is a
+ * few pixels of the screen: there a wire answers from the screen's distance, as before.
+ * Lines, polygons, arcs and the borders of rectangles read pick_dist2() and are not changed.
+ * view_wire_pick_dist()   the distance a wire answers from in the view and the settings as
+ *                         they are now, in the sheet's units
+ * set_wire_pick_dist(d)   d > 0: find_closest_wire() looks with d until set_wire_pick_dist(0)
+ *                         is called (`xschem select_at x y -wire <d>`, around its ONE look)
+ * A wire's distance given by a command goes first; then the distance a command gave for every
+ * kind (`-pick <d>`: the line of a session log written before this rule carries that word
+ * alone, and given again it takes what its own session took); then the view's.
+ * Every door that asks find_closest_obj() follows: the dashed outline, the press and what a drag
+ * from it takes, the clicks that deselect, the keys that act on what is under the pointer, and
+ * the commands that are given a place (`xschem object_at`, `net_name_at`, `flylines at`,
+ * `select_at` with no distance). */
+#define PIN_REACH_MAX 10.0
+static double wire_pick_given = 0.0;
+double view_wire_pick_dist(void)
+{
+  double t = view_pick_dist();
+  if(action_follows_crosshair()) t = MINOR(t, MAJOR(tclgetcadsnap(), PIN_REACH_MAX));
+  return t;
+}
+void set_wire_pick_dist(double d)
+{
+  wire_pick_given = d > 0.0 ? d : 0.0;
+}
+/* the distance of a wire, squared */
+static double wire_pick_dist2(void)
+{
+  double g;
+  if(wire_pick_given > 0.0) return wire_pick_given * wire_pick_given;
+  if(pick_given > 0.0 || !action_follows_crosshair()) return pick_dist2();
+  g = MAJOR(tclgetcadsnap(), PIN_REACH_MAX);
+  return MINOR(pick_dist2(), g * g);
+}
+
 static void find_closest_wire(double mx, double my, int override_lock)
 /* returns the net that is closest to the mouse pointer */
 /* if there are nets and distance < CADWIREMINDIST */
@@ -66,7 +111,7 @@ static void find_closest_wire(double mx, double my, int override_lock)
  int i, w=-1;
  double threshold;
  double d = distance;
- threshold = pick_dist2(); /* issue 2250: the view's, or the one a command was given */
+ threshold = wire_pick_dist2(); /* issue 2250: the view's, or the one a command was given; issue 2385: one snap step at most where a crosshair stands for the pointer */
 
  dbg(1, "threshold=%g\n", threshold);
  for(i=0;i<xctx->wires; ++i)
@@ -672,7 +717,6 @@ static int point_in_inst_pin_rect(int i, int j, double mx, double my)
  * grows and the caller frees it. `all` NULL allocates nothing, which is what the
  * click gestures calling find_closest_pin() need.
  * Returns the number of pins in range. */
-#define PIN_REACH_MAX 10.0
 static int pins_in_pick_radius(double mx, double my, Pin_near *best, Pin_near **all, int *nall)
 {
   double t, threshold, d, xx, yy;

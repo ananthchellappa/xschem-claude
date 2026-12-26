@@ -3951,6 +3951,8 @@ extern void resetwin(int create_pixmap, int clear_pixmap, int force, int w, int 
 extern Selected find_closest_obj(double mx,double my, int override_lock);
 extern double view_pick_dist(void);   /* issue 2250, findnet.c */
 extern void set_pick_dist(double d);   /* issue 2250, findnet.c */
+extern double view_wire_pick_dist(void);   /* issue 2385, findnet.c */
+extern void set_wire_pick_dist(double d);   /* issue 2385, findnet.c */
 /* instance-only, read-only point query: index of the instance under (mx,my), or -1.
  * Selects nothing. See doc/claude/issues/0200-descend-has-no-verb-noun-pick.md */
 extern int find_closest_instance(double mx, double my, int override_lock);

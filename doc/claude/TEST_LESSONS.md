@@ -2265,6 +2265,42 @@ fullscreen <window>` acted on the current window whatever name it was given.
   display arm and outside it with `--nogui`, where the click selected nothing. The row's place is
   3 units from the pin, inside the reach on every arm.
 
+### Clicks beside a wire: a pixel of the view, a wire in hand, a near tie (issue 2385)
+
+- **A click handed over in pixels is at its place only to within half a pixel of the view.** The
+  rows set the view by the screen's pick distance (12 pixels times Tk's scaling). At a distance
+  of 100 units a pixel is 6 units of the sheet with a display and more without one, and a click
+  meant 15 units from a wire under a snap of 5 landed on another snap point: red on the display
+  arm, green with `--nogui`. A row that clicks keeps the view's pixel well under half the snap
+  step it tests; a row that needs a wide view asks a command that takes its place in units
+  (`xschem object_at`, `xschem pin_at`).
+- **A wire in hand is named by its number on the sheet, read before the drag.** In mid drag its
+  coordinates are the moved ones, and its `lab` reads as an unnamed net once it has left its
+  label, so a row that named it by either called a right move wrong.
+- **A place where two objects are nearly as near is a row only at a snap point.** Inside a
+  device's box the wire's end at 22.4 units and the box's edge at 22.5 decide the pick by a
+  hair. With a crosshair the press reads the snap point and the row holds; with the arrow a
+  pixel's rounding decides it, on one arm one way. The control without a crosshair clicks
+  where the two distances keep their order under any rounding.
+- **A rule that holds only under a setting needs the same rows with the setting off**, and a
+  third state where the setting is on and does not apply (a small crosshair that is drawn while
+  the arrow still selects): rows `J2385-C1` to `J2385-C3`.
+- **The suite's file on the binary of the tree before**: `XSCHEM=<that tree>/src/xschem` in the
+  environment of this tree's `run_suites.sh` starts that binary with its own Tcl files. The
+  variable goes after `env`'s options, never between them: `env -u DISPLAY XSCHEM=... -u ...`
+  ends at once with exit 127 and no row.
+- **A word added to a click's line is looked for in every reader that anchors at the line's
+  end.** `pickword` and `nopick` (`tests/headless/press_lines_2249.tcl`) and `hasadd`
+  (`test_ctrl_press_line_2249.tcl`) read ` -pick <d>` as the LAST word; with the crosshair in a
+  far view the line now ends ` -pick <d> -wire <d>`, and rows `B2250-C9`, `B2250-C10`,
+  `B2249-R3` and `B2249-R5` went red until the readers took the second word with the first.
+  A row that globs `xschem select_at * -pick *` holds either way. Find the readers by running
+  each suite that reads a click's line with its old text against the new binary: one whose
+  rows stay green keeps its own end-anchored copy (`test_log_ends_as_session_2241.tcl`).
+- **A checksum of the binary does not show that a mutant was taken out.** `src/scheduler.c`
+  compiles its own time in, so the binary differs after every compile of that file. What shows
+  it is `cmp` of the sources against the copies kept aside, and `make -q -C src`.
+
 ## 4. `xschem` command and data traps
 
 - **Whether the ENGINE refused a postfix text cannot be read from a figure, and not from

@@ -223,9 +223,14 @@ proc pl_drag_via {pts {st 0}} {
     xschem callback .drw 5 $px $py 0 1 0 [expr {$st | 256}] ; update idletasks
 }
 # a click's line without the pick distance it ends with (issue 2250), for a row that reads the rest
-# 1 when a line ends with `-pick <d>`, <d> a number above 0 (a token that is no number is no distance)
-proc pickword {l} { expr {[regexp { -pick (\S+)$} $l -> d] && [string is double -strict $d] && $d > 0} }
-proc nopick {lines} { set o {} ; foreach l $lines { if {[pickword $l]} { regsub { -pick \S+$} $l {} l } ; lappend o $l } ; return $o }
+# 1 when a line ends with `-pick <d>`, <d> a number above 0 (a token that is no number is no distance).
+# Where a crosshair stood for the pointer and a wire answered from one snap step only, the word of
+# the wire's distance follows it (issue 2385): `-pick <d> -wire <d>`, read and taken off with it.
+proc pickword {l} {
+    expr {[regexp { -pick (\S+)( -wire (\S+))?$} $l -> d w wd] && [string is double -strict $d] && $d > 0
+          && ($w eq {} || ([string is double -strict $wd] && $wd > 0))}
+}
+proc nopick {lines} { set o {} ; foreach l $lines { if {[pickword $l]} { regsub { -pick \S+( -wire \S+)?$} $l {} l } ; lappend o $l } ; return $o }
 # 1 when every `xschem select_at` line of a list ends with `-pick <d>`
 proc allpick {lines} { foreach l $lines { if {[string match {xschem select_at *} $l] && ![pickword $l]} { return 0 } } ; return 1 }
 # the parts a row reads: the lines, the session's end, its states after each further step
