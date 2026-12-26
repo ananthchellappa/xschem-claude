@@ -204,7 +204,7 @@ check "N4-2377 `xschem simulate <name of a proc>`: the proc runs at the simulato
 # end of the run is carried out all the same
 set ::bg {}
 if {[llength [info procs ::bgerror]]} { rename ::bgerror ::t_bgerror0 }
-proc ::bgerror {msg} { lappend ::bg $msg }
+proc ::bgerror {msg} { lappend ::bg $msg ; set ::bg_code $::errorCode ; set ::bg_info $::errorInfo }
 set id [t_run "$CB ; error boom2377"]
 t_rm $HOLD
 set went [t_until {expr {[llength $::bg] > 0}} 30000]
@@ -242,6 +242,18 @@ t_until {expr {[llength $::bg] > 0}} 5000
 check "N15-2377 ANOTHER CALLER'S STEP THAT RAISES (handed to `execute` the way a run of ASE-L hands its own): the end of that run is carried out too: its records are taken away and the error is shown as before (the run's record gone; what the step did; the step still on record; the error)" \
   [list $went $::seen [info exists ::execute(callback,$id)] $::bg] [list 1 other-caller 0 boom2377other]
 foreach k [list pipe,$id data,$id callback,$id status,$id cmd,$id win_path,$id] { catch {unset ::execute($k)} }
+
+# what the commands raised carries its own record: its code, and the trace of the commands' own lines
+set ::bg {} ; set ::bg_code {} ; set ::bg_info {} ; set ::seen {}
+proc t_raise2377 {} { error boom2377code {} {T2377 7} }
+t_sim_set 0
+set id [t_run "$CB ; t_raise2377"]
+t_rm $HOLD
+t_until {expr {[llength $::bg] > 0}} 30000
+check "N16-2377 WHAT THE COMMANDS RAISED IS RAISED WITH ITS OWN RECORD, as before: the error's code, and a trace that names the commands' own line (the error; its code; the trace names the proc the commands called)" \
+  [list $::bg $::bg_code [expr {[string first t_raise2377 $::bg_info] >= 0}]] [list boom2377code {T2377 7} 1]
+foreach k [list pipe,$id data,$id callback,$id status,$id cmd,$id win_path,$id] { catch {unset ::execute($k)} }
+t_sim_set 1
 
 set ::bg {} ; set ::seen {}
 t_mark
@@ -832,8 +844,8 @@ if {![info exists ::tabbed_interface] || !$::tabbed_interface} {
   set W4 [cur]
   t_mark
   set went [t_end]
-  check "S5-2377 CLOSED STAYS CLOSED: the tab of the press closed and the same sheet opened again in a tab at its place: that tab is another window, the commands are not run in it, and the sentence says the window is closed (the same name; ended; what the commands saw; the netlist written; one sentence, in the pane, with the reason and the way out)" \
-    [list [expr {$W4 eq $W3}] $went $::seen [made] [t_one "were not run: the window that started it is closed." "Open 'sheetC.sch' again"]] [list 1 1 {} {} {1 pane 1 1}]
+  check "S5-2377 CLOSED STAYS CLOSED: the tab of the press closed and the same sheet opened again in a tab at its place: that tab is another window, the commands are not run in it, and the sentence says the window is closed and that the sheet is open in another window, where Simulate is pressed once more; it does not say to open the sheet again (the same name; ended; what the commands saw; the netlist written; one sentence, in the pane, with the reason and the way out; it does not say `Open ... again`)" \
+    [list [expr {$W4 eq $W3}] $went $::seen [made] [t_one "were not run: the window that started it is closed." "'sheetC.sch' is open in another window now: press Simulate there once more, or give there by hand"] [lindex [t_one "x" "Open 'sheetC.sch' again"] 3]] [list 1 1 {} {} {1 pane 1 1} 0]
   clear_made
   catch { go $W4 ; xschem set_modify 0 ; xschem new_schematic destroy $W4 {} ; update }
   go $WA ; update
@@ -870,6 +882,46 @@ catch {
   go $WA ; update
   set ::tabbed_interface $tabs0 ; setup_tabbed_interface ; update
 }
+
+# a save under another name AND the first tab or window closed, in one run, in either order
+foreach {row how order} {S6 tabs save-then-close S7 tabs close-then-save S8 windows save-then-close S9 windows close-then-save} {
+  t_reset
+  catch { go $WB ; xschem set_modify 0 ; xschem new_schematic destroy $WB {} ; update }
+  go $WA ; update
+  set tabs0 0 ; catch {set tabs0 $::tabbed_interface}
+  set r {}
+  if {$how eq {tabs} && !$tabs0} { puts "skip: $row-2377 a save under another name and the first tab closed in one run (the tabs are off here)" ; continue }
+  if {[catch {
+    if {$how eq {windows}} { set ::tabbed_interface 0 ; setup_tabbed_interface ; update }
+    set FP [file join $FX press$row.sch] ; file copy -force $FB $FP
+    set FN [file join $FX renamed$row.sch]
+    xschem new_schematic create {} $FP ; update
+    set W2 [cur]
+    set ::netlist_dir $SIM ; set ::local_netlist_dir 0
+    clear_made
+    set n2 [t_num $W2]
+    set id [t_run "$CB ; xschem netlist -noalert"]
+    if {$order eq {save-then-close}} { xschem saveas $FN schematic ; update }
+    go $WA ; update ; xschem set_modify 0
+    close_schematic_entry ; update
+    if {$order eq {close-then-save}} { xschem saveas $FN schematic ; update }
+    set left [t_places $n2]
+    t_mark
+    set went [t_end]
+    set r [list [expr {$W2 ne $WA}] $left $went $::seen [made] [t_heard]]
+  } err]} { set r "raised: $err" }
+  check "$row-2377 A SAVE UNDER ANOTHER NAME AND THE FIRST [expr {$how eq {tabs} ? {TAB} : {WINDOW'S SHEET}}] CLOSED DURING ONE RUN ($how, $order; Simulate with commands in the second [expr {$how eq {tabs} ? {tab} : {window}}]): the commands run in the window of the press, on the sheet under its new name: the netlist of the new name is written and none of the old one, and nothing is said (the press was in another place; what is open at the end, with the number of the press; ended; what the commands saw; the netlist written; sentences)" \
+    $r [list 1 [list [list $WA renamed$row.sch 1]] 1 [list [list $WA renamed$row.sch]] renamed$row.spice {}]
+  clear_made
+  catch {
+    foreach w [ctxs] { if {$w ne $WA} { go $w ; xschem set_modify 0 ; xschem new_schematic destroy $w {} ; update } }
+    go $WA ; update
+    set ::tabbed_interface $tabs0 ; setup_tabbed_interface ; update
+  }
+}
+t_reset
+check "S10-2377 NO NOTE OF A PRESS IS LEFT BEHIND when its run has ended, under a window's name or under a window's number, also where the window of the press was closed during the run (the notes kept by number; the notes kept by name)" \
+  [list [lsort [array names ::simulate_callback_note]] [lsort [info vars ::tctx::*_simulate_press]]] [list {} {}]
 
 # ── L: the session log ──
 t_reset

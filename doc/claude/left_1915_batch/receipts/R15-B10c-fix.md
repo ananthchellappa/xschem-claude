@@ -507,3 +507,91 @@ branch got a comment, no code; six of them are in the table above.
   `ase::run_done` in a real ASE-L run (its suites are green; no row makes it raise).
 - No new tip-of-the-day question: the one of the first pass is still true and its proof
   still holds (the sentence it quotes is not changed).
+
+## Last small pass (after the closing read, 26 December 2026)
+
+The closing read: `/home/analog/gbs15/driver/close15_B10c.md` (1 high by the frame's letter, 2
+low). Three things, and nothing else.
+
+**Changed in this pass**: `simulate` (where the notes of a press are written),
+`simulate_callback_own` (where they are read and taken away), `simulate_callback_not_run` (the
+words where the sheet of the press is open again), `save_schematic()` (`src/save.c`: where a
+save under another name renames the note). No proc added.
+
+### A save under another name AND the first tab or window closed during one run (the reader's F1)
+
+Reproduced first, in this copy at `9adc7dd47` (rows `S6` to `S9`, written first:
+`/home/analog/gbs15/R15/B10/c/last/out/red0_*.txt`): tabs and two windows, both orders: one
+window is left, it has the number of the press and shows the sheet of the press under its new
+name; nothing was run, and the pane said `the window that started it shows another sheet now
+('renamedS6.sch'). Bring 'pressS6.sch' back into a window ...`.
+Cause: the window is found by its number since the pass before, but the two notes of a press
+(which press, which sheet) were kept under the window's NAME (`tctx::<name>_simulate_press`,
+and issue 2308's `tctx::<name>_simulate_sheet`, which a save renames only for a run that the
+window's name still holds).
+Changed: the two notes of a press that has commands to follow are kept by the window's own
+number, `simulate_callback_note(<number>,press)` and `(<number>,sheet)`:
+- written by `simulate` beside issue 2308's notes (with a display, after a start that
+  worked; not for a simulator in a terminal window, for whose run no save renames a note:
+  row `K3` is as it was);
+- renamed by `save_schematic()`: asked before the name changes whether the note of this
+  window's number names the sheet the window shows at its top level; after a save that
+  worked the note is given the new name;
+- read and TAKEN AWAY by the step of that press at the run's end (`simulate_callback_own`,
+  its first lines: before the window is looked for, so also where the window of the press
+  is closed);
+- the note `tctx::<name>_simulate_press` is no longer written: nothing of this issue is
+  kept under a window's name. Issue 2308's own notes and the Simulate mark are not touched.
+No note is left behind: row `S10` reads both kinds after every run of the suite has ended.
+
+### What the commands raised keeps its own record (the reader's F2)
+
+Row `N16`: the commands call a proc that raises with a code; the row reads the error's code
+and that the trace names that proc. The reader's mutant (the same swap, `last/mut/l06_plain`)
+turns it red.
+
+### The words where the sheet of the press is open again (the reader's F3)
+
+`... the window that started it is closed. 'sheetC.sch' is open in another window now: press
+Simulate there once more, or give there by hand the commands that were to follow ...` (where
+some window shows the sheet of the press at its top level; else `Open 'sheetC.sch' again,
+then ...` as before). Row `S5` follows and holds that `Open ... again` is not said there.
+The quiz proof quotes `the window that started it is closed`: not changed.
+
+### Rows, mutants, runs
+
+| row | what it holds | on `9adc7dd47` | red under |
+|---|---|---|---|
+| `S6` to `S9` | a save under another name and the first tab (window's sheet) closed in one run, both orders, tabs and two windows: the commands run on the sheet under its new name, its netlist alone is written | red | l01, l05 |
+| `S10` | no note of a press is left behind, by number or by name | red (three notes by name) | l01, l02 |
+| `N16` | the raised error's code and trace | green | l06 (the reader's) |
+| `S5` (turned) | the same sheet opened again at the place: closed, and where the sheet is | red (the words) | l04 |
+| controls | `K1` (a save alone), `S1` (a close alone), `K3` (a simulator in a terminal window), `R1` and `S3` (the window of the press closed) | green | `K1`: l01, l05; `K3`: l03 |
+
+Mutants (`/home/analog/gbs15/R15/B10/c/last/mut/`, in memory, display arm): l01 the note not
+read under the window's number: `K1 S6 S7 S8 S9 S10`; l02 the notes not taken away: `S10`;
+l03 the notes written for a simulator in a terminal window too: `K3`; l04 the words not said:
+`S5`; l05 the notes kept where the save does not look: `K1 S6 S7 S8 S9`; l06 the reader's
+`mut_plain`: `N16`.
+
+The closing reader's probes `c1.tcl` and `c1r.tcl`, as they stand, through its own runner
+(the user's settings, real clicks and keys, a private display): the four lines read
+`seen={{.drw renamed_savea.sch lvl=0 ec=0 btn=#888888 sem=0}}` and `renamed_close.sch`, tabs
+and two windows, as on the landed code; every other line of the two records is the line of
+the reader's record at `9adc7dd47` (`last/out/L1t.pa.txt`, `L1rw.pa.txt`).
+
+Suites, each alone through `run_suites.sh`: this suite `--nogui` 16, display 53, `--logdir`
+55, ALL PASS; `test_ase_core` (`--nogui`) 699; display arm: `test_ase_campaign_gui_1464` 164,
+`test_viewjob_silence` 31, `test_netlist_case_collision` 41,
+`test_same_cell_refusal_where_you_look_2348` 34, `test_short_line_where_you_look_2321` 40,
+`test_through_wire_stays_and_far_label_stays_2394` 398;
+`test_ctrl_w_asks_while_simulate_runs_2308` (the save's neighbour) 3 / 33 / 36;
+`test_startup_quiz` 866, `test_issue_stamp` 102 (`--nogui`). No other registered suite names
+`simulate_callback_own` or the notes' variables.
+
+### What is left after this pass
+
+- Not touched, as ruled (older, the same root): the Simulate mark and issue 2308's notes are
+  kept by the window's name.
+- Without a display no note is written (as before): a Save as during the run reads there as
+  another sheet.

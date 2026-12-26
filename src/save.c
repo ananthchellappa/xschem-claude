@@ -10696,6 +10696,8 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
                           * one note is said after the write (save_over_other_tab_say) */
   Save_backup_look bklook; /* issue 2300: the autosave file beside the cell, before the write */
   int run_here = 0;      /* issue 2308: simulate_run_here() before this save changed the name */
+  char pkey[40]; const char *pv; /* issue 2377: the note of a press, kept by this window's number */
+  int press_here = 0;    /* issue 2377: that note names the sheet this window shows, before the name changes */
 
   save_did_fail = 0;
   if(!schname || !strcmp(schname, "")) return 0;
@@ -10711,6 +10713,9 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
     /* issue 1975: the name is needed by the write (write_xschem_file() reads it), the title
      * waits for the file; `oldname` comes back on every failure below */
     run_here = simulate_run_here(); /* issue 2308: asked while the window has the name of the press */
+    my_snprintf(pkey, S(pkey), "%d,sheet", xctx->window_number);
+    pv = Tcl_GetVar2(interp, "simulate_callback_note", pkey, TCL_GLOBAL_ONLY);
+    press_here = pv && xctx->sch[0] && !strcmp(pv, xctx->sch[0]);
     my_strdup2(_ALLOC_ID_, &oldname, xctx->sch[xctx->currsch]);
     my_strdup2(_ALLOC_ID_, &xctx->sch[xctx->currsch], schname);
     renamed = 1;
@@ -10868,6 +10873,8 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
       if(Tcl_GetVar(interp, note, TCL_GLOBAL_ONLY))
         Tcl_SetVar(interp, note, xctx->sch[0] ? xctx->sch[0] : "", TCL_GLOBAL_ONLY);
     }
+    /* issue 2377: the note kept by the window's NUMBER (simulate, xschem.tcl) follows the name too */
+    if(press_here) Tcl_SetVar2(interp, "simulate_callback_note", pkey, xctx->sch[0] ? xctx->sch[0] : "", TCL_GLOBAL_ONLY);
     set_modify(-1); /* set title to new filename */
   }
   /* update time stamp */

@@ -6698,8 +6698,13 @@ proc simulate {{callback {}}} {
       ## issue 2308: and beside it the sheet this window shows at its top level at the press
       ## (simulate_run_here: a tab that takes this tab's place later has not this run)
       catch {set tctx::[xschem get current_win_path]_simulate_sheet [window_top_sheet [xschem get current_win_path]]}
-      ## issue 2377: and which press wrote that note (simulate_callback_own reads the two together)
-      catch {set tctx::[xschem get current_win_path]_simulate_press $::simulate_callback_press}
+      ## issue 2377: the two notes of a press that has commands to follow (which press, which
+      ## sheet), kept by the window's own NUMBER, the key simulate_callback_own finds the window
+      ## by; none for a simulator in a terminal window (issue 2308: no save renames its note)
+      if {[string trim $callback] ne {} && [lindex $execute(cmd,$id) 0] ne [lindex $terminal 0]} {
+        catch {set ::simulate_callback_note([xschem get window_number],press) $::simulate_callback_press}
+        catch {set ::simulate_callback_note([xschem get window_number],sheet) [window_top_sheet [xschem get current_win_path]]}
+      }
       set button_path [xschem get top_path].menubar
       catch {$button_path entryconfigure Simulate -background orange}
       set tctx::[xschem get current_win_path]_simulate orange
@@ -6782,17 +6787,18 @@ proc simulate_callback_window {num} {
 proc simulate_callback_own {num sheet press mark callback} {
   set cur {}
   catch {set cur [xschem get current_win_path]}
+  # the notes of this press end with its run, whether its window is still there or not: the
+  # sheet it noted is read (a Save as that worked gave it the sheet's new name), then both go
+  set noted {}
+  catch {
+    if {$::simulate_callback_note($num,press) eq $press} { set noted $::simulate_callback_note($num,sheet) ; array unset ::simulate_callback_note $num,* }
+  }
   # (the name the window of the press has NOW)
   set win [simulate_callback_window $num]
   if {$win eq {}} { return [simulate_callback_not_run gone $sheet {}] }
   set top [window_top_sheet $win]
-  set same [expr {$top eq $sheet}]
-  if {!$same} {
-    # a Save as that worked: the window's note of the press names the sheet's new name
-    catch {
-      if {[set ::tctx::${win}_simulate_press] eq $press && [set ::tctx::${win}_simulate_sheet] eq $top} { set same 1 }
-    }
-  }
+  # (or the same sheet under the name a Save as gave it: the note of this press)
+  set same [expr {$top eq $sheet || ($noted ne {} && $noted eq $top)}]
   if {!$same} { return [simulate_callback_not_run other $sheet $top] }
   set back 0
   set front {} ; set queue {}
@@ -6889,6 +6895,12 @@ proc simulate_callback_not_run {why sheet now} {
     gone {
       set because "the window that started it is closed"
       set cure "Open $cell again, then $again."
+      # (the sheet of the press is open again, in a window that is not the one of the press)
+      catch {
+        foreach e [xschem windows] {
+          if {$sheet ne {} && [lindex [lindex $e 6] 0] eq $sheet} { set cure "$cell is open in another window now: $again." }
+        }
+      }
     }
     other {
       set shows [file tail $now]

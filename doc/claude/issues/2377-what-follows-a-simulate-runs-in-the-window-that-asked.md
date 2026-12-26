@@ -43,7 +43,10 @@ ASE-L does not come this way.
   first tab is closed while the simulator of the second runs (with separate windows: the
   main window's sheet, by File > `Close schematic`), the sheet that is left is given the
   first place and the name its window had at the press is gone. The commands run on the
-  sheet of the press, in the window that shows it now.
+  sheet of the press, in the window that shows it now. What the window noted at the press
+  (which press, which sheet) is kept by that number too: a File > `Save as` of the sheet
+  of the press and such a close during one run, in either order, with tabs and with
+  separate windows, still run the commands on the sheet under its new name.
 - **Still the sheet of the press.** The window must still show, at its top level, the sheet
   it showed when Simulate was pressed. One level down in that sheet counts (the commands
   then run at the level the window is at, as before), and so does the same sheet after a
@@ -62,6 +65,11 @@ ASE-L does not come this way.
   > Simulate: the simulation of 'sheetA.sch' has ended, and the commands that were to follow it were not run: a command is under way in the window in front ('sheetB.sch'), so the window that started the simulation could not be made the current one. Let that command end (close its dialog, or wait for it), then go to the window of 'sheetA.sch' and press Simulate there once more, or give there by hand the commands that were to follow (for its results: Waves > Load first analysis found).
 
   > Simulate: the simulation of 'sheetA.sch' has ended, and the commands that were to follow it were not run: a command is under way in the window that started it. Let that command end (close its dialog, or wait for it), then go to the window of 'sheetA.sch' and press Simulate there once more, or give there by hand the commands that were to follow (for its results: Waves > Load first analysis found).
+
+  Where the window of the press is closed and its sheet was opened again meanwhile, the
+  first of these says where the sheet is: `... the window that started it is closed.
+  'sheetB.sch' is open in another window now: press Simulate there once more, or give
+  there by hand the commands that were to follow ...`.
 
   The status line reads `Simulate: the commands to follow were not run; see the Command
   window ('sheetB.sch')`: what was not run first, the sheet's name last, so that a narrow
@@ -100,7 +108,12 @@ ASE-L does not come this way.
 the call `simulate_callback_own <window> <sheet> <press> <mark> <commands>`, made by
 `simulate_callback_step`; `simulate_callback_window` finds the window of the press again by
 its number (`xschem windows`, the sixth field), `simulate_callback_back` is the way back and
-`simulate_callback_not_run` the sentence (all in `src/xschem.tcl`). `execute_fileevent`
+`simulate_callback_not_run` the sentence (all in `src/xschem.tcl`). The two notes of a press
+that has commands to follow (which press, which sheet) are kept by the same number
+(`simulate_callback_note(<number>,press)` and `(<number>,sheet)`): `simulate` writes them, a
+Save as that worked gives the second the sheet's new name (`save_schematic()`, `src/save.c`),
+and the step of that press takes both away at the run's end, whether its window is still
+there or not. `execute_fileevent`
 catches the step of a run's end, carries the end out, and raises what the step raised. The window is made
 current with `xschem new_schematic switch <window> {} 0`, which draws nothing and writes no
 line, and the answer is read from `xschem get current_win_path`. The rule sits where
@@ -117,16 +130,15 @@ session and finds its design's window itself.
   window keeps no note of the press there): the commands are not run and the sentence says
   so.
 - **A simulator in a terminal window** with commands to follow, and a File > `Save as`
-  during its run: the note of the press does not follow the new name there (issue 2308's
-  rule for such a simulator), so the commands are not run and the sentence says so.
+  during its run: no note of the press is kept for such a simulator (issue 2308's rule: no
+  save renames a note of its run), so the commands are not run and the sentence says so.
 - **Closed stays closed.** A tab or window made later at the place of the closed window of
   the press is another window, whatever it shows: another sheet, a Waveforms window, or
   the sheet of the press opened again. The commands are not run there and the sentence
   says the window is closed.
 - **The first tab or window closed during the run of another** (above): the commands run
   on the sheet of the press. The Simulate mark of that run is still given to the name the
-  window had at the press (older: the mark is addressed by the name). A File > `Save as`
-  of the sheet of the press during the same run was not driven.
+  window had at the press (older: the mark is addressed by the name).
 - **The short form at 1366x768**, the main window at its own width (the status line then
   has 677 pixels): the message needs 532 and stands whole; behind it a name of up to about
   fifteen letters stands whole, and a longer one is cut (`'intuitive_interface` of
