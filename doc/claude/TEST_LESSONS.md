@@ -2312,6 +2312,11 @@ fullscreen <window>` acted on the current window whatever name it was given.
   the log's word each had the bound; a mutant that changed the log's and left the look's
   was green on three arms. The rule now has one place, and rows read the line under another
   snap step and in a far view (`J2385-L6` to `J2385-L8`).
+- **A line that carries a distance is given again where the view's own distance is MORE.**
+  The rows gave the click's line again in its own view, zoomed in with no crosshair and in a
+  fresh xschem: all three are views where the view's own bound is smaller or absent. A
+  mutant that laid the view's larger bound over the word of the line was green on three
+  arms. Row `J2385-S6` gives the line again with the crosshair on in a view further out.
 - **A view set by a round figure puts a bound exactly on a place.** A third of a screen
   distance of 66 is 22, and whether `12 * zoom * scaling / 3` comes out a hair over or under
   22 changes with the display's scaling: the row that reads the reach every half unit would

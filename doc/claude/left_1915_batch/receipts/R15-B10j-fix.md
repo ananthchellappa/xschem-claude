@@ -157,6 +157,23 @@ transistor's bar takes the wire on its base again.
 **The pin** was measured and not changed: 3 pixels either side at 2.5 pixels a step, one at
 1.25, the same in the tree before and now.
 
+## The third commit: one row, one sentence
+
+Records: `/home/analog/gbs15/R15/B10/j/last/`; account `/home/analog/gbs15/driver/last15_B10j.md`. No change in
+`src/`.
+
+- Row `J2385-S6`: the line of a click on the device's bar in a nearer view (`xschem select_at 290
+  -300 -pick 28 -wire 10`, the line row L1 reads in the log) given again WITH the crosshair on in
+  a view further out (the screen's distance 67, a third of it over the 20 units to the wire's
+  end) takes the device; with no word the same place takes the wire there. It runs on the
+  three arms. Seen red: a mutant that lays the view's third over a given `-wire <d>` (built,
+  the suite on three arms, taken out) turns S6 red on all three and no other row.
+- The issue file: the sentence under the band table says what was swept at sixteen zooms and
+  three scalings (2 pixels at one zoom where Tk's scaling is 1.0, 4 or more at 96 dots per
+  inch); one Limit says the same.
+- The look card outside the tree was put right and every hand step of it tried in the
+  user's form at two scalings.
+
 ## Join
 
 - `tests/run_regression.tcl`: one line in each list, directly after

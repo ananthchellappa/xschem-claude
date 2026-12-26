@@ -57,9 +57,14 @@ six zooms, pixels either side of a wire that lies on the grid:
 | 1.25 | 12 to 15 | 1 | 5 |
 | 0.5 | 5 to 6 (another wire is nearer beyond) | the wire's own pixel row | 5 |
 
-The band is the snap rows within the bound and half a step either side of them, so it is
-never under three quarters of that third: 3 pixels where Tk's scaling is 1. The outline is
-on what the click takes at every pixel tried.
+The band is the snap rows within the bound and half a step either side of them, so it
+changes from zoom to zoom. Swept at sixteen zooms from 5 down to 0.5 pixels a snap step,
+every pixel across the wire: where Tk's scaling is 1.0 (a third of the pick distance is 4
+pixels) it is 2 pixels either side at exactly 2.0 pixels a snap step (a tie: the third is a
+hair under two snap steps there), 3 pixels at five of the sixteen zooms and 4 or more at
+the rest; on a screen of 96 dots per inch (Tk scaling 1.333) and on the display of the
+table it is 4 pixels or more at all sixteen. The outline is on what the click takes at
+every pixel tried.
 
 - A click on the bar of `Q2`, and one step above and below it, selects `Q2`, and the dashed
   outline there is on `Q2`. The same on `Q1`.
@@ -152,6 +157,10 @@ session selected: the wire, also at a place where a click of today takes the dev
   1.25 pixels a step the wire at all three; at 3.3 and 5 pixels a step the transistor at all
   three. In the view a bench opens in the bar takes the transistor. Not cured here: a
   device under the place before a wire that is not under it is Open 4.
+- **The band a hand has beside a wire is not one figure.** It follows the zoom and the
+  screen's scaling (the sentence under the band table): 4 pixels or more on a screen of 96
+  dots per inch at every zoom swept; where Tk's scaling is 1.0, 3 pixels at some zooms and
+  2 at exactly 2.0 pixels a snap step.
 - **A pin keeps its own band**: one snap step, whatever the zoom (issue 2305). Zoomed far out
   a pin answers from 3 pixels either side at 2.5 pixels a step and from one pixel at
   1.25 (a real pointer; the same before and after this issue). Not changed here.

@@ -391,6 +391,11 @@ group S {
     xhair 0 ; view $NEAR 500 -300
     check "J2385-S4 (no crosshair, zoomed in until the screen's distance is 8 units) the same line finds the same: `-pick 35 -wire 10` takes the device on its bar, the wire one step beside the lone wire, nothing two steps beside it; `-wire 20` alone takes the wire two steps beside it" \
         [list [sat 290 -300 -pick 35 -wire 10] [sat 700 -290 -pick 35 -wire 10] [sat 700 -280 -pick 35 -wire 10] [sat 700 -280 -wire 20]] {{0 X1} {0 LONE} {0 {}} {0 LONE}}
+    # the word of a line is the wire's distance of ITS session: a view further out, whose own
+    # third is more, does not lay that third over it (the line is the one row L1 reads in the log)
+    xhair 1 ; view $OUT
+    check "J2385-S6 (a crosshair stands for the pointer, zoomed out until the screen's distance is 67: a third of it is over the 20 units from the device's bar to the wire's end) the line of a click on the bar in a nearer view, `xschem select_at 290 -300 -pick 28 -wire 10`, given again here takes the DEVICE, as in its session; with no word the same place takes the wire there" \
+        [list [sat 290 -300 -pick 28 -wire 10] [sat 290 -300]] {{0 X1} {0 BASE}}
     xhair 1 ; view $FAR 500 -300
     set a {}
     foreach w {{-wire} {-wire 0} {-wire -3} {-wire abc} {-wire 1e40}} {
