@@ -28,9 +28,8 @@ taps were saved SLANTED, a chevron, and nothing was said. Every corner of either
 have joined the tap's two pins, so the move kept its last resort, the two halves carried as
 they are, and the pass that straightens that resort found no corner either. The armed way
 refuses the same move. Two grids, one grid the other way, and a move along the bus were
-made with straight wires. On the example sheets it was met only at bus taps: the row of
-taps of `test_inv` (both copies of that sheet), two taps of `greycnt` and one of
-`test_bus_tap`.
+made with straight wires. On the example sheets it was met only at bus taps (`test_inv`, both
+copies of that sheet; `greycnt`; `test_bus_tap`).
 
 **The same fault with a turn or a flip (not cured here: see the Limits).** Two resistors, each with a pin ON one straight
 wire, both picked and flipped in place (what a flip during a move by `m` or a drag logs:
