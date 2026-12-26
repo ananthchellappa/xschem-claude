@@ -5373,6 +5373,44 @@ proc simconf_add {tool} {
 # proc cellview prints symbol bindings (default binding or "schematic" attr in symbol)
 # of all symbols used in current and sub schematics.
 # the derived_symbols parameter of cellview should be either empty or 'derived_symbols'
+## Issue 2398: NO ROAD OF THE CELLVIEW WINDOW OR OF THE HIERARCHY WINDOW READS A SHEET AGAIN FROM
+## ITS FILE OVER ITS UNSAVED EDITS. Three roads of these two windows change a file by loading
+## it into the window, saving it, and loading the sheet again FROM ITS FILE: the Cellview
+## window's `Sch` with an edit confirmed by OK (cellview_edit_item), its `Update` with a
+## block's schematic line changed (cellview_setlabels), and the Hierarchy window's `Upd` with
+## a schematic's line changed (traversal_setlabels, which loads the parent sheet first and
+## saves it). An edit of the sheet that was not saved was gone after each, with no word: the
+## unsaved mark read 0 under a title that still showed `*`, and `u` did not bring it back.
+## Now each road asks first whether the sheet in the window has unsaved edits (the engine's
+## own mark, at whatever level the window is), and then changes nothing, writes nothing and
+## says one sentence that names the cure: save the sheet, then press the button again.
+proc sheet_unsaved_edits {} {
+  if {[catch {xschem get modified} m]} { return 0 }
+  return [expr {[string is true -strict $m] ? 1 : 0}]
+}
+## 1 when the window is one or more levels down and a sheet above holds unsaved edits (the
+## engine's own list). The Hierarchy window's `Upd` makes the sheet in the window the top
+## sheet (its loads set the level to 0) and so leaves the sheets above.
+proc sheets_above_unsaved {} {
+  if {[catch {xschem get currsch} cur] || ![string is integer -strict $cur] || $cur < 1} { return 0 }
+  if {[catch {xschem get unsaved_levels} lv]} { return 0 }
+  foreach l $lv { if {[string is integer -strict $l] && $l < $cur} { return 1 } }
+  return 0
+}
+## the sentence of a road that was not taken: in the Command window, and in a box over the
+## window whose button was pressed (`over`), where the designer looks at that moment
+proc unsaved_sheet_say {over msg} {
+  if {[info procs ciw_echo] ne {}} { catch {ciw_echo $msg error} }
+  if {[info commands winfo] eq {}} { return }
+  if {![winfo exists $over]} { set over . }
+  catch {tk_messageBox -parent $over -type ok -icon warning -message $msg}
+}
+## the sentence of the editor that the Cellview window's `Sch` opens for reading on a sheet
+## with unsaved edits
+proc cellview_editor_reads {sheet} {
+  return "Read only: the sheet [file tail $sheet] has unsaved edits; save it, then press Sch again to change this text."
+}
+
 proc cellview_setlabels {w symbol derived_symbol} {
   global dark_gui_colorscheme netlist_type
   if {$dark_gui_colorscheme} {
@@ -5409,6 +5447,16 @@ proc cellview_setlabels {w symbol derived_symbol} {
   }
   puts ===============
   if {$sym_sch ne $new_sch && $sym_spice_sym_def eq {}} {
+    # issue 2398: applying the line reads the sheet again from its file. On a sheet with
+    # unsaved edits nothing is changed or written and the line is left as typed; one
+    # sentence for one press of `Update`, however many lines were changed.
+    if {[sheet_unsaved_edits]} {
+      if {![info exists ::cellview_unsaved_said] || !$::cellview_unsaved_said} {
+        set ::cellview_unsaved_said 1
+        unsaved_sheet_say .cv "NOT changed: the sheet [file tail $current] has unsaved edits; save it, then press Update again (the changed lines of the Cellview window are left as typed)."
+      }
+      return
+    }
     puts "Changing schematic attribute in symbol"
     xschem load -keep_symbols -nodraw -noundoreset $symbol
     set oldprop [xschem get schsymbolprop]
@@ -5448,10 +5496,23 @@ proc cellview_edit_item {symbol w} {
     set current [xschem get current_name]
     set old_sym_def [xschem getprop symbol $symbol spice_sym_def 2]
     set own_ [xschem get window_number] ;# issue 2078: the window the form is opened for
+    # issue 2398: an edit confirmed by OK is saved into the symbol's file and the sheet is
+    # then read again from its file. On a sheet with unsaved edits the editor is opened for
+    # reading only (the editor of issue 2383), with the sentence that names the cure.
+    if {[sheet_unsaved_edits]} {
+      editdata $sym_spice_sym_def "Symbol spice_sym_def attribute: $symbol" none 1 [cellview_editor_reads $current]
+      return
+    }
     set new_sym_def [editdata $sym_spice_sym_def "Symbol spice_sym_def attribute: $symbol"]
     if {$new_sym_def ne $old_sym_def} {
       ## another tab came in front while the form waited: nothing is loaded, saved or changed there
       if {[xschem get window_number] ne $own_} { catch {form_other_tab_say {Symbol spice_sym_def}} ; return }
+      # issue 2398: the editor holds no grab, so the sheet can get an edit while it stands.
+      # Asked again here, where the sheet would be read again: nothing is saved or changed.
+      if {[sheet_unsaved_edits]} {
+        unsaved_sheet_say .cv "NOT saved: the sheet [file tail $current] got unsaved edits while the editor was open, and the text typed in the editor is not kept; save the sheet, then press Sch again."
+        return
+      }
       xschem load -keep_symbols -nodraw -noundoreset $symbol
       set oldprop [xschem get schsymbolprop]
       set newprop [xschem subst_tok $oldprop spice_sym_def $new_sym_def]
@@ -5484,6 +5545,7 @@ proc cellview { {derived_symbols {}} {upd 0}} {
   global nolist_libs dark_gui_colorscheme netlist_type
 
   set save_netlist_type [xschem get netlist_type]
+  set ::cellview_unsaved_said 0 ;# issue 2398: one sentence for one press of `Update`
 
   if {$dark_gui_colorscheme} {
     set instfg orange1
@@ -5639,6 +5701,18 @@ proc traversal_setlabels {w parent_sch instname inst_sch sym_sch default_sch
   if {$parent_sch ne {} && $sym_spice_sym_def eq {} &&  $inst_spice_sym_def eq {} } {
     set current [xschem get current_name]
     if { $inst_sch ne [$w get] } {
+      # issue 2398: applying the line loads the parent sheet from its file, saves it and
+      # reads the window's sheet again from its file. On a sheet with unsaved edits nothing
+      # is changed or written, the line is left as typed, and the answer 0 tells the `Upd`
+      # button to leave the Hierarchy window as it stands.
+      if {[sheet_unsaved_edits]} {
+        unsaved_sheet_say .trav "NOT changed: the sheet [file tail $current] has unsaved edits; save it, then press Upd again (the line of $instname is left as typed)."
+        return 0
+      }
+      if {[sheets_above_unsaved]} {
+        unsaved_sheet_say .trav "NOT changed: a sheet above [file tail $current] has unsaved edits, and Upd leaves the sheets above; go up and save, then press Upd again (the line of $instname is left as typed)."
+        return 0
+      }
       xschem load -undoreset -nodraw $parent_sch
       if { [$w get] eq  $sym_sch} {
         xschem setprop -fast instance $instname schematic  ;# remove schematic attr on instance
@@ -5685,6 +5759,7 @@ proc traversal_setlabels {w parent_sch instname inst_sch sym_sch default_sch
       $w configure -bg $instbg
     }
   }
+  return 1
 }
 
 # A QUIET WALK GIVES THE WINDOW BACK IN THE MODE IT FOUND IT, UNDER THE TITLE OF THE SHEET IT
@@ -6096,11 +6171,12 @@ proc hier_traversal {{level 0} {only_subckts 0} {all_hierarchy 1}} {
             }"
     button $sf.f$cnt.upd -text Upd  -padx 4 -borderwidth 1 -pady 0 -font $font \
       -command "
-        traversal_setlabels $sf.f$cnt.s [list $parent_sch] [list $instname] [list $inst_sch] \
-        [list $sym_sch] [list $default_sch] [list $inst_spice_sym_def] [list $sym_spice_sym_def]
-        set traversal(geom) \[winfo geometry .trav\]
-        destroy .trav
-        traversal $traversal(only_subckts) $traversal(all_hierarchy)
+        if {\[traversal_setlabels $sf.f$cnt.s [list $parent_sch] [list $instname] [list $inst_sch] \
+        [list $sym_sch] [list $default_sch] [list $inst_spice_sym_def] [list $sym_spice_sym_def]\]} {
+          set traversal(geom) \[winfo geometry .trav\]
+          destroy .trav
+          traversal $traversal(only_subckts) $traversal(all_hierarchy)
+        }
       "
 
     traversal_setlabels $sf.f$cnt.s $parent_sch $instname $inst_sch $sym_sch \

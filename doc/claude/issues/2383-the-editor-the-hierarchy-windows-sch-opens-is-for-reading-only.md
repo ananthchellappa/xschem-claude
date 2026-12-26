@@ -1,6 +1,6 @@
 # 2383 — The editor that the Hierarchy window's `Sch` opens is for reading only and says where the text is edited (an edit typed into it and confirmed by OK was dropped with no word)
 
-**STAMP:** `v1 claim=fixed tree=5c4b0a0c4 stamped=2026-12-26 fix=taken open=3`
+**STAMP:** `v1 claim=fixed tree=5c4b0a0c4 stamped=2026-12-26 fix=taken open=2`
 
 Written down on 20 December 2026 as a limit of issue 2368 and as entry 4 of its open list;
 older than that issue. The Hierarchy window (`traversal` typed at the prompt) has a button
@@ -21,7 +21,7 @@ server's own pointer, the letters by real keys; the sheets are copies in a scrat
 | the same with a wire drawn on the sheet and not saved after the Cellview window was opened | the symbol file is written, **and the wire is gone**: the sheet is read again from its file; the unsaved mark reads 0 under a title that still shows `*`, and `u` does not bring the wire back. With the autosave on, the same; the autosave file beside the sheet still holds the wire |
 
 The last line is a fault of the Cellview window's road, older, not this issue's; it decided
-what was built here (below).
+what was built here (below). It is issue 2398 now.
 
 ## Why
 
@@ -92,10 +92,10 @@ be written back rightly to what the button showed, and nothing can now be typed 
 1. **Reading only, or an OK that writes back.** Built: reading only, for both kinds of
    text. The other way: OK writes the edit back as the Cellview window's does, once that
    road keeps the sheet's unsaved edits (Open 2).
-2. **The Cellview window's `Sch`, an edit and OK lose the sheet's unsaved edits** (the
-   table above). Older, not changed here. The ways: the button refuses on a sheet with
-   unsaved edits and says to save first; or it changes the symbol without reading the
-   sheet again.
+2. ~~**The Cellview window's `Sch`, an edit and OK lose the sheet's unsaved edits**~~ (the
+   table above). No longer open: it is issue 2398, which cures it and the two other roads
+   of the same shape (on a sheet with unsaved edits nothing is read again, and one
+   sentence says to save first).
 3. **The words of the two sentences**, and whether the title should say that the editor
    reads only.
 

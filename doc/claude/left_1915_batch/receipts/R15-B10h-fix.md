@@ -1,11 +1,12 @@
-# R15-B10h: the stimuli editor's Save writes the file that was named (issue 2382); the Hierarchy window's editor is for reading only (issue 2383)
+# R15-B10h: the stimuli editor's Save writes the file that was named (issue 2382); the Hierarchy window's editor is for reading only (issue 2383); no road of the two windows reads a sheet again over its unsaved edits (issue 2398)
 
-Two issues, one commit each. Procs changed or added, by full name:
+Three issues, one commit each. Procs changed or added, by full name:
 
 - issue 2382, `src/xschem.tcl`: `inutile` (changed: its three buttons' commands, one call,
   one comment), `inutile_line` (changed: its answer), `inutile_named`, `inutile_stands_for`,
   `inutile_say` (new).
 - issue 2383: in the second part of this file.
+- issue 2398 (a third commit): in the third part of this file.
 
 # Part 1: issue 2382
 
@@ -350,3 +351,134 @@ Not run: the whole regression (it is run after the join).
 
 The button that leaves the editor of the Hierarchy window says `Close`. The sentence of
 issue 2368 names `Close` for that editor.
+
+# Part 3: issue 2398
+
+Procs changed or added, by full name (`src/xschem.tcl`): `sheet_unsaved_edits`,
+`sheets_above_unsaved`, `unsaved_sheet_say`, `cellview_editor_reads` (new);
+`cellview_edit_item`, `cellview_setlabels`, `cellview`, `traversal_setlabels`,
+`hier_traversal` (changed: its `Upd` button's command).
+
+## What a designer saw before
+
+Three buttons changed a file by loading it into the window, saving it and loading the
+sheet again from its file; an unsaved wire on the sheet was gone after each, with no word.
+Measured on `f839aca9a` with real presses and keys, the autosave off and on:
+
+| the button | what came |
+|---|---|
+| Cellview window, `Sch` of a block with its own text, letters, OK | the symbol's file written; the wire gone; the unsaved mark 0 under a title with `*`; `u` does not bring it back. The same with the wire drawn while the editor stands, and one level down |
+| Cellview window, a block's line changed, `Update` | the symbol's file written; the wire gone; the mark 0 under `*`; `u` does not bring it back |
+| Hierarchy window, a block's line changed, `Upd` | the sheet read again, changed and SAVED without the wire; the mark 0; `u` does not bring it back; with the autosave on the autosave file gone |
+| the same, one level down on a saved sheet under an unsaved one | the sheet in the window becomes the top sheet; the sheet above is left, its wire only in its autosave file |
+
+No other proc of `src/` has the shape (a load of another file, then a load of the sheet
+again): `/usr/bin/grep -n 'xschem load .*\$current' src/*.tcl` names these three.
+
+## What changed
+
+Each road asks the engine's own mark of the sheet in the window first (`xschem get
+modified`, at whatever level the window is); the Hierarchy window's `Upd`, whose loads set
+the level to 0, also asks the engine's list of the levels above (`xschem get
+unsaved_levels`). On a sheet with unsaved edits nothing is loaded, changed or written:
+
+- `Sch` opens the editor of issue 2383 for reading, with one sentence that names the cure;
+  the sheet is asked again when the editor's OK comes back with an edit;
+- `Update` and `Upd` leave the changed line as typed and say one sentence in a box over
+  their window and in the Command window; `Upd` does not make the Hierarchy window again.
+
+On a saved sheet the three roads are as they were. The sentences are in the issue file.
+
+The other cure (the symbol or another sheet's instance changed without loading it into the
+window) is not as small and was not built.
+
+## Rows
+
+`tests/headless/test_no_reload_over_unsaved_edits_2398.tcl`, registered in both lists
+after issue 2383's suite. "On the code before" is the whole `src/xschem.tcl` of `f839aca9a`
+put back under the suite as it is committed, display arm.
+
+| row | what | on the code before |
+|---|---|---|
+| N1 | no display: the two windows raise as before; the roads' question answers as the engine's mark does | RED (the question is not there) |
+| E1, E2 | `Sch` on a sheet with an unsaved wire, autosave off and on: the editor for reading, its sentence in view, the wire kept, the mark and the title agree, `u` takes the wire back, nothing written | RED |
+| E3 | the wire drawn while the editor stands, OK: nothing saved, one sentence in a box and in the Command window | RED |
+| E4 | one level down: the same, the window stays one level down | RED |
+| L1, L2 | `Update` with a changed line, autosave off and on: nothing changed, the line as typed, the box's sentence | RED |
+| U1, U2 | `Upd` with a changed line, autosave off and on: nothing changed, the Hierarchy window stands with the line as typed, the box's sentence | RED |
+| U3 | `Upd` one level down under an unsaved sheet: nothing changed, the way up shows that sheet with its wire | RED |
+| C1, C2, C3 | the cure each sentence names, by hand (Ctrl-s, the button again): the change is in its file and the wire in the window and in the sheet's file | RED (the wire is in neither) |
+| K1, K2, K3 | controls: the three roads on a saved sheet | green |
+| Z, Y | nothing left behind; the test home and the pointer as found | green |
+
+## Faults put in, each seen red
+
+Each put into `src/xschem.tcl` alone, the suite run on the display arm, the cured file put
+back and compared.
+
+| fault | rows red |
+|---|---|
+| k0: the question always answers 0 | N1 E1 E2 E3 E4 L1 L2 U1 U2 C1 C2 C3 |
+| k1: `Sch` does not ask at the press | E1 E2 E4 |
+| k2: `Sch` does not ask again when the editor's answer comes back | E3 |
+| k3: `Update` does not ask | L1 L2 C2 |
+| k4: `Upd` does not ask | U1 U2 C3 |
+| k5: `Upd` does not ask about the sheets above | U3 |
+| k6: `Upd`, refused, still makes the Hierarchy window again | U1 U2 C3 Y |
+| k7: the sentence has no box | E3 L1 L2 U1 U2 U3 |
+| k8: the box is over the main window, not over the window of the button | E3 L1 L2 U1 U2 U3 |
+| k9: `Upd`, refused for a sheet above, still makes the Hierarchy window again | U3 |
+
+## The suites near the change, on three arms
+
+Each alone through `tests/headless/run_suites.sh`, a private display at 1920x1080 under
+Openbox, checks passed (26 December 2026):
+
+| suite | no display | display | `--logdir` |
+|---|---|---|---|
+| `test_no_reload_over_unsaved_edits_2398` | 3 | 18 | 18 |
+| `test_stimuli_save_named_file_2382` | 3 | 26 | 26 |
+| `test_hierarchy_editor_reads_only_2383` | 4 | 18 | 18 |
+| `test_form_opened_again_2368` | 4 | 22 | 22 |
+| `test_form_own_answer_2369` | 4 | 48 | 48 |
+| `test_walk_keeps_unsaved_edit_1936` | 110 | 160 | 160 |
+| `test_generator_paren_1604` | 41 | 46 | 46 |
+| `test_level_file_of_another_session_1999` | 58 | 89 | 89 |
+| `test_traversal_flag_leak` | skips itself (it needs a display) | 11 | 11 |
+| `test_cellview_resolve`, `test_save_as_cellview`, `test_actionlog_suppress_gate` | pass | pass | pass |
+
+All green. The new suite also at 1366x768 on the display arm and on the arm with a session
+log (18 and 18) and in a test home that an earlier suite had used (18). Its `skip:` line:
+one, on the arm with no display, for rows E, L, U, C and K. On the code before: 13 failed
+and 5 passed on the display arm (the whole source of `f839aca9a` put back, and again
+through the launcher of the landed code); with no display 1 failed (N1) and 2 passed.
+
+Without a display, green: `test_startup_quiz`, `test_selflog_grep_guard`,
+`test_home_isolation`, `test_issue_stamp`, `test_registered_banner_1626`,
+`test_no_untitled_litter`.
+
+Measured once by a probe and not a row: `Upd` with a line that was NOT changed, on a sheet
+with an unsaved wire and the autosave off. The Hierarchy window is gone and issue 1936's
+sentence comes in Tk's error box; the wire is kept and nothing is written. As before.
+
+Not run: the whole regression (it is run after the join).
+
+## Quiz
+
+`cellview-sch-on-an-unsaved-sheet-reads-only`, topic `A form's answer`.
+
+## Decisions that are the user's
+
+1. The sentences of `Update`, `Upd` and of the late edit are a box over the window and a
+   Command window line. The other way: the window's own bottom line.
+2. The text typed in the editor is dropped, with a sentence, when the sheet got an edit
+   while the editor stood. The other way: the editor is opened again on the typed text.
+3. The words of the five sentences.
+4. `Upd` one or more levels down makes the sheet in the window the top sheet also when
+   every sheet is saved (older; a place lost, no edit). Left.
+
+## What nobody asked for and a designer can notice
+
+`Upd` of the Hierarchy window one level down is refused when a sheet above has unsaved
+edits. The Cellview window's `Sch` says a sentence when the sheet was edited while its
+editor stood.

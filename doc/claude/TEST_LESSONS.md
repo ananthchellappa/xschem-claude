@@ -3374,6 +3374,30 @@ fullscreen <window>` acted on the current window whatever name it was given.
   `defined in instance spice_sym_def` in its row, and its netlist holds the symbol's (row
   N2): a cure that showed the instance's text first was written down and not built.
 
+### Roads that read the sheet again from its file (issue 2398)
+
+- **The loss shows only with an edit that is NOT saved.** A row that presses the button on
+  the sheet as it was loaded is green on a road that reads the sheet again from its file.
+  Each such row here draws one wire more first and reads, after the road: the wires in the
+  window, the wires in the sheet's file, the unsaved mark, the title's `*`, and the wires
+  after the key `u`.
+- **A window that holds no grab is asked twice.** The editor of the Cellview window's `Sch`
+  stands while the sheet can still be edited: the question "has the sheet unsaved edits" is
+  asked at the press AND when the editor's answer comes back (row E3 draws the wire while
+  the editor stands; a fault that drops the second question turns that row alone).
+- **A sentence that names a cure gets a row that follows the cure** (rows C1 to C3: Ctrl-s
+  after a click on the sheet, then the same button again): what holds after the designer's
+  NEXT action is the change in its file and the wire in the window and in the sheet's file.
+- **The commit before, as a whole file put back under the final suite.** A suite grows
+  while its cure is built; the first red run then no longer shows the last rows. Putting
+  the whole source of the commit before in place for one run, as a fault is put in, shows
+  every row of the final suite on the code before.
+- **In a library registry of defs only, the line of a block's row holds the whole path** of
+  its schematic, not `lib/cell.sch`: a row compares it with the scratch folder cut off.
+- **A fault can turn the row of the pointer's place too**: under the fault that makes the
+  Hierarchy window again after a refused `Upd`, one second xschem ended without its report
+  and did not put the pointer back. Read the rows of the road first.
+
 ### A tab's menu and an image's lines (issues 2366, 2367)
 
 - **A tip's proof pins the TEXT of a statement.** `P_body ::<proc> {<literal>}` of

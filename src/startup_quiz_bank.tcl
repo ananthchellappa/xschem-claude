@@ -11359,6 +11359,26 @@ startup_quiz::add hierarchy-editor-reads-only {
          && [P_body ::traversal_editor_reads {Read only: this window saves no edit.}]}
 }
 
+# issue 2398: no road of the Cellview or the Hierarchy window reads a sheet again over its unsaved edits.
+startup_quiz::add cellview-sch-on-an-unsaved-sheet-reads-only {
+  type tf  kind shipped  topic {A form's answer}
+  q   {You draw a wire and do not save. In the Cellview window you press Sch on a block that
+       carries its own subcircuit text. The editor that comes has no OK and tells you to save
+       the sheet first.}
+  ok  true
+  why {Saving an edit of that text reads the sheet again from its file, and the wire would be
+       gone. So on a sheet with unsaved edits the editor is for reading only and names the
+       cure: save the sheet, then press Sch again. Update of the Cellview window and Upd of
+       the Hierarchy window, with a changed line, change nothing there and say the same in a
+       box (issue 2398).}
+  proof {[P_proc ::sheet_unsaved_edits]
+         && [P_body ::sheet_unsaved_edits {xschem get modified}]
+         && [P_body ::cellview_edit_item {[cellview_editor_reads $current]}]
+         && [P_body ::cellview_editor_reads {has unsaved edits; save it, then press Sch again}]
+         && [P_body ::cellview_setlabels {[sheet_unsaved_edits]}]
+         && [P_body ::traversal_setlabels {[sheet_unsaved_edits]}]}
+}
+
 # issue 2384: the editor's own symbols are asked of the library registry first; one that is
 # found nowhere places nothing and says why.
 startup_quiz::add own-symbols-through-the-registry {
