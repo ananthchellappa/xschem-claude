@@ -440,9 +440,34 @@ group O {
     }
     sheet $TIES 1 1 ; pick x1 ; mv -40 0 {kissing stretch} ; pick x1 ; mv 0 40 {kissing stretch}
     lappend a [lsearch -all -inline -regexp [wires] {^160,}]
+    # the same device, and a label nobody picks on its middle tied pin
+    set LMID "C {$SYM5} 300 0 0 0 {name=x1}\nN 200 40 200 100 {}\nC {devices/lab_pin.sym} 200 100 0 0 {name=la lab=A}\nN 200 20 200 40 {}\nN 200 0 200 20 {}\nC {devices/lab_pin.sym} 200 20 0 0 {name=lm lab=A}"
+    set b {}
+    foreach {dx dy ex ey} {40 0 0 40  40 40 0 40  40 0 40 0} {
+        sheet $LMID 1 1 ; set n0 [nets]
+        pick x1 ; mv $dx $dy {kissing stretch}
+        set w1 [wires] ; set p1 [places]
+        set r [list [lsearch -inline $p1 lm@*] [llength [slanted]] [expr {[nets] eq $n0}]]
+        pick x1 ; mv $ex $ey {kissing stretch}
+        lappend r [expr {[wires] ne $w1 || [places] ne $p1}] [lsearch -inline [places] lm@*] [llength [slanted]] [expr {[nets] eq $n0}]
+        lappend b $r
+    }
+    sheet $LMID 1 1 ; pick x1 ; mv 40 0 {kissing stretch}
+    lappend b [wires]
     file delete $SYM5
+    # a four-pin transistor of the library: drain, bulk and source in one column and tied, a label on the bulk
+    set MOS4 "C {devices/nmos4.sym} 0 0 0 0 {name=M1 model=nmos w=5u l=0.18u m=1}\nN 20 -30 20 0 {}\nN 20 0 20 30 {}\nC {devices/lab_pin.sym} 20 0 0 0 {name=lb lab=VSS}\nN 20 30 20 90 {}\nC {devices/lab_pin.sym} 20 90 0 0 {name=lv lab=VSS}\nN -80 0 -20 0 {}\nC {devices/lab_pin.sym} -80 0 0 0 {name=lg lab=IN}"
+    sheet $MOS4 1 1 ; set n0 [nets] ; set w0 [wires] ; set p0 [places]
+    pick M1 ; mv -40 0 {kissing stretch}
+    set c [list [expr {[wires] ne $w0}] [lsearch -inline [places] lb@*] [llength [slanted]] [expr {[nets] eq $n0}]]
+    pick M1 ; mv 40 0 {kissing stretch}
+    lappend c [expr {[wires] eq $w0}] [expr {[places] eq $p0}] [expr {[nets] eq $n0}]
     check "B2393-O3 A DEVICE WITH TIES ALONG ITS PIN COLUMN IS MOVED SIDEWAYS AND THEN ALONG THE COLUMN: five pins in a column, the third, fourth and fifth tied by two wires along the column, the fifth fed on down the column from a label that stays, the second on a net of its own; by the user's own form the device 40 to the left and then 40 down, 40 up or 40 left again, and 40 to the right and then 40 down; the refusal on and off: every second move is MADE, nothing is slanted after either move, every pin is on the net it was on (the two ties are a run through the middle pin whose arms both end on pins that move: they ride with the device; held at the middle pin's old place, one of them was laid over the new places of the second and third pin, a short). (The refusal on, then off: the answers, each kind once: after the first move slanted wires and nets as loaded; after the second made, slanted wires, nets as loaded. Then the wires in the pin column after 40 left and 40 down)" \
         $a {{{1 0 1} {first 0 1}} {{1 0 1} {first 0 1}} {160,110-200,110 160,40-160,60 160,60-160,110}}
+    check "B2393-O4 A LABEL NOBODY PICKED ON A TIED PIN OF THAT DEVICE STAYS, ON A SHORT WIRE TO THE PIN: the same device, a label on the middle one of its three tied pins; by the user's own form the device 40 to the right, 40 to the right and down, and then again down or to the right: the label stands where it stood after each move, a wire goes from it to the pin's new place, the ties are carried with the device, the next move is made, nothing is slanted and every pin is on the net it was on" \
+        $b {{lm@200,20 0 1 1 lm@200,20 0 1} {lm@200,20 0 1 1 lm@200,20 0 1} {lm@200,20 0 1 1 lm@200,20 0 1} {200,20-240,20 200,40-200,100 200,40-240,40 240,0-240,20 240,20-240,40}}
+    check "B2393-O5 ... AND ON THE BULK OF A FOUR-PIN TRANSISTOR WHOSE DRAIN, BULK AND SOURCE ARE TIED: the library's nmos4, its drain, bulk and source tied along their column, a label on the bulk, the source fed on down from a label, the gate on a wire; by the user's own form the transistor 40 to the left and 40 to the right back: both moves are made, the label stands on the bulk's old place meanwhile, nothing is slanted, every pin is on the net it was on, and the sheet after is the loaded sheet again" \
+        $c {1 lb@20,0 0 1 1 1 1}
 }
 
 # ── other copper, a pin or a label where the cut of a run and its tie would land ───────────

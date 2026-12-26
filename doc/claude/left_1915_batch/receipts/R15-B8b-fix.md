@@ -603,3 +603,63 @@ by an older cause are left out of the whole lists, as before).
   the tree before's record line for line, wires included.
 - A sheet the probes could not use as its own witness: nand2.sch holds two instances named
   `m1`; a probe that asks nets by instance name answers for the first.
+
+## The repair, part four
+
+Made on the tree that holds all four items of this round (issues 2392, 2395, 2393, 2394), so
+that the label's rule of issue 2394 was in the tree when this one was written.
+
+**What was wrong after part three.** *A label nobody picked on a tied pin rode with the device
+and left its short wire with a free end.* The device with five pins in a column, the third,
+fourth and fifth tied and fed on down the column, a net label on the fourth (the middle tied
+pin), the device alone picked and moved 40 to the right with the user's key `m`: the label was
+carried to the pin's new place, the short wire that the move makes for a pin that touches
+something that stays was left from the label's OLD place to the pin with nothing on its far
+end, and the next move 40 down was refused (the label now stood in the pin column). The tree
+before left the label where it stood, on the far end of that short wire, and made the next
+move. The cause: part three lets the ties ride with the device (`select.c`), and the label's
+own rule (`label_ride_capture()`, `move.c`) takes a label along with any wire the move carries
+when nothing that stays holds its place. Before part three the ties were what held it.
+
+**What changed (`src/move.c` only).** `label_ride_on_carried_pin()`: a label that is not
+picked, on a pin of a device that moves, with a wire on that place that the move carries whole,
+is not a rider. It is asked in the connected drag only (the only form that makes the short
+wire), before a rider is recorded. The ties still ride (rows `O3`, `G2` unchanged). The rule of
+issue 2394 for a wire that the move holds by one end is untouched: a label on the held end goes
+with the pin, a label elsewhere on such a wire stays if its place is still on its net. Where a
+wire carried whole and a wire held by one end meet at the pin, the label stays.
+
+**Rows.** `B2393-O4` (the device with ties and a label on its middle tied pin: three first
+moves and the next move after each; where the label stands, the wires after the first move)
+and `B2393-O5` (the library's `nmos4`, drain, bulk and source tied, a label on the bulk, the
+source fed on down from a label, the gate on a wire: 40 left and 40 right back, the loaded
+sheet again). Both red on the binary of the tree before this commit (the suite's other rows
+green there), both green after.
+
+**Measured, the user's form with the user's key file, the refusal on, against the tree
+before the item** (two probes of small arrangements, and that tree's records of them):
+- The arrangements with ties and feeds: no line that was made, straight and with its nets kept
+  there is refused, slanted or on other nets now. The six second moves of the label on the
+  middle tied pin that part three lost are made.
+- The label on the middle tied pin with and without a feed, on either end pin of the ties, on
+  a device with one tie, at the far end of a wire that ends on the middle pin: no second move
+  lost; after a move the label stands where it stood (read from the instances' places). A
+  label picked with the device rides with it.
+- The PDK's four-pin transistor with drain, bulk and source tied, a label on the bulk and the
+  source fed on down: 40 left and 40 right back gives the loaded sheet; the second move 40
+  right after each of the six first moves that are made is made (none in part three's tree,
+  five in the tree before).
+- One undo gives the sheet back after every move of both probes.
+- The whole lists over the tree's own sheets, the user's form, the refusal on (single moves,
+  8733 steps over 222 sheets; two moves in a row, 6816 steps over 198 sheets; the seven sheets
+  that end the program by an older cause left out): against the binary of the tree before
+  this commit no line differs, the hash of the moved sheet and the move's sentence included.
+- The item's suite 42 checks with no display, 45 on a display and with a log folder. The
+  suites of issues 2392 and 2394, `test_move_landing_1822_1824`, `test_label_ride`,
+  `test_label_ride_net_1831`, `test_label_strand_oracle` and `test_add_wire_label` green on the
+  three arms; the wire-edit runner ALL PASS.
+
+**Not measured.** The plain form and the refusal off over the whole lists (the new question
+is not asked in the plain form; the two probes of small arrangements hold both and lose no
+line). A label on a pin of a moving device under a wire that the move holds by one end only
+is issue 2394's and was not changed or measured again beyond that issue's suite.

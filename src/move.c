@@ -11951,6 +11951,39 @@ static int label_ride_anchor_held(double ax, double ay, int skip_inst)
   return 0;
 }
 
+/* issue 2393: does the label at (ax,ay), which nobody picked, stand on a pin of a device that
+ * moves, with a wire there that the move carries whole (a tie along the device's own pin column,
+ * a wire picked with the device)? In the connected drag connect_by_kissing() has made the short
+ * wire at that pin, and the drag stretches it from the label's place to the pin's new place: the
+ * label is the far end of that short wire and stays on it. Carried along with the wire, it would
+ * leave the short wire with a free end, and the label in the pin column where the next move is
+ * refused. A wire the move holds by one end only is not this question: its label is issue 2394's
+ * (label_ride_capture(), r->part). Exact coordinates, as connect_by_kissing() compares them. */
+static int label_ride_on_carried_pin(double ax, double ay)
+{
+  int i, carried = 0;
+  for(i = 0; i < xctx->wires && !carried; ++i) {
+    const xWire *o = &xctx->wire[i];
+    if(!o->sel || o->sel == SELECTED1 || o->sel == SELECTED2) continue;  /* not carried whole */
+    if(o->x1 == o->x2 && o->y1 == o->y2) continue;             /* degenerate: touch() matches all */
+    if(touch(o->x1, o->y1, o->x2, o->y2, ax, ay)) carried = 1;
+  }
+  if(!carried) return 0;
+  for(i = 0; i < xctx->instances; ++i) {
+    int p, np;
+    if(!xctx->inst[i].sel) continue;                           /* only a device that moves */
+    if(xctx->inst[i].ptr < 0) continue;
+    if(inst_is_netlabel(i)) continue;                          /* a naming anchor is not copper */
+    np = (xctx->inst[i].ptr + xctx->sym)->rects[PINLAYER];
+    for(p = 0; p < np; ++p) {
+      double px, py;
+      get_inst_pin_coord(i, p, &px, &py);
+      if(px == ax && py == ay) return 1;
+    }
+  }
+  return 0;
+}
+
 /* Capture, at move START -- after connect_by_kissing() and after movelastsel was refreshed,
  * immediately before fluid_gesture_arm().
  *
@@ -12019,6 +12052,9 @@ static void label_ride_capture(void)
        * instpin walk (change #4 skips only a moving LABEL's own pins), so inventing a second
        * mechanism for it would double-move it. R3 is about the WIRE moving. */
       if(owner < 0) continue;
+      /* issue 2393: ...nor is it a rider when the connected drag has given it a short wire to a
+       * pin of a moving device that the wire under it is carried with: it stays on that wire. */
+      if(leash_on && label_ride_on_carried_pin(ax, ay)) continue;
       /* ...and nothing STATIONARY may still be holding the anchor, or the ride would strand the
        * label off the copper that stayed (the same defect, mirrored). */
       if(label_ride_anchor_held(ax, ay, i)) continue;

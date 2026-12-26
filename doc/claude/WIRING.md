@@ -1433,6 +1433,18 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
     run with one arm that stays is the tap it was. Only with `fluid_editing` on: with it off
     the pass below drags the corner at a moving pin as it always did, and a tie grabbed whole
     would be pulled off the middle pin, where the tap's short wire kept that pin on its net.
+    **A grab that carries a wire whole changes what every reader of `wire[].sel` sees: a label
+    nobody picked on a pin of the moving device stays (`label_ride_on_carried_pin()`,
+    `move.c`).** `label_ride_capture()` takes an unselected label along with ANY wire the move
+    carries when nothing that stays holds its place. Ties left at the old place held a label on
+    a tied pin; ties that ride took it along, while `connect_by_kissing()` had already made the
+    short wire at that pin for it (the label is an unselected pin touching a moving one): the
+    short wire was left with a free end and the label stood in the pin column. So a label on a
+    pin of a moving device with a wire there that is carried whole is no rider: it stays on the
+    far end of its short wire (rows `B2393-O4`, `B2393-O5`). Asked only in the connected drag
+    (no short wire is made otherwise) and before issue 2394's question for a wire held by one
+    end (`r->part`), which is untouched: a label on the held end of such a wire goes with the
+    pin; where both kinds of wire meet at the pin the label stays.
     **A run is tied only to copper of the fed pin's own net; the stem of a T on a pin of another
     net is not cut.** Both are asked of the START names. (a) Where a pin that was on another
     net stands on the run's last piece beyond the last crossed pin, far end included

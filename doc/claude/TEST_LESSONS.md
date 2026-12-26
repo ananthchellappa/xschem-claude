@@ -3798,6 +3798,12 @@ on the socket was empty too.
   cut: which piece keeps the record) only shows when the second `xschem move_objects` follows
   with nothing between (row `B2393-S1`). A first move the plain form refuses is counted, not
   read as a second move that was not made.
+* **A change to what a move grabs needs a label nobody picked on each kind of pin it reaches.**
+  The label's ride reads `wire[].sel` too: ties that began to ride with their device took a
+  label on a tied pin along and left its short wire with a free end, and no row of wires and
+  nets saw it (the nets were kept, nothing was slanted; the NEXT move was refused). Read where
+  the label stands (`places`) after the first move and make the next one (rows `B2393-O4`,
+  `B2393-O5`); a move and the move back must give the loaded sheet again.
 * **`touch(x1,y1,x2,y2,xa,ya)` with a first segment of no length** answers yes for every point
   with the segment's row: "is this point on that wire" is asked with the stored (ordered) wire
   first and the point last.
