@@ -8743,3 +8743,128 @@ user to overrule.
   is applied when nothing runs in the copy, and the whole join check is run again on the new build.
 - **"Every object file is the same" is asked with the clock pinned**: an object that holds the date and the
   time of its build differs between two builds whatever the flags.
+
+## The fifth batch, fourth landing: a device moved with its wires no longer ends the program on the imported sheets, leaves no slanted wire at a T, and keeps its ties and the label on a tied pin (25 December)
+
+Fourteen commits on the head `396cca1f1`, four issues (2392, 2393, 2394, 2395), each built in a work copy
+of its own and joined in the copy `/home/analog/g15mj`. The builders began on the machine of the earlier
+landings; from 13:25 the work ran on another Linux host, where the tree was built and the copies were made
+anew. The user started it (25 December 10:16): "proceed with cards 1218, 1217, 1214 but don't start the
+full-regression. When you're ready, ask me a question so I see an alert on my phone."
+On the way the user moved the work to the host and asked which limits the driver assumed there (32 cores,
+128 GB), had the stock ngspice installed "in a safe way that doesn't interfere" with the other tree on that
+host, gave the how-to of a whole regression in eight parts side by side, and asked "What are you running and
+when will you lighten load on the machine?" after a wide run of the driver's had stood over another session's
+regression. Asked on the phone at 19:48, the user chose to start the whole regression and to land on green,
+and to have the two older faults found beside the batch cured as the next item. The driver briefs, rules on
+the readings, joins, gates and lands; every choice made on the way is a card of the live page of decisions,
+for the user to overrule.
+
+- **A device moved with its wires no longer ends the program on the seven imported example sheets**
+  (`022e4e88b`, `599849433`, `1abd4631c`; issue 2392). On the sheets of `xschem_library/viewdraw_import` a
+  transistor moved one grid with `m` ended xschem with signal 11; on three of them Netlist, or a highlight
+  of a net, did the same with nothing moved. `instcheck()` compared the NULL name of a pin with no `name=`;
+  such a pin now passes its net to nothing (`hilight_net_pin_mismatches()` and `net_name()` with it). The
+  sibling: a pin with no `dir=` ended the Verilog netlist of a hierarchy (`verilog_block_netlist()`) and
+  gave `<NULL>` in the VHDL one; both write `inout` and the netlist's info text says so. Limits: a device's
+  netlist line shows ONE net for all its pins with no name; a turn in hand there can leave a slanted wire.
+- **No slanted wire at a T** (`a2c663162`, `ecc1f82df`; issue 2393). A device at the end of a bar with a
+  stem at its middle, moved sideways with its wires, left the half of the bar beyond the stem slanted. In
+  `insert_exit_stubs()` the leg is slid alone and the stem is cut where it lands; a feed laid across pins of
+  devices that move is slid off them whole. Limits: a T with nothing to land on gets no exit stub; a feed
+  across more than eight moving pins is not slid; where no place is clean the move is REFUSED where the
+  tree before made it with one slanted wire; a move that falls back to its last resort still leaves them.
+- **Ties along a device's own pin column ride with the device, and a label nobody picked on a tied pin
+  stays** (`ecc1f82df`, `1720ac74f`, `9456500e8`; issue 2393). A straight run through a pin whose two arms
+  both end on pins of what is selected is grabbed like a wire end (`wire_through_tap_arm()`); the label
+  stays on a short wire to the pin (`label_ride_on_carried_pin()`); a free pin of the moving device that
+  comes down on such a label is refused (`fluid_kept_label[]`). Limits: a free pin that comes down on
+  copper that stood there is a landing and the move is MADE; with ties and a feed with a free far end on
+  the labelled pin a second move is refused that the tree before made; there and back leaves a feed's tail.
+- **Three older faults of the move at a wire that goes through a pin** (`da8fc15f3`, `0c8215a4e`; issue
+  2394). A bus tap moved one grid across its bus by the way that adds no wire left the two halves of the
+  bus slanted, a chevron, with nothing said: the move is refused now, the sheet as it was, with a sentence
+  that names cures that work and one line on the standard error where no window is. A label at a feed's
+  far end was dragged along the lengthened feed: it stays. Some moves refused only because of such a
+  carried label are made. Limits: with `fluid_enforce_invariants` 0 the chevron is still left; a turn or a
+  flip still leaves slanted wires where no straight route keeps the nets; three second moves by `m` that
+  were made are refused; a label that goes with its pin leaves the short wire of `m` with a free end.
+- **A window of ASE-L that goes takes its delayed calls with it** (`90e65b622`, `67cb6c4bf`, `74733627e`;
+  issue 2395). A designer sees no difference. Campaign Results, Select Results and the box that asks at a
+  close while a simulation runs cancel their calls at their `<Destroy>` (`ase::ui::gone_hook`); row `HY2`
+  of `test_ase_campaign_gui_1464` was red on the display arm in ten starts of ten on a fast machine.
+  Limits: two calls armed for a window of the editor are left as they are; the idle calls were not read.
+
+### The readings
+
+- **The crash (issue 2392)**: the builder (handed back in part on the user's word), a second reader on the
+  host: no finding against the cure, one older high sibling (the Verilog netlist), three low. Held under
+  it: 99,704 moves with the user's form (`kissing stretch`) on all 321 sheets, 0 deaths, 0 errors; the
+  kept probe's 8,733 steps equal the tree before's bytes. A repair pass and a small one, read by the driver.
+- **The T, the ties and the label (issue 2393)**: the builder, a repair builder in five passes, four
+  readers. The first reader (cut short after about 23 minutes; four findings, one high: the tie and the
+  cut laid on foreign copper) sent it to the repair, measured on the single-move list of 8733 steps: steps
+  with more slanted wires than loaded 165 to 0. A second pass for second moves refused that the landed
+  tree makes; on the whole two-move list with the user's form, 6816 steps: none such, and steps with a new
+  slanted wire 183 to 37, none of them new. The second reader (seven findings, three high by the rules'
+  letter; on the user's road a device with ties along its pin column lost its second move): a third pass,
+  the cure in the grab. The closing reader (five findings, one high: the label on a tied pin now rode and
+  the move back was refused): a fourth pass, built on the join. A short reader (two high, one medium, two
+  low; 18 lines where a first move along the column put a free pin on the staying label and was made): a
+  fifth pass, which refuses 16 of the 18; the two left (copper that STANDS under the labelled pin) stay
+  made as a landing. The short reader's second run: those two left, none new worse than the landed tree.
+- **The through wire (issue 2394)**: the builder, a second reader (eight findings, two high: three second
+  moves by `m` refused that the landed tree made, accepted as a named Limit because the same move alone
+  on the sheet as loaded is refused by both trees; one step with a new slanted wire, the T of issue
+  2393). Held: 0 made-or-refused differences in 8733 single moves by `m`. The repair built a refusal for
+  devices turned or flipped together; the closing reader held that no move the landed tree makes straight
+  is refused (0 of 2880, 1560, 1560 and 3120 probe steps) and found one high: the sentence's cure "one at
+  a time" failed in 165 of 244 newly refused group steps. The turn's refusal went altogether (a last pass).
+- **The timer (issue 2395)**: opened at 14:28, the row red on this host at the landed head; the builder,
+  read by the driver, a last small pass (a `skip:` line in the suite of issue 1464). No reader of its own.
+
+### The join, the whole regression and the landing
+
+- The join at `9456500e8` (14 commits; the fourth and fifth pass of issue 2393 were built on the join). The
+  checks that start no program: stamps ok, the lists 646 and 640 entries with no double, the quiz bank
+  complete, no conflict marks. The wide run `par/gb6`, sixteen copies, ended 19:34: 201 suites on three
+  arms, no red (no display 171 pass and 30 self-skipped; display 200 and 1; with a session log 200 and 1).
+- The side measurements `jn2` (19:36 to 19:37): the 18 moves at a T leave 0 new slanted wires, 1 refused
+  (the control) with the refusal on, 0 and 0 with it off. A turn in hand on the seven imported sheets, 76
+  steps: 16 with a new slanted wire; a mirror, 76 steps: 4; every named pin as loaded, no line of a
+  refusal. The seven sheets that used to end the program, 49 steps each: no signal, none refused.
+- The suites that have rows for the stock ngspice (that simulator is seen on this host only inside a private
+  view of the driver's, so those rows skip in the whole run): the 30 of them on the arm with no display and
+  the 20 on a display, in the join copy inside the view (19:40 to 19:53): 50 of 50 pass.
+- The whole regression on `9456500e8`, in eight parts side by side by a tool of the host (the user's how-to:
+  eight clones of the commit, each built with `-ffp-contract=off`, the cases shared out among them). The
+  first run (19:49 to 20:00): `RED cases=1290 counted_failures=2 skips=1269`, ONE case red:
+  `test_fullscreen_own_window_2345` on the display arm, row `G2345-K6` (three real keys with two windows up;
+  after the third press the second window had the keyboard and lay under the pointer). That suite alone on a
+  private display, three times in the join copy and three times in the landed tree: pass. The whole run
+  again at the same commit (20:00 to 20:12): `GREEN cases=1290 counted_failures=0 skips=1269`, 11.1 minutes;
+  its skip lines are the first run's, line for line. No run in one piece was made: a fault that shows only
+  when one case follows another can be missed by the parts.
+- The landing (25 December, 20:12): `fluid-editing` fast-forwarded from `396cca1f1` to `9456500e8`, fourteen
+  commits; then `make`, rc 0, `make -q -C src` 0, no `./configure` (no generated file's source changed). The
+  program has the size of the gated copy's and differs from it in 26 bytes. One start off screen on a
+  private display: it reports the commit `9456500e8`; the four new suites pass there (42, 48, 398 and 16
+  checks). No xschem ran from that tree before the build.
+
+### What the driver learned
+
+- **The premise of a ruling is traced before anything is built on it.** The driver ruled that a move "refused
+  in the landed tree" stay refused, and named the check that refused it. The builder traced first: the landed
+  tree counts that pin as a landing and refused for another reason, its layout pulling tied pins off their
+  net. The cure was built for the outcome, and the two lines it could not reach were the landed rule's own.
+- **A cure is sized by building its smallest form and measuring it on the tree's sheets.** Eleven lines
+  cleared every line the reader had found and dropped a piece of a wire the user drew; one move of an example
+  sheet that is made was refused. It was taken back and is the next item, with the tried change kept.
+- **A reader's probes are kept and run again on the repaired head.** Five passes on one issue, and each pass
+  but the last made something the next reader found. The short reader's second run took seven minutes.
+- **On a host shared with other sessions the guard counts the processors that are busy**, not the load
+  average, and a run goes many ways only while processors are free; every start of the batch runs at the
+  lowest priority. The wait is bounded, so that a full host slows the batch and does not stop it.
+- **A wide run a builder made on the join's own commit is the join's wide run**: it is not run twice.
+- **A clock time is read from the clock before it is written.** The host's clock is not the user's; a time
+  reckoned from an estimate was wrong on a card.
