@@ -12565,6 +12565,24 @@ static int label_ride_users_end_at(double x, double y)
   return 0;
 }
 
+/* issue 2386: did a wire of the START END at (x,y) with that end NOT held by the move: the wire not
+ * selected whole, that end not taken along (an end on a moving pin is)? Such an end is where it was.
+ * An end the move held went with its pin, and nothing of the START is left at its place. */
+static int label_ride_start_end_stays_at(double x, double y)
+{
+  int k, e;
+  if(fluid_g.start_nwire == 0 || !fluid_g.start_wire) return 0;
+  for(k = 0; k < fluid_g.start_nwire; ++k) {
+    const fluid_startwire_t *s = &fluid_g.start_wire[k];
+    for(e = 0; e < 2; ++e) {
+      if((e ? s->x2 : s->x1) != x || (e ? s->y2 : s->y1) != y) continue;
+      if(s->sel & (SELECTED | (e ? SELECTED2 : SELECTED1))) continue;   /* held: it moved */
+      return 1;
+    }
+  }
+  return 0;
+}
+
 /* ISSUE 2397 -- THE SHORT WIRE MADE FOR A LABEL THAT THEN WENT WITH THE PIN IS TAKEN OUT AGAIN.
  * connect_by_kissing() ties a moving pin to whatever stays at its place, a net label nobody picked
  * included, by a wire of no length whose one end the move takes along. The passes of the END need
@@ -12583,8 +12601,12 @@ static int label_ride_users_end_at(double x, double y)
  * the first place on it where another wire ends, a pin stands, or a free end stands that the user
  * drew and the move did not hold (it stays where it is, and the piece from there on is its copper
  * to the pin), or taken out whole and the walk goes on from its other end. Beyond the first piece
- * never over a place where a wire of the START ENDED: a corner or a free end that the user drew is
- * there, and the piece that hangs on it is the user's wire as the move laid it.
+ * never over a place where a wire of the START ENDED and that end stayed where it was: a corner or
+ * a free end that the user drew is there, and the piece that hangs on it is the user's wire as the
+ * move laid it. An end that the move held is no such place (issue 2386,
+ * label_ride_start_end_stays_at()): the feed of another pin of the moving device began there and
+ * went with its pin, and where the short wire was laid as a corner with its bend on that place
+ * (the labelled pin moved down into the row the other pin stood in) the second piece hung on nothing.
  * A place with no wire of the START on it is a corner of the short wire (laid as a corner by a
  * slanted move); a place that a wire of the START only PASSED, with no wire passing it now, is one
  * too: the wire has gone with its pin, and the short wire was laid anew round the pin's way out,
@@ -12616,7 +12638,7 @@ static void label_ride_drop_tails(void)
       int k, w = -1, others = 0, found = 0, own = 0, i, p, np;
       double ox, oy, jx = 0.0, jy = 0.0, best = -1.0;
       xWire *t;
-      if(n > 0 && fluid_start_deg_at(px, py) && fluid_start_endpoint_at(px, py)) break;
+      if(n > 0 && fluid_start_deg_at(px, py) && label_ride_start_end_stays_at(px, py)) break;
       if(label_ride_any_pin_at(px, py)) break;
       for(k = 0; k < xctx->wires; ++k) {
         const xWire *o = &xctx->wire[k];

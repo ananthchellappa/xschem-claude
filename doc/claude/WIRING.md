@@ -1497,8 +1497,9 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
     lays anew from the pin out onto the short wire's own pieces (the device moved along the
     tail by its length and across it), or a tail shorter than the move along it. Taken out
     whole there, the tail's free end was left on nothing. Beyond the first piece the walk never
-    goes over a place where a wire of the START ENDED (`fluid_start_deg_at()` with
-    `fluid_start_endpoint_at()`): a corner or a free end the user drew is there, and what
+    goes over a place where a wire of the START ENDED and that end STAYED (`fluid_start_deg_at()`
+    with `label_ride_start_end_stays_at()`: the wire not selected whole, that end not taken
+    along; issue 2386, below): a corner or a free end the user drew is there, and what
     hangs on it is the user's wire as the move laid it (a tail no longer than the short
     wire's first piece: its second leg lies under the short wire's and ends on the tail's own
     free end). It does go over a place where the START had no wire (the short wire laid as a
@@ -1549,6 +1550,19 @@ move.c:3671-3672). Don't "unify" them without preserving the domains.
     Read them against a change of the walk: its stop at "a wire of the START ended here" (row
     `H2386-R1` is red where it stops at any copper of the START), the rule for the refusal off
     (`H2386-C6`), a picked wire whose free end comes to the label's old place (`H2386-C3`).
+    **The walk's stop at a START wire's end asks whether that end stayed (issue 2386).** A block
+    with two fed things on pins of one column: a label on the upper pin, a feed on the lower, a
+    wire drawn up from the upper pin and picked with the block, the block dragged down by the
+    pins' pitch and a little sideways. The short wire is laid as a corner whose bend falls on
+    the place the lower pin stood on. A wire of the START ended there, the lower pin's feed, so
+    the walk stopped and the second piece was left from that place to the upper pin, one end
+    free. But that end was HELD by the move (it was on a moving pin) and went with its pin:
+    nothing of the START is at the place any more. "A wire of the START ended here" is a reason
+    to stop only for an end that is where it was; ask the START record's `sel` of that end, as
+    the walk's search for a free end the user drew does. Do not drop the stop: with it gone a
+    tail with a corner that the user drew from the labelled pin is taken out whole, and a free
+    end the user drew is moved (rows `H2386-K1`, `H2386-K2`, `F2397-D5`). The door's rows are
+    `H2386-D1` and `D2`; with the refusal off both pieces stay (`H2386-K4`).
     **A run is tied only to copper of the fed pin's own net; the stem of a T on a pin of another
     net is not cut.** Both are asked of the START names. (a) Where a pin that was on another
     net stands on the run's last piece beyond the last crossed pin, far end included
@@ -2641,13 +2655,23 @@ declaring any wiring feature done, convert to xfail tests when touching the area
     receipt. Such a joint is made only by the wire's `Thick` option or by hand in a wire's
     properties.
 22. **A drag there and back can leave a wire of one snap step from a fed pin into its block's
-    body, one end free** (issue 2386, its Open 2 and 3; measured, the cause not looked for).
-    A block with fed pins 20 apart on one side, their feeds in the sheet in another order
-    than the pins, dragged 40 along the pin column and back: the first drag is kept as the
-    rigid relay and lays the feeds anew round each other, one of them one snap step inside
-    the box; the drag back leaves that step at the pin. The nets are kept, the sheet is not
-    the loaded one. With a label on a pin of the other side and no wire drawn from it (the
-    label stays there on three pieces, §7 item 24) a second such step is left at the label.
+    body, one end free** (issue 2386, its Open 2 and 3; OPEN, older than issue 2352: the code
+    of 18 December 2026 has it). A block with three or more fed pins in one column, dragged
+    along that column by two pin pitches where the rigid relay is the move kept, let go, and
+    dragged back. The order of the feeds in the file is no condition: it only decides which
+    way the first drag is made. The cause, from the trace: in the FIRST drag
+    `fluid_manh_route()` makes the relay's slanted feed square with its first leg one snap
+    step TOWARD the box, so the feed's long leg reaches one snap step past the pin column
+    (`manh: ... -> 3-leg route via (...)`, then `fluid_reroute_body_crossing_feeds()`: `KEEP
+    moved-pin lead`). In the drag back no pass lays anything: the pin's leg goes with the pin,
+    the middle leg shrinks to no length, the pin's leg comes to lie on the last snap step of
+    the long leg, `trim_wires()` cuts the long leg at the pin and the step beyond stays a wire
+    of its own. The END's passes that take leftovers out take only copper that is new in their
+    own move (section 4), and to the drag back that step is copper of the sheet. The nets are
+    kept and the netlist is the same bytes; nothing says it. One gesture that goes and comes
+    back before the button is let go leaves nothing. With a label on a pin of the other side
+    and no wire drawn from it (the label stays there on three pieces, §7 item 24) a second such
+    step is left at the label. Row `H2386-C4b` holds the first as it is.
 
 Below-cut (quality, keep on radar): elbow legs through pin-less stationary bodies (no
 body class in `fluid_ml_hazards`); two moved devices sharing a channel (NULL node treated

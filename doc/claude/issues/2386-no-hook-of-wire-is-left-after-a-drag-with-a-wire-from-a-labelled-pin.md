@@ -1,15 +1,18 @@
 # 2386 — No hook of wire with a free end is left after a block is dragged together with a wire drawn from a pin that carries a net label
 
-**STAMP:** `v1 claim=fixed tree=5c4b0a0c4 stamped=2026-12-26 fix=superseded open=3 super=2397 scope=refusal-off`
+**STAMP:** `v1 claim=fixed tree=5c4b0a0c4 stamped=2026-12-26 fix=taken open=3 super=2397 scope=refusal-off`
 
 A block dragged together with a wire drawn from one of its pins, a net label directly on that
 pin, left a hook of three short wires with a free end where the label had stood. Measured again
 on the tree of the stamp, before anything was written for this number: with the refusal of a
 move that changes nets on (`fluid_enforce_invariants` 1, as shipped and in the Cadence key
 file) the hook no longer comes, on the road and on every neighbour of it that was driven.
-Issue 2397 cured it (`label_ride_drop_tails()` in `src/move.c`, commit `33c3e563a`). So this
-number changes nothing of the program: it adds the rows that hold the road, and writes down
-what was measured. Suite: `tests/headless/test_no_hook_left_after_a_drag_2386.tcl`
+Issue 2397 cured it (`label_ride_drop_tails()` in `src/move.c`, commit `33c3e563a`). One door
+was still open after that issue, found when a second fixture was driven: where the labelled
+pin comes down into the row of another fed pin of the same block, one piece of the hook was
+left. That door is closed under this number, by one question in the same function
+(`label_ride_start_end_stays_at()`). The rest of this number is the rows that hold the road,
+and what was measured. Suite: `tests/headless/test_no_hook_left_after_a_drag_2386.tcl`
 (registered, both lists).
 
 ## What a designer did and saw
@@ -61,6 +64,35 @@ twice, then `labeltail: the wires a piece was taken off are tidied`). Its first 
 (commit `402bf1883`) this road reads only the rule that nothing is taken out with the refusal
 off.
 
+## The door that was left, and what closed it
+
+A block with two pins in one column, 40 apart: a net label directly on the upper one, a wire
+with a label from the lower one; a wire drawn UP from the upper pin; the block clicked, the
+wire Shift-clicked, the block dragged 40 down (the pitch of the two pins) and 20 or 40
+sideways, either way. The label, the block and the drawn wire came along, the lower pin got
+its feed laid anew, and ONE wire nobody drew was left: from the place the lower pin had stood
+on to the upper pin's new place, its end on the lower pin's old place free. Nets right, the
+netlist the same bytes, `u` whole. With a pin label and with a wire label; not with 80
+sideways, not with 20 or 60 down, not with nothing on the lower pin, not with feeds on other
+pins of the block.
+
+Read from the trace: the press's short wire, from the place the label stood on to the pin, is
+laid as a corner, and with that drag its bend falls on the place the lower pin stood on.
+`label_ride_drop_tails()` took the first piece out and stopped at the bend: beyond its first
+piece the walk did not go over a place where a wire of the loaded sheet had ended, and the
+lower pin's feed had begun there. That stop is for a corner or a free end the designer drew,
+which stays where it is; it did not ask whether the end stayed. The lower pin's feed was held
+by the move at that end and went with its pin, so the second piece hung on nothing. (In the
+steps of the drag before the last the bend was on an empty place, and both pieces went.)
+
+The cure is that question: the stop holds only where a wire of the loaded sheet ended AND
+that end was not held by the move (`label_ride_start_end_stays_at()`; "held" as the same
+function already asks it of a free end: the wire selected whole, or that end taken along).
+Nothing else of the walk is changed. Where the stop must still hold it does: a corner the
+designer drew from the labelled pin and a free end the designer drew are kept with their
+copper to the pin (rows `H2386-K1`, `H2386-K2`, and issue 2397's `F2397-D5`; each is red when
+the stop never holds).
+
 ## What it does now, as measured
 
 A real pointer and real keys on a display of its own, the settings above, a block with five
@@ -90,6 +122,11 @@ on the tree of the stamp and on this one.
 - **The same road on a sheet of the tree's own kind** (a copy of a bench with a five-pin block
   whose label stands on a pin, the wire drawn by a script, the same click, Shift-click and
   drag): one wire at the pin, no new free end.
+- **The door** (above), a pin label and a wire label, 40, 20 and 40 the other way sideways with
+  40 down, by a real pointer and by the engine's presses: no wire is left; the one free end is
+  the drawn wire's own; the netlist is the same bytes before the drag, after it and after `u`,
+  and the sheet saved after `u` is byte for byte the one saved before. The drags beside it (80
+  sideways, 20 and 60 down, straight down, nothing on the lower pin) read as they did.
 
 ## Limits
 
@@ -110,6 +147,21 @@ on the tree of the stamp and on this one.
   pin until the button is let go (row `H2386-P2` reads that side).
 - **The rows count free ends and compare netlists; they do not say which route is drawn** for
   the feeds of the other pins.
+- **The door with the refusal off** leaves both pieces of the short wire, as every move does
+  with that setting (row `H2386-K4`).
+- **A wire drawn UP from the labelled pin and picked with the block, the block's other pins
+  fed, 40 down**: the label stays where it stood, under the wire that came down over it, and
+  the wire has a jog of three pieces at the pin. No free end, the nets kept, `u` whole. In the
+  code before issue 2352 too; not changed here.
+- **A turn or a flip of the block and its wire in place** (the key, nothing in hand) takes no
+  wire along: issue 2352's own open point. **A drag of one pin pitch and back** leaves no free
+  end and not the loaded sheet either: one feed keeps a jog.
+- **The last statements of `label_ride_drop_tails()` bring the selection's list in step with
+  the wires after some were taken out** (`rebuild_selected_array()`, `movelastsel`): the
+  repaint of a step with the button still down walks that list by index, and a wire picked
+  with the block is in it. No row holds them: with them taken out every row is green, and
+  what a script can read of the selection while the block is in hand is the same, since the
+  commands that read the list bring it in step themselves. Only the screen would tell.
 
 ## Open
 
@@ -119,8 +171,19 @@ on the tree of the stamp and on this one.
    `D2`, `D8`). Not built.
 2. A drag of that block 40 down and 40 back leaves a wire of one snap step from a fed pin into
    the block's body, its far end free: with the label and the drawn wire, with the label
-   alone, and with neither. The nets are those of before; the sheet is not the loaded one.
-   Not about a label. Not looked into.
+   alone, and with neither. The nets are those of before, the netlist is the same bytes; the
+   sheet is not the loaded one. Not about a label, and the order of the feeds in the file is
+   no condition: it only decides which way the first drag is made (in pin order the same wire
+   is left by 40 UP and back). It needs three or more fed pins in one column and a drag along
+   that column that the rigid route makes; one gesture that goes and comes back before the
+   button is let go leaves nothing. The cause, read from the trace: in the FIRST drag
+   `fluid_manh_route()` lays one feed from its pin one snap step toward the box, up, and out,
+   so that its long leg reaches one snap step past the pin column; in the drag back no pass
+   lays anything: the pin's own leg lies at last on that snap step of the long leg, the tidy
+   cuts the long leg at the pin, and the step beyond the pin stays a wire of its own. None of
+   the END's passes that take leftovers out takes it, since each takes only copper that is new
+   in its own move. OLDER than issue 2352 (the code of 18 December 2026 has it): not cured
+   here. Row `H2386-C4b` holds it as it is.
 3. With the label on the pin and no drawn wire, the same drag there and back also leaves a
    wire of one snap step at the label, its far end free: the second drag starts from the
    three pieces of the second Limit. Not looked into.
@@ -138,9 +201,14 @@ every free end, the nets against those of before, and the sheet after `u`.
 - `H2386-S1` to `S6`: other distances and ways, a wire label, nothing on the other pins, a
   second block that is not picked, the label on a pin of a block that is not picked, a turn
   and a flip in the middle of the drag.
+- `H2386-D1` (display), `D2`, `D3` (every arm): the door by a real pointer and by the engine's
+  presses; the drags beside it.
+- `H2386-K1` to `K4`: where the walk must still stop: a corner the designer drew, a free end
+  the designer drew, the door's wire not picked; the door with the refusal off, as it is.
 - `H2386-C1` to `C6`: what is as it was: no drawn wire, the wire not picked, a picked wire
-  whose own free end comes to stand where the label stood, there and back, a refused drag, the
-  refusal off.
+  whose own free end comes to stand where the label stood, there and back (`C4`; `C4b` reads
+  the whole sheet after it and holds the wire of Open 2 as it is), a refused drag, the refusal
+  off.
 - `H2386-L1` (with a session log): the road's lines given again on the sheet as loaded.
 - `H2386-E1`: nothing left beside the suite's sheet.
 
@@ -150,8 +218,15 @@ then reads the hook; the walk stopping wherever a wire of before the press lay r
 `R1`, `R2`, `S1`, `S2`, `S4` and `C2`; the rule for the refusal off taken out reddens `C6`
 alone; the guard for a picked wire taken out together with the test of a wire's id from
 before the press reddens `C3` alone (the guard alone reddens nothing here: issue 2397's rows
-`F2397-C2` and `B2393-O7` hold it). `P3`, `R3`, `S5`, `C1`, `C5`, `L1` and `E1` stay green
-under each: they say what the hook never touched.
+`F2397-C2` and `B2393-O7` hold it). `S5`, `C5`, `L1` and `E1` stay green under each: they say
+what the hook never touched. `P3` and `R3` also read where the block stands after the drag,
+and with `C1` they are red when the walk no longer stops where a pin stands (the drag is
+then refused).
+
+The door's rows `D1` and `D2` were red on the program before the cure and are red again when
+the new question answers "not held" for every end. `K1` and `K2` are red when it answers
+"held" for every end: the designer's wire with its corner is then gone whole, and the free
+end the designer drew has moved.
 
 ## Related
 

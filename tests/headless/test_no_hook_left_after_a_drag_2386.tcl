@@ -9,19 +9,30 @@
 # three pieces round the pin's way out (fluid_reroute_body_crossing_feeds(), fluid_manh_route());
 # the label then goes with the pin (label_ride_apply()) and the three pieces stood there with a
 # free end. Issue 2397 takes them out after the ride (label_ride_drop_tails(), src/move.c). This
-# suite holds that for the drag and its neighbours; nothing of the product was changed for it.
+# suite holds that for the drag and its neighbours.
+#
+# One door was still open, and this issue closed it: where the labelled pin comes down into the row
+# of another fed pin of the same block, the short wire is laid as a corner with its bend on the
+# place that pin stood on, and the walk that takes it out stopped there, because a wire of the
+# loaded sheet (that pin's feed) had ended on it. That end went with its pin. The walk now stops
+# at such a place only where the end stayed (label_ride_start_end_stays_at(), src/move.c).
 #
 #   P  (display arm) a REAL pointer and real keys: the road (the block clicked, the wire
 #      Shift-clicked, the block dragged 40 down), the sheet while the block is in hand, the key `u`,
 #      the netlist and the saved sheet before the drag, after it and after `u`
 #   R  the road by the same presses handed to the engine, and by the lines the session log writes
+#   D  the door: by a real pointer (display arm) and by the engine, a pin label and a wire label,
+#      three ways sideways with the pins' pitch down; and the drags beside it
+#   K  where that walk must still stop: a corner the designer drew, a free end the designer drew,
+#      the door's wire not picked; and the door with the refusal switched off, as it is
 #   S  the neighbours: other distances and ways, a wire label, nothing on the block's other pins,
 #      a second block that is not picked, the label on a pin of a block that is not picked, a turn
 #      and a flip in the middle of the drag
 #   C  what is as it was: no drawn wire (three wires join the pin to the label, which stays), the
 #      wire not picked, a picked wire whose own free end comes to stand where the label stood, the
-#      drag there and back, a drag that is refused, and the refusal switched off (there the hook is
-#      left, as issue 2397 leaves every move with that setting)
+#      drag there and back (and the wire of one snap step it leaves on the other side, held as it
+#      is), a drag that is refused, and the refusal switched off (there the hook is left, as issue
+#      2397 leaves every move with that setting)
 #   L  (with --logdir) the road's lines of the session log, given again on the sheet as loaded
 #
 #   tests/headless/run_suites.sh [--nogui|--logdir] test_no_hook_left_after_a_drag_2386
@@ -211,6 +222,20 @@ proc scene {feeds kind tail {extra {}}} {
     if {$extra ne {}} { append t "\n$extra" }
     return $t
 }
+# A second block: a box with two pins on its right side, one above the other and 40 apart. Placed
+# at 1000,300 the upper, Y, stands at 1120,280 and the lower, Q, at 1120,320.
+set BLKD [file join $scratch blk2386d.sym]
+set s "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {type=subcircuit\nformat=\"@name @pinlist @symname\"\ntemplate=\"name=x1\"}\nV {}\nS {}\nF {}\nE {}\nL 4 -100 -40 100 -40 {}\nL 4 -100 40 100 40 {}\nL 4 -100 -40 -100 40 {}\nL 4 100 -40 100 40 {}"
+foreach {pn y} {Y -20 Q 20} { append s "\nL 4 100 $y 120 $y {}\nB 5 117.5 [expr {$y - 2.5}] 122.5 [expr {$y + 2.5}] {name=$pn dir=inout}" }
+wfile $BLKD $s
+# The door: that block as b9 at 1000,300, the label lz (`kind`) directly on Y, a wire drawn from Y
+# 80 UP to a free end at 1120,200. `qfeed` 1: a wire of 60 from Q to a net label of its own.
+proc door {kind {qfeed 1} {extra {}}} {
+    set t "C {$::BLKD} 1000 300 0 0 {name=b9}\n[L $kind 1120 280 lz XY 2]\nN 1120 200 1120 280 {}"
+    if {$qfeed} { append t "\nN 1120 320 1180 320 {}\n[L lab_pin 1180 320 lq XQ 2]" }
+    if {$extra ne {}} { append t "\n$extra" }
+    return $t
+}
 
 # the presses and the pointer's steps handed to the engine as the window hands them over
 proc scr {x y} {
@@ -257,6 +282,31 @@ proc drag {text also dx dy {k 0} {enforce 1}} {
     key 117
     lappend o [expr {[state] eq $s0}]
 }
+# One drag of the door's kind from the sheet as loaded: the block clicked, each place of `also`
+# Shift-clicked, b9 dragged. Answers the kinds picked, where the block and the label lz stand, EVERY
+# free end of the sheet, 1 if every pin is on the net it had, 1 if the netlist written after the
+# drag is the one written before it; then, after the key `u`: 1 if the sheet is the loaded one, 1
+# if the netlist is the first one again, 1 if the sheet saved then is byte for byte the one saved
+# before the drag.
+proc doordrag {text dx dy {also {1120 230}} {enforce 1}} {
+    sheet $text $enforce
+    saved door2386.sch ; set n0 [netl] ; set b0 [saved door2386.sch] ; set s0 [state]
+    picks $also
+    set p [seln]
+    dragby 1000 300 $dx $dy
+    xschem unselect_all
+    set n1 [netl]
+    set o [list $p [at b9] [at lz] [free_ends] [expr {[nets] eq [lindex $s0 2]}] [expr {$n1 eq $n0}]]
+    key 117
+    set back [expr {[state] eq $s0}]
+    set n2 [netl] ; set b2 [saved door2386.sch]
+    lappend o $back [expr {$n2 eq $n0}] [expr {$b2 eq $b0}]
+}
+# what a door drag by dx and dy must read: the block and the label dx and dy further, the one free
+# end the drawn wire's own
+proc doorexp {dx {dy 40}} {
+    list {instance wire} b9@[expr {1000 + $dx}],[expr {300 + $dy}],0,0 lz@[expr {1120 + $dx}],[expr {280 + $dy}],2,0 [expr {1120 + $dx}],[expr {200 + $dy}] 1 1 1 1 1
+}
 
 # ── a real pointer and real keys ─────────────────────────────────────────────────────────
 set LOGLINES {} ; set ROAD_END {}
@@ -276,7 +326,7 @@ if {!$GUI} { set why {no display}
     set why "no real pointer here ([expr {[info exists probe] ? [string range $probe 0 80] : {no DISPLAY}}])"
 }
 if {$why ne {}} {
-    puts "skip: H2386-P1 H2386-P2 H2386-P3 the road by a real pointer and real keys -- $why; the rows run on the display arm"
+    puts "skip: H2386-P1 H2386-P2 H2386-P3 H2386-D1 the road and the door by a real pointer and real keys -- $why; the rows run on the display arm"
 } else {
     # the pointer, its button and the keys as the X server makes them; the window goes on working
     # while they are made
@@ -336,7 +386,8 @@ if {$why ne {}} {
         set nsel [llength [seln]]
         xschem unselect_all ; catch {update}
         set ::ROAD_END [state]
-        set put [list [at b9] [at lz] [right] [free_ends] [expr {[nets] eq [lindex $s0 2]}]]
+        set where [at b9]
+        set put [list $where [at lz] [right] [free_ends] [expr {[nets] eq [lindex $s0 2]}]]
         check "H2386-P1 A REAL POINTER (the user's settings, the crosshair on): a block with a net label directly on its right pin, a wire drawn from that pin 80 to the right to a free end, a wire with a label from each of its five left pins. The block clicked, the wire Shift-clicked (two things picked), the block pressed and dragged 40 down, two pitches of its left pins, and let go. The block is 40 lower, the label stands on the pin's new place, the drawn wire is the ONE wire from the pin to its own free end, and that free end is the only free wire end of the sheet: no hook of wire is left beside the place the label stood on. Every pin of the sheet is on the net it had (the keyboard in the sheet; what was picked; then the block, the label, the wires right of the block, every free end, the nets as before; what did not come within its bound)" \
             [list $kb $picked $put $::LATE] \
             {.drw {instance wire} {b9@1000,340,0,0 lz@1150,300,2,0 1150,300-1230,300 1230,300 1} {}}
@@ -347,9 +398,52 @@ if {$why ne {}} {
         waitfor undone {[state] eq $s0}
         set back [expr {[state] eq $s0}]
         set n2 [netl] ; set b2 [saved road2386.sch]
-        check "H2386-P3 ... THE NETLIST AND THE KEY `u`: the netlist written after the drag is the netlist written before it, line for line; ONE press of the key `u` gives the sheet of before the drag (the wires, where every device stands, the nets), the netlist written then is the same again, and the sheet saved then is, byte for byte, the sheet saved before the drag (the netlist names the block's six nets; it is the same after the drag; `u` gives the sheet back; the netlist is the same after `u`; the saved sheets are the same bytes and hold the drawn wire; what did not come within its bound)" \
-            [list [regexp {XL0 XL1 XL2 XL3 XL4 XZ} $n0] [expr {$n1 eq $n0}] $back [expr {$n2 eq $n0}] [expr {$b2 eq $b0}] [regexp -all -line {^N 1150 260 1230 260 } $b0] $::LATE] \
-            {1 1 1 1 1 1 {}}
+        check "H2386-P3 ... THE NETLIST AND THE KEY `u`: the netlist written after the drag is the netlist written before it, line for line; ONE press of the key `u` gives the sheet of before the drag (the wires, where every device stands, the nets), the netlist written then is the same again, and the sheet saved then is, byte for byte, the sheet saved before the drag (where the block stands after the drag: the drag was made; the netlist names the block's six nets; it is the same after the drag; `u` gives the sheet back; the netlist is the same after `u`; the saved sheets are the same bytes and hold the drawn wire; what did not come within its bound)" \
+            [list $where [regexp {XL0 XL1 XL2 XL3 XL4 XZ} $n0] [expr {$n1 eq $n0}] $back [expr {$n2 eq $n0}] [expr {$b2 eq $b0}] [regexp -all -line {^N 1150 260 1230 260 } $b0] $::LATE] \
+            {b9@1000,340,0,0 1 1 1 1 1 1 {}}
+    }
+    # One drag of the door's kind by the real pointer: the block clicked, the drawn wire Shift-clicked,
+    # the block pressed, taken dx and 40 down in four steps and let go; then `u` typed over an empty
+    # place. Answers what `doordrag` answers, and what did not come within its bound.
+    proc realdoor {kind dx} {
+        set ::LATE {}
+        sheet [door $kind]
+        raise . ; focus -force .drw ; catch {update}
+        lassign [rootpt 720 80] ex ey
+        rk m:[expr {$ex + 6}],[expr {$ey + 6}] w:40 m:$ex,$ey w:100
+        saved door2386.sch ; set n0 [netl] ; set b0 [saved door2386.sch] ; set s0 [state]
+        lassign [rootpt 1000 300] ax ay
+        rk m:[expr {$ax + 5}],[expr {$ay + 5}] w:40 m:$ax,$ay w:100 bd:1 w:60 bu:1 w:150
+        waitfor picked {[seln] eq {instance}}
+        lassign [rootpt 1120 230] wx wy
+        rk m:[expr {$wx + 5}],[expr {$wy + 5}] w:40 m:$wx,$wy w:100 kd:Shift_L w:60 bd:1 w:50 bu:1 w:60 ku:Shift_L w:150
+        waitfor both-picked {[seln] eq {instance wire}}
+        set p [seln]
+        rk m:[expr {$ax + 5}],[expr {$ay + 5}] w:40 m:$ax,$ay w:100 bd:1 w:80
+        foreach f {0.25 0.5 0.75 1.0} { lassign [rootpt [expr {1000 + $dx * $f}] [expr {300 + 40 * $f}]] qx qy ; rk m:$qx,$qy w:40 }
+        waitfor in-hand {[at b9] eq "b9@[expr {1000 + $dx}],340,0,0"}
+        rk w:60 bu:1 w:200
+        waitfor let-go {![moving]}
+        xschem unselect_all ; catch {update}
+        set n1 [netl]
+        set o [list $p [at b9] [at lz] [free_ends] [expr {[nets] eq [lindex $s0 2]}] [expr {$n1 eq $n0}]]
+        rk m:[expr {$ex + 6}],[expr {$ey + 6}] w:40 m:$ex,$ey w:120 t:u w:250
+        waitfor undone {[state] eq $s0}
+        set back [expr {[state] eq $s0}]
+        set n2 [netl] ; set b2 [saved door2386.sch]
+        lappend o $back [expr {$n2 eq $n0}] [expr {$b2 eq $b0}] $::LATE
+    }
+    group PD {
+        set bad {} ; set n 0
+        foreach kind {lab_pin lab_wire} {
+            foreach dx {40 20 -40} {
+                set got [realdoor $kind $dx]
+                if {$got ne [concat [doorexp $dx] [list {}]]} { lappend bad [list $kind $dx $got] }
+                incr n
+            }
+        }
+        check "H2386-D1 THE DOOR, A REAL POINTER (the user's settings, the crosshair on): a block with two pins in one column, 40 apart: a net label directly on the upper one, a wire with a label from the lower one, a wire drawn 80 UP from the upper pin to a free end. The block clicked, the drawn wire Shift-clicked, the block pressed and dragged 40 down and 40, 20 or 40 the other way sideways, and let go; with a pin label and with a wire label. After each of the six drags the label is on its pin and the ONE free wire end of the sheet is the drawn wire's own: no wire nobody drew is left from the place the lower pin stood on. The nets are those of before, the netlist written after the drag is the one written before it; the real key `u` gives the loaded sheet, the netlist written then is the first again, the sheet saved then is byte for byte the sheet saved before the drag (how many drags; the ones that are not so, each: the label's kind, the way sideways, then what was picked, the block, the label, every free end, the nets as before, the netlist after the drag, the sheet after `u`, the netlist after `u`, the saved sheet's bytes, what did not come within its bound)" \
+            [list $n $bad] {6 {}}
     }
 }
 
@@ -368,12 +462,55 @@ group R {
     sheet [scene 1 lab_pin 1]
     saved road2386.sch ; set n0 [netl] ; set b0 [saved road2386.sch] ; set s0 [state]
     picks ; dragby 1000 300 0 40
+    set where [at b9]
     set n1 [netl]
     key 117
     set back [expr {[state] eq $s0}]
     set n2 [netl] ; set b2 [saved road2386.sch]
-    check "H2386-R3 ... THE NETLIST AND THE SAVED SHEET ON EVERY ARM: the netlist written after the drag is the one written before it; the key `u` gives the sheet back, the netlist written then is the same again, and the sheet saved then is byte for byte the sheet saved before the drag (the netlist names the block's six nets; the same after the drag; the sheet after `u`; the netlist after `u`; the saved sheets are the same bytes)" \
-        [list [regexp {XL0 XL1 XL2 XL3 XL4 XZ} $n0] [expr {$n1 eq $n0}] $back [expr {$n2 eq $n0}] [expr {$b2 eq $b0}]] {1 1 1 1 1}
+    check "H2386-R3 ... THE NETLIST AND THE SAVED SHEET ON EVERY ARM: the netlist written after the drag is the one written before it; the key `u` gives the sheet back, the netlist written then is the same again, and the sheet saved then is byte for byte the sheet saved before the drag (where the block stands after the drag: the drag was made; the netlist names the block's six nets; the same after the drag; the sheet after `u`; the netlist after `u`; the saved sheets are the same bytes)" \
+        [list $where [regexp {XL0 XL1 XL2 XL3 XL4 XZ} $n0] [expr {$n1 eq $n0}] $back [expr {$n2 eq $n0}] [expr {$b2 eq $b0}]] {b9@1000,340,0,0 1 1 1 1 1}
+}
+
+# ── the door: the labelled pin comes down into the row of another fed pin of its block ────
+group D {
+    set bad {} ; set n 0
+    foreach kind {lab_pin lab_wire} {
+        foreach dx {40 20 -40} {
+            set got [doordrag [door $kind] $dx 40]
+            if {$got ne [doorexp $dx]} { lappend bad [list $kind $dx $got] }
+            incr n
+        }
+    }
+    check "H2386-D2 THE DOOR, BY PRESSES HANDED TO THE ENGINE (every arm): a block with two pins in one column, 40 apart: a net label directly on the upper one, a wire with a label from the lower one, a wire drawn 80 UP from the upper pin to a free end. The block clicked, the drawn wire Shift-clicked, the block dragged 40 down (the pitch of the two pins) and 40, 20 or 40 the other way sideways; with a pin label and with a wire label. The upper pin comes down into the row the lower pin stood in. After each of the six drags the label is on its pin, and the ONE free wire end of the sheet is the drawn wire's own: no wire is left from the place the lower pin stood on to the upper pin. The nets are those of before, the netlist written after the drag is the netlist written before it, the key `u` gives the loaded sheet, the netlist written then is the first again and the sheet saved then is byte for byte the sheet saved before the drag (how many drags; the ones that are not so, each: the label's kind, the way sideways, then what was picked, the block, the label, every free end, the nets as before, the netlist after the drag, the sheet after `u`, the netlist after `u`, the saved sheet's bytes)" \
+        [list $n $bad] {6 {}}
+    set bad {} ; set n 0
+    foreach {qfeed dx dy} {1 80 40  1 40 20  1 40 60  1 0 40  0 40 40  0 20 40} {
+        set got [doordrag [door lab_pin $qfeed] $dx $dy]
+        if {$got ne [doorexp $dx $dy]} { lappend bad [list $qfeed $dx $dy $got] }
+        incr n
+    }
+    check "H2386-D3 BESIDE THE DOOR, AS IT WAS: the same block, label and drawn wire, both picked: 80 sideways with 40 down, 40 sideways with 20 and with 60 down, 40 straight down, and with nothing on the lower pin 40 and 20 sideways with 40 down. After each the label is on its pin, the one free end is the drawn wire's own, the nets, the netlist and the sheet after `u` are those of before (how many drags; the ones that are not so)" \
+        [list $n $bad] {6 {}}
+}
+
+# ── where the walk that takes the leftover out must still stop ───────────────────────────
+group K {
+    # a resistor named b9 at 1000,300 (its pins at 1000,270 and 1000,330), the label lz on its upper pin
+    set RES "C {devices/res.sym} 1000 300 0 0 {name=b9 value=1k}\n[L lab_pin 1000 270 lz XZ]\nN 1000 240 1000 270 {}\nN 980 240 1000 240 {}"
+    sheet $RES ; set s0 [state]
+    picks {} ; set p [seln]
+    dragby 1000 300 -20 -20 ; xschem unselect_all
+    set a [list $p [at b9] [at lz] [wires] [free_ends] [expr {[nets] eq [lindex $s0 2]}]]
+    key 117
+    check "H2386-K1 A CORNER THE DESIGNER DREW STAYS. A resistor with a net label on its upper pin and a wire drawn from that pin 30 up and then 20 to the left, to a free end; the resistor alone dragged 20 to the left and 20 up, so that the pin comes to stand under the place the free end was drawn on. The press's short wire is laid over the first leg's place up to the corner, and it is taken out only up to there: at the corner two wires of the loaded sheet ended and neither end was held by the move. The second leg is where it was drawn and a wire joins it to the pin: nothing of the designer's wire is gone (what was picked, the resistor, the label, the wires, every free end, the nets as before, the sheet after `u`)" \
+        [lappend a [expr {[state] eq $s0}]] {instance b9@980,280,0,0 lz@980,250,0,0 {980,240-1000,240 980,240-980,250} 1000,240 1 1}
+    check "H2386-K2 A FREE END THE DESIGNER DREW STAYS. The block with its five feeds, the label on its right pin and a wire drawn from that pin 20 to the right to a free end, NOT picked; the block alone dragged 10 to the right and 20 down. The short wire's first piece ends on the place of the drawn wire's free end, and the walk stops there: a wire of the loaded sheet ended on it and that end was not held. The free end is where it was drawn and copper joins it to the pin (what was picked, the label, the wires right of the block, every free end, the nets as before, the sheet after `u`)" \
+        [drag [scene 1 lab_pin 0 "N 1150 260 1170 260 {}"] {} 10 20] \
+        {instance lz@1160,280,2,0 {1160,280-1170,280 1170,260-1170,280} 1170,260 1 1}
+    check "H2386-K3 THE DOOR WITH THE DRAWN WIRE NOT PICKED (the block alone, 40 to the right and 40 down): the label goes with its pin, the drawn wire's free end stays where it was drawn and its copper to the pin runs over the place the lower pin stood on; nothing of it is taken out, and that free end is the only one (what was picked, the block, the label, every free end, the nets as before, the netlist after the drag, the sheet after `u`, the netlist after `u`, the saved sheet's bytes)" \
+        [doordrag [door lab_pin] 40 40 {}] {instance b9@1040,340,0,0 lz@1160,320,2,0 1120,200 1 1 1 1 1}
+    check "H2386-K4 A LIMIT, HELD AS IT IS: THE DOOR WITH THE REFUSAL SWITCHED OFF (`fluid_enforce_invariants` 0): nothing is taken out with that setting (row C6 says why), so both pieces of the short wire are left, from the place the label stood on down to the place the lower pin stood on and on to the pin, and the end on the label's old place is free beside the drawn wire's own (what was picked, the block, the label, every free end, the nets as before, the netlist after the drag, the sheet after `u`, the netlist after `u`, the saved sheet's bytes)" \
+        [doordrag [door lab_pin] 40 40 {1120 230} 0] {{instance wire} b9@1040,340,0,0 lz@1160,320,2,0 {1120,280 1160,240} 1 1 1 1 1}
 }
 
 # ── the neighbours ───────────────────────────────────────────────────────────────────────
@@ -449,6 +586,10 @@ group C {
     check "H2386-C4 THE DRAG THERE AND BACK, on the side of the labelled pin: 40 down and 40 up again, the block and its wire picked: the block and the label are where they were and the drawn wire is the wire that was drawn, its free end the only one on that side (the block, the label, the wires right of the block, the free ends there, the nets as before)" \
         [list [at b9] [at lz] [right] [rfree] [expr {[nets] eq [lindex $s0 2]}]] \
         {b9@1000,300,0,0 lz@1150,260,2,0 1150,260-1230,260 1230,260 1}
+    set new {} ; foreach w [wires] { if {$w ni [lindex $s0 0]} { lappend new $w } }
+    set gone {} ; foreach w [lindex $s0 0] { if {$w ni [wires]} { lappend gone $w } }
+    check "H2386-C4b A LIMIT, HELD AS IT IS: AFTER THAT DRAG THERE AND BACK THE WHOLE SHEET HAS ONE WIRE MORE THAN THE LOADED ONE, on the other side of the block: a wire of one snap step from the second of the fed pins toward the box, its far end free. Every wire of the loaded sheet is there, the nets are those of before. It is older than the label's ride and is not taken out here; this row says when that changes (the wires that the loaded sheet did not have; the wires of the loaded sheet that are gone; every free end of the sheet)" \
+        [list $new $gone [free_ends]] {850,280-860,280 {} {1230,260 860,280}}
     sheet [scene 1 lab_pin 1] ; set s0 [state]
     picks ; dragby 1000 300 0 -40 ; xschem unselect_all
     check "H2386-C5 A DRAG THAT IS REFUSED LEAVES THE SHEET AS IT WAS: the same block and wire dragged 40 UP (a pin would leave its net): the wires, where everything stands and the nets are those of before, and the refusal is counted (the sheet as it was; a net change counted)" \
@@ -483,6 +624,7 @@ catch {xschem abort_operation}
 xschem set_modify 0
 xschem clear force
 drop $BLK
+drop $BLKD
 if {[file exists $NL]} { drop $NL }
 check "H2386-E1 nothing of the suite is left beside its sheet" [lsort [glob -nocomplain -directory $scratch -tails *]] {sheet.sch}
 if {$fail == 0} {

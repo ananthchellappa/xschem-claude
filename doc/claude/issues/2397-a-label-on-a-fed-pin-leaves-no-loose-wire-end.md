@@ -117,6 +117,8 @@ run (Limits).
 short wire from its place to the pin, which is no free end; the move back gives the loaded
 sheet. Unchanged.
 
+**One door stayed open here and issue 2386 closed it**: where the short wire was laid as a corner with its bend on the place another fed pin of the moving device stood on (the labelled pin moved down into that pin's row), its second piece was left with a free end; the walk's stop at a place where a wire of the loaded sheet ended now holds only where that end stayed (`label_ride_start_end_stays_at()`).
+
 ## Limits
 
 - **A move along the device's own pin column is refused as before where the short wire would

@@ -6,7 +6,13 @@ before answered `m_before*.txt`, traces `trace_before_*.txt`, the mutants `mut/`
 
 ## Functions and files changed or added
 
-- **No function of the program is changed or added.** `make -q -C src` answers 0 before and after.
+- **First commit: no function of the program is changed or added.**
+- **Second commit** (after a second reading found one door of the hook still open; its section is
+  below): `src/move.c`: ADDED `label_ride_start_end_stays_at()` (static); CHANGED
+  `label_ride_drop_tails()` (the one line that stops the walk's later steps, and its comment block).
+  In the suite: ADDED `door`, `doordrag`, `doorexp`, `realdoor`, the symbol `blk2386d.sym`; rows
+  `D1` to `D3`, `K1` to `K4`, `C4b`; `P3` and `R3` read one value more. Papers: the issue file, the
+  one line of `NUMBERING.md`, one line in issue 2397's file, `WIRING.md`, `TEST_LESSONS.md`.
 - `tests/headless/test_no_hook_left_after_a_drag_2386.tcl` (new), registered in both lists of
   `tests/run_regression.tcl` directly after the suite of issue 2397.
 - Papers: `doc/claude/issues/2386-…md`, `NUMBERING.md` (one line), `doc/claude/WIRING.md` (a
@@ -122,6 +128,82 @@ waited at the guard, none timed out.
 
 None: nothing a designer sees is new with this number. What they see changed with issue 2397.
 
+## The second commit: one door of the hook was left, and is closed
+
+**Found by a second reading** on a block of its own (two pins on the labelled side): a net label on
+the upper of two pins 40 apart in one column, the lower one fed, a wire drawn UP from the upper pin;
+block clicked, wire Shift-clicked, the block dragged 40 down and 20 or 40 sideways. ONE wire nobody
+drew was left, from the place the lower pin stood on to the upper pin's new place, one end free.
+Two of the 1134 drags of that reading's matrix.
+
+**Reproduced before any change**, in this copy and in the tree before, with a real pointer (40/40,
+20/40, -40/40 leave it; 80/40, 40/20, 40/60, feeds on other pins, a resistor: not) and by the
+matrix (the same md5 of its 1134 lines as that reading's).
+
+**Traced first** (a real pointer, the trace in the temp folder): at the last step and at the END
+`labeltail: wire=4 [720 380 720 420] taken out` and nothing more; the short wire's second piece
+`[720 420 760 420]` stays. The bend is on the place where the lower pin's feed BEGAN at the START;
+that end was held by the move (`sel1=1`) and went with its pin. The walk's stop
+`fluid_start_deg_at() && fluid_start_endpoint_at()` did not ask that. In the steps before the last
+the bend was on an empty place and both pieces went.
+
+**Changed**: the stop asks `label_ride_start_end_stays_at()` where it asked
+`fluid_start_endpoint_at()`: a wire of the START ended there AND that end was not held
+(`sel & (SELECTED | SELECTED1 or SELECTED2)`, as the walk's search for a free end the designer drew
+asks it). Nothing else of the function.
+
+**Rows seen red.** On the program before the change (the suite with the new rows): `D2` on the
+three arms, `D1` (the real pointer) on the display and with `--logdir`; every one of their six
+drags reads a free end on the lower pin's old place. Mutants of the new question, each built and
+taken back:
+
+| mutant | red |
+|---|---|
+| it answers "held" for every end (the stop never holds) | `K1`, `K2` (three arms); issue 2397's `F2397-D5` (three arms). The door's rows green |
+| it answers "not held" for every end (the stop as it was) | `D2` (three arms), `D1` (display, `--logdir`); issue 2397's suite green |
+| the walk no longer stops where a pin stands (the second reading's mutant) | `P3` and `R3` among 17: they now read where the block stands after the drag |
+| the selection's list not brought in step (the second reading's mutant) | none; and the list read by a script while the block is in hand is the same in 24 readings |
+
+**Controls, green before and after**: `K1` a corner the designer drew (a resistor's tail, up and
+then sideways to a free end; the resistor moved under that end), `K2` a free end the designer drew
+(the five-feed block, a tail 20 long, not picked, 10 right and 20 down), `K3` the door's wire not
+picked, `K4` and `C6` the refusal off, `D3` six drags beside the door. `K1` and `K2` were chosen
+from 3296 drags run under the two mutants: the 57 that differ are the drags in which the stop is
+what keeps the designer's wire.
+
+**The whole matrix again** (the second reading's probe as it stands, in this copy): 1134 lines
+before and after, 948 drags made in each. Exactly two lines differ, the two of the door
+(`M1 {} lab_pin up 1 40,40`, `M1 {} lab_wire up 1 40,40`): `loose=720,420` became `loose={}`. With
+the stop as it was the matrix has the md5 of before; with the stop never holding it has the md5 of
+after: the matrix does not reach the stop, the rows above do.
+
+**Also in this commit**: `C4b` reads the whole sheet after the drag there and back and expects the
+one wire of today (the issue's Open 2, held as it is). The issue's Open 2 and `WIRING.md` section 11
+entry 22 say that the feeds' order is no condition, name the passes, and date the wire as older than
+issue 2352: it is not cured here. One Limits line says what the last statements of
+`label_ride_drop_tails()` are for and that no row holds them. The stamp is
+`claim=fixed fix=taken open=3 super=2397 scope=refusal-off`.
+
+**The tip of the day**: none again. A designer sees one leftover wire less in one drag; nothing
+is new to learn.
+
+**Runs of the second commit** (each start alone, through the guard and the copy's lock, a display
+of its own; none waited, none timed out):
+- The suite on the cured program: `--nogui` ALL PASS (23 checks), display ALL PASS (27),
+  `--logdir` ALL PASS (28); the same in a test home that already held another suite's files, and
+  on the display and with `--logdir` after that home's window geometry was made narrow.
+- The same file in the tree before (its program unchanged): `--nogui` 1 FAILED (22 passed): `D2`;
+  display 2 FAILED (25 passed) and `--logdir` 2 FAILED (26 passed): `D1`, `D2`. Every control row
+  is green there.
+- Three arms each, all green: the suites of issues 2397, 2352, 2393, 2394, 2396, 2326, 2355, 2304,
+  2385, `test_label_ride`, `test_label_ride_net_1831`, `test_cadence_drag` (display only), and the
+  other suites that name the label's ride and move a device with its wires
+  (`test_fluid_capture_1817`, `test_label_strand_oracle`, `test_move_floating_pin_1819`,
+  `test_move_landing_1822_1824`, `test_move_landing_guard`, `test_move_rail_tail_1825`,
+  `test_wire_split`); `test_startup_quiz`, `test_selflog_grep_guard`, `test_home_isolation`,
+  `test_issue_stamp`. Only the suites of issues 2397 and 2386 name `label_ride_drop_tails`.
+- No whole regression was run.
+
 ## Join
 
 - `tests/run_regression.tcl`: one line in each list, directly after
@@ -135,4 +217,9 @@ None: nothing a designer sees is new with this number. What they see changed wit
   ` -pick` (row `L1`): with issue 2385 the wire's click ends in ` -wire <d>`.
 - The suite is held by `label_ride_drop_tails()` as it stands. A change of that function's stops
   (the place where a wire of the START ended; the rule for the refusal off) is read against rows
-  `R1` and `C6`.
+  `R1`, `D2`, `K1`, `K2` and `C6`.
+- Second commit: `src/move.c` only in `label_ride_drop_tails()` and the new static function before
+  its comment block; `doc/claude/issues/2397-…md` one paragraph before its `## Limits`;
+  `doc/claude/WIRING.md` section 7 item 24 (two places) and section 11 entry 22;
+  `doc/claude/TEST_LESSONS.md` five bullets at the end of the section of issue 2386; the line of
+  2386 in `NUMBERING.md` reworded in place.

@@ -4460,6 +4460,32 @@ on the socket was empty too.
   tree before as well.** Green there says the rows hold what is; the mutants say each row can
   fail; the rows that stay green under every mutant are named as what the fault never touched
   (the netlist, the undo), not counted as its fence.
+- **The first fixture had ONE pin on the labelled side, and the door needed two.** The leftover
+  that was still there came only where the labelled pin moves down into the row of another FED
+  pin of the same device, by exactly their pitch: the short wire's bend then falls on a place
+  where a wire of the loaded sheet ended. A second block, with two pins on that side, showed
+  it in two of its drags. Vary what stands on the other pins of the SAME side, and drag
+  by the pins' own pitch, before saying "every neighbour".
+- **A matrix of drags that is the same before and after says nothing about a guard it never
+  reaches.** With the walk's stop taken out altogether the same matrix did not change in one
+  line: none of its drags gets as far as the stop. What fences the stop was found the other
+  way round: many scenes run under the two mutants of the new question (it always holds, it
+  never holds), and the scenes that DIFFER between them are the ones where the stop decides
+  (rows `H2386-K1`, `H2386-K2`). Run the matrix under the mutant before calling it a fence.
+- **"The same after the drag" is true of a drag that was never made.** Rows that compare the
+  netlist, the undo and the saved sheet before and after a drag were green under a mutant
+  that made the drag refused. Such a row also reads where the device stands after the drag
+  (`H2386-P3`, `H2386-R3`).
+- **A row that reads one side of the sheet passes over what is left on the other.** The row
+  for the drag there and back read the labelled pin's side and was green while a wire of one
+  snap step stood, one end free, at a fed pin on the other side. A known leftover that is not
+  cured gets a row that reads the whole sheet and expects it (`H2386-C4b`), so that the day it
+  goes, or grows, a row says so.
+- **Statements that only the repaint reads cannot be held by a row.** The last statements of
+  `label_ride_drop_tails()` bring the selection's list in step; with them taken out every row
+  is green and the list read by a script while the device is in hand is the same, because
+  each command that reads it brings it in step itself. Say so in the issue's Limits rather
+  than write a row that cannot fail.
 
 ## 5. Registration, gates and flakes
 
