@@ -10306,6 +10306,24 @@ startup_quiz::add replay-follows-window-name-of-log {
          && [P_has src/xinit.c {tclvareval("catch {replay_made_note {", path, "} ", num, "}", NULL);}]
          && [P_has src/scheduler.c {av[0] = "replay_made_line";}]}
 }
+# Issue 2380, under {Separate windows}: a replay's next line acts in the window the log's own
+# lines left current, whatever the pointer did meanwhile.
+startup_quiz::add replay-line-stays-in-its-window {
+  type tf  kind myth  topic {Separate windows}
+  q   {A session log is given again beside a second schematic window. While one of its
+       lines waits, your pointer comes to rest on the other window's sheet, so the log's
+       later wires are drawn on that other sheet.}
+  ok  false
+  why {While a log is given again, a window that the pointer, a click or a key made current
+       is noted, and before the next line of the log the window its own lines left current
+       is made current again, with no line in any log. If that window was closed meanwhile
+       the line is not carried out and the replay stops with a sentence. A line of the log
+       that names a window still moves the place (issue 2380).}
+  proof {[P_proc ::replay_hold_taken] && [P_proc ::replay_hold_line] && [P_proc ::replay_hold_stop]
+         && [P_body ::replay_action_log {lappend ::replay_hold_files [file normalize $src]}]
+         && [P_has src/scheduler.c {if(replay_window_hold(interp, argc, argv) != TCL_OK) return TCL_ERROR;}]
+         && [P_has src/callback.c {if(xctx->window_number != window_before) replay_window_taken(window_before);}]}
+}
 # issue 2327: the setting of a ticked or radio entry of a menu bar is a line of the log; a
 # pick in a menu of Tk's own file chooser is none.
 startup_quiz::add log-menu-tick-holds-value {

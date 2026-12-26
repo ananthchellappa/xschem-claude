@@ -20734,6 +20734,110 @@ void tclsetcadsnap(double value)
   cadsnap_cache_ok = 0;
 }
 
+/* ISSUE 2380 -- WHILE A LOG IS BEING GIVEN AGAIN ITS NEXT LINE ACTS IN THE WINDOW ITS OWN LINES
+ * LEFT CURRENT. The lines of a log run back to back, and a line names no window: it acts in
+ * the current one. An event of a drawing area makes another window current (the pointer that
+ * enters its sheet, a key or a press there: handle_window_switching(), callback.c; a key that
+ * turns the tab). The waits of the forms mark their window busy or hold the pointer, so no
+ * such event is carried out while they stand; but the crossing event of a form that closed
+ * with the pointer over another window's sheet waits, and the first line of the log that reads
+ * the editor's events while its window is not busy carries it out: every line after it then
+ * acted on the other sheet.
+ *   replay_window_taken()  callback() calls it where the current window after an event is
+ *       another one than before it. The numbers of the two windows go to replay_hold_taken
+ *       (xschem.tcl), which keeps them while a log is being given again: the window the
+ *       events took the place from, and the one they left it in.
+ *   replay_window_hold()   xschem() asks it before a command is carried out, while such a note
+ *       stands. Where the command is a line of a log that is being given again
+ *       (replay_hold_line, xschem.tcl) and the current window is still the one the events
+ *       left current, the window they took the place from is made current again, as the
+ *       pointer makes a window current, with no line in any log, and it is ASKED that it is
+ *       the current one now. Where it is not (it was closed meanwhile; the window that is
+ *       current is busy and lets nothing go) the line is not carried out: the command raises
+ *       with one sentence (replay_hold_stop), and the replay stops there as at any line it
+ *       cannot carry out. Where the current window is neither of the two, something that is
+ *       no event of a drawing area moved it after them (a line of the log that makes or
+ *       names a window): it is left where it is.
+ * The note is of a window's own number (xctx->window_number: never given twice), so a window
+ * closed and another one made at its place is not taken for it. With no note standing the
+ * cost is one test of an int for each command. Nothing is noted, and no window is made
+ * current, while no log is being given again. */
+static int replay_hold_pending = 0;
+
+void replay_window_taken(int before)
+{
+  Xschem_ctx **sx = get_save_xctx();
+  const char *av[4], *sheet = "";
+  char a[32], b[32], *cmd;
+  int k;
+
+  if(!xctx || before <= 0 || xctx->window_number <= 0 || xctx->window_number == before) return;
+  for(k = 0; k < MAX_NEW_WINDOWS; ++k) {
+    Xschem_ctx *c = sx[k];
+    if(c && c != xctx && c->window_number == before && !c->wave_viewer && c->sch[c->currsch])
+      sheet = c->sch[c->currsch];
+  }
+  my_snprintf(a, S(a), "%d", before);
+  my_snprintf(b, S(b), "%d", xctx->window_number);
+  av[0] = "replay_hold_taken"; av[1] = a; av[2] = b; av[3] = sheet;
+  cmd = Tcl_Merge(4, av);
+  if(Tcl_EvalEx(interp, cmd, -1, TCL_EVAL_GLOBAL) == TCL_OK && !strcmp(Tcl_GetStringResult(interp), "1"))
+    replay_hold_pending = 1;
+  Tcl_Free(cmd);
+  Tcl_ResetResult(interp);
+}
+
+static int replay_window_hold(Tcl_Interp *interp, int argc, const char *argv[])
+{
+  static int holding = 0;
+  Xschem_ctx **sx = get_save_xctx(), *own = NULL;
+  const char *mark, *av[4];
+  char *path = NULL, *ln, *cmd;
+  int k, line = 0, from = 0, to = 0, rc;
+
+  if(!replay_hold_pending || holding || !xctx || !strcmp(argv[1], "callback")) return TCL_OK;
+  holding = 1;
+  if(Tcl_EvalEx(interp, "replay_hold_line", -1, 0) == TCL_OK) line = atoi(Tcl_GetStringResult(interp));
+  Tcl_ResetResult(interp);
+  if(!line) { holding = 0; return TCL_OK; } /* no line of a log: the note stands */
+  mark = Tcl_GetVar(interp, "replay_hold_mark", TCL_GLOBAL_ONLY);
+  if(line > 0 && mark) sscanf(mark, "%d %d", &from, &to);
+  replay_hold_pending = 0;
+  if(from <= 0 || xctx->window_number != to) {
+    Tcl_SetVar(interp, "replay_hold_mark", "", TCL_GLOBAL_ONLY);
+    holding = 0;
+    return TCL_OK;
+  }
+  for(k = 0; k < MAX_NEW_WINDOWS; ++k) {
+    if(sx[k] && sx[k] != xctx && sx[k]->window_number == from && sx[k]->current_win_path) own = sx[k];
+  }
+  if(own) {
+    my_strdup2(_ALLOC_ID_, &path, own->current_win_path);
+    new_schematic("switch", path, "", 1);
+    my_free(_ALLOC_ID_, &path);
+  }
+  if(xctx && xctx->window_number == from) {
+    Tcl_SetVar(interp, "replay_hold_mark", "", TCL_GLOBAL_ONLY);
+    holding = 0;
+    return TCL_OK;
+  }
+  ln = Tcl_Merge(argc, argv);
+  av[0] = "replay_hold_stop"; av[1] = ln; av[2] = own ? "busy" : "gone";
+  av[3] = (xctx && !xctx->wave_viewer && xctx->sch[xctx->currsch]) ? xctx->sch[xctx->currsch] : "";
+  cmd = Tcl_Merge(4, av);
+  rc = Tcl_EvalEx(interp, cmd, -1, TCL_EVAL_GLOBAL);
+  Tcl_Free(cmd);
+  if(rc == TCL_OK) {
+    Tcl_ResetResult(interp);
+    Tcl_AppendResult(interp, ln, ": the line was not carried out: the window the log's lines were "
+      "working in could not be made current again. Nothing was changed by this line.", NULL);
+  }
+  Tcl_Free(ln);
+  Tcl_SetVar(interp, "replay_hold_mark", "", TCL_GLOBAL_ONLY);
+  holding = 0;
+  return TCL_ERROR;
+}
+
 /* nesting depth of xschem() (a C verb can run Tcl that calls xschem again): 0 while the OUTERMOST
  * command is returning, which is where fluid_reroute_orphan_check() (move.c, issue 1716) runs */
 static int xschem_depth = 0;
@@ -20749,6 +20853,9 @@ int xschem(ClientData clientdata, Tcl_Interp *interp, int argc, const char * arg
    Tcl_SetResult(interp, "Missing arguments.", TCL_STATIC);
    return TCL_ERROR;
  }
+ /* issue 2380: a line of a log that is being given again acts in the window the log's own
+  * lines left current, or is not carried out */
+ if(replay_window_hold(interp, argc, argv) != TCL_OK) return TCL_ERROR;
  ++xschem_depth;
  /* issue 2313: a command begins. The outermost one, and a key or a button of a drawing area
   * carried out inside another command (a guard), note the window in front and its sheet, for

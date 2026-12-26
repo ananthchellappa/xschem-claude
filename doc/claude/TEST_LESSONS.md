@@ -3604,6 +3604,41 @@ on the socket was empty too.
   scenario with "can not find channel named". The loop of a top-level probe lives in a
   proc, or its names carry a mark of their own.
 
+### A replay beside a second window: which lines read events, and a mutant left in the binary (issue 2380)
+
+* **The lines of a log read no events.** A wire, a text, a move, a save, a netlist given
+  again run back to back; a crossing event that waits (a form closed with the pointer over
+  the other window's sheet) is not carried out by any of them. A row of "the rest of the
+  log acts in the other window" whose log holds only such lines is green on a build without
+  the cure: the other window becomes current at the first `update` AFTER the replay, which
+  is the row's own. The log of such a row holds a line that waits and reads the editor's
+  events while its window is not busy (`delay <ms>`), and the row reads the sheets before
+  it reads any event itself.
+* **A hand at a form of a replayed line must not read events after the form's end.** A
+  helper that leaves the form and then calls `update` carries the crossing out itself, and
+  the row measures the helper. The helper runs from a timer inside the form's own wait,
+  leaves the form by a key generated to it (the chooser by its `WM_DELETE_WINDOW` script)
+  and returns; the log's own waiting line reads the events.
+* **While a form of a line stands, the other window cannot become current**: the text's
+  form marks its window busy, the image's chooser holds the pointer. A pointer moved onto
+  the other sheet during the form measures nothing; a door of "the pointer comes while the
+  replay waits" is driven during a line that waits with no mark (`delay`).
+* **`info frame` in a procedure the engine calls**: frame -1 is the engine's own evaluation
+  of the procedure's name, and the command the engine is carrying out is frame -2 (type
+  `source` with a `file` for a line of a sourced file, `eval` or `proc` for a command of an
+  event or of a procedure).
+* **A sheet emptied in its window is not empty in its file.** A helper that clears every
+  window between rows also writes the sheets back (`xschem set_modify 1 ; xschem save`), or
+  a row that reads the saved file finds the wires of the row before.
+* **A C file put back with its old time is not compiled again.** A mutant loop that
+  restores `src/*.c` with `cp -p` leaves the mutant's object where it is: `make` finds
+  nothing to do and the next mutant runs on two. Put the file back with `cp` and `touch`
+  it, and run the suite once with no mutant after the loop: its green is the evidence that
+  the binary is the tree's again.
+* **A mutant that no row turns red can be a line that does nothing.** Before a row is
+  written for it, ask what else does the line's work: here a reset at the replay's start
+  and end did what the first command after the replay already did, and the line went.
+
 ### One typed door pressed while the other waits (issues 2371, 2372)
 
 * **A press that has to be refused is made by a real click or a real key, at a form that
