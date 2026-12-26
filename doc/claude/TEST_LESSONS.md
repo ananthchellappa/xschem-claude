@@ -3335,6 +3335,45 @@ fullscreen <window>` acted on the current window whatever name it was given.
   and the sweep of a run that died can still remove an empty one. For root every folder
   takes a file: the row prints `skip:` there.
 
+### A window that only reads, and the road its sentence names (issue 2383)
+
+- **"The text takes no typing" is shown by real keys after a real click, and believed
+  because the same keys ARE in the text on the code before.** Tk's `insert` is refused by a
+  text that takes no typing too: a helper that puts the letters in by Tk "where the keys
+  did not arrive" proves nothing there, and it would name keys that did not arrive.
+- **A sentence that names a road gets a row that follows the road by hand** (the row's
+  `Sym`, a click on the symbol's sheet, `q`, the form's text, OK, Ctrl-s): with every other
+  row green, a renamed entry or a moved key makes the sentence untrue.
+- **Under a window manager that gives the keyboard by a click, a key sent after a button
+  of ANOTHER window was pressed goes to that window.** The first probe sent `q` right after
+  the Hierarchy window's `Sym` and no form came: the hand's click on the sheet comes first.
+- **A key that opens a form waits inside the key.** A step that sends `q` and sets its
+  stage after it is not left until the form goes, and the step that waits for the stage
+  never holds: set the stage, then send the key.
+- **A click "on the sheet" at a sheet coordinate can lie outside the view.** Row R1 clicked
+  the symbol's sheet at a coordinate above the symbol; the whole view of that symbol does
+  not reach it, and the place was on the screen above the window. On the arm with no
+  session log the key `q` after it still reached the sheet and the row was green; on the
+  arm with one the click took the keyboard out of the second xschem (the row's record: the
+  keyboard in none of its windows) and no form came, every time. A click on the sheet now
+  asks `winfo containing` for the drawing area at its place first and names what is there
+  instead; an empty place is taken a few dots inside the corner of the drawing area; and a
+  step that never holds names where the keyboard was and the busy mark's count.
+- **A step is started before the body of the step before it runs** (a press that opens a
+  form waits in it), so it can be taken while that press is still under way. A step after
+  a press that opens a tab also waits for a mark set when the press returned and for
+  `xschem get semaphore` to answer 0.
+- **A form's OK is over before the key that opened the form has applied the answer.** The
+  form's window is gone and the sheet still holds the old text for a moment: a step that
+  reads the sheet waits for the form to go AND for `xschem get semaphore` to answer 0.
+- **In a tabbed window the path that `xschem get current_win_path` answers for a tab
+  (`.x1.drw`) names no Tk window**: the sheet's widget is `.drw` for every tab. A click
+  aimed by `winfo rootx` of the tab's path raises `bad window path name`.
+- **Before a sentence sends a designer to one of two texts, measure which one the netlist
+  holds.** A block whose symbol and whose instance both carry a subcircuit text reads
+  `defined in instance spice_sym_def` in its row, and its netlist holds the symbol's (row
+  N2): a cure that showed the instance's text first was written down and not built.
+
 ### A tab's menu and an image's lines (issues 2366, 2367)
 
 - **A tip's proof pins the TEXT of a statement.** `P_body ::<proc> {<literal>}` of

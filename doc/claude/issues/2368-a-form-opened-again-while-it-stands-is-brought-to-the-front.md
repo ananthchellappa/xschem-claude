@@ -128,6 +128,8 @@ current_dirname]/stimuli.[file rootname [file tail [xschem get schname]]]` and n
 - **The Hierarchy window's editor drops an edit that is confirmed by OK** (the table above;
   Open 4). Its button reads no answer, before and after this issue; the Cellview window's
   button saves the edit. Driven once, on the code as it is now.
+  (Since issue 2383 that editor is for reading only: no OK, a text that takes no typing, and
+  one sentence in it that names where the text is edited.)
 - **Where no display is** `editdata` raises at the making of its window, as before, and the
   busy mark it took stays (it read 1 after the call, before and after this change). No
   button leads there; a script's call does. `inutile` raises there too: asked as the menu's
@@ -208,3 +210,4 @@ question asked without its guard, its second states a limit.
 4. **The Hierarchy window's editor drops an edit confirmed by OK** (the second limit): an
    older thing beside this issue, left. The ways: the button saves the edit as the Cellview
    window's does; or its editor is read-only and says so.
+   (Issue 2383 built the second way, and says why not the first.)

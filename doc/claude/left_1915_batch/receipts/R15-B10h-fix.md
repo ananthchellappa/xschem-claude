@@ -162,3 +162,191 @@ Not run: the whole regression (it is run after the join).
 
 The title of the stimuli window names its file. `Reload` reads the file that was named. The
 top-level variable `filename` is no longer written by the two buttons.
+
+# Part 2: issue 2383
+
+Procs changed or added, by full name (`src/xschem.tcl`): `editdata` (changed: a fifth word,
+the editor for reading), `editdata_other_text_say` (changed: a second word, the one button
+of such an editor), `hier_traversal` (changed: the two calls its `Sch` button makes),
+`traversal_editor_reads` (new).
+
+## What a designer saw before
+
+Hierarchy window (`traversal` typed at the prompt), `Sch` of a block that carries its own
+subcircuit text: an editor with OK and Cancel. Letters typed into it, OK: nothing saved,
+nothing in memory, nothing said. Measured for both calls of that button (the symbol's
+text, the instance's own), by real clicks and keys, on the code before.
+
+## What was measured beside it, and what it decided
+
+The Cellview window's `Sch` opens the same editor and takes its answer
+(`cellview_edit_item`). With an edit confirmed by OK it loads the symbol into the window,
+changes it, saves it (`xschem save fast`: the symbol file is written), loads the sheet
+again FROM ITS FILE and reloads the symbols. Measured:
+
+- a clean sheet: the symbol file holds the edit, saved once; the text in memory is the new
+  one; the unsaved mark reads 0; `u` changes nothing of it;
+- a wire drawn and not saved after the Cellview window was opened: the symbol file is
+  written **and the wire is gone**, the unsaved mark reads 0 under a title that still shows
+  `*`, and `u` does not bring the wire back. With the autosave on the same; the autosave
+  file beside the sheet still holds the wire.
+
+So the Hierarchy window's calls cannot take the answer through that code with nothing lost
+and nothing written unasked. The instance's own text adds a second reason (it lives on a
+sheet that need not be the one in the window: row H9), and both share a third (the text
+the button shows is the text of the walk that made the window). Built: the editor is
+opened for reading only and says where the text is edited. The loss on the Cellview
+window's road is older and is not changed; it is written down in the issue file's open
+list.
+
+## What changed
+
+- `editdata`: a fifth word, `reads`. Given, it is the sentence shown above the text; the
+  editor then has no OK, its other button says `Close`, and its text is set to take no
+  typing once it is filled. The sentence is a label packed before the text, wrapped to the
+  window's width at every change of size. Not given, the editor is as it was.
+- `hier_traversal`: the two calls of the `Sch` button hand over the sentence
+  (`traversal_editor_reads`): for the symbol's text the road by the row's `Sym` and the
+  symbol's own form; for the instance's text the instance's form on its sheet, with the
+  instance's name and the last part of the sheet's file name.
+- `editdata_other_text_say`: asked for another text while an editor for reading stands, the
+  sentence of issue 2368 says `close it with Close` in the place of `close it with OK or
+  Cancel`. For the editor with OK the sentence is word for word as it was.
+
+## A cure that was written down and not built
+
+A block whose symbol and whose instance both carry a text reads `defined in instance
+spice_sym_def` in its row, and the `Sch` shows the symbol's text. Showing the instance's
+first looked like the cure of a wrong pointer. Measured first (row N2): the netlist of
+such a block holds the symbol's text, so the button and the sentence already name the
+text that counts there. Nothing was changed; the issue file's Limits say it, with what was
+not measured (an instance that also names a schematic of its own).
+
+## Rows and sentences that held the opposite
+
+`/usr/bin/grep -rn` under `tests/`, the quiz bank and the issue files for `editdata`,
+`.editdata.buttons`, `Hierarchy window`, `traversal`, `spice_sym_def attribute`: issue
+2368's suite presses the Hierarchy window's `Sch` in two rows (again on the same block;
+the two titles) and leaves the editor by `.editdata.buttons.cancel`, which is still there.
+It has no row that states the dropped edit (the issue file says "driven once"), so no row
+of it is turned; its file gets a line under the limit and under entry 4 of its open list.
+Its quiz question's proof reads two pieces of text of `editdata` and of
+`editdata_other_text_say`: both are still there, word for word.
+
+## Rows
+
+`tests/headless/test_hierarchy_editor_reads_only_2383.tcl`, registered in both lists after
+issue 2382's suite. Red on the code before means: the suite's file of this copy run
+through `/home/analog/g15pk`'s launcher on the display arm.
+
+| row | what | on the code before |
+|---|---|---|
+| N1 | no display: the editor raises at the making of its window, also when asked for reading only | RED (the fifth word is not taken) |
+| N2 | a control: the netlist of a block that carries both texts holds the symbol's | green |
+| H1, H2 | `Sch` of a block whose symbol carries the text, and of one whose instance carries its own: no OK, `Close`, a text that takes no typing, the sentence word for word, in view also dragged short; real letters are not in the text; nothing changed, saved or said | RED |
+| H3, H4 | the editor left by Escape and by its corner: the same | RED |
+| H5 | a wire drawn and not saved while the Hierarchy window stands: it and the unsaved mark stay, nothing written | RED (the editor's shape) |
+| H5-u | then `u` takes back the wire and nothing else | green (as before) |
+| H6 | another block's `Sch` under the editor: the sentence of issue 2368 names `Close` | RED |
+| H7 | `Copy to clipboard` after the letters: the block's text, none of the letters | RED (the letters are in it) |
+| H8 | a block that carries both texts: the symbol's text and the symbol's sentence | RED (the editor's shape) |
+| H9 | a block one level down: the sentence names the sheet the instance is on, not the one in the window | RED (the editor's shape) |
+| R1 | the road of the symbol's sentence by hand (`Sym`, a click, `q`, the form's text, OK, Ctrl-s): the symbol file holds the edit | green (a control) |
+| R2 | the road of the instance's sentence by hand (a click on the instance, `q`, the form's line, OK): the instance holds the edit, the sheet is marked | green (a control) |
+| C1, C2 | controls: the Cellview window's editor takes typing and its OK saves; the editor of a typed line takes typing | green |
+| Z, Y | nothing left behind; the test home and the pointer as found | green |
+
+## Faults put in, each seen red
+
+Each put into `src/xschem.tcl` alone, the suite run on the display arm, the cured file put
+back and compared.
+
+| fault | rows red |
+|---|---|
+| n1: the text still takes typing | H1 H2 H3 H4 H5 H7 H8 H9 |
+| n2: the OK stays | H1 H2 H3 H4 H5 H8 H9 |
+| n3: the other button still says Cancel | H1 H2 H3 H4 H5 H8 H9 |
+| n4: the sentence is made and not shown | H1 H2 H3 H4 H5 H8 H9 |
+| n5: the call for a symbol's text hands over no sentence | H1 H3 H4 H5 H6 H7 H8 |
+| n6: the call for an instance's text hands over no sentence | H2 H7 H9 |
+| n7: the sentence of issue 2368 is not told which editor stands | H6 |
+| n8: the instance's sentence names its sheet by the whole path | H2 H9 |
+| n9: the sentence does not wrap with the window | H1 H2 H3 H4 H5 H8 H9 |
+| n10: the sentence is put under the text | H1 H2 H3 H4 H5 H8 H9 |
+| n11: the `Sch` asks for the instance's text first | H8 |
+
+## States beside the item that were tried
+
+- The editor asked for again while it stands, for the same text and for another: issue
+  2368's rows, green; row H6.
+- The editor left by its button, by Escape, by its corner: rows H1, H3, H4.
+- An edit of the sheet that is not saved: rows H5, H5-u.
+- The window dragged short (four lines, thirty letters) and a screen of 1366x768: the
+  sentence and `Close` whole and inside.
+- A block one level down; a block that carries both texts: rows H9, H8.
+- No display: rows N1, N2. A session log: the `--logdir` arm.
+
+Not tried: the editor for reading minimized (issue 2368's row M-2368-1, for the Cellview
+window's editor, covers the code that brings it back); a second schematic window; a tab switched while the editor stands;
+an instance name with brackets in the sentence; an instance that carries its own text and
+names a schematic of its own; the detached windows of the non-tabbed interface (the row
+R1 follows `Sym` into a tab).
+
+## The suites near the change, on three arms
+
+Each alone through `tests/headless/run_suites.sh`, a private display at 1920x1080 under
+Openbox, checks passed (26 December 2026):
+
+| suite | no display | display | `--logdir` |
+|---|---|---|---|
+| `test_hierarchy_editor_reads_only_2383` | 4 | 18 | 18 |
+| `test_form_opened_again_2368` | 4 | 22 | 22 |
+| `test_form_own_answer_2369` | 4 | 48 | 48 |
+| `test_stimuli_save_named_file_2382` | 3 | 26 | 26 |
+| `test_generator_paren_1604` | 41 | 46 | 46 |
+| `test_level_file_of_another_session_1999` | 58 | 89 | 89 |
+| `test_traversal_flag_leak` | skips itself (it needs a display) | 11 | 11 |
+| `test_cellview_resolve`, `test_save_as_cellview`, `test_actionlog_suppress_gate` | pass | pass | pass |
+
+All green. The new suite also in a test home that an earlier suite had used (18), at
+1366x768 on the display arm and on the arm with a session log (18 and 18), and three times
+on the arm with a session log (18 each). Its `skip:` line: one, on the arm with no display,
+for rows H, R and C. On the code before: 10 failed and 8 passed on the display arm and on
+the arm with a session log (the table above); with no display 1 failed (N1) and 3 passed.
+
+A red of the suite's own making, found on the arm with a session log and cured in the
+suite before the commit: row R1 clicked the symbol's sheet at a coordinate that the whole
+view of the symbol does not reach, a place above the window. With no session log the key
+`q` after it still reached the sheet; with one the click took the keyboard out of the
+second xschem and no form came, every time. The click now asks for the drawing area at its
+place first, and the empty place is taken inside the corner of the drawing area. The
+eleven faults above were put in again after that change, with the same rows red.
+
+A second one: at 1366x768 the suite itself had put the editor partly off the screen (a
+place chosen for 1920x1080) before it measured whether the sentence is in view. It now
+measures where the window manager put the editor, and then moves it.
+
+Without a display, green: `test_startup_quiz`, `test_selflog_grep_guard`,
+`test_home_isolation`, `test_issue_stamp`, `test_registered_banner_1626`,
+`test_no_untitled_litter`, `test_ase_saved_results_1705`.
+
+Not run: the whole regression (it is run after the join).
+
+## Quiz
+
+`hierarchy-editor-reads-only`, topic `A form's answer`.
+
+## Decisions that are the user's
+
+1. Reading only, or an OK that writes the edit back. Built: reading only, for both kinds
+   of text. The other way needs the Cellview window's road to keep the sheet's unsaved
+   edits first.
+2. The Cellview window's `Sch`, an edit and OK lose the sheet's unsaved edits. Older, not
+   changed. It needs an issue of its own.
+3. The words of the two sentences, and whether the title should say that the editor reads
+   only.
+
+## What nobody asked for and a designer can notice
+
+The button that leaves the editor of the Hierarchy window says `Close`. The sentence of
+issue 2368 names `Close` for that editor.

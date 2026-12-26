@@ -6010,6 +6010,16 @@ proc traversal_body {only_subckts all_hierarchy} {
   return {}
 }
 
+## Issue 2383: THE SENTENCE OF THE EDITOR THAT THE HIERARCHY WINDOW'S `Sch` OPENS FOR READING:
+## where the text is edited, by the road a hand takes. `kind`: symbol (the text is the
+## symbol's own) or instance (the instance `name` on the sheet `sheet` carries its own).
+proc traversal_editor_reads {kind {name {}} {sheet {}}} {
+  if {$kind eq {symbol}} {
+    return "Read only: this window saves no edit. To change the text: Sym in the block's row, then q (Properties > Edit) in the symbol's window with nothing selected; change spice_sym_def there and save the symbol."
+  }
+  return "Read only: this window saves no edit. To change the text: on the sheet [file tail $sheet] select the instance $name and press q (Properties > Edit); change spice_sym_def there and save the sheet."
+}
+
 # recursive procedure
 proc hier_traversal {{level 0} {only_subckts 0} {all_hierarchy 1}} {
   global nolist_libs traversal
@@ -6080,9 +6090,9 @@ proc hier_traversal {{level 0} {only_subckts 0} {all_hierarchy 1}} {
             if { [list $sym_spice_sym_def] eq {} && [list $inst_spice_sym_def] eq {}} {
               by_hand {xschem load_new_window \[$sf.f$cnt.s get\]}
             } elseif {[list $sym_spice_sym_def] ne {}} {
-              editdata [list $sym_spice_sym_def] [list "Symbol spice_sym_def attribute: $symbol"]
+              editdata [list $sym_spice_sym_def] [list "Symbol spice_sym_def attribute: $symbol"] none 1 [list [traversal_editor_reads symbol]]
             } else {
-              editdata [list $inst_spice_sym_def] [list "Instance spice_sym_def attribute: $instname"]
+              editdata [list $inst_spice_sym_def] [list "Instance spice_sym_def attribute: $instname"] none 1 [list [traversal_editor_reads instance $instname $parent_sch]]
             }"
     button $sf.f$cnt.upd -text Upd  -padx 4 -borderwidth 1 -pady 0 -font $font \
       -command "
@@ -20834,14 +20844,17 @@ proc toggle_case {} {
 ## the block's or the instance's name put it there). The whole sentence in the Command
 ## window, its short form, the way out first, in the status line of the schematic window
 ## (xschem::field_say), as form_other_tab_say says its own. Nothing else happens.
-proc editdata_other_text_say {title} {
+proc editdata_other_text_say {title {reads 0}} {
   set msg "The editor is still open on `$title` and shows that text, not the one asked for now: close it with OK or Cancel, then ask again."
+  set short "Close the editor with OK or Cancel, then ask again: it is still open on `$title`"
+  # issue 2383: an editor that was opened for reading has one button, Close
+  if {$reads} { set msg [string map {{with OK or Cancel} {with Close}} $msg] ; set short [string map {{with OK or Cancel} {with Close}} $short] }
   if {[info procs ciw_echo] ne {}} { catch {ciw_echo $msg error} }
-  catch {xschem::field_say "Close the editor with OK or Cancel, then ask again: it is still open on `$title`"}
+  catch {xschem::field_say $short}
   return 0
 }
 
-proc editdata {{data {}} {title {Edit data}} {wrap {none}} {ro 1}} {
+proc editdata {{data {}} {title {Edit data}} {wrap {none}} {ro 1} {reads {}}} {
   global text_tabs_setting tabstop
   set window .editdata
   ## Issue 2368: THE EDITOR ASKED FOR AGAIN WHILE IT STANDS IS BROUGHT TO THE FRONT, AND NOTHING
@@ -20863,7 +20876,7 @@ proc editdata {{data {}} {title {Edit data}} {wrap {none}} {ro 1}} {
   if {![catch {winfo exists $window} up_] && $up_} {
     catch { if {[wm state $window] eq {iconic}} { wm deiconify $window } }
     catch {raise $window} ; catch {door_press_declined editdata}
-    if {[info exists ::editdata_shows] && $data ne $::editdata_shows} { catch {editdata_other_text_say [wm title $window]} }
+    if {[info exists ::editdata_shows] && $data ne $::editdata_shows} { catch {editdata_other_text_say [wm title $window] [winfo exists $window.reads]} }
     return $data
   }
   set tctx::retval $data
@@ -20898,6 +20911,24 @@ proc editdata {{data {}} {title {Edit data}} {wrap {none}} {ro 1}} {
   pack $window.buttons.ok -side left -expand 1
   pack $window.buttons.cancel -side left -expand 1
   pack $window.buttons.copy -side left -expand 1
+  ## Issue 2383: AN EDITOR ASKED FOR READING ONLY (`reads`: one sentence that says where the text
+  ## is edited). The `Sch` button of the Hierarchy window opens this editor on a block's own
+  ## subcircuit text and reads no answer: a line typed into it and confirmed by OK was dropped
+  ## with no word. The text cannot be written back rightly from there (the Cellview window's
+  ## road, which saves such an edit, reads the sheet again from its file; an instance's text
+  ## lives on a sheet that need not be the one in the window; and the text shown is the text
+  ## of the walk that made the Hierarchy window). So for such a caller the editor has no OK,
+  ## its other button says Close, its text takes no typing (below, once it is filled), and
+  ## the sentence stands above the text, wrapped to the window's width: the text gives way
+  ## first when the window is dragged short.
+  if {$reads ne {}} {
+    destroy $window.buttons.ok ; $window.buttons.cancel configure -text Close
+    label $window.reads -text $reads -anchor w -justify left -wraplength 560 -relief groove -bd 2 -padx 6 -pady 4
+    pack $window.reads -side top -fill x
+    bind $window.reads <Configure> {
+      if {[%W cget -wraplength] != [expr {%w > 76 ? %w - 16 : 60}]} { %W configure -wraplength [expr {%w > 76 ? %w - 16 : 60}] }
+    }
+  }
 
   if { $ro ne {1} } {
     button $window.buttons.saveas -text {Save a copy} -command {
@@ -20934,6 +20965,7 @@ proc editdata {{data {}} {title {Edit data}} {wrap {none}} {ro 1}} {
 
   # 20171103 insert at insertion cursor(insert tag) instead of 0.0
   $window.text insert insert $data
+  if {$reads ne {}} { $window.text configure -state disabled }   ;# issue 2383
   set $answer_ $data
   set ::editdata_shows $data   ;# the text the editor that stands was given (the check above)
   tkwait window $window

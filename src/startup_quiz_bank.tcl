@@ -11340,6 +11340,25 @@ startup_quiz::add stimuli-save-writes-the-named-file {
          && [P_body ::inutile {inutile_translate $::inutile_file}]}
 }
 
+# issue 2383: the editor the Hierarchy window's Sch opens is for reading only.
+startup_quiz::add hierarchy-editor-reads-only {
+  type tf  kind myth  topic {A form's answer}
+  q   {In the Hierarchy window (traversal typed at the prompt) you press Sch on a block that
+       carries its own subcircuit text, and an editor shows the text. You change the text
+       there, press OK, and the change is saved.}
+  ok  false
+  why {That editor is for reading only: its text takes no typing, it has no OK, and one
+       sentence above the text names where the text is edited: Sym in the block's row and
+       then q in the symbol's window with nothing selected, or q on the instance for a text
+       the instance carries. Before, an edit confirmed by OK there was dropped with no word
+       (issue 2383).}
+  proof {[P_proc ::traversal_editor_reads]
+         && [P_body ::editdata {$window.text configure -state disabled}]
+         && [P_body ::editdata {destroy $window.buttons.ok}]
+         && [P_body ::hier_traversal {[traversal_editor_reads symbol]}]
+         && [P_body ::traversal_editor_reads {Read only: this window saves no edit.}]}
+}
+
 # issue 2384: the editor's own symbols are asked of the library registry first; one that is
 # found nowhere places nothing and says why.
 startup_quiz::add own-symbols-through-the-registry {
