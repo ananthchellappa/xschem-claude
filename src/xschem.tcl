@@ -20221,6 +20221,22 @@ proc text_line_legacy {txtlabel clear {preserve_disabled disabled} } {
 # if nowait is 1 do not wait for user to close dialog box
 # if yesnow is 1 show yes and no buttons and return user choice (1 / 0).
 # (this works only if nowait is unset).
+## Issue 2400: THE WINDOW A NOTICE OR A YES/NO QUESTION OF alert_ IS FOR IS BUSY WHILE THE BOX IS
+## WAITED FOR. The box has no grab: while it stood, the pointer over another window's sheet,
+## a key or a click there made that window the current one, and what the caller did after
+## the answer (the rest of a load, a reload, a netlist) was done to that window. A busy
+## window is not left, so the caller goes on in the window it asked in. The mark is the
+## wait's own (`xschem wait_mark`): it comes off on the window it was put on, also where the
+## wait raises. A box that is not waited for (`nowait`) is marked only until it is in view.
+## A window that is busy already (a notice inside a netlist, inside a key's command) is not
+## left as it is: it gets no second mark, and its count is what it was.
+proc alert_wait {what w} {
+  set mark_ 0
+  catch { if {[xschem get semaphore] == 0} { set mark_ [xschem wait_mark] } }
+  set rc_ [catch {tkwait $what $w} res_]
+  catch {xschem wait_unmark $mark_}
+  if {$rc_} { error $res_ }
+}
 proc alert_ {txtlabel {position +200+300} {nowait {0}} {yesno 0}} {
   global has_x
   set tctx::rcode 1
@@ -20272,7 +20288,7 @@ proc alert_ {txtlabel {position +200+300} {nowait {0}} {yesno 0}} {
   catch {box_text_scrolls .alert .alert.l1} ;# issue 2269: a text taller than the screen scrolls
   catch {place_inside_screen .alert} ;# issue 1955: a form by the pointer near an edge
   catch {dialog_minsize_floor .alert} ;# issue 2203: dragged short, the box stops with its buttons whole
-  tkwait visibility .alert
+  alert_wait visibility .alert
   # grab set .alert
   focus .alert.b1
   bind .alert <Return> { destroy .alert }
@@ -20293,7 +20309,7 @@ proc alert_ {txtlabel {position +200+300} {nowait {0}} {yesno 0}} {
 
     }
   }
-  if {!$nowait} {tkwait window .alert}
+  if {!$nowait} {alert_wait window .alert}
   if {$yesno} {
     set r_ 0 ; catch {set r_ [set $ans_]}
     if {!$nowait} { unset -nocomplain $ans_ }

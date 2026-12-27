@@ -1281,6 +1281,14 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   smaller step when a double click is what is wanted (row `H9`). A real second press
   arrives the same way: Tk hands a double click over as press, release, the double,
   release.
+- **The same on an EMPTY sheet, and the suite stands with nothing shown.** Two generated
+  clicks on one point of a sheet with nothing under them: the suite of issue 2400 stood at
+  the `update` after the second press until its deadman (what waited there was not looked
+  at). `run_suites.sh` reports such a stall as `TIMEOUT` and prints none of the suite's
+  rows; to find the place, start the suite once directly with a short
+  `XSCHEM_SUITE_WATCHDOG_MS`: the deadman names the last line printed. A point of its own
+  for every click cures it as a later `-time` does (`into` in
+  `test_load_notice_keeps_its_window_2400`).
 - **A Tk sequence matches a key that carries MORE modifiers than it names.** `<Alt-Key-D>`
   takes Ctrl-Alt-Shift-D, and `<Control-Shift-Key-D>` takes it too. A new chord with three
   modifiers is checked against every two-modifier line on the same letter, on the canvas

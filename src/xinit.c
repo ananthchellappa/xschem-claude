@@ -3641,7 +3641,9 @@ static void detach_tab(int *window_count, const char *win_path)
  * to. That is this mark, xctx->walk_hold, raised by nothing else: by window_hold()
  * (scheduler.c) for the netlist, hier_psprint, list_hierarchy and hier_instances arms, and
  * around the current-level netlist of the Shift-N key (callback.c), which calls the drivers
- * itself. window_walk_end() lowers it on the context window_walk_begin() raised it on,
+ * itself, and by load_schematic() (save.c) while its notice of a file that cannot be opened
+ * stands (issue 2400): the load comes back to its window as a walk does.
+ * window_walk_end() lowers it on the context window_walk_begin() raised it on,
  * whatever is current by then, if that context is still there: the walks nest, so the
  * contexts are kept in the order they began. */
 #define WALK_NEST 32

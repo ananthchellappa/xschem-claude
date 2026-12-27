@@ -11552,9 +11552,28 @@ int load_schematic(int load_symbols, const char *fname, int reset_undo, int aler
       if(alert) {
         fprintf(errfp, "load_schematic(): unable to open file: %s, ffname=%s\n", name, ffname );
         if(has_x) {
+          /* issue 2400: THE WINDOW THIS LOAD IS FOR IS BUSY WHILE ITS NOTICE STANDS. The notice
+           * has no grab and the `update` before it reads the events that wait: the pointer over
+           * another window's sheet on its way to OK, a key or a click there, made that window
+           * the current one, and the lines below cleared ITS drawing and took its unsaved mark
+           * off, with no word. A busy window is not left (callback.c: a crossing is a visit
+           * that only redraws; xinit.c: a switch is refused), so what follows the notice works
+           * on the window the load began in. The mark comes off on that window, whatever is
+           * current then (window_wait_mark(), xinit.c). A window that is busy already (a load
+           * inside a netlist, inside a key's command) is not left as it is and gets no second
+           * mark.
+           * AND THAT WINDOW IS NOT CLOSED FROM UNDER ITS LOAD: its close button, pressed while
+           * the notice stood, took the window away, and the lines below then worked on the
+           * window that came in front. The close is refused meanwhile with the sentence of a
+           * window that a command will come back to (window_walk_begin(), xinit.c). */
+          int mark;
+          window_walk_begin();
+          mark = xctx->semaphore ? 0 : window_wait_mark();
           my_snprintf(msg, S(msg), "Unable to open file: %s", ffname);
           tcleval("update");
           tcl_call("alert_", msg, NULL, NULL);
+          window_wait_unmark(mark);
+          window_walk_end();
         }
       }
       len = strlen(name);
