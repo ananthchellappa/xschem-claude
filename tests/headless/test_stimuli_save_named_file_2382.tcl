@@ -16,11 +16,15 @@
 ## (tests/headless/real_keys.py), else Tk's own, and each row names what was not real.
 ##
 ## S  `Save`, by the answer of the question: another name (Return, and the button OK); the
-##    same name; the question closed by its corner; the name of a file that is there; a
-##    name in a folder that cannot be written, in a folder that is not there, no name; a
-##    bare name; the slot the question shows its name from written while it stands. After each: which file holds the text, the first file, the next Save's
-##    name, the file `Translate` writes and translates, the window's title
-## L  `Reload`: another file's name, the same name, a file that is not there
+##    same name; the question left with no answer (its button Cancel, the key Escape, its
+##    corner, and the slot it shows its name from written while it stands): nothing is
+##    written; the name of a file that is there (one question first; its OK, its Cancel);
+##    a name in a folder that cannot be written, in a folder that is not there, no name; a
+##    bare name (beside the window's file). After each: which file holds the text, the
+##    first file, the next Save's name, the file `Translate` writes and translates, the
+##    window's title
+## L  `Reload`: another file's name, the same name, a file that is not there, the question
+##    left with no answer (nothing is read), a bare name
 ## N  (every arm) where no display is the window cannot be made, as before
 ## H  this suite leaves the test home and the X pointer as it found them
 source [file join [file dirname [info script]] scratch.tcl]
@@ -201,6 +205,15 @@ if {[info commands winfo] ne {}} {
         if {$::REAL && [string match .inutile_line* [focus]]} { key Alt_L+F4 ; for {set i 0} {$i < 30 && [winfo exists .inutile_line]} {incr i} { update ; after 50 } }
         if {[winfo exists .inutile_line]} { lappend ::notes [list no-real-corner] ; closew .inutile_line }
       }
+      cancel {
+        # (where the question has no Cancel it is closed, and the row says so)
+        if {[winfo exists .inutile_line.b2]} { press .inutile_line.b2 } else { lappend ::notes [list no-cancel-button] ; closew .inutile_line }
+      }
+      escape {
+        if {$::REAL && [string match .inutile_line* [focus]]} { key Escape ; for {set i 0} {$i < 30 && [winfo exists .inutile_line]} {incr i} { update ; after 50 } }
+        if {[winfo exists .inutile_line]} { lappend ::notes [list no-real-escape] ; event generate .inutile_line.e1 <Escape> ; update }
+        if {[winfo exists .inutile_line]} { lappend ::notes [list escape-leaves-the-question] ; closew .inutile_line }
+      }
     }
   }
   # A PICK OF A MENU BAR'S ENTRY AS A HAND MAKES IT: a click on the bar's word, a click on
@@ -244,7 +257,7 @@ if {[info commands winfo] ne {}} {
     return invoke
   }
   # A BOX THAT STANDS: Tk's own error box or the stimuli editor's box. {} where none; else
-  # its kind and its words, and its OK is pressed. (The editor's box goes when its own wait
+  # its kind and its words, and its OK is pressed (::boxpress cancel: its Cancel, once). (The editor's box goes when its own wait
   # is given the turn again, which is after the step that pressed: the step after it waits
   # for the box to be gone.)
   proc boxw {} {
@@ -264,7 +277,8 @@ if {[info commands winfo] ne {}} {
       set cx [expr {[winfo rootx $w] + [winfo width $w] / 2}] ; set cy [expr {[winfo rooty $w] + [winfo height $w] / 2}]
       if {$cx < [winfo rootx .inutile] || $cx > [winfo rootx .inutile] + [winfo width .inutile] || $cy < [winfo rooty .inutile] || $cy > [winfo rooty .inutile] + [winfo height .inutile]} { set kind box-not-over-the-stimuli-window }
     }
-    press $w.ok
+    set b ok ; if {[info exists ::boxpress] && [winfo exists $w.$::boxpress]} { set b $::boxpress } ; set ::boxpress ok
+    press $w.$b
     return [list $kind [cut [string trim $t]]]
   }
   # what the Command window gained from line `from` on that begins with NOT
@@ -374,7 +388,10 @@ lappend steps {[winfo exists .inutile_line.e1] && [winfo ismapped .inutile_line.
     gone     { closew .inutile ; update ; answer return }
     slot     { name_it 10 other.stimuli [file join $::fx other.stimuli] ; set tctx::retval [file join $::fx stray.stimuli] ; answer corner }
     corner   { name_it 10 other.stimuli [file join $::fx other.stimuli] ; answer corner }
+    cancel   { name_it 10 other.stimuli [file join $::fx other.stimuli] ; answer cancel }
+    escape   { name_it 10 other.stimuli [file join $::fx other.stimuli] ; answer escape }
     exists   { name_it 10 kept.stimuli [file join $::fx kept.stimuli] ; answer return }
+    existscancel { name_it 10 kept.stimuli [file join $::fx kept.stimuli] ; set ::boxpress cancel ; answer return }
     readonly { name_it 10 ro/x.stimuli [file join $::fx ro x.stimuli] ; answer return }
     nodir    { name_it 10 nodir/x.stimuli [file join $::fx nodir x.stimuli] ; answer return }
     empty    { name_it -1 {} {} ; answer return }
@@ -437,16 +454,34 @@ seq $steps
     S3 s3 same   {THE SAME NAME, THE QUESTION LEFT BY THE KEY Return AS IT COMES}
     S3b s3b fresh {A SHEET THAT HAS NO STIMULI FILE YET, THE QUESTION LEFT BY THE KEY Return AS IT COMES (the file is made)}
     S4 s4 sameok {THE SAME NAME, THE QUESTION LEFT BY ITS BUTTON OK AS IT COMES}
-    S5 s5 corner {ANOTHER NAME TYPED AND THE QUESTION CLOSED BY ITS CORNER (the window manager's close; the question has no Cancel)}
-    S14 s14 slot {ANOTHER NAME TYPED, THE SLOT THE QUESTION SHOWS ITS NAME FROM WRITTEN WHILE IT STANDS (by script, as another form that is answered meanwhile writes it: the name of a file that is not there), THE QUESTION CLOSED BY ITS CORNER: no file of that name is made}
   } {
     set R($tag) [saved $tag $how]
     check "$id-2382 A CONTROL, AS BEFORE: Save, $what: the file the window stands for is written, no other file is made, and the next Save and `Translate` name it ($WHAT)" \
       [saved_got $R($tag)] [list 0 [list $F {} [list [list $F] 0 1 $ALL0] $F {} [list $F] [list [list $F] [list $F]] {} {}]]
   }
+  ## THE QUESTION LEFT WITH NO ANSWER: by its button Cancel, by the key Escape, by its corner
+  ## (a row whose question had no Cancel, or took no Escape, closed it instead and says so:
+  ## that is not the button or the key, and the row is red for it)
+  proc not_taken {r} { return [lsearch -all -inline -regexp [lindex [line_of $r real] 3] {no-cancel-button|escape-leaves-the-question}] }
+  foreach {id tag how what} {
+    S5 s5 corner {ANOTHER NAME TYPED AND THE QUESTION CLOSED BY ITS CORNER (the window manager's close)}
+    S14 s14 slot {ANOTHER NAME TYPED, THE SLOT THE QUESTION SHOWS ITS NAME FROM WRITTEN WHILE IT STANDS (by script, as another form that is answered meanwhile writes it: the name of a file that is not there), THE QUESTION CLOSED BY ITS CORNER}
+    S15 s15 cancel {ANOTHER NAME TYPED AND THE QUESTION LEFT BY ITS BUTTON Cancel}
+    S16 s16 escape {ANOTHER NAME TYPED AND THE QUESTION LEFT BY THE KEY Escape}
+  } {
+    set R($tag) [saved $tag $how]
+    check "$id-2382 Save, $what: NOTHING is written (the file the window stands for was written), no file is made, nothing is said, the window's title is as it was, and the next Save and `Translate` name the window's file ($WHAT; then the title after the question; the lines of the Command window that begin with NOT; where the question had no Cancel or took no Escape and was closed instead)" \
+      [list {*}[saved_got $R($tag)] [lindex [line_of $R($tag) titles] 2] [lindex [line_of $R($tag) said] 1] [not_taken $R($tag)]] \
+      [list 0 [list $F {} [list {} 1 1 $ALL0] $F {} [list $F] [list [list $F] [list $F]] {} {}] [format $TITLE stimuli.tb $F] {} {}]
+  }
   set R(s6) [saved s6 exists]
-  check "S6-2382 Save, THE NAME OF ANOTHER FILE THAT IS THERE: that file is written, with no question, and the file the window was opened with is byte for byte as it was (the first file was written); the window then stands for the named file ($WHAT)" \
-    [saved_got $R(s6)] [list 0 [list $F {} [list [list $K] 1 0 $ALL0] $K {} [list $K] [list [list $K] [list $K]] {} {}]]
+  set OVER {Warning: file <fx>/kept.stimuli already exists. Overwrite?}
+  check "S6-2382 Save, THE NAME OF ANOTHER FILE THAT IS THERE: ONE QUESTION FIRST, in a box over the stimuli window (the file was written over unasked); its OK pressed: that file is written and the file the window was opened with is byte for byte as it was; the window then stands for the named file, and its next Save asks no second time ($WHAT)" \
+    [saved_got $R(s6)] [list 0 [list $F [list box $OVER] [list [list $K] 1 0 $ALL0] $K {} [list $K] [list [list $K] [list $K]] {} {}]]
+  set R(s17) [saved s17 existscancel]
+  check "S17-2382 Save, THE NAME OF ANOTHER FILE THAT IS THERE, THE QUESTION'S Cancel PRESSED: nothing is written, that file is byte for byte as it was (it was written over unasked), nothing more is said, the window's title is as it was, and the next Save and `Translate` name the window's file ($WHAT; then the title after the question; the lines of the Command window that begin with NOT)" \
+    [list {*}[saved_got $R(s17)] [lindex [line_of $R(s17) titles] 2] [lindex [line_of $R(s17) said] 1]] \
+    [list 0 [list $F [list box $OVER] [list {} 1 1 $ALL0] $F {} [list $F] [list [list $F] [list $F]] {} {}] [format $TITLE stimuli.tb $F] {}]
   set NOT {NOT saved: the stimuli file '%s' could not be written (%s). The window still stands for '<fx>/stimuli.tb'. Press Save again and give the name of a file that can be written.}
   set NONAME {NOT saved: no file name was given. The window still stands for '<fx>/stimuli.tb'. Press Save again and give a name.}
   foreach {id tag how what name reason} {
@@ -465,8 +500,9 @@ seq $steps
     check "$id-2382-c THE SAME SENTENCE IS IN THE COMMAND WINDOW, once (the lines there that begin with NOT)" [lindex [line_of $R($tag) said] 1] [list $sent]
   }
   set R(s10) [saved s10 bare]
-  check "S10-2382 Save, A BARE NAME (no folder): the file is made in the folder xschem works in, the first file is byte for byte as it was, and the window stands for the new file by its whole path: the next Save shows it and `Translate` is handed it ($WHAT)" \
-    [saved_got $R(s10)] [list 0 [list $F {} [list [list {<d>/bare.stimuli}] 1 1 [list {<d>/bare.stimuli} $K $F]] {<d>/bare.stimuli} {} [list {<d>/bare.stimuli}] [list [list {<d>/bare.stimuli}] [list {<d>/bare.stimuli}]] {} {}]]
+  set B {<fx>/bare.stimuli}
+  check "S10-2382 Save, A BARE NAME (no folder): the file is made BESIDE THE FILE THE WINDOW STANDS FOR, the folder the question's own line shows (it was made in the folder xschem works in), the first file is byte for byte as it was, and the window stands for the new file by its whole path: the next Save shows it and `Translate` is handed it ($WHAT)" \
+    [saved_got $R(s10)] [list 0 [list $F {} [list [list $B] 1 1 [list $B $K $F]] $B {} [list $B] [list [list $B] [list $B]] {} {}]]
   ## S12: THE WINDOW OPENED AGAIN. Save under another name, Dismiss, the entry picked again:
   ## the window stands for the sheet's own stimuli file again.
   set S12 [child s12 gui {
@@ -503,7 +539,7 @@ seq $steps
     [list 0 [list $F [list box {NOT saved: the stimuli window was closed while its question stood, and its text went with it. Nothing was written.}] [list {} 1 1 $ALL0] 0 {}] [list {NOT saved: the stimuli window was closed while its question stood, and its text went with it. Nothing was written.}]]
 
   set got {} ; set exp {}
-  foreach {tag now} [list s1 $O s2 $O s3 $F s4 $F s5 $F s6 $K s7 $F s8 $F s9 $F s10 {<d>/bare.stimuli}] {
+  foreach {tag now} [list s1 $O s2 $O s3 $F s4 $F s5 $F s6 $K s7 $F s8 $F s9 $F s10 {<fx>/bare.stimuli}] {
     if {![info exists R($tag)]} continue
     lappend got [list $tag {*}[lrange [line_of $R($tag) titles] 1 end]]
     lappend exp [list $tag [format $TITLE stimuli.tb $F] [format $TITLE [file tail $now] $now]]
@@ -530,6 +566,9 @@ lappend steps {[winfo exists .inutile_line.e1] && [winfo ismapped .inutile_line.
     other   { name_it 10 kept.stimuli [file join $::fx kept.stimuli] ; answer return }
     same    { answer return }
     missing { name_it 10 nofile.stimuli [file join $::fx nofile.stimuli] ; answer return }
+    cancel  { name_it 10 kept.stimuli [file join $::fx kept.stimuli] ; answer cancel }
+    corner  { name_it 10 kept.stimuli [file join $::fx kept.stimuli] ; answer corner }
+    bare    { name_it -1 kept.stimuli kept.stimuli ; answer return }
   }
   set ::stage 2
 }
@@ -566,6 +605,17 @@ seq $steps
   check "L3-2382 Reload, THE NAME OF A FILE THAT IS NOT THERE: one sentence in a box over the stimuli window, the text in the window is as it was with what was typed (the first file was read again and nothing was said), no file is made, and the window still stands for its file ($LWHAT)" \
     [loaded_got $L3] [list 0 [list $F [list box $LNOT] "first|zzz" $F $ALL0 {}]]
   check "L3-2382-c THE SAME SENTENCE IS IN THE COMMAND WINDOW, once" [lindex [line_of $L3 said] 1] [list $LNOT]
+  foreach {id tag how what} {
+    L5 l5 cancel {ITS BUTTON Cancel}
+    L6 l6 corner {ITS CORNER (the window manager's close)}
+  } {
+    set LR($tag) [loaded $tag $how]
+    check "$id-2382 Reload, ANOTHER FILE'S NAME TYPED AND THE QUESTION LEFT BY $what: NOTHING is read, the text in the window is as it was with what was typed (the window's file was read again and what was typed went), nothing is said, the title is as it was and the window stands for its file ($LWHAT; then the title; the lines of the Command window that begin with NOT; where the question had no Cancel and was closed instead)" \
+      [list {*}[loaded_got $LR($tag)] [lindex [line_of $LR($tag) titles] 1] [lindex [line_of $LR($tag) said] 1] [not_taken $LR($tag)]] [list 0 [list $F {} "first|zzz" $F $ALL0 {}] [format $TITLE stimuli.tb $F] {} {}]
+  }
+  set LR(l7) [loaded l7 bare]
+  check "L7-2382 Reload, A BARE NAME (no folder) OF A FILE THAT IS BESIDE THE WINDOW'S FILE: that file is read (the name was looked for in the folder xschem works in, and a box said that it could not be read) and the window stands for it by its whole path ($LWHAT)" \
+    [loaded_got $LR(l7)] [list 0 [list $F {} kept| $K $ALL0 {}]]
   check "L4-2382 THE TITLE AFTER A Reload NAMES THE FILE THAT WAS READ ({another file's name; the same name; a file that is not there})" \
     [list [lindex [line_of $L1 titles] 1] [lindex [line_of $L2 titles] 1] [lindex [line_of $L3 titles] 1]] \
     [list [format $TITLE kept.stimuli $K] [format $TITLE stimuli.tb $F] [format $TITLE stimuli.tb $F]]
@@ -573,7 +623,7 @@ seq $steps
   set real1 [line_of $R(s1) real]
   if {[lindex $real1 1] ne {1}} { puts "note: this display takes no real clicks and keys (tests/headless/real_keys.py): the buttons were pressed and the names put in by Tk's own events" }
   set all {} ; foreach tag [lsort -dictionary [array names R]] { lappend all $tag $R($tag) }
-  foreach {tag r} [concat $all [list s12 $S12 s13 $S13 l1 $L1 l2 $L2 l3 $L3]] {
+  foreach {tag r} [concat $all [list s12 $S12 s13 $S13 l1 $L1 l2 $L2 l3 $L3 l5 $LR(l5) l6 $LR(l6) l7 $LR(l7)]] {
     set rl [line_of $r real]
     if {[lindex $rl 2] ne {real} || [llength [lindex $rl 3]]} { puts "note: $tag: the menu's entry by `[lindex $rl 2]`; [lindex $rl 3] (made by Tk's own events there)" }
   }

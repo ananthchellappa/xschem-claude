@@ -17,10 +17,17 @@
 ##
 ## E  the Cellview window's `Sch` on a sheet with an unsaved wire: the editor for reading and
 ##    its sentence; with the autosave on; the wire drawn while the editor stands; one level down
-## L  the Cellview window's `Update` with a block's line changed, on such a sheet
+## L  the Cellview window's `Update` with a block's line changed, on such a sheet; with the
+##    lines of two blocks changed (one box, both lines as typed)
 ## U  the Hierarchy window's `Upd` with a block's line changed, on such a sheet
-## C  the cure each sentence names, followed by hand: the sheet saved, the button again
-## K  (controls) the three roads on a saved sheet change what they changed
+## T  `traversal 0` (every device a row): no box and no write for a device that is no
+##    block, also for one that carries a schematic of its own
+## C  the cure each sentence names, followed by hand: the sheet saved, the button again;
+##    the editor's sentence from where it is read (under the standing editor the sheet
+##    takes no key: its first step is Close)
+## K  (controls) the three roads on a saved sheet change what they changed; `Upd` after a
+##    block's line was emptied (nothing where the instance names no schematic of its own;
+##    where it names one the name is taken away, as before)
 ## N  (every arm) where no display is the two windows cannot be made, as before; the question
 ##    the roads ask answers the engine's own mark
 ## Z  nothing is left behind; the test home and the X pointer as this suite found them
@@ -85,7 +92,7 @@ proc ::store_geom {args} {}
 # text (the Cellview window's `Sch` opens an editor on it) and a block sd whose schematic is
 # a file (sd.sch; sd2.sch is the other one a designer names in the block's line); a bench
 # tg.sch whose block tf has the bench tf.sch as its schematic (so that tf.sch is one level
-# down); their library list
+# down); a bench tp.sch with two devices that are no blocks; their library list
 set head "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {}\nV {}\nS {}\nF {}\nE {}"
 set FX [file join $S fx] ; file mkdir $FX
 proc symtext {cell text} {
@@ -104,7 +111,16 @@ wfile [file join $FX sd.sch] "$head\nN 0 0 100 0 {lab=A}"
 wfile [file join $FX sd2.sch] "$head\nN 0 0 100 0 {lab=A}\nN 0 40 100 40 {lab=B}"
 wfile [file join $FX tf.sch] "$head\nN 0 50 100 50 {lab=w}\nC {colib/sa.sym} 300 0 0 0 {name=x1}\nC {colib/sd.sym} 300 200 0 0 {name=x4}"
 wfile [file join $FX tg.sch] "$head\nN 0 50 100 50 {lab=v}\nC {colib/tf.sym} 300 0 0 0 {name=x8}"
-set FXFILES {sa.sym sd.sym tf.sym sd.sch sd2.sch tf.sch tg.sch}
+# (a device that is no block, and a bench tp.sch that holds two of them beside the block sd)
+wfile [file join $FX rp.sym] [string map [list type=subcircuit type=resistor] [symtext rp 0]]
+wfile [file join $FX tp.sch] "$head\nN 0 50 100 50 {lab=w}\nC {colib/sd.sym} 300 200 0 0 {name=x4}\nC {colib/rp.sym} 300 0 0 0 {name=R1}\nC {colib/rp.sym} 500 0 0 0 {name=R2}"
+# (a second block with a schematic file, and a bench tu.sch that holds both)
+wfile [file join $FX sh.sym] [symtext sh 0]
+wfile [file join $FX sh.sch] "$head\nN 0 0 100 0 {lab=A}"
+wfile [file join $FX sh2.sch] "$head\nN 0 0 100 0 {lab=A}\nN 0 40 100 40 {lab=B}"
+wfile [file join $FX tq.sch] "$head\nN 0 50 100 50 {lab=w}\nC {colib/sd.sym} 300 200 0 0 {name=x4}\nC {colib/rp.sym} 300 0 0 0 {name=R1 schematic=sd2.sch}"
+wfile [file join $FX tu.sch] "$head\nN 0 50 100 50 {lab=w}\nC {colib/sd.sym} 300 200 0 0 {name=x4}\nC {colib/sh.sym} 300 0 0 0 {name=x5}"
+set FXFILES {sa.sym sd.sym tf.sym sd.sch sd2.sch tf.sch tg.sch rp.sym tp.sch tq.sch sh.sym sh.sch sh2.sch tu.sch}
 set RC [file join $S rc] ; wfile $RC "set no_recent_files 1\nset startup_quiz 0\nset autosave_backup 0"
 
 # A SECOND XSCHEM: `mode` gui (on this suite's display) or nogui (no display at all), with a
@@ -149,10 +165,10 @@ proc mem {} {
 # the autosave files beside them; what the files now hold of the three roads' changes: the
 # letters in sa.sym, the other schematic in sd.sym, the other schematic in tf.sch; the wires
 # of tf.sch}
-foreach f {sa.sym sd.sym tf.sym sd.sch sd2.sch tf.sch tg.sch} { set ::disk0($f) [rbin [file join $::fx $f]] }
+foreach f {sa.sym sd.sym tf.sym sd.sch sd2.sch tf.sch tg.sch rp.sym tp.sch tq.sch sh.sym sh.sch sh2.sch tu.sch} { set ::disk0($f) [rbin [file join $::fx $f]] }
 proc disk {} {
   set o {}
-  foreach f {sa.sym sd.sym tf.sym sd.sch sd2.sch tf.sch tg.sch} { if {[rbin [file join $::fx $f]] ne $::disk0($f)} { lappend o $f } }
+  foreach f {sa.sym sd.sym tf.sym sd.sch sd2.sch tf.sch tg.sch rp.sym tp.sch tq.sch sh.sym sh.sch sh2.sch tu.sch} { if {[rbin [file join $::fx $f]] ne $::disk0($f)} { lappend o $f } }
   return [list $o [lsort [glob -nocomplain -tails -directory $::fx *~.sch *~.sym]] \
     [list [regexp typedbyhand [rbin [file join $::fx sa.sym]]] [regexp {schematic=[^\n]*sd2\.sch} [rbin [file join $::fx sd.sym]]] [regexp {schematic=[^\n]*sd2\.sch} [rbin [file join $::fx tf.sch]]]] \
     [regexp -all -line {^N } [rbin [file join $::fx tf.sch]]]]
@@ -248,8 +264,23 @@ if {[info commands winfo] ne {}} {
     press $e
     if {$::REAL} { rk k:End k:Left k:Left k:Left k:Left t:2 w:150 } else { lappend ::notes [list no-real-keys $e] ; $e insert [expr {[$e index end] - 4}] 2 }
     update
-    for {set i 0} {$i < 12 && ![string match *sd2.sch [$e get]]} {incr i} { update ; after 50 }
+    for {set i 0} {$i < 12 && ![string match *2.sch [$e get]]} {incr i} { update ; after 50 }
     return [$e get]
+  }
+  # A BLOCK'S LINE EMPTIED AS A HAND EMPTIES IT: a click into the line, Ctrl-a, Ctrl-k.
+  proc line_emptied {e} {
+    press $e
+    if {$::REAL} { rk k:Control_L+a k:Control_L+k w:150 } else { lappend ::notes [list no-real-keys $e] ; $e delete 0 end }
+    update
+    for {set i 0} {$i < 12 && [$e get] ne {}} {incr i} { update ; after 50 }
+    if {[$e get] ne {}} { lappend ::notes [list the-keys-did-not-empty $e] ; $e delete 0 end ; update }
+    return [$e get]
+  }
+  # the pointer taken off a line (its balloon covers the line of the row below while the
+  # pointer rests there): to the head of the window, and a moment for the balloon to go
+  proc pointer_off {top} {
+    if {$::REAL} { rk m:[expr {[winfo rootx $top.top.sym] + 20}],[expr {[winfo rooty $top.top.sym] + 8}] w:400 }
+    update
   }
   # THE BOX THAT STANDS: {} when none; else {what it is; its sentence}, and its OK is pressed.
   # (A box of tk_messageBox goes when the wait inside it is given the turn again, which is
@@ -406,11 +437,11 @@ if {[catch {
 set ::road {@ROAD@} ; set ::edit {@EDIT@} ; set ::autosave_backup @AUTO@ ; set ::then {@THEN@}
 @PRE@
 xschem zoom_full ; update
-set ::stage 0 ; set ::fin 0 ; set ::pressed 0 ; set ::box {} ; set ::is {} ; set ::typed {} ; set ::view {} ; set ::line0 {}
-set ::win [expr {$::road eq {upd} ? {.trav} : {.cv}}]
+set ::stage 0 ; set ::fin 0 ; set ::pressed 0 ; set ::box {} ; set ::is {} ; set ::typed {} ; set ::view {} ; set ::line0 {} ; set ::standing {}
+set ::win [expr {$::road in {upd updempty} ? {.trav} : {.cv}}]
 if {$::edit eq {before}} { xschem wire 0 150 100 150 ; update }
 set steps {}
-lappend steps {1} { ciw_type [expr {$::road eq {upd} ? {traversal} : {cellview}}] }
+lappend steps {1} { ciw_type [expr {$::road in {upd updempty} ? {traversal} : {cellview}}] }
 lappend steps {[winfo exists $::win] && [row_button $::win sd Sch] ne {} && [winfo ismapped [row_button $::win sd Sch]]} {
   wm geometry $::win +10+10 ; update
   if {$::edit eq {wire}} { xschem wire 0 150 100 150 ; update }
@@ -418,7 +449,9 @@ lappend steps {[winfo exists $::win] && [row_button $::win sd Sch] ne {} && [win
   switch -- $::road {
     sch - late { press [row_button .cv sa Sch] }
     update { set ::line0 [line_typed [row_entry .cv sd]] ; press .cv.bottom.update }
+    update2 { set ::line0 [list [line_typed [row_entry .cv sd]]] ; pointer_off .cv ; lappend ::line0 [line_typed [row_entry .cv sh]] ; pointer_off .cv ; press .cv.bottom.update }
     upd { set ::line0 [line_typed [row_entry .trav sd]] ; press [row_button .trav sd Upd] }
+    updempty { set ::line0 [line_emptied [row_entry .trav sd]] ; press [row_button .trav sd Upd] }
   }
   set ::pressed 1
 }
@@ -428,6 +461,10 @@ if {$::road in {sch late}} {
     wm geometry .editdata +[expr {max(0, min(830, [winfo screenwidth .] - [winfo width .editdata] - 30))}]+20 ; update
     set ::is [editor_is] ; set ::typed [type_at .editdata.text typedbyhand]
     if {$::road eq {late}} { xschem wire 0 150 100 150 ; update ; set ::m0 [mem] }
+    # (the cure tried WITH THE EDITOR STANDING first, a control: a click on the sheet and
+    #  Ctrl-s. The sheet's window is busy under the editor and takes no key: {the unsaved
+    #  mark; the wires of the sheet's file} after it)
+    if {$::then eq {cure}} { sheet_empty_click ; if {$::REAL} { rk k:Control_L+s w:400 } ; update ; set ::standing [list [xschem get modified] [lindex [disk] 3]] }
     set ::stage 1
   }
   lappend steps {$::stage == 1} { if {[winfo exists .editdata.buttons.ok]} { press .editdata.buttons.ok } else { press .editdata.buttons.cancel } ; set ::stage 2 }
@@ -437,6 +474,7 @@ lappend steps {[boxw] ne {} || ($::pressed && ![winfo exists .editdata] && $::ed
 lappend steps {$::stage == 3 && [boxw] eq {} && $::pressed && ![winfo exists .editdata] && $::ed_open == 0 && [xschem get semaphore] == 0} {
   update ; set ::m1 [mem] ; set ::d1 [disk] ; set ::said [ciw_since $::c0] ; set ::saves $::n_save
   set ::line1 {} ; catch {set ::line1 [[row_entry $::win sd] get]}
+  if {$::road eq {update2}} { catch {set ::line1 [list [[row_entry .cv sd] get] [[row_entry .cv sh] get]]} }
   set ::stands [winfo exists $::win]
   # (one level down: the sheet above, as the way up shows it: its name, its wires, its mark)
   set ::up {} ; catch { if {[xschem get currsch] > 0} { xschem go_back ; update ; set ::up [list [file tail [xschem get schname]] [xschem get wires] [xschem get modified]] } }
@@ -470,11 +508,26 @@ if {$::then eq {cure}} {
   }
   lappend steps {$::stage == [expr {$::road eq {sch} ? 13 : 11}] && $::pressed && [boxw] eq {} && ![winfo exists .editdata] && $::ed_open == 0 && [xschem get semaphore] == 0} {
     update ; set ::m2 [mem] ; set ::d2 [disk]
-    rep [list cure $::saved $::is2 $::typed2 [list [lindex $::m2 4] [lindex $::d2 3]] [list [lindex $::m2 3] [lindex $::m2 6]] [lindex $::d2 2] [lindex $::d2 0] $::n_save [winfo exists $::win]]
+    rep [list cure $::saved $::is2 $::typed2 [list [lindex $::m2 4] [lindex $::d2 3]] [list [lindex $::m2 3] [lindex $::m2 6]] [lindex $::d2 2] [lindex $::d2 0] $::n_save [winfo exists $::win] $::standing]
     set ::fin 2
   }
 }
-lappend steps {$::fin == [expr {$::then eq {cure} ? 2 : 1}]} {
+if {$::then eq {empty}} {
+  # THEN THE SAME LINE EMPTIED AND `Upd` AGAIN (the instance now names the other schematic):
+  # {the line as emptied; as it reads after; the schematic the instance names; what the
+  # files hold of the roads' changes; the saves; the Hierarchy window stands}
+  lappend steps {$::fin == 1 && [winfo exists .trav] && [row_button .trav sd Upd] ne {} && [winfo ismapped [row_button .trav sd Upd]] && [xschem get semaphore] == 0} {
+    set ::pressed 0 ; set ::n_save 0 ; set ::stage 20
+    set ::line2 [line_emptied [row_entry .trav sd]] ; press [row_button .trav sd Upd] ; set ::pressed 1
+  }
+  lappend steps {$::stage == 20 && $::pressed && [boxw] eq {} && [xschem get semaphore] == 0 && [winfo exists .trav] && [row_button .trav sd Upd] ne {}} {
+    update ; after 300 ; update ; set ::m2 [mem] ; set ::d2 [disk]
+    set l ? ; catch {set l [[row_entry .trav sd] get]}
+    rep [list emptied $::line2 [cut $l] [lindex $::m2 2] [lindex $::d2 2] $::n_save [winfo exists .trav]]
+    set ::fin 2
+  }
+}
+lappend steps {$::fin == [expr {$::then in {cure empty} ? 2 : 1}]} {
   # the key `u` of the sheet, as the engine takes it
   set ::u {} ; catch { xschem undo ; update ; set ::u [mem] }
   sweep ; update
@@ -496,7 +549,7 @@ seq $steps
   proc got {r} { return [list [lindex $r 0] [lrange [line_of $r got] 1 end]] }
   set WHAT "{status; {the editor: {its title; it has an OK; the word on the button that leaves it; whether its text takes typing; the sentence in it}; letters typed into it are in its text; the sentence and the button in view: {on the screen; whole; inside its window and the screen; the button whole and inside}; the box: {what it is, over which window; its sentence}; {the window of the road still stands; the block's line as it was typed; as it reads after the road}; the wires: {before the press; after the road; after the key `u`}; {the unsaved mark; the title shows it}, after the road; in memory: {the symbol sa's text; the schematic the symbol sd names; the schematic the instance x4 names}; {the sheet in the window; its level}; on the disk: {the files that differ; the autosave files; {the letters in sa.sym; the other schematic in sd.sym; in tf.sch}; the wires of tf.sch}; times anything was saved; the lines the Command window gained that begin with NOT; what the steps met}}"
   set TXT {.subckt sa A B|Rsa A B 1k|.ends}
-  set READS {Read only: the sheet tf.sch has unsaved edits; save it, then press Sch again to change this text.}
+  set READS {Read only: the sheet tf.sch has unsaved edits. Close this window, save the sheet, then press Sch again to change this text.}
   set RO [list {Symbol spice_sym_def attribute: colib/sa.sym} 0 Close disabled $READS]
   set RW [list {Symbol spice_sym_def attribute: colib/sa.sym} 1 Cancel normal {}]
   set SAYL {NOT changed: the sheet tf.sch has unsaved edits; save it, then press Update again (the changed lines of the Cellview window are left as typed).}
@@ -523,6 +576,9 @@ seq $steps
   set L2 [road l2 update before 1 {}]
   check "L2-2398 THE SAME WITH THE AUTOSAVE ON AND THE WIRE DRAWN BEFORE THE WINDOW WAS ASKED FOR ($WHAT)" \
     [got $L2] [list 0 [list {} {} {} [list {box over .cv} $SAYL] [list 1 $LINE2 $LINE2] {2 2 1} {1 1} $KEPT {tf.sch 0} {{} tf~.sch {0 0 0} 1} 0 [list $SAYL] {}]]
+  set L3 [road l3 update2 wire 0 {xschem load [file join $::fx tu.sch]}]
+  check "L3-2398 `Update` AFTER THE LINES OF TWO BLOCKS WERE CHANGED, ON A SHEET WITH A WIRE THAT IS NOT SAVED: ONE box and ONE line in the Command window, nothing is changed or written for either block, both lines are left as typed, the wire is there ($WHAT)" \
+    [got $L3] [list 0 [list {} {} {} [list {box over .cv} [string map {tf.sch tu.sch} $SAYL]] [list 1 {<fx>/sd2.sch <fx>/sh2.sch} {<fx>/sd2.sch <fx>/sh2.sch}] {2 2 1} {1 1} {? {} {}} {tu.sch 0} {{} {} {0 0 0} 1} 0 [list [string map {tf.sch tu.sch} $SAYL]] {}]]
   set U1 [road u1 upd wire 0 {}]
   check "U1-2398 THE HIERARCHY WINDOW'S `Upd` AFTER THE LINE OF A BLOCK WAS CHANGED TO ANOTHER SCHEMATIC, ON A SHEET WITH A WIRE THAT IS NOT SAVED: nothing is changed or written, the Hierarchy window stands with the line as typed, the wire is there, and ONE SENTENCE in a box over the Hierarchy window and in the Command window says to save first (the sheet was read again from its file, changed and SAVED without the wire, no word) ($WHAT)" \
     [got $U1] [list 0 [list {} {} {} [list {box over .trav} $SAYU] [list 1 $LINE2 $LINE2] {2 2 1} {1 1} $KEPT {tf.sch 0} {{} {} {0 0 0} 1} 0 [list $SAYU] {}]]
@@ -532,17 +588,66 @@ seq $steps
   set U3 [road u3 upd none 1 {xschem load [file join $::fx tg.sch] ; xschem wire 0 150 100 150 ; xschem select instance x8 ; xschem descend ; update}]
   check "U3-2398 ONE LEVEL DOWN, THE SHEET IN THE WINDOW SAVED AND THE SHEET ABOVE IT NOT (a wire drawn on tg.sch, then the way down into its block; the autosave on): the Hierarchy window's `Upd` after a line was changed changes nothing, the window is still one level down, and the way up shows the sheet above with its wire (`Upd` made the sheet in the window the top sheet and left the sheet above) ({$WHAT; the sheet above after the way up: {its name; its wires; its unsaved mark}})" \
     [list [got $U3] [lindex [line_of $U3 up] 1]] [list [list 0 [list {} {} {} [list {box over .trav} $SAYA] [list 1 $LINE2 $LINE2] {1 1 1} {0 0} $KEPT {tf.sch 1} {{} tg~.sch {0 0 0} 1} 0 [list $SAYA] {}]] {tg.sch 2 1}]
-  set CWHAT "{status; {after the sentence, the sheet saved by Ctrl-s: {its unsaved mark; the wires of its file}; the editor that then comes: {its title; it has an OK; the word on the button that leaves it; whether its text takes typing; a sentence in it}; letters typed into it are in its text; the wires: {in the window; in the sheet's file}; {the unsaved mark; the title shows it}; the files hold: {the letters in sa.sym; the other schematic in sd.sym; in tf.sch}; the files that differ; times anything was saved after the second press; the window of the road stands}}"
+  set CWHAT "{status; {after the sentence, the sheet saved by Ctrl-s: {its unsaved mark; the wires of its file}; the editor that then comes: {its title; it has an OK; the word on the button that leaves it; whether its text takes typing; a sentence in it}; letters typed into it are in its text; the wires: {in the window; in the sheet's file}; {the unsaved mark; the title shows it}; the files hold: {the letters in sa.sym; the other schematic in sd.sym; in tf.sch}; the files that differ; times anything was saved after the second press; the window of the road stands; the same click and Ctrl-s tried while the editor still stood: {the unsaved mark; the wires of the sheet's file} after them}}"
   proc cure {r} { return [list [lindex $r 0] [lrange [line_of $r cure] 1 end]] }
   set C1 [road c1 sch wire 0 {} cure]
-  check "C1-2398 THE CURE THE EDITOR'S SENTENCE NAMES, FOLLOWED BY HAND (Close; a click on the sheet and Ctrl-s; `Sch` again; letters; OK): the editor now has its OK and takes the letters, they are in the symbol's file, and THE WIRE IS IN THE WINDOW AND IN THE SHEET'S FILE ($CWHAT)" \
-    [cure $C1] [list 0 [list {0 2} $RW 1 {2 2} {0 0} {1 0 0} {sa.sym tf.sch} 1 1]]
+  check "C1-2398 THE CURE THE EDITOR'S SENTENCE NAMES, FOLLOWED BY HAND, ITS FIRST STEP FIRST (with the editor standing a click on the sheet and Ctrl-s save nothing: the sheet's window is busy under it, a control; then Close; a click on the sheet and Ctrl-s; `Sch` again; letters; OK): the editor now has its OK and takes the letters, they are in the symbol's file, and THE WIRE IS IN THE WINDOW AND IN THE SHEET'S FILE ($CWHAT)" \
+    [cure $C1] [list 0 [list {0 2} $RW 1 {2 2} {0 0} {1 0 0} {sa.sym tf.sch} 1 1 {1 1}]]
   set C2 [road c2 update wire 0 {} cure]
   check "C2-2398 THE CURE THE `Update` SENTENCE NAMES, FOLLOWED BY HAND (the box's OK; a click on the sheet and Ctrl-s; `Update` again, the line still as typed): the symbol's file names the other schematic, and the wire is in the window and in the sheet's file ($CWHAT)" \
-    [cure $C2] [list 0 [list {0 2} {} {} {2 2} {0 0} {0 1 0} {sd.sym tf.sch} 1 1]]
+    [cure $C2] [list 0 [list {0 2} {} {} {2 2} {0 0} {0 1 0} {sd.sym tf.sch} 1 1 {}]]
   set C3 [road c3 upd wire 0 {} cure]
   check "C3-2398 THE CURE THE `Upd` SENTENCE NAMES, FOLLOWED BY HAND (the box's OK; a click on the sheet and Ctrl-s; `Upd` again, the line still as typed): the sheet's file names the other schematic for the instance AND HOLDS THE WIRE, as the window does ($CWHAT)" \
-    [cure $C3] [list 0 [list {0 2} {} {} {2 2} {0 0} {0 0 1} tf.sch 1 1]]
+    [cure $C3] [list 0 [list {0 2} {} {} {2 2} {0 0} {0 0 1} tf.sch 1 1 {}]]
+  ## T: `traversal 0` (every device a row). While the Hierarchy window is made, the proc of
+  ## the `Upd` button is called for every row; the line of a device that is no block is empty.
+  ## `edit`: before (a wire drawn and not saved before the window is asked for) or none.
+  set tbody {
+set ::edit {@EDIT@} ; set ::autosave_backup @AUTO@ ; set ::sheet {@SHEET@}
+xschem load [file join $::fx $::sheet] ; xschem zoom_full ; update
+if {$::edit eq {before}} { xschem wire 0 150 100 150 ; update }
+set ::m0 [mem] ; set ::t0 [file mtime [file join $::fx $::sheet]] ; set ::c0 [ciw_mark] ; set ::n_save 0
+set ::boxes {} ; set ::typedcmd 0 ; set ::fin 0
+# (a write of the sheet's file within the same second would not show in its time stamp)
+after 1100
+# every box that comes while the window is made: its sentence, and its OK pressed
+proc boxloop {} { if {[boxw] ne {}} { lappend ::boxes [boxsay] } ; if {!$::typedcmd && [llength $::boxes] < 12} { after 200 boxloop } }
+set steps {}
+lappend steps {1} { after 200 boxloop ; ciw_type {traversal 0} ; set ::typedcmd 1 }
+lappend steps {$::typedcmd && [boxw] eq {} && [xschem get semaphore] == 0} {
+  update ; set ::m1 [mem] ; set ::d1 [disk] ; set ::said [ciw_since $::c0] ; set ::saves $::n_save
+  set ::rows 0 ; catch { foreach k [winfo children .trav.center.f.scrl] { if {[winfo class $k] eq {Frame}} { incr ::rows } } }
+  set ::t1 [file mtime [file join $::fx $::sheet]] ; set ::stands [winfo exists .trav]
+  # (the schematic the device R1 names, in the window and in the sheet's file)
+  set ::attr [list ? ?] ; catch {set ::attr [list [xschem getprop instance R1 schematic] [regexp {name=R1 schematic=sd2\.sch} [rbin [file join $::fx $::sheet]]]]}
+  set ::fin 1
+}
+lappend steps {$::fin} {
+  set ::u {} ; catch { xschem undo ; update ; set ::u [mem] }
+  sweep ; update
+  rep [list trav [llength $::boxes] [lindex $::boxes 0] [list $::stands $::rows] [list [lindex $::m0 4] [lindex $::m1 4] [lindex $::u 4]] [list [lindex $::m1 3] [lindex $::m1 6]] [list [lindex $::d1 0] [expr {$::t1 == $::t0}]] $::saves [llength [lsearch -all -inline -glob $::said {NOT *}]] $::g]
+  rep [list attr $::attr]
+  rep [list mem $::m0 $::m1 $::u]
+  rep [list real $::REAL $::notes]
+  pointer_back
+  leave
+}
+seq $steps
+}
+  proc trav0 {tag edit auto {sheet tp.sch}} { return [child $tag gui [string map [list @EDIT@ $edit @AUTO@ $auto @SHEET@ $sheet] $::tbody]] }
+  proc tgot {r} { return [list [lindex $r 0] [lrange [line_of $r trav] 1 end]] }
+  set TWHAT "{status; {the boxes that came while the window was made; the first one: {what it is; its sentence}; {the Hierarchy window stands; its rows}; the wires: {before; after; after the key `u`}; {the unsaved mark; the title shows it}; {the files that differ on the disk; the sheet's file has the time stamp it had}; times anything was saved; the lines the Command window gained that begin with NOT; what the steps met}}"
+  set T1 [trav0 t1 before 1]
+  check "T1-2398 `traversal 0` TYPED ON A SHEET WITH A WIRE THAT IS NOT SAVED AND TWO DEVICES THAT ARE NO BLOCKS (the autosave on): no box comes and no sentence is said (one box came for every such device, saying that `Upd` had not changed a line nobody typed), the window has a row for the block and for each device, the wire is there, `u` takes it back, nothing is written ($TWHAT)" \
+    [tgot $T1] [list 0 [list 0 {} {1 3} {2 2 1} {1 1} {{} 1} 0 0 {}]]
+  set T2 [trav0 t2 none 0]
+  check "T2-2398 `traversal 0` TYPED ON A SAVED SHEET WITH TWO DEVICES THAT ARE NO BLOCKS: nothing is saved while the window is made, the sheet's file is byte for byte as it was with the time stamp it had (the walk loaded the sheet, set an empty schematic for each such device and saved the sheet: issue 0610) ($TWHAT)" \
+    [tgot $T2] [list 0 [list 0 {} {1 3} {1 1 1} {0 0} {{} 1} 0 0 {}]]
+
+  set T3 [trav0 t3 none 0 tq.sch]
+  check "T3-2398 `traversal 0` TYPED ON A SAVED SHEET WHOSE DEVICE THAT IS NO BLOCK CARRIES A SCHEMATIC OF ITS OWN: nothing is saved while the window is made and the device keeps its schematic, in the window and in the sheet's file (the walk took it away and saved the sheet: the line of such a row is empty) ($TWHAT; then {the schematic the device names; the sheet's file holds it})" \
+    [list {*}[tgot $T3] [lindex [line_of $T3 attr] 1]] [list 0 [list 0 {} {1 2} {1 1 1} {0 0} {{} 1} 0 0 {}] {sd2.sch 1}]
+
   set K1 [road k1 sch none 0 {}]
   check "K1-2398 A CONTROL, A SAVED SHEET: THE CELLVIEW WINDOW'S `Sch`, letters typed, OK: the editor has its OK and takes typing, the edit is in the symbol's file, saved once, and the sheet is as it was ($WHAT)" \
     [got $K1] [list 0 [list $RW 1 {} {} [list 1 {} $LINE] {1 1 1} {0 0} [list "${TXT}typedbyhand" {} {}] {tf.sch 0} {sa.sym {} {1 0 0} 1} 1 {} {}]]
@@ -552,7 +657,13 @@ seq $steps
   set K3 [road k3 upd none 0 {}]
   check "K3-2398 A CONTROL, A SAVED SHEET: THE HIERARCHY WINDOW'S `Upd` after a block's line was changed: the sheet's file names the other schematic for the instance, saved once, and the Hierarchy window is made again ($WHAT)" \
     [got $K3] [list 0 [list {} {} {} {} [list 1 $LINE2 $LINE2] {1 1 1} {0 0} [list $TXT {} $LINE2] {tf.sch 0} {tf.sch {} {0 0 1} 1} 1 {} {}]]
-  set ALL [list e1 $E1 e2 $E2 e3 $E3 e4 $E4 l1 $L1 l2 $L2 u1 $U1 u2 $U2 u3 $U3 c1 $C1 c2 $C2 c3 $C3 k1 $K1 k2 $K2 k3 $K3]
+  set K4 [road k4 updempty none 0 {}]
+  check "K4-2398 A SAVED SHEET: THE HIERARCHY WINDOW'S `Upd` AFTER THE LINE OF A BLOCK WHOSE INSTANCE NAMES NO SCHEMATIC OF ITS OWN WAS EMPTIED: nothing is applied and nothing is written (the sheet's file was saved, with the same bytes), and the Hierarchy window is made again with the block's schematic in the line ($WHAT)" \
+    [got $K4] [list 0 [list {} {} {} {} [list 1 {} $LINE] {1 1 1} {0 0} [list $TXT {} {}] {tf.sch 0} {{} {} {0 0 0} 1} 0 {} {}]]
+  set K5 [road k5 upd none 0 {} empty]
+  check "K5-2398 A CONTROL, A SAVED SHEET: `Upd` AFTER A BLOCK'S LINE WAS CHANGED TO ANOTHER SCHEMATIC, THEN THE SAME LINE EMPTIED AND `Upd` AGAIN: the instance names no schematic of its own any more, the line reads the symbol's schematic, the sheet's file no longer names the other schematic, saved once ({status; {the line as emptied; as it reads after; the schematic the instance names; on the disk: {the letters in sa.sym; the other schematic in sd.sym; in tf.sch}; times anything was saved by the second press; the Hierarchy window stands}})" \
+    [list [lindex $K5 0] [lrange [line_of $K5 emptied] 1 end]] [list 0 [list {} $LINE {} {0 0 0} 1 1]]
+  set ALL [list e1 $E1 e2 $E2 e3 $E3 e4 $E4 l1 $L1 l2 $L2 l3 $L3 u1 $U1 u2 $U2 u3 $U3 t1 $T1 t2 $T2 t3 $T3 c1 $C1 c2 $C2 c3 $C3 k1 $K1 k2 $K2 k3 $K3 k4 $K4 k5 $K5]
   if {[lindex [line_of $E1 real] 1] ne {1}} { puts "note: this display takes no real clicks and keys (tests/headless/real_keys.py): the buttons were pressed and the letters offered by Tk's own events" }
   foreach {tag r} $ALL {
     if {[llength [lindex [line_of $r real] 2]]} { puts "note: $tag: [lindex [line_of $r real] 2] (made by Tk's own events there)" }

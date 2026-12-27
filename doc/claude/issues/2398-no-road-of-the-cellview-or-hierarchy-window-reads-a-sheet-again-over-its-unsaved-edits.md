@@ -22,6 +22,8 @@ folder. The unsaved edit is one wire more on the sheet.
 | Cellview window, a block's line changed to another schematic, `Update` | the wire; autosave off, and on | the symbol's file is written (it names the other schematic), and **the wire is gone**; the mark 0 under `*`; `u` does not bring it back |
 | Hierarchy window, a block's line changed to another schematic, `Upd` | the wire; autosave off, and on | the sheet is read again from its file, the instance is changed and **the sheet's file is saved without the wire**; the mark 0; `u` does not bring it back; with the autosave on the autosave file is gone too |
 | the same | the window one level down on a saved sheet, the sheet above with an unsaved wire, autosave on | the sheet in the window becomes the window's top sheet: the sheet above is left, its wire only in its autosave file |
+| `traversal 0` typed (a row for every device, not only for the blocks) | a sheet with two devices that are no blocks and an unsaved wire, drawn before, autosave on | no button is pressed: while the window is made the sheet is read again from its file and saved, once for each such device, and **the wire is gone**; the mark 0; `u` does not bring it back |
+| the same | the sheet saved | the sheet's file is saved once for each such device: the same bytes, a new time stamp (the older issue 0610, open since August) |
 
 Nothing is said on any of them.
 
@@ -33,6 +35,12 @@ change it, `xschem save fast`, and `xschem load` of the sheet again. The loads a
 script's: nothing is asked. The Hierarchy window's two loads also set the level to 0. No
 other proc of `src/` has this shape.
 
+`traversal_setlabels` is also called for every row WHILE THE WINDOW IS MADE (the walk makes
+a row and calls it). It took its write branch whenever the row's line differed from the
+device's schematic; a device that is no block has an empty line and a schematic name of its
+own, so with `traversal 0` every such device took the branch: the sheet loaded, an empty
+`schematic=` set, the sheet saved, the sheet loaded again (issue 0610).
+
 ## What it does now (`src/xschem.tcl`: `sheet_unsaved_edits`, `sheets_above_unsaved`, `unsaved_sheet_say`, `cellview_editor_reads`, `cellview_edit_item`, `cellview_setlabels`, `cellview`, `traversal_setlabels`, `hier_traversal`)
 
 Each of the three roads asks first whether the sheet in the window has unsaved edits: the
@@ -41,8 +49,11 @@ nothing is loaded, changed or written, and one sentence names the cure.
 
 - **The Cellview window's `Sch`** on such a sheet opens the editor FOR READING ONLY (the
   editor of issue 2383: no OK, `Close`, a text that takes no typing), and the sentence in
-  it reads: `Read only: the sheet tf.sch has unsaved edits; save it, then press Sch again
-  to change this text.`
+  it reads: `Read only: the sheet tf.sch has unsaved edits. Close this window, save the
+  sheet, then press Sch again to change this text.` Close is named first because the
+  sheet's window takes no key while an editor stands (the editor holds the window's busy
+  mark, as it always did): with the editor in view the sheet cannot be saved (row C1 tries
+  it first: a click on the sheet and Ctrl-s under the standing editor save nothing).
 - The sheet is asked again when the editor's OK comes back with an edit, because the
   editor holds no grab and the sheet can get an edit while it stands. Then nothing is
   saved: `NOT saved: the sheet tf.sch got unsaved edits while the editor was open, and the
@@ -57,6 +68,19 @@ nothing is loaded, changed or written, and one sentence names the cure.
   edits (the engine's list `xschem get unsaved_levels`): `NOT changed: a sheet above tf.sch
   has unsaved edits, and Upd leaves the sheets above; go up and save, then press Upd again
   (the line of x4 is left as typed).`
+- **A line is applied only by a press of `Upd`, never while the window is made**
+  (`traversal_setlabels` is told by the button that it was pressed): `traversal 0` on a
+  sheet with devices that are no blocks writes no file, reads no sheet again and puts up
+  no box, on a saved sheet and on an unsaved one (rows T1, T2), also where such a device
+  carries a `schematic` of its own (row T3: the walk took it away). Between the commit of
+  this issue and this change, `traversal 0` on an unsaved sheet put up one box for every
+  such device, about a line nobody typed; the wire was kept.
+- **A press of `Upd` with an EMPTY line applies nothing where the instance names no
+  schematic of its own** (the guard issue 0610 named; row K4: the sheet's file was saved
+  there, with the same bytes). **Where the instance names one, the emptied line takes the
+  name away**, as before: the instance is back on the symbol's schematic (row K5, the same
+  on the code before). The guard by its letter, no empty line ever applied, would have
+  made that press do nothing with no word.
 
 **Where the sentences stand.** The editor's sentence is in the editor, above the text. The
 other four are a box over the window whose button was pressed (the Cellview window, the
@@ -80,8 +104,16 @@ as small; it is not built.
 - **The text typed in the editor is not kept** when the sheet got an edit while the editor
   stood (row E3). The sentence says so.
 - **A sheet above with unsaved edits and the two Cellview roads.** They keep the level
-  (`-noundoreset`; row E4: the window stays one level down). With an unsaved sheet above
-  them they were not driven.
+  (`-noundoreset`; row E4: the window stays one level down), so they do not ask about the
+  sheets above. Measured once with a probe (no row): with the stock keys,
+  the sheet above with an unsaved wire, `Update` one level down with a changed line: no
+  box (the sheet in the window is saved), the symbol's file written, the window stays one
+  level down, and the way up shows the sheet above with its wire and its mark. Nothing of
+  the sheet above is lost. Where a block one level down is READ-ONLY (a setting; also a
+  sheet opened read-only), both roads end in Tk's error box of the save (`schematic is
+  read-only`) and leave the window showing the symbol under the sheet's title; nothing is
+  written and nothing of the sheet above is lost. That is older than this issue, the same
+  before and after it, and not changed here.
 - **The Hierarchy window's `Upd` one or more levels down with every sheet saved** still
   makes the sheet in the window the top sheet, as before: the place in the hierarchy is
   left, no edit is.
@@ -91,8 +123,20 @@ as small; it is not built.
   sentence comes in Tk's error box; the wire is kept and nothing is written (measured
   once, by a probe; no row). Not changed.
 - **Another tab or a second window in front** when the button is pressed: the mark asked is
-  the one of the window the engine then works in, which is also the one the loads would
-  go to. Not driven.
+  the one of the window the engine then works in, which is also the one the loads go to.
+  Measured once with a probe and two tabs (no row): the tab in front saved
+  and the first tab unsaved: `Sch` has its OK, the symbol is written, the loads go to the
+  tab in front, and the first tab keeps its wire and its mark; the tab in front unsaved:
+  the editor for reading and the box name that tab's sheet. The Hierarchy window's `Upd`
+  pressed with ANOTHER saved tab in front writes the file of the sheet the window was made
+  from (read from its file, the instance changed, saved) also when the first tab holds
+  that sheet with unsaved edits: the first tab keeps its edit in its window and its mark,
+  and its own Save then asks before it writes over the changed file. No edit is lost.
+- **`traversal 0` on a bench with many devices** makes a row for each, as before; no row
+  applies anything while the window is made (above).
+- **`Upd` pressed in the row of a device that is no block** and carries a `schematic` of
+  its own, its line empty as the window made it: the name is taken away, as before (a
+  press, and the window shows no line for such a device). By the code, not driven.
 - **Where no display is** the two windows cannot be made, as before (row N1).
 
 ## Open (the user's to decide)
@@ -114,10 +158,18 @@ on a sheet with an unsaved wire (the wire drawn when the window stood; before it
 autosave on; while the editor stands; one level down): the editor as it stands and its
 sentence in view, or the box and its sentence; the wire, the unsaved mark and the title
 after it; `u`; the files; the saves. L: `Update` with a changed line, autosave off and on.
-U: `Upd` with a changed line, autosave off and on, and one level down under an unsaved
-sheet (the way up then shows that sheet with its wire). C: the cure each sentence names,
-followed by hand: the sheet saved by Ctrl-s, the button again: the change is in its file
-and the wire is in the window and in the sheet's file. K: the three roads on a saved
+L3: `Update` with the lines of TWO blocks changed: one box, both lines as typed, nothing
+written. U: `Upd` with a changed line, autosave off and on, and one level down under an
+unsaved sheet (the way up then shows that sheet with its wire). C: the cure each sentence
+names, followed by hand: for the editor's sentence its first step first (with the editor
+standing a click on the sheet and Ctrl-s save nothing; then Close), the sheet saved by
+Ctrl-s, the button again: the change is in its file and the wire is in the window and in
+the sheet's file. T: `traversal 0` typed on a sheet with two devices that are no blocks,
+unsaved (no box, a row for each, the wire there, nothing written) and saved (nothing
+saved, the file's time stamp as it was), and on a sheet whose device that is no block
+carries a schematic of its own (it keeps it). K4, K5: `Upd` after a block's line was
+emptied: nothing where the instance names no schematic of its own; the name taken away
+where it names one. K: the three roads on a saved
 sheet, as before. On every arm: where no display is the two windows raise as before, and
 the question the roads ask answers as the engine's mark does; nothing is left behind; the
 test home and the pointer as the suite found them.

@@ -7,6 +7,7 @@ Three issues, one commit each. Procs changed or added, by full name:
   `inutile_say` (new).
 - issue 2383: in the second part of this file.
 - issue 2398 (a third commit): in the third part of this file.
+- a fourth commit for the three issues, after a second reading: in the fourth part.
 
 # Part 1: issue 2382
 
@@ -482,3 +483,176 @@ Not run: the whole regression (it is run after the join).
 `Upd` of the Hierarchy window one level down is refused when a sheet above has unsaved
 edits. The Cellview window's `Sch` says a sentence when the sheet was edited while its
 editor stood.
+
+# Part 4: a fourth commit for the three issues, after a second reading
+
+A second reading of the three commits found no edit lost and no file written that the code
+before did not write on a saved sheet. It found two faults of the middle kind and two small
+ones, none in issue 2382's commit; and the four choices that issue 2382 had left open were
+decided. Each finding was measured again before anything was changed. Procs changed, by
+full name (`src/xschem.tcl`): `traversal_setlabels` (one condition, one word more that
+the button `Upd` of `hier_traversal` gives), `cellview_editor_reads`
+and `traversal_editor_reads` (words), `inutile_line` (a Cancel, the key Escape),
+`inutile_named` (the question left with no answer; a name with no folder; one question
+before another file is written over).
+
+## What a designer saw before this commit
+
+| what | on the landed code `5c4b0a0c4` | on the third commit `5a51ec8d2` |
+|---|---|---|
+| `traversal 0` typed on a SAVED sheet with two devices that are no blocks (issue 0610, open since August) | no box; the sheet's file saved twice, once for each such device: the same bytes, a new time stamp | the same |
+| the same, a wire drawn before and not saved, the autosave on | no box; **the wire is gone** (`u` does not bring it back), the mark 0, the file saved twice | **two boxes**, one for each such device, about a line nobody typed (`NOT changed: the sheet tp.sch has unsaved edits; save it, then press Upd again (the line of R1 is left as typed).`); the wire kept, nothing written |
+| the Cellview window's `Sch` on an unsaved sheet; the editor says `save it, then press Sch again`; a click on the sheet and Ctrl-s with the editor in view | (no such editor) | nothing is saved and nothing is said: the sheet's window takes no key while the editor stands |
+| the Hierarchy window's `Sch` of a block whose instance carries the text; the editor says `on the sheet tc.sch select the instance x7 and press q`; done with the editor in view | (no such sentence) | nothing is selected, no form comes |
+| the stimuli editor's `Save`, another name typed, the question closed by its corner | the first file written | the window's file written (the question has no Cancel) |
+| `Save`, the name of another file that is there | the first file written | that file written over, unasked |
+| `Save`, a bare name | the first file written | a file of that name in the folder xschem works in |
+
+## What changed
+
+- **A line is applied only by a press of `Upd`, never while the window is made**
+  (`traversal_setlabels`), and a press with an empty line applies nothing where the
+  instance names no schematic of its own (the guard issue 0610 named). `traversal 0`
+  writes no file and puts up no box, on a saved sheet and on an unsaved one. Issue 0610's
+  file has one line that says so.
+- **What the guard by its letter would have taken away, measured first.** "No write for a
+  row whose line is empty" was put in and two rows run on the landed code: a block's line
+  emptied and `Upd`, where the instance names a schematic of its own, takes that name away
+  there (the instance is back on the symbol's schematic); with the guard by its letter the
+  press did nothing and said nothing. So the guard asks for the press, and an empty line
+  still takes away a name that is there (row K5, a control: the same before and after).
+- **The two sentences name their first step.** `Read only: the sheet <name> has unsaved
+  edits. Close this window, save the sheet, then press Sch again to change this text.` and,
+  for an instance's text, `... To change the text: Close this window first; then on the
+  sheet <name> select the instance <x> and press q (Properties > Edit); ...`. The symbol's
+  sentence is as it was: `Sym` opens a tab of its own, which takes keys while the editor
+  stands (measured by the second reading with a probe; no row drives it that way).
+- **The stimuli editor's question has a Cancel**; Cancel, the key Escape and the corner
+  write nothing and say nothing.
+- **One question before another file that is there is written over**, in the file chooser's
+  words, a box over the stimuli window: `Warning: file <the name> already exists.
+  Overwrite?` Its Cancel writes nothing.
+- **A bare name goes beside the window's file.**
+- The box of a failed `Save` or `Reload` is as it was.
+
+## Rows and sentences that held the opposite
+
+- Issue 2382's suite: **S5** and **S14** (the question closed by its corner) held "the file
+  the window stands for is written"; **S6** held "written, with no question"; **S10** held
+  "made in the folder xschem works in"; **S11** follows S10's file. All turned.
+- Issue 2398's suite: **E1, E2, E4** hold the editor's sentence word for word; **C1**
+  followed the cure with the editor closed first. Issue 2383's suite: **H2, H9** hold the
+  instance's sentence word for word. All follow the new words.
+- The answers of three quiz questions and the proof of one quoted the old words.
+
+## Rows
+
+"On the third commit" is the suite as it is committed now, run on the source of
+`5a51ec8d2` before the product was changed, display arm.
+
+| suite, row | what | on the third commit |
+|---|---|---|
+| 2398, T1 | `traversal 0` on a sheet with an unsaved wire and two devices that are no blocks: no box, a row for each, the wire there, `u` takes it back, nothing written | RED (two boxes); on the landed code RED (the wire gone) |
+| 2398, T2 | `traversal 0` on a saved sheet: nothing saved, the file's time stamp as it was | RED (saved twice); the same on the landed code |
+| 2398, T3 | `traversal 0` on a saved sheet whose device that is no block carries a schematic of its own: nothing saved, the device keeps it | RED (taken away, the sheet saved); the same on the landed code |
+| 2398, K4 | `Upd` after the line of a block whose instance names no schematic of its own was emptied: nothing applied, nothing written | RED (the sheet's file saved, the same bytes); the same on the landed code |
+| 2398, K5 | a control: a block's line changed to another schematic, `Upd`; the line emptied, `Upd`: the instance's own schematic is taken away, saved once | green; green on the landed code |
+| 2398, L3 | `Update` with the lines of two blocks changed on an unsaved sheet: one box, both lines as typed, nothing written | green (the row was missing, the code was right) |
+| 2398, C1 | the editor's sentence followed from where it is read: under the standing editor a click on the sheet and Ctrl-s save nothing (a control); Close; Ctrl-s; `Sch` again; the edit is taken | green as a road; E1, E2, E4 RED for the words |
+| 2383, R3 | the instance's sentence followed with the editor standing first: nothing selected, no form; after Close the form comes and the edit is in the instance | green as a road; H2, H9 RED for the words |
+| 2382, S5, S14, S15, S16 | the question left by its corner, by its corner after the slot was written, by Cancel, by Escape: nothing written, nothing said, the title as it was | RED |
+| 2382, S6, S17 | the name of another file that is there: one question; OK writes it; Cancel writes nothing and leaves it byte for byte | RED |
+| 2382, S10, S11 | a bare name: beside the window's file; the title names it | RED |
+| 2382, L5, L6, L7 | `Reload`: the question left by Cancel, by its corner (nothing read, what was typed stays); a bare name read beside the window's file | RED |
+
+The three suites as committed now, on the display arm (26 December 2026): on the third
+commit `5a51ec8d2` issue 2382's 11 failed and 21 passed (red S5 S14 S15 S16 S6 S17 S10
+S11 L5 L6 L7), issue 2383's 2 failed and 17 passed (H2 H9), issue 2398's 7 failed and 17
+passed (E1 E2 E4 T1 T2 T3 K4; its whole source put back under the suite). Through the
+launcher of the landed code `5c4b0a0c4`: 25 failed and 7 passed, 10 failed and 9 passed,
+18 failed and 6 passed; with no display 0, 1 and 1 failed (N1 of the two later suites).
+
+## Faults put in, each seen red
+
+Each put into `src/xschem.tcl` alone, that issue's suite run on the display arm, the cured
+file put back and compared.
+
+| fault | rows red |
+|---|---|
+| g1: the making of the Hierarchy window applies a line again (the press is not asked for) | 2398: T3 |
+| g2: an empty line is applied also where the instance names no schematic of its own | 2398: K4 |
+| g3: the condition of the landed code | 2398: T1 T2 T3 K4 |
+| g4: an empty line never applies (the guard by its letter) | 2398: K5 |
+| g5: the button `Upd` does not say that it was pressed | 2398: U1 U2 U3 C3 K3 K5 |
+| mS, the second reading's own: `Update` on an unsaved sheet refuses only the first changed line | 2398: L3 |
+| w1: issue 2398's sentence does not name Close | 2398: E1 E2 E4 |
+| w2: issue 2383's sentence for an instance does not name Close | 2383: H2 H9 |
+| c1: a question left with no answer is taken as the name it showed | 2382: S5 S14 S15 S16 L5 L6 |
+| c1b: the question has no Cancel | 2382: S15 L5 |
+| c1c: the question takes no Escape | 2382: S16 |
+| c2: no question before another file that is there is written over | 2382: S6 S17 |
+| c2b: the overwrite question's Cancel writes all the same | 2382: S17 |
+| c2c: the overwrite question comes for the window's own file too | 2382: S1 S2 S3 S3b S4 S5 S14 S15 S16 S6 S17 S7 S8 S9 S10 |
+| c3: a bare name is taken in the folder xschem works in | 2382: S10 S11 L7 |
+
+## The suites near the change, on three arms
+
+Each alone through `tests/headless/run_suites.sh`, a private display at 1920x1080 under
+Openbox, checks passed (26 December 2026):
+
+| suite | no display | display | `--logdir` |
+|---|---|---|---|
+| `test_stimuli_save_named_file_2382` | 3 | 32 | 32 |
+| `test_hierarchy_editor_reads_only_2383` | 4 | 19 | 19 |
+| `test_no_reload_over_unsaved_edits_2398` | 3 | 24 | 24 |
+| `test_form_opened_again_2368` | 4 | 22 | 22 |
+| `test_form_own_answer_2369` | 4 | 48 | 48 |
+| `test_walk_keeps_unsaved_edit_1936` | 110 | 160 | 160 |
+| `test_traversal_flag_leak` (issue 0600) | skips itself (it needs a display) | 11 | 11 |
+| `test_generator_paren_1604` | 41 | 46 | 46 |
+| `test_level_file_of_another_session_1999` | 58 | 89 | 89 |
+| `test_working_folder_put_back_2160` | 14 | 18 | 18 |
+| `test_own_deselect_line_2278` (it types `traversal 0 0`) | 9 | 9 | 38 |
+| `test_op_save_walk_keeps_mode_1926` | 48 | 78 | 78 |
+| `test_cellview_resolve`, `test_save_as_cellview`, `test_actionlog_suppress_gate` | pass | pass | pass |
+
+All green. The three suites of the item also at 1366x768 on the display arm (32, 19, 24),
+the two later ones there on the arm with a session log too (19, 24): the sentences and
+the boxes are whole on that screen. Their `skip:` lines: one each, on the arm with no
+display. The suites of the stimuli editor, of issues 2368 and 2369 and of the Cellview
+window were run before the condition in `traversal_setlabels` got its last form; that
+change is in `traversal_setlabels` and in the command of the button `Upd` only, and every
+suite that makes the Hierarchy window was run again after it.
+
+Without a display, green: `test_startup_quiz` (869), `test_selflog_grep_guard`,
+`test_home_isolation`, `test_issue_stamp`, `test_registered_banner_1626`,
+`test_no_untitled_litter`. `test_startup_quiz` was red once on the way (the answer of the
+stimuli question was longer than its budget) and the answer was shortened.
+
+Not run: the whole regression (it is run after the join).
+
+## Quiz
+
+No new question. `stimuli-save-writes-the-named-file` (its answer names the Cancel, the
+question before another file is written over and the bare name; three proofs more),
+`hierarchy-editor-reads-only` (Close first for an instance's text; one proof more),
+`cellview-sch-on-an-unsaved-sheet-reads-only` (close the editor, save, `Sch` again; its
+proof quotes the new words).
+
+## Decisions that are the user's
+
+1. An emptied line of a block whose instance names a schematic of its own still takes that
+   name away on `Upd` (as before). The other way, the guard by its letter: an empty line
+   never applies, and that press does nothing.
+2. `Reload`'s question left by Cancel, by Escape or by its corner reads nothing (built: the
+   question is one for `Save` and `Reload`, and a Cancel that read the file again would
+   drop what was typed). The other way: its corner reads the window's file again, as before.
+3. A bare name is taken beside the window's file by `Reload` too, and so is every name
+   that is not a whole path (`sub/x.stimuli`), not only a name with no folder at all.
+4. OK is the button the overwrite question comes up on, as in the file chooser's.
+
+## What nobody asked for and a designer can notice
+
+The stimuli editor's question has two buttons now. `Reload` with the question closed by
+its corner no longer reads the file again. `traversal 0` on a large bench comes up without
+writing the sheet's file for every device.

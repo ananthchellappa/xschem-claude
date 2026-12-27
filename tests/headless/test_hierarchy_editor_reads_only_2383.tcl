@@ -20,6 +20,7 @@
 ##    sheet; the editor asked for another text while it stands; the window dragged short;
 ##    `Copy to clipboard`; a block that carries both texts; a block one level down
 ## R  the roads the sentences name, followed by hand: the symbol's own form, the instance's
+##    (also with the editor standing first: the sheet takes no key under it; then Close)
 ## C  (controls) the Cellview window's editor and the editor of a typed line take an edit
 ## N  (every arm) where no display is the editor cannot be made, as before, also when it is
 ##    asked for reading only; (a control) which text the netlist holds of a block that
@@ -348,7 +349,7 @@ check "N2-2383 A CONTROL: THE NETLIST OF A BLOCK WHOSE SYMBOL AND WHOSE INSTANCE
   [list [lindex $r 0] [lrange [line_of $r netlist] 1 end]] [list 0 {0 0 1 0}]
 
 set SYMSAYS {Read only: this window saves no edit. To change the text: Sym in the block's row, then q (Properties > Edit) in the symbol's window with nothing selected; change spice_sym_def there and save the symbol.}
-set INSTSAYS {Read only: this window saves no edit. To change the text: on the sheet tc.sch select the instance x7 and press q (Properties > Edit); change spice_sym_def there and save the sheet.}
+set INSTSAYS {Read only: this window saves no edit. To change the text: Close this window first; then on the sheet tc.sch select the instance x7 and press q (Properties > Edit); change spice_sym_def there and save the sheet.}
 
 if {!$GUI} {
   puts "skip: H-2383, R-2383 and C-2383 need a display (the editor is a window, its buttons are pressed and letters are typed into it): run tests/headless/run_suites.sh test_hierarchy_editor_reads_only_2383"
@@ -493,7 +494,7 @@ proc form_line {name} {
   }
   return {}
 }
-if {$::how eq {instance}} { xschem load [file join $::fx tc.sch] }
+if {$::how in {instance standing}} { xschem load [file join $::fx tc.sch] }
 xschem zoom_full ; update
 set ::stage 0 ; set ::o {} ; set ::fin 0
 set steps {}
@@ -524,7 +525,21 @@ if {$::how eq {symbol}} {
   }
   lappend steps {$::stage == 3 && ([regexp XYZ [rbin [file join $::fx sa.sym]]] || [asked sv 30])} { lappend ::o [regexp {\.endsXYZ"} [rbin [file join $::fx sa.sym]]] [xschem get modified] ; set ::fin 1 }
 } else {
-  lappend steps {1} {
+  if {$::how eq {standing}} {
+    # THE EDITOR STANDING FIRST: the Hierarchy window's `Sch` of the block, and under the
+    # editor that comes a click on the instance and the key q (the sheet's window is busy
+    # under the editor: nothing is selected and no form comes); then its Close
+    lappend steps {1} { ciw_type traversal }
+    lappend steps {[winfo exists .trav] && [row_button .trav sc Sch] ne {} && [winfo ismapped [row_button .trav sc Sch]]} { wm geometry .trav +10+600 ; update ; press [row_button .trav sc Sch] }
+    lappend steps {[winfo exists .editdata.buttons.cancel] && [winfo ismapped .editdata.buttons.cancel]} {
+      wm geometry .editdata +[expr {max(0, min(830, [winfo screenwidth .] - [winfo width .editdata] - 30))}]+20 ; update
+      sheet_click 300 -10 ; lappend ::o [xschem get lastsel]
+      if {$::REAL} { rk k:q w:400 } ; update
+      lappend ::o [winfo exists .dialog]
+      press .editdata.buttons.cancel ; set ::stage 0.5
+    }
+  }
+  lappend steps [expr {$::how eq {standing} ? {$::stage == 0.5 && ![winfo exists .editdata] && $::ed_open == 0 && [xschem get semaphore] == 0} : {1}}] {
     sheet_click 300 -10 ; lappend ::o [xschem get lastsel]
     set ::stage 1 ; if {$::REAL} { rk k:q w:300 } else { after 0 {xschem edit_prop} } ; update
   }
@@ -553,6 +568,9 @@ seq $steps
   set R1 [child r1 gui [string map [list @HOW@ symbol] $rbody]]
   check "R1-2383 THE ROAD THE SYMBOL'S SENTENCE NAMES, FOLLOWED BY HAND (`Sym` in the block's row; a click on an empty place of the symbol's sheet and the key q; letters typed into the form's `spice_sym_def`; OK; Ctrl-s): the form comes and holds the text, the edit is in the symbol after OK and in its file after the save ({status; {{objects selected after the click; the form's title; it holds spice_sym_def; the letters are in the form; in the symbol after OK; the unsaved mark then; the file holds them before the save; the file holds them after Ctrl-s; the unsaved mark then}; what the steps met}})" \
     [list [lindex $R1 0] [lrange [line_of $R1 road] 1 end]] [list 0 [list {0 {Text input} 1 1 1 1 0 1 0} {}]]
+  set R3 [child r3 gui [string map [list @HOW@ standing] $rbody]]
+  check "R3-2383 THE INSTANCE'S SENTENCE FOLLOWED WITH THE EDITOR STANDING FIRST (the Hierarchy window's `Sch` of the block; under the editor a click on the instance and the key q: nothing is selected and no form comes, the sheet's window is busy, a control; then Close, the first step the sentence names; the click and q again): the form comes with the line `spice_sym_def`, and the edit is in the instance ({status; {{objects selected and a form there, with the editor standing; objects selected after Close and the click; the form's title; its line holds the text; the letters are in the line; in the instance after OK; the unsaved mark; the files that differ on the disk}; what the steps met}})" \
+    [list [lindex $R3 0] [lrange [line_of $R3 road] 1 end]] [list 0 [list {0 0 1 {Edit Properties} 1 1 1 1 {}} {}]]
   set R2 [child r2 gui [string map [list @HOW@ instance] $rbody]]
   check "R2-2383 THE ROAD THE INSTANCE'S SENTENCE NAMES, FOLLOWED BY HAND (a click on the instance and the key q; letters typed at the end of the form's line `spice_sym_def`; OK): the form comes with that line, and the edit is in the instance and marks the sheet unsaved; no file is written ({status; {{objects selected after the click; the form's title; its line holds the text; the letters are in the line; in the instance after OK; the unsaved mark; the files that differ on the disk}; what the steps met}})" \
     [list [lindex $R2 0] [lrange [line_of $R2 road] 1 end]] [list 0 [list {1 {Edit Properties} 1 1 1 1 {}} {}]]
@@ -596,7 +614,7 @@ seq $steps
     [list 0 [list [list {Edit data} 1 Cancel normal {}] 1 0 0 {} {}]]
 
   if {[lindex [line_of $H1 real] 1] ne {1}} { puts "note: this display takes no real clicks and keys (tests/headless/real_keys.py): the buttons were pressed and the letters offered by Tk's own events" }
-  foreach {tag r} [list h1 $H1 h2 $H2 h3 $H3 h4 $H4 h5 $H5 h6 $H6 h8 $H8 h9 $H9 r1 $R1 r2 $R2 c1 $C1 c2 $C2] {
+  foreach {tag r} [list h1 $H1 h2 $H2 h3 $H3 h4 $H4 h5 $H5 h6 $H6 h8 $H8 h9 $H9 r1 $R1 r2 $R2 r3 $R3 c1 $C1 c2 $C2] {
     if {[llength [lindex [line_of $r real] 2]]} { puts "note: $tag: [lindex [line_of $r real] 2] (made by Tk's own events there)" }
   }
 } err]} {

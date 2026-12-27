@@ -2,6 +2,7 @@
 
 STATUS: **OPEN — found by reading, 2026-08-22**, while designing the 0600 fix.
 Not measured end to end. Related: 0600 (same proc family).
+CURED on 2026-12-26 with issue 2398 (`doc/claude/issues/2398-*.md`): measured end to end there; `traversal_setlabels` takes its write branch only when `Upd` was pressed, and not for an empty line of an instance that names no schematic of its own (rows T1 to T3, K4, K5 of `tests/headless/test_no_reload_over_unsaved_edits_2398.tcl`).
 
 ---
 

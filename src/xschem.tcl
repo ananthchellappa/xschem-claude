@@ -45,16 +45,21 @@ proc inutile_line {txtlabel} {
      set ::inutile_line_answer $tctx::retval
      destroy .inutile_line
    }
+   ## issue 2382: a way out that gives no answer (the caller then writes and reads nothing)
+   button .inutile_line.b2 -text "Cancel" -takefocus 0 -command {destroy .inutile_line}
+   bind .inutile_line <Escape> {destroy .inutile_line}
    pack .inutile_line.l1 -side top -fill x
    pack .inutile_line.e1  -side top -fill both -expand yes
-   pack .inutile_line.b1 -side top -fill x
+   pack .inutile_line.b1 .inutile_line.b2 -side left -fill x -expand yes
    grab set .inutile_line
    focus .inutile_line.e1
    tkwait window .inutile_line
-   ## Issue 2382: THE QUESTION ANSWERS WITH WHAT ITS OWN BUTTON OR KEY GAVE, and left by its
-   ## corner with the name it showed. Since that issue the answer names the file that is
-   ## written, and the slot the question shows its name from (tctx::retval) is one that other
-   ## forms write: whatever one of them left there while the question stood is not a name.
+   ## Issue 2382: THE QUESTION ANSWERS WITH WHAT ITS OWN BUTTON OR KEY GAVE. Left by Cancel,
+   ## by Escape or by its corner it gave no answer (::inutile_line_answer is not there; the
+   ## Save and the Reload of the stimuli window then do nothing) and returns the name it
+   ## showed. Since that issue the answer names the file that is written, and the slot the
+   ## question shows its name from (tctx::retval) is one that other forms write: whatever
+   ## one of them left there while the question stood is not a name.
    if {![info exists ::inutile_line_answer]} { return $shown_ }
    return $::inutile_line_answer
 }
@@ -162,8 +167,11 @@ proc inutile_translate {f} {
 ## next question shows it, and `Translate` writes and translates it. A name that cannot be
 ## written (or read) changes nothing and says one sentence, in a box over the stimuli window
 ## (where the designer looks: the window has no line of its own, and the tool's own word
-## for a missing name is a box) and in the Command window. The question left by its corner
-## answers the name it showed, as before.
+## for a missing name is a box) and in the Command window. The question has a Cancel: left
+## by it, by Escape or by its corner nothing is written, read or said. A name that is not a
+## whole path is taken beside the file the window stands for (the question shows that
+## file's whole path). Before a Save writes over a file that is there and is not the
+## window's own it asks once, in the file chooser's words.
 proc inutile_stands_for {f} {
   set ::inutile_file $f
   catch {wm title .inutile "[file tail $f] - (IN)UTILE (Stefan Schippers, sschippe) - $f"}
@@ -177,6 +185,9 @@ proc inutile_say {msg} {
 proc inutile_named {what} {
   set tctx::retval $::inutile_file
   set f [inutile_line {Filename}]
+  # the question left by Cancel, by Escape or by its corner: nothing is written or read,
+  # nothing is said, the window, its title and its text are as they were
+  if {![info exists ::inutile_line_answer]} { return }
   set did [expr {$what eq {save} ? {saved} : {loaded}}] ; set press [expr {$what eq {save} ? {Save} : {Reload}}]
   if {![winfo exists .inutile.text]} {
     set gone [expr {$what eq {save} ? {, and its text went with it. Nothing was written.} : {.}}]
@@ -187,6 +198,16 @@ proc inutile_named {what} {
   if {$f eq {}} {
     inutile_say "NOT $did: no file name was given. [string toupper $still 0 0]. Press $press again and give a name."
     return
+  }
+  # a name with no folder (any name that is not a whole path) is read beside the file the
+  # window stands for, which is the folder the question's own line shows
+  if {[file pathtype $f] eq {relative}} { set f [file join [file dirname $::inutile_file] $f] }
+  # ONE QUESTION BEFORE ANOTHER FILE THAT IS THERE IS WRITTEN OVER (the words of the file
+  # chooser's own question). Cancel writes nothing; the window stands for its file.
+  if {$what eq {save} && [file exists $f] && [file normalize $f] ne [file normalize $::inutile_file]} {
+    set over_ cancel
+    catch {set over_ [tk_messageBox -parent .inutile -type okcancel -icon warning -message "Warning: file $f already exists. Overwrite?"]}
+    if {$over_ ne {ok}} { return }
   }
   if {$what eq {save}} { set rc [catch {inutile_write_data .inutile.text $f} err] } else { set rc [catch {inutile_read_data .inutile.text $f} err] }
   if {$rc} {
@@ -5406,9 +5427,10 @@ proc unsaved_sheet_say {over msg} {
   catch {tk_messageBox -parent $over -type ok -icon warning -message $msg}
 }
 ## the sentence of the editor that the Cellview window's `Sch` opens for reading on a sheet
-## with unsaved edits
+## with unsaved edits. Its first step is to close the editor: while the editor stands the
+## sheet's window is busy and takes no key, so the sheet cannot be saved under it.
 proc cellview_editor_reads {sheet} {
-  return "Read only: the sheet [file tail $sheet] has unsaved edits; save it, then press Sch again to change this text."
+  return "Read only: the sheet [file tail $sheet] has unsaved edits. Close this window, save the sheet, then press Sch again to change this text."
 }
 
 proc cellview_setlabels {w symbol derived_symbol} {
@@ -5691,7 +5713,7 @@ proc cellview { {derived_symbols {}} {upd 0}} {
 
 ############ traversal
 proc traversal_setlabels {w parent_sch instname inst_sch sym_sch default_sch
-                          inst_spice_sym_def sym_spice_sym_def} {
+                          inst_spice_sym_def sym_spice_sym_def {pressed 0}} {
   global traversal dark_gui_colorscheme netlist_type
   set sf .trav.center.f.scrl
 
@@ -5700,7 +5722,16 @@ proc traversal_setlabels {w parent_sch instname inst_sch sym_sch default_sch
   # update schematic
   if {$parent_sch ne {} && $sym_spice_sym_def eq {} &&  $inst_spice_sym_def eq {} } {
     set current [xschem get current_name]
-    if { $inst_sch ne [$w get] } {
+    # issue 0610: THE LINE IS APPLIED ONLY BY A PRESS OF `Upd` (`pressed`), and an EMPTY line
+    # applies nothing where the instance names no schematic of its own. The walk calls this
+    # proc for every row while the window is made, to colour the row. `traversal 0` makes a
+    # row for every device; the line of a device that is no block is empty, and each such
+    # device took the branch below while the window was made: the parent sheet was loaded
+    # from its file, an empty schematic set for the device, the sheet saved and read again
+    # (a browse that wrote the sheet's file and dropped the sheet's unsaved edits; since
+    # issue 2398 one box for each such device). An emptied line of an instance that names
+    # a schematic of its own takes that name away, as before.
+    if { $pressed && $inst_sch ne [$w get] && ([$w get] ne {} || $inst_sch ne $sym_sch) } {
       # issue 2398: applying the line loads the parent sheet from its file, saves it and
       # reads the window's sheet again from its file. On a sheet with unsaved edits nothing
       # is changed or written, the line is left as typed, and the answer 0 tells the `Upd`
@@ -6092,7 +6123,7 @@ proc traversal_editor_reads {kind {name {}} {sheet {}}} {
   if {$kind eq {symbol}} {
     return "Read only: this window saves no edit. To change the text: Sym in the block's row, then q (Properties > Edit) in the symbol's window with nothing selected; change spice_sym_def there and save the symbol."
   }
-  return "Read only: this window saves no edit. To change the text: on the sheet [file tail $sheet] select the instance $name and press q (Properties > Edit); change spice_sym_def there and save the sheet."
+  return "Read only: this window saves no edit. To change the text: Close this window first; then on the sheet [file tail $sheet] select the instance $name and press q (Properties > Edit); change spice_sym_def there and save the sheet."
 }
 
 # recursive procedure
@@ -6172,7 +6203,7 @@ proc hier_traversal {{level 0} {only_subckts 0} {all_hierarchy 1}} {
     button $sf.f$cnt.upd -text Upd  -padx 4 -borderwidth 1 -pady 0 -font $font \
       -command "
         if {\[traversal_setlabels $sf.f$cnt.s [list $parent_sch] [list $instname] [list $inst_sch] \
-        [list $sym_sch] [list $default_sch] [list $inst_spice_sym_def] [list $sym_spice_sym_def]\]} {
+        [list $sym_sch] [list $default_sch] [list $inst_spice_sym_def] [list $sym_spice_sym_def] 1\]} {
           set traversal(geom) \[winfo geometry .trav\]
           destroy .trav
           traversal $traversal(only_subckts) $traversal(all_hierarchy)

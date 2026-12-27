@@ -11329,11 +11329,14 @@ startup_quiz::add stimuli-save-writes-the-named-file {
        you named, and the file the window was opened with stays as it was.}
   ok  true
   why {Save and Reload take the name you give, and the window then stands for that file: its
-       title names it, the next Save shows it, and Translate writes and translates it. A name
-       that cannot be written changes nothing and says so in a box over the window and in
-       the Command window. Before, the first file was written whatever name was given (issue
-       2382).}
+       title names it and Translate writes it. The question's Cancel, Escape and corner
+       write nothing. A file that is there and is not the window's own is written over
+       only after one more question; a name with no folder goes beside the window's file.
+       Before, the first file was written whatever name was given (issue 2382).}
   proof {[P_proc ::inutile_named]
+         && [P_body ::inutile_named {if {![info exists ::inutile_line_answer]} { return }}]
+         && [P_body ::inutile_named {already exists. Overwrite?}]
+         && [P_body ::inutile_named {[file join [file dirname $::inutile_file] $f]}]
          && [P_body ::inutile_named {inutile_write_data .inutile.text $f}]
          && [P_body ::inutile_named {inutile_stands_for [file normalize $f]}]
          && [P_body ::inutile {-command {inutile_named save}}]
@@ -11349,32 +11352,34 @@ startup_quiz::add hierarchy-editor-reads-only {
   ok  false
   why {That editor is for reading only: its text takes no typing, it has no OK, and one
        sentence above the text names where the text is edited: Sym in the block's row and
-       then q in the symbol's window with nothing selected, or q on the instance for a text
-       the instance carries. Before, an edit confirmed by OK there was dropped with no word
-       (issue 2383).}
+       then q in the symbol's window with nothing selected, or, for a text the instance
+       carries, Close first (the sheet takes no key while the editor stands) and then q on
+       the instance. Before, an edit confirmed by OK there was dropped with no word (issue
+       2383).}
   proof {[P_proc ::traversal_editor_reads]
          && [P_body ::editdata {$window.text configure -state disabled}]
          && [P_body ::editdata {destroy $window.buttons.ok}]
          && [P_body ::hier_traversal {[traversal_editor_reads symbol]}]
-         && [P_body ::traversal_editor_reads {Read only: this window saves no edit.}]}
+         && [P_body ::traversal_editor_reads {Read only: this window saves no edit.}]
+         && [P_body ::traversal_editor_reads {Close this window first; then on the sheet}]}
 }
 
 # issue 2398: no road of the Cellview or the Hierarchy window reads a sheet again over its unsaved edits.
 startup_quiz::add cellview-sch-on-an-unsaved-sheet-reads-only {
   type tf  kind shipped  topic {A form's answer}
   q   {You draw a wire and do not save. In the Cellview window you press Sch on a block that
-       carries its own subcircuit text. The editor that comes has no OK and tells you to save
-       the sheet first.}
+       carries its own subcircuit text. The editor that comes has no OK and tells you to
+       close it and save the sheet first.}
   ok  true
   why {Saving an edit of that text reads the sheet again from its file, and the wire would be
        gone. So on a sheet with unsaved edits the editor is for reading only and names the
-       cure: save the sheet, then press Sch again. Update of the Cellview window and Upd of
-       the Hierarchy window, with a changed line, change nothing there and say the same in a
-       box (issue 2398).}
+       cure: close this window (the sheet takes no key while it stands), save the sheet,
+       then press Sch again. Update of the Cellview window and Upd of the Hierarchy window,
+       with a changed line, change nothing there and say so in a box (issue 2398).}
   proof {[P_proc ::sheet_unsaved_edits]
          && [P_body ::sheet_unsaved_edits {xschem get modified}]
          && [P_body ::cellview_edit_item {[cellview_editor_reads $current]}]
-         && [P_body ::cellview_editor_reads {has unsaved edits; save it, then press Sch again}]
+         && [P_body ::cellview_editor_reads {has unsaved edits. Close this window, save the sheet, then press Sch again}]
          && [P_body ::cellview_setlabels {[sheet_unsaved_edits]}]
          && [P_body ::traversal_setlabels {[sheet_unsaved_edits]}]}
 }

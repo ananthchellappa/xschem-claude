@@ -3326,10 +3326,20 @@ fullscreen <window>` acted on the current window whatever name it was given.
   a real click and then waited, in the same body, for the box to be gone; the box stood
   until the bound and was destroyed by script (the row was green and its note said the box
   had been closed by script). Press, return, and let the NEXT step wait for the box.
-- **A bare name given to a question lands in the folder the program works in.** A second
-  xschem that drives one works in a folder of its own (`cd` before anything else): started
-  by a suite it inherits the folder the suite was started in, and a whole regression's row
-  about litter reads that folder.
+- **A bare name given to a question lands in the folder the program works in** unless the
+  program says otherwise (the stimuli editor now takes it beside the window's file). A
+  second xschem that drives one works in a folder of its own (`cd` before anything else):
+  started by a suite it inherits the folder the suite was started in, and a whole
+  regression's row about litter reads that folder.
+- **A helper that goes another way when the button is not there makes the row green on a
+  window that has no such button.** The step "leave the question by Cancel" closed the
+  question by its corner where it found no Cancel, and "by Escape" where the key did
+  nothing; both wrote nothing, as the row expects. The helper names the way it took, and
+  the row compares that too (`not_taken`): without the button, or without the key's
+  binding, the row is red.
+- **A box with two buttons is pressed by name, once.** The step that reads a box presses
+  its OK; for the one row that needs the other button the row names it (`::boxpress`)
+  before the question is left, and the helper sets it back to OK when it has pressed.
 - **A folder that takes no new file** is an EMPTY folder with its write permission taken
   (`file attributes -permissions 0555`): the second xschem and the suite both give it back,
   and the sweep of a run that died can still remove an empty one. For root every folder
@@ -3388,6 +3398,27 @@ fullscreen <window>` acted on the current window whatever name it was given.
 - **A sentence that names a cure gets a row that follows the cure** (rows C1 to C3: Ctrl-s
   after a click on the sheet, then the same button again): what holds after the designer's
   NEXT action is the change in its file and the wire in the window and in the sheet's file.
+- **The cure is followed from the state in which the sentence is READ.** Row C1 first
+  closed the editor that shows the sentence and then followed it, and was green while the
+  sentence could not be followed as written: the editor holds the busy mark of the sheet's
+  window, and Ctrl-s under it saves nothing and says nothing. The row now tries the step
+  with the editor standing first (held as a control: nothing is saved), then takes the
+  sentence's own first step. A row that tidies up before it follows a cure tests a cure
+  the designer was not given.
+- **A proc that a walk calls for every row is driven with every kind of row.** The walk
+  that makes the Hierarchy window calls `traversal_setlabels` once for each row while the
+  window is made; a guard put into that proc for the press of `Upd` ran there too, and
+  with `traversal 0` (a row for every device) put up a box for every device that is no
+  block. Rows that only made the window with its default, blocks only, saw none of it.
+- **Before a guard says "an empty line applies nothing", measure what an emptied line did.**
+  The guard written down for the walk's writes was "no write for a row whose line is
+  empty". On the code before, a block's line emptied by hand and `Upd` took the instance's
+  own schematic away (back to the symbol's): with that guard the press did nothing and
+  said nothing. Two rows (the line emptied where the instance names none, and where it
+  names one) were run on the code before first; the guard then asks for the press and
+  keeps the second.
+- **"One sentence for one press" needs a press with TWO changed lines.** With one changed
+  line a fault that refuses the first line and applies the second is green on every row.
 - **The commit before, as a whole file put back under the final suite.** A suite grows
   while its cure is built; the first red run then no longer shows the last rows. Putting
   the whole source of the commit before in place for one run, as a fault is put in, shows

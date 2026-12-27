@@ -44,9 +44,11 @@ The editor opened from the Hierarchy window is for reading only:
   there and save the symbol.`
   For an instance's own text, here the instance `x7` of the sheet `tc.sch` (the sheet by
   the last part of its file's name):
-  `Read only: this window saves no edit. To change the text: on the sheet tc.sch select
-  the instance x7 and press q (Properties > Edit); change spice_sym_def there and save the
-  sheet.`
+  `Read only: this window saves no edit. To change the text: Close this window first; then
+  on the sheet tc.sch select the instance x7 and press q (Properties > Edit); change
+  spice_sym_def there and save the sheet.`
+  (Close comes first there because the sheet's window takes no key while the editor
+  stands: the editor holds the window's busy mark, as every editor of this kind does.)
 - the sentence wraps with the window and stays whole when the window is dragged short (the
   text gives way).
 
@@ -116,7 +118,9 @@ with this editor's button. `Copy to clipboard` pressed after the letters: the cl
 holds the block's text and none of the letters. A block whose symbol and whose instance
 both carry a text: the symbol's text and the symbol's sentence. A block one level down:
 the sentence names the sheet the instance is on, not the sheet in the window. The roads the two
-sentences name, followed by hand. Controls: the Cellview window's editor takes typing and
+sentences name, followed by hand; the instance's also with the editor standing first (a
+click on the instance and q then select nothing and bring no form; after Close they do,
+row R3). Controls: the Cellview window's editor takes typing and
 its OK saves; the editor of a typed line takes typing. On every arm: where no display is
 the editor raises as before, also when it is asked for reading only; the netlist of the
 block that carries both texts holds the symbol's; nothing is left behind; the test home

@@ -1,6 +1,6 @@
 # 2382 — The stimuli editor's `Save` writes the file that was named, and the window then stands for that file (whatever name was given, the file the window was opened with was written); `Reload` the same
 
-**STAMP:** `v1 claim=fixed tree=5c4b0a0c4 stamped=2026-12-26 fix=taken open=5`
+**STAMP:** `v1 claim=fixed tree=5c4b0a0c4 stamped=2026-12-26 fix=taken open=2`
 
 Written down on 20 December 2026 as an older fault beside issue 2368, measured then with
 real presses: Simulation > `Utile Stimuli Editor (GUI)`, `Save`, the name `other.stimuli`
@@ -64,14 +64,26 @@ The window keeps the file it stands for. The three buttons read it when they are
 - **The stimuli window closed while its question stands**: nothing is written, no error box,
   and one sentence: `NOT saved: the stimuli window was closed while its question stood, and
   its text went with it. Nothing was written.`
-- **A bare name** is read against the folder xschem works in, as Tcl reads it; the window
-  then stands for the file by its whole path, which the title and the next question show.
-- The same name, a sheet with no stimuli file yet, and the question closed by its corner are
-  as they were: the file the window stands for is written.
-- **The question answers with what its own OK or Return gave**, and closed by its corner
-  with the name it showed. It shows its name from a slot that other forms write too; what
-  one of them left there while the question stood names no file now (before, the answer
-  went nowhere, so it did not matter).
+- **The question has a Cancel.** Left by Cancel, by the key Escape or by its corner it gives
+  no answer: nothing is written (for `Reload`: nothing is read), nothing is said, and the
+  window, its title and its text are as they were. A pressed `Save` so has a way out that
+  writes nothing. (Until this was built the question had no Cancel, and its corner wrote
+  the file the window stands for.)
+- **A named file that is there and is not the window's own is written over only after one
+  question**, in the words the file chooser asks with: `Warning: file <the name> already
+  exists. Overwrite?`, a box over the stimuli window with OK and Cancel. Cancel writes
+  nothing: that file is byte for byte as it was and the window stands for its file. The
+  window's own file is written with no question, as before, also the file a `Save` just
+  made the window's own.
+- **A bare name** (any name that is not a whole path) is taken beside the file the window
+  stands for, the folder the question's own line shows, by `Save` and by `Reload`; the
+  window then stands for the file by its whole path, which the title and the next question
+  show. (It was taken in the folder xschem works in.)
+- The same name and a sheet with no stimuli file yet are as they were: the file the window
+  stands for is written.
+- **The question answers with what its own OK or Return gave.** It shows its name from a
+  slot that other forms write too; what one of them left there while the question stood
+  names no file (before, the answer went nowhere, so it did not matter).
 - The window opened again (Dismiss, the entry picked again) stands for the sheet's own
   stimuli file again.
 
@@ -81,12 +93,12 @@ too, and before this change a failed write could only have come as Tk's error bo
 
 ## Limits
 
-- **The question closed by its corner writes the file the window stands for** (the question
-  has no Cancel and answers the name it showed), as before. Open 1.
-- **The name of another file that is there is written over with no question.** Before, no
-  name but the first was ever written. Open 2.
-- **A bare name lands in the folder xschem works in**, not beside the sheet. The title and
-  the next question show the whole path. Open 3.
+- **`Reload`'s question left by Cancel, by Escape or by its corner reads nothing** and what
+  was typed stays. Before, its corner read the window's file again and what was typed
+  went. Open 2.
+- **The question before a file is written over asks about the file that is there when OK
+  is pressed.** By the code, not driven: a file made between the question and the write is
+  written over.
 - **`Translate` asks no name**: it writes the window's text into the file the window stands
   for and translates that file, as before. Where that file cannot be written it raises Tk's
   error box, as before (by the code, not driven).
@@ -105,16 +117,15 @@ too, and before this change a failed write could only have come as Tk's error bo
 
 ## Open (the user's to decide)
 
-1. **The corner of the question.** Left as it was: it writes the file the window stands
-   for. The other way: a question closed by its corner writes nothing.
-2. **A named file that is there.** Written over with no question (the name was typed). The
-   other way: one question before a file other than the window's own is written over.
-3. **A bare name.** Read against the folder xschem works in. The other way: beside the file
-   the window stands for.
-4. **Where the sentence is said.** A box over the stimuli window and a line in the Command
-   window. The other way: the Command window and the schematic window's status line, as
-   the editor's sentence of issue 2368, and no box.
-5. **The title's form** (the file's last part, the tool's own title, the whole path).
+Decided and built: the question's Cancel, Escape and corner write nothing; one question
+before a file other than the window's own is written over; a bare name goes beside the
+window's file; the sentence of a failed `Save` or `Reload` stays a box over the stimuli
+window and a line in the Command window.
+
+1. **The title's form** (the file's last part, the tool's own title, the whole path).
+2. **`Reload`'s question left with no answer.** Built: nothing is read, as `Save` writes
+   nothing. The other way: its corner reads the window's file again, as before (what was
+   typed then goes).
 
 ## Tests
 
@@ -123,14 +134,17 @@ xschem with a home, a folder and a copy of the fixture of its own; the menu bar'
 buttons, the question's OK and the box's OK by real clicks, the name by real keys, where the
 display takes them (a row names what was not real). `Save` by the answer of the question:
 another name left by Return and by OK; the same name left by Return and by OK; a sheet with
-no stimuli file yet; another name typed and the question closed by its corner; the name of a
-file that is there; a name in a folder that takes no new file, in a folder that is not
-there, no name; a bare name; the slot the question shows its name from written by script
-while the question stands, the question then closed by its corner. Each row reads the files that hold the typed word, the first
+no stimuli file yet; another name typed and the question left by its Cancel, by the key
+Escape, by its corner, and by its corner after the slot it shows its name from was written
+by script (nothing is written; a row whose question had no Cancel or took no Escape is
+red); the name of a file that is there (the question; its OK, its Cancel); a name in a
+folder that takes no new file, in a folder that is not there, no name; a bare name. Each
+row reads the files that hold the typed word, the first
 file's bytes, the name the next `Save` shows, the file that next `Save` writes, and the file
 `Translate` writes and hands to the translation (the translation itself is stood in for).
 The sentence is read in the box and in the Command window. The titles at the opening and
 after the `Save`. The window opened again. The window closed under its question. `Reload`:
-another file's name, the same name, a file that is not there. On every arm: where no
+another file's name, the same name, a file that is not there, the question left by its
+Cancel and by its corner (nothing is read, what was typed stays), a bare name. On every arm: where no
 display is the window cannot be made; nothing is left behind; the test home and the pointer
 as the suite found them.
