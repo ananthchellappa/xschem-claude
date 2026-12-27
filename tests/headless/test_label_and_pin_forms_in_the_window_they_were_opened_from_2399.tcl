@@ -42,6 +42,8 @@
 ##    key that is only a modifier.
 ## G  the press that pays is used up whole: the right button as that press; button 1 with the
 ##    pointer moved while it is down.
+## H  a real hand (real keys, a real pointer): the form by its key, the tab bar's ` + `, one
+##    click in the new tab, Ctrl-W with the pointer at rest, the left button held and let go.
 ## T  tabs in one window: opened in a tab and used in that tab, as before; tabs and a window.
 ## V  the Add Pin form asked in a symbol sheet while the other window shows a schematic.
 ## L  with the session log on: the lines of a placement are the same whether the pointer
@@ -362,6 +364,25 @@ proc t_drag {dx dy} {
   }
   after 60 ; update
 }
+## A REAL HAND (tests/headless/real_keys.py): keys and the pointer's button as the X server
+## makes them. A window manager's grab at a real press sends the drawing area a Leave and an
+## Enter just BEFORE the press, which an `event generate` never does.
+set RK [file join [file dirname [info script]] real_keys.py]
+proc t_rk_ok {} { return [expr {[info exists ::env(DISPLAY)] && ![catch {exec python3 $::RK $::env(DISPLAY) probe} p] && [string match {real_keys: ok*} $p]}] }
+proc t_settle {{n 8}} { for {set i 0} {$i < $n} {incr i} { catch {update} ; after 30 } }
+proc t_rk {args} {
+  set ::rk_done 0 ; set ::rk_out {}
+  set fd [open "|[concat [list python3 $::RK $::env(DISPLAY) run] $args] 2>@1" r]
+  fconfigure $fd -blocking 0
+  fileevent $fd readable [list apply {{fd} { append ::rk_out [read $fd] ; if {[eof $fd]} { catch {close $fd} ; set ::rk_done 1 } }} $fd]
+  set t [after 20000 {set ::rk_done 2}]
+  vwait ::rk_done ; after cancel $t
+  update ; after 120 ; update
+  return [expr {$::rk_done == 1 && [string match {real_keys: ran*} [string trim $::rk_out]]}]
+}
+## the real pointer onto a place of the screen, and onto the middle of a widget
+proc t_at {x y} { t_rk m:[expr {$x + 5}],[expr {$y + 5}] m:$x,$y w:150 ; t_settle 4 }
+proc t_ptr {w} { t_at {*}[centre $w] }
 
 foreach {T K FORM NS DEV AGAIN MENU WHAT} {
   w l .addlabel addlabel l {press l} {Add Wire Label}   {ADD WIRE LABEL}
@@ -958,6 +979,39 @@ foreach {T K FORM NS DEV AGAIN MENU WHAT} {
     onto $WA .drw 150 -100 ; click_here
     check "G2$T-2399 $WHAT, BUTTON 1 AS THE PRESS THAT PAYS, THE POINTER MOVED WHILE IT IS DOWN: the click is used up whole: nothing is left in the sheet, nothing is dragged and no rectangle begins; the name the field says now is in hand after the release, and the next click puts it down (after the release: in hand, the names on the sheet, the line, the list; after a click: the names on the sheet, the list)" \
       [list $g1 [list [labs $WA] [field]]] [list [list 1 zz [line zz $Q] {zz n2}] [list {zz n2} n2]]
+    catch {destroy $FORM} ; update
+  }
+
+  # ── H: a real hand ──
+  if {![t_rk_ok]} {
+    puts "skip: H1$T-2399 $WHAT, a real hand: the form's tab in front again by Ctrl-W, the pointer at rest, the left button held and let go (no real keys on this display)"
+  } elseif {![winfo exists .tabs.add]} {
+    puts "skip: H1$T-2399 $WHAT, a real hand: the form's tab in front again by Ctrl-W, the pointer at rest, the left button held and let go (the tabs are off here)"
+  } else {
+    t_reset 0
+    go $WA ; update
+    # the place of the screen where the wire of the sheet lies in tab ONE
+    lassign [in_win $WA {list [xschem get xorigin] [xschem get yorigin] [xschem get zoom]}] xo yo z
+    set HX [expr {[winfo rootx .drw] + int(round((150 + $xo) / $z))}] ; set HY [expr {[winfo rooty .drw] + int(round((-100 + $yo) / $z))}]
+    t_at $HX $HY
+    t_rk k:$K w:300 ; t_until [list expr "\[winfo exists $FORM\] && \[winfo ismapped $FORM\]"] 4000 ; t_settle 10
+    t_ptr $FORM.f.ename ; t_rk bd:1 w:60 bu:1 w:250 ; t_settle
+    typed "n1 n2" ; t_settle 6
+    set h0 [list [hand $WA] [labs $WA] [says]]
+    t_ptr .tabs.add ; t_rk bd:1 w:60 bu:1 w:250 ; t_settle 15
+    t_at $HX $HY ; after 300 ; t_settle 4 ; t_rk bd:1 w:60 bu:1 w:250 ; t_settle
+    set h1 [list [llength [ctxs]] [says]]
+    t_rk k:Control_L+w w:300 ; t_settle 20 ; after 1500 ; t_settle 10
+    set h2 [list [llength [ctxs]] [hand $WA] [labs $WA] [says] [dict size $::formplace::owed]]
+    t_rk bd:1 w:300 ; t_settle 10
+    set h3 [list [hand $WA] [labs $WA] [xschem get modified] [says]]
+    t_rk bu:1 w:300 ; t_settle 10 ; after 400 ; t_settle 4
+    set h4 [list [hand $WA] [labs $WA] [field]]
+    t_rk w:200 bd:1 w:80 bu:1 w:300 ; t_settle 8 ; after 300 ; t_settle 2
+    set h5 [list [hand $WA] [labs $WA] [field]]
+    check "H1$T-2399 $WHAT, A REAL HAND: the form by its key in the tab, two names typed, the tab bar's ` + `, one click in the new tab's sheet (the form says that its window shows another sheet), Ctrl-W with the pointer at rest on the wire; THE LEFT BUTTON PRESSED AND HELD puts nothing down: the first name is in hand, the sheet is not changed; let go: the same; the next click puts it down (armed: in hand, the names on the sheet, the line; the new tab: tabs, the line; after Ctrl-W: tabs, in hand, the names on the sheet, the line, debts; the button held: in hand, the names on the sheet, the sheet changed, the line; let go: in hand, the names on the sheet, the list; a second click: the same three)" \
+      [list $h0 $h1 $h2 $h3 $h4 $h5] [list [list 1 n1 [line n1 $Q]] [list 2 $OTHER] [list 1 0 {} $OTHER 1] [list 1 n1 0 [line n1 $Q]] [list 1 n1 {n1 n2}] [list 1 {n1 n2} n2]]
+    t_rk k:Escape w:200 ; t_settle 8
     catch {destroy $FORM} ; update
   }
 

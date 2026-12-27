@@ -85,10 +85,12 @@ took its symbol away.
   pointer comes into the sheet the form was opened from (with tabs: when that tab is in
   front again), the symbol is in hand there, with no key and no click, and the status line
   says `placing ...`. Until then the sentence stands. The Add Wire Label and the Add Pin
-  form do the same. Where neither the pointer's coming in nor a press paid (a sentence about
-  a window that is closed), the next click in the form's sheet arms the symbol again as
-  well: this form's older second road, which the two other forms do not have. Where the
-  line says that the placing is paused that road is off (below).
+  form do the same. The pointer must truly come in: an `Enter` that a grab makes with the
+  pointer where it was (a window manager's at every real press) arms nothing. This form's
+  older second road, which the two other forms do not have, arms at the release of a click
+  in its sheet where a sentence stands and nothing is owed any more; while something is
+  owed the press of that click pays first and is used up with its release. Where the line
+  says that the placing is paused that road is off (below).
 - **A symbol the form had in hand before such a sentence is not left behind.** The Cell is
   changed, or the form is closed, while the window in front holds a move or is in the middle
   of a command: the form's own window cannot be gone to at that moment, so the symbol of
@@ -103,7 +105,12 @@ took its symbol away.
   nothing down, selects nothing, drags nothing and begins nothing, also when the pointer
   moves while the button is down, and the right button brings no menu at that click. The
   symbol of before is given up, the cell the fields name now is in hand and is seen there,
-  and the next click puts it down. With nothing owed a press is what it always was.
+  and the next click puts it down. With nothing owed a press is what it always was. So also
+  by a real hand: the form by `i`, the cell typed, the tab bar's ` + `, one click in the new
+  tab's sheet (the form says `not placing: press i in the sheet you mean ...`), Ctrl-W with
+  the pointer at rest, then the left button pressed and held: no device stands at the
+  pointer, the title shows no `*`, the cell of the fields is in hand; the next click puts
+  it down.
 - **A press on that window's toolbar or menu bar** while the form owes there: the form's
   symbol of before is given up before the command of the bar begins, and the form arms
   nothing under it. A symbol of the designer's own chosen there (the toolbar's `Insert
@@ -187,6 +194,12 @@ set to the `placement paused` words. `formplace::escape` is the form's own `<Key
 for the three forms: the form's `escape`, then the engine's Escape only where the window
 that is current is the form's place.
 
+What the pass after the join added. The drawing area's `<Enter>` (`set_bindings`) asks
+`formplace::back` only for an `Enter` of the mode `NotifyNormal`, the pointer truly coming
+in. At a real press a window manager's grab makes the server send the area a `Leave`
+(`NotifyGrab`) and an `Enter` (`NotifyUngrab`) just before the `ButtonPress`: paid there, the
+form armed and the engine got that same press with a symbol in hand.
+
 What the last pass added. `formplace::press`, which the drawing area's `<ButtonPress>` asks
 in the place of `formplace::back`, notes the button of a press that paid;
 `formplace::under`, asked first by the area's `<ButtonRelease>` and `<Motion>`
@@ -207,6 +220,11 @@ the form's mark of a refusal is cleared (Create Instance alone has one): it is w
   and a key typed in its sheet (a modifier alone excepted). A designer who brings the form's tab in front by closing the tab before it and
   clicks at once therefore clicks twice: the first click arms, the second puts down. A
   window that is in the middle of a command pays at the next of these doors.
+- **An `Enter` that is no coming in pays nothing** (a grab begins or ends with the pointer
+  where it was: a window manager's at a real press, a menu's when it closes over the
+  sheet): what is owed waits for the next door, and the first press arms. A display whose
+  server sends an `Enter` of the normal mode just before a press was not seen; there that
+  press would put the cell of the fields down.
 - **One notch of the wheel as the first press** is used up as any press that pays: the view
   does not move at that notch, the cell of the fields is in hand, and the next notch moves
   the view. A double click as the first press: its second press is the engine's, as a
@@ -260,7 +278,10 @@ sentence), X (a tab made a window of its own, the sheet closed, a visit that rai
 pointer's return in the rows R, seen red before their change:
 `doc/claude/left_1915_batch/receipts/R15-B10d-repair.md`. The rows P (a press on the
 toolbar), Q (the first press with the pointer at rest) and E (Escape in the form's field):
-`doc/claude/left_1915_batch/receipts/R15-B10d-last.md`. The rows K (a key typed in the
+`doc/claude/left_1915_batch/receipts/R15-B10d-last.md`. The rows H (a real hand: the X server's own keys
+and button, `tests/headless/real_keys.py`; a named `skip:` where they cannot be made), seen
+red on the join of the batch before their change: the part `One more pass` of the same
+receipt. The rows K (a key typed in the
 sheet while the form owes there), G (the right button as the press that pays) and the end
 of row P1 (nothing armed at the click after
 `placement paused`): the part `The last small pass` of the same receipt.

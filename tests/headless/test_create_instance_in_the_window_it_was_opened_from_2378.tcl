@@ -39,6 +39,8 @@
 ##    at rest): the Insert key and a symbol of the designer's own; Escape; the form's own key;
 ##    a key that is only a modifier.
 ## G  the press that pays is used up whole: the right button as that press.
+## H  a real hand (real keys, a real pointer): the form by its key, the tab bar's ` + `, one
+##    click in the new tab, Ctrl-W with the pointer at rest, the left button held and let go.
 ## T  tabs in one window: opened in a tab and used in that tab, as before.
 ## L  with the session log on: the lines of a placement are the same whether the pointer
 ##    crossed another window or not.
@@ -980,6 +982,80 @@ if {![t_debt_at_rest]} {
   click_here
   check "G1-2378 THE RIGHT BUTTON AS THE PRESS THAT PAYS (the form owes in its tab, that tab in front again, the pointer at rest): the click is used up whole: no menu comes and its release puts nothing down; the cell the fields name now is in hand, and the next click puts it down (after the right click: devices, in hand, the line, a menu; after a click: devices)" \
     [list $g1 [names $WA]] [list [list {RA Y1} 1 $PLACING2 0] {RA Y1 Y2}]
+  catch {destroy .ciform} ; update
+}
+
+# ── H: a real hand ──
+## A REAL HAND (tests/headless/real_keys.py): keys and the pointer's button as the X server
+## makes them. A window manager's grab at a real press sends the drawing area a Leave and an
+## Enter just BEFORE the press, which an `event generate` never does.
+set RK [file join [file dirname [info script]] real_keys.py]
+proc t_rk_ok {} { return [expr {[info exists ::env(DISPLAY)] && ![catch {exec python3 $::RK $::env(DISPLAY) probe} p] && [string match {real_keys: ok*} $p]}] }
+proc t_settle {{n 8}} { for {set i 0} {$i < $n} {incr i} { catch {update} ; after 30 } }
+proc t_rk {args} {
+  set ::rk_done 0 ; set ::rk_out {}
+  set fd [open "|[concat [list python3 $::RK $::env(DISPLAY) run] $args] 2>@1" r]
+  fconfigure $fd -blocking 0
+  fileevent $fd readable [list apply {{fd} { append ::rk_out [read $fd] ; if {[eof $fd]} { catch {close $fd} ; set ::rk_done 1 } }} $fd]
+  set t [after 20000 {set ::rk_done 2}]
+  vwait ::rk_done ; after cancel $t
+  update ; after 120 ; update
+  return [expr {$::rk_done == 1 && [string match {real_keys: ran*} [string trim $::rk_out]]}]
+}
+## the real pointer onto a place of the screen, and onto the middle of a widget
+proc t_at {x y} { t_rk m:[expr {$x + 5}],[expr {$y + 5}] m:$x,$y w:150 ; t_settle 4 }
+proc t_ptr {w} { t_at {*}[centre $w] }
+if {![t_rk_ok]} {
+  puts "skip: H1-2378 H2-2378 a real hand: the form's tab in front again by Ctrl-W, the pointer at rest, the left button held and let go (no real keys on this display)"
+} elseif {![winfo exists .tabs.add]} {
+  puts "skip: H1-2378 H2-2378 a real hand: the form's tab in front again by Ctrl-W, the pointer at rest, the left button held and let go (the tabs are off here)"
+} else {
+  t_reset 0
+  go $WA ; update
+  t_ptr .drw
+  t_rk k:i w:300 ; t_until {expr {[winfo exists .ciform] && [winfo ismapped .ciform]}} 4000 ; t_settle 10
+  t_ptr .ciform.f.ecell ; t_rk bd:1 w:60 bu:1 w:250 ; t_settle
+  type_fields ; t_settle 6
+  set h0 [list [hand $WA] [names $WA]]
+  t_ptr .tabs.add ; t_rk bd:1 w:60 bu:1 w:250 ; t_settle 15
+  t_ptr .drw ; after 300 ; t_settle 4 ; t_rk bd:1 w:60 bu:1 w:250 ; t_settle
+  set h1 [list [llength [ctxs]] [says]]
+  t_rk k:Control_L+w w:300 ; t_settle 20 ; after 1500 ; t_settle 10
+  set h2 [list [llength [ctxs]] [hand $WA] [names $WA] [says] [dict size $::formplace::owed]]
+  t_rk bd:1 w:300 ; t_settle 10
+  set h3 [list [expr {[xschem get instances] - [hand $WA]}] [hand $WA] [xschem get modified] [says]]
+  t_rk bu:1 w:300 ; t_settle 10 ; after 400 ; t_settle 4
+  set h4 [list [expr {[xschem get instances] - [hand $WA]}] [hand $WA] [names $WA]]
+  t_rk w:200 bd:1 w:80 bu:1 w:300 ; t_settle 8 ; after 300 ; t_settle 2
+  set h5 [list [expr {[xschem get instances] - [hand $WA]}] [hand $WA] [names $WA]]
+  check "H1-2378 A REAL HAND: the form by its key in the tab, the cell typed, the tab bar's ` + `, one click in the new tab's sheet (the form says that its window shows another sheet), Ctrl-W with the pointer at rest; THE LEFT BUTTON PRESSED AND HELD puts nothing down: the cell of the fields is in hand, the sheet is not changed; let go: the same; the next click puts it down (armed: in hand, devices; the new tab: tabs, the line; after Ctrl-W: tabs, in hand, devices, the line, debts; the button held: devices that stand, in hand, the sheet changed, the line; let go: devices that stand, in hand, devices; a second click: the same three)" \
+    [list $h0 $h1 $h2 $h3 $h4 $h5] [list [list 1 {RA X1}] [list 2 $OTHERS] [list 1 0 RA $OTHERS 1] [list 1 1 0 $PLACING] [list 1 1 {RA X1}] [list 2 1 {RA X1 X2}]]
+  t_rk k:Escape w:200 ; t_settle 8
+  catch {destroy .ciform} ; update
+
+  ## THE FORM'S SECOND ROAD (the release of a click in its sheet arms after a sentence,
+  ## ciform::after_drop). While a debt stands the press of that click pays first and is used
+  ## up with its release, so no road of a hand comes to it: the row takes the debt away.
+  t_reset 0
+  go $WA ; update
+  t_ptr .drw
+  t_rk k:i w:300 ; t_until {expr {[winfo exists .ciform] && [winfo ismapped .ciform]}} 4000 ; t_settle 10
+  t_ptr .ciform.f.ecell ; t_rk bd:1 w:60 bu:1 w:250 ; t_settle
+  type_fields ; t_settle 6
+  t_ptr .tabs.add ; t_rk bd:1 w:60 bu:1 w:250 ; t_settle 15
+  t_ptr .drw ; after 300 ; t_settle 4 ; t_rk bd:1 w:60 bu:1 w:250 ; t_settle
+  t_rk k:Control_L+w w:300 ; t_settle 20 ; after 1500 ; t_settle 10
+  set ::formplace::owed {}
+  set s0 [list [hand $WA] [names $WA] $::ciform::refused]
+  t_rk bd:1 w:300 ; t_settle 10
+  set s1 [list [expr {[xschem get instances] - [hand $WA]}] [hand $WA] [xschem get modified]]
+  t_rk bu:1 w:300 ; t_settle 10 ; after 400 ; t_settle 4
+  set s2 [list [expr {[xschem get instances] - [hand $WA]}] [hand $WA] [names $WA] [says]]
+  t_rk w:200 bd:1 w:80 bu:1 w:300 ; t_settle 8 ; after 300 ; t_settle 2
+  set s3 [list [expr {[xschem get instances] - [hand $WA]}] [hand $WA] [names $WA]]
+  check "H2-2378 A REAL HAND, THE FORM'S SECOND ROAD (the same steps; the debt taken away by the row, the sentence standing): the left button pressed and held puts nothing down and nothing is in hand; let go: the cell of the fields is in hand; the next click puts it down (before: in hand, devices, the form's mark of a refusal; the button held: devices that stand, in hand, the sheet changed; let go: devices that stand, in hand, devices, the line; a second click: devices that stand, in hand, devices)" \
+    [list $s0 $s1 $s2 $s3] [list [list 0 RA 1] [list 1 0 0] [list 1 1 {RA X1} $PLACING] [list 2 1 {RA X1 X2}]]
+  t_rk k:Escape w:200 ; t_settle 8
   catch {destroy .ciform} ; update
 }
 

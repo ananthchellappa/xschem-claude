@@ -220,3 +220,74 @@ was run.
   the real pointer; the pointer's own motion events, which carry no button, go on to the
   engine.
 
+## One more pass (on the join `e31414b25`): the first press after the tab comes back put a device down, by a real hand
+
+Tcl only; no C. **Changed** (`src/xschem.tcl`): in `set_bindings` the drawing area's `<Enter>`
+asks `formplace::back` only for an `Enter` of the mode `NotifyNormal`. `git diff --numstat --
+src/` of this commit: 4 lines added and 1 taken out (3 of the 4 comment).
+
+### What a designer got, measured first on the join and on the tree before (a real pointer, real keys: the X server's own events)
+
+Create Instance by `i` in the tab, the cell typed; the tab bar's ` + `; one click in the new
+tab's sheet; Ctrl-W with the pointer at rest; the left button pressed and held; let go.
+
+| | the join `e31414b25` | the tree before `5c4b0a0c4` |
+|---|---|---|
+| after the click in the new tab | nothing armed there; `not placing: press i in the sheet you mean (...)` | a second symbol armed in the new tab |
+| after Ctrl-W | nothing in hand, the sentence stands | the first symbol still in hand, the line `placing ...` |
+| the button held | one device more, the title `*`, nothing in hand, the line `placing ...` | one device more, the title `*` (the thing that was in hand) |
+| the button let go | the next one in hand | the next one in hand |
+
+### Why
+
+At a real press the window manager's grab makes the X server send the drawing area a `Leave`
+(mode `NotifyGrab`) and an `Enter` (mode `NotifyUngrab`) just before the `ButtonPress` (read by
+a tag ahead of the area's own bindings and a trace of the procs; the pair comes before every
+real press). The `<Enter>` door took that `Enter` for the pointer coming in: it paid what the
+form owed and armed. The press found nothing owed, went to the engine with a symbol in hand,
+and the engine put it down. A press made by `event generate` brings no such pair, which is
+why the rows with generated events stayed green.
+
+### What it does now
+
+The same road: the button held puts nothing down, the sheet is not marked changed, the cell
+of the fields is in hand (the press paid and is used up whole); the next click puts it down.
+The same for the label and the pin form. The pointer truly coming into the sheet arms as
+before.
+
+### Rows and mutants
+
+Rows H1 (the road above, by `tests/headless/real_keys.py`) in both suites, for the three
+forms; a named `skip:` where real keys cannot be made or the tabs are off. Row H2 in the
+Create Instance suite is a control (green before and after): the form's second road, reached
+by taking the debt away, puts nothing down at its click.
+
+Seen red on `e31414b25` before the change (the display arm): H1-2378 (the button held: 2
+devices stand, nothing in hand, the sheet changed; wanted 1, in hand, not changed); H1w-2399
+and H1p-2399 (the button held: nothing in hand, `n1` on the sheet, the sheet changed).
+
+| mutant (one change of the product in the running program) | red in the Create Instance suite | red in the label and pin suite |
+|---|---|---|
+| the `<Enter>` door pays at an `Enter` of any mode, as before | H1 | H1w H1p |
+| the `<Enter>` door never pays | R2 R3 R4 R5 D1 D2 D3 E1 (the rows of the pointer's true return) | not run |
+
+### Figures (each suite alone; `--nogui` / the display / `--logdir`)
+
+| suite | `--nogui` | the display | `--logdir` |
+|---|---|---|---|
+| `test_create_instance_in_the_window_it_was_opened_from_2378` | 1, its rows a named `skip:` | 48 | 49 |
+| `test_label_and_pin_forms_in_the_window_they_were_opened_from_2399` | 1, its rows a named `skip:` | 84 | 86 |
+| `test_create_instance` | 0 and a `skip:` line | 75 | 75 |
+| `test_load_notice_keeps_its_window_2400` | 2 | 26 | 26 |
+| `test_tab_menu_close_in_a_busy_window_2381` | 0 | 23 | 23 |
+| `test_tab_bar_doors_write_their_lines_2292` | 0 | 49 | 49 |
+| `test_doors_count_places_first_2000` | green | green | green |
+| `test_tab_menu_save_names_its_tab_2344` | 0 | 34 | 34 |
+| `test_toolbar_own_window_2375` | 2 | 28 | 30 |
+
+`test_simulate_callback_in_its_own_window_2377` on the display 53; `test_issue_stamp` 102 and
+`test_selflog_grep_guard` 394 with no display. `test_startup_quiz` on the display: 960 green and
+one red, row A8 (one topic holds seven questions since the join of the batch; not a question
+of this item, and cured in the join). No whole regression was run.
+
+

@@ -48,7 +48,11 @@ window took it away.
 
   > placing 'n1' (inout) (+1 queued) in 'sheetA.sch' -- click there to place; Ctrl+MMB cycles type; Esc finishes
 
-  Typed with the pointer in the form's own window each line reads as it did.
+  Typed with the pointer in the form's own window each line reads as it did. The count
+  `(+1 queued)` is written when a name comes to hand: with the whole list put in the field
+  at once, and after a drop while more than one name is left. Names typed key by key leave
+  the line of the first name as it was written (`placing 'n1' in 'sheetA.sch' ...`, no
+  count) until the next name comes to hand.
 - **One name in hand, in one place.** No window the form was not opened from gets a label
   or a pin, a click in such a window takes no name off the form's list, and the form's list
   is one name shorter only for a name that was put down.
@@ -110,7 +114,9 @@ window took it away.
   pointer moves while the button is down, and the right button brings no menu at that
   click. The name of before is given up, the name the field says now is in hand and is seen
   there, and the next click on the wire puts it down. With nothing owed a press is what it
-  always was.
+  always was. So also by a real hand (the form by its key, two names, the tab bar's ` + `,
+  one click in the new tab's sheet, Ctrl-W with the pointer at rest, the left button
+  pressed and held): no name is put down and the sheet is not marked changed.
 - **A press on that window's toolbar or menu bar** while a form owes there: the form's name
   of before is given up before the command of the bar begins, and the form arms nothing
   under it; its line reads `placement paused (another action took over) -- edit the name or
@@ -192,6 +198,10 @@ that changes nothing).
 - **A form knows its own name in hand by its kind** (a form's preview; the label's is the
   one the engine marks as a net label, so a pin's preview is not the label form's and the
   other way round).
+- **An `Enter` that is no coming in pays nothing** (a grab begins or ends with the pointer
+  where it was: a window manager's at a real press, a menu's when it closes over the
+  sheet): what is owed waits for the next door, and the first press arms (issue 2378's
+  file, its How and Limits).
 - **A key that pays leaves the form paused, whatever the key's own command is**: the form
   arms nothing by itself after it, also when the pointer then comes into the sheet (the
   debt is paid). It goes on at its own key, at a name typed, or asked again.
@@ -239,7 +249,10 @@ rows D (a name in hand before a sentence; D4: two forms up at once), X (a tab ma
 of its own, the sheet closed) and the pointer's return in the rows R, seen red before their
 change: `doc/claude/left_1915_batch/receipts/R15-B10d-repair.md`. The rows Q (the first
 press with the pointer at rest), E (Escape in a form's field) and M (the label's preview
-against the pin's): `doc/claude/left_1915_batch/receipts/R15-B10d-last.md`. The rows K (a
+against the pin's): `doc/claude/left_1915_batch/receipts/R15-B10d-last.md`. The rows H (a
+real hand: the X server's own keys and button; a named `skip:` where they cannot be made),
+seen red on the join of the batch before their change: the part `One more pass` of the same
+receipt. The rows K (a
 key typed in the sheet while a form owes there) and G (the right button, and button 1 with
 the pointer moved while it is down, as the press that pays): the part `The last small pass` of the same
 receipt.

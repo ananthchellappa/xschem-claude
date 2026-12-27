@@ -27698,6 +27698,9 @@ global env has_x OS autofocus_mainwindow hi_descend_key
     } else {
       bind $topwin <Motion> "if {\[formplace::under 0 %s\]} break; xschem callback %W %T %x %y 0 0 0 %s"
     }
+    # issues 2378, 2399: what a form owes here is paid when the pointer truly COMES IN (mode
+    # NotifyNormal). At a real press a window manager's grab sends a Leave and an Enter just
+    # before the press: paid there, the form armed and that same press put the thing down.
     bind $topwin <Enter> "
       if {{%W} eq {$topwin}} {
         if {\[winfo exists .ins\]} {
@@ -27706,7 +27709,7 @@ global env has_x OS autofocus_mainwindow hi_descend_key
         if {\$close_ctxmenu_on_leave} {destroy .ctxmenu}
         if {\$autofocus_mainwindow} {focus $topwin}
         xschem callback %W %T %x %y 0 0 0 0
-        formplace::back
+        if {{%m} eq {NotifyNormal}} {formplace::back}
       }
     "
     bind $topwin <Unmap> " wm withdraw .infotext; set show_infowindow 0 "

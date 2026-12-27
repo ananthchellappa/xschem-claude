@@ -4097,6 +4097,18 @@ on the socket was empty too.
   then `click_here`, and read the state once before the press.
 * **A press that is used up still sends its release to the engine.** The row reads the sheet
   after the whole click: nothing put down, the new thing in hand; and after the next click.
+* **A generated press is not a real press: a real one is preceded by an `<Enter>`.** Under a
+  window manager that grabs the pointer at a press (openbox does, at every click) the X
+  server sends the widget a `Leave` (mode `NotifyGrab`) and an `Enter` (mode `NotifyUngrab`)
+  just before the `ButtonPress`; `event generate <ButtonPress>` sends neither. A door on
+  `<Enter>` therefore runs before every real press: it took the pair for the pointer coming
+  in, armed, and the same press put the thing down, while the row with generated events
+  stayed green. A row about "the first press" presses with `tests/headless/real_keys.py`
+  (`bd:1`, read, `bu:1`, read), and a door on `<Enter>` asks the mode (`%m`).
+* **To find what ran before a press, put a tag ahead of the widget's own bindings**
+  (`bindtags`) that prints every `Enter`, `Leave`, `ButtonPress` and `ButtonRelease` with
+  its mode, and `trace add execution` on the procs in question: the order is then read, not
+  guessed.
 ### A tab's menu by a real pointer, and a replay row that was green on the code before (issue 2381)
 
 * **A real right click on a tab's button runs the menu's own event loop inside the `update`
