@@ -29932,7 +29932,14 @@ proc replay_action_log {file {src {}} {bytes {}}} {
   lappend ::replay_files_under_way [list [replay_file_id $file] $bytes]
   lappend ::replay_hold_files [file normalize $src]                        ;# issue 2380: the file whose lines are held to their window
   set rc [catch {uplevel #0 [list source $src]} res ropts_]
+  ## issue 2380: this file's replay stopped at a line whose window could not be made current
+  ## again. Where a `catch` of the log swallowed that stop and every later one, the file ran
+  ## to its end: the replay ends as a line that failed all the same, with the first sentence
+  set held_ {}
+  if {[lindex $::replay_hold_stopped 0] eq [file normalize $src]} { set held_ $::replay_hold_stopped ; set ::replay_hold_stopped {} }
+  if {$held_ ne {} && !$rc} { set rc 1 ; set res [lindex $held_ 1] ; set ropts_ {} }
   set ::replay_ended_at [expr {$rc ? [replay_ended_line $ropts_] : {}}]   ;# issue 2363: the line it ended at
+  if {$held_ ne {} && $::replay_ended_at eq {}} { set ::replay_ended_at [lindex $held_ 2] }
   set ::replay_hold_files [lrange $::replay_hold_files 0 end-1]
   set ::replay_files_under_way [lrange $::replay_files_under_way 0 end-1]
   xschem log_action -suppress pop
@@ -30507,67 +30514,134 @@ proc replay_place_line {line sub win sheet here named shown} {
   return -code error "$line: the line was not carried out. The replay has gone on at a line of a Waveforms window that could not be given again, so a tab or window can have another name here than in the session that wrote the log, and $why. Nothing was closed, drawn or changed by this line. Do this step yourself in the tab or window it was meant for, then give the lines after this one by hand."
 }
 ## Issue 2380: A REPLAY'S NEXT LINE ACTS IN THE WINDOW THE LOG'S OWN LINES LEFT CURRENT. A line
-## of a log names no window: it acts in the current one, and an event of a drawing area makes
-## another window current (the pointer that comes onto its sheet, a key or a press there, a
-## key that turns the tab). While a form of a replayed line stands, its window is marked busy
-## or the form holds the pointer, and no such event is carried out. But a form that closes
-## with the pointer over another window's sheet leaves that sheet's crossing event waiting,
-## and so does a pointer that moves there while the lines run: the first line that reads the
-## editor's events while its window is not busy (a typed `update` or `delay`, a line that
-## waits with no mark) carried it out, and every line after it acted on the other sheet.
-##   replay_hold_taken  the engine tells every event of a drawing area that left another
-##                      window current than it found (replay_window_taken(), src/scheduler.c),
-##                      with the two windows' own numbers and the sheet of the first. Kept
-##                      only while a log is being given again: {from to sheet}, the window
-##                      the events took the place from and the one they left it in; a second
-##                      event that goes on from `to` moves `to` alone, and events that end
-##                      where they began leave no note. 1 where a note stands.
+## of a log names no window: it acts in the current one. While a form of a replayed line
+## stands, its window is marked busy or the form holds the pointer, and the pointer, a click
+## or a key in another window changes nothing. But a form that closes with the pointer over
+## another window's sheet leaves that sheet's crossing event waiting, and at a line that
+## waits with no mark (a typed `delay` or `update`) every door of a hand makes another
+## window or tab current: the pointer onto a sheet, a click there, a key typed in it, a
+## click on a tab, the key that turns the tab, a press on a menu bar or a toolbar, the
+## close of the log's own window or tab. Every line after it then acted on another sheet.
+##   replay_hold_taken  the engine tells, at the start and at the end of every command of
+##                      its dispatcher, where the current window is another one than at the
+##                      sample before (replay_window_sample(), src/scheduler.c), with the
+##                      two windows' own numbers, the sheet of the first and the place of
+##                      the command whose own code made the change (`level`: its `info
+##                      frame`; 0: the command that is being carried out). Asked only
+##                      while a log is being given again. A change is a HAND'S where a
+##                      command that waits for events is under way between THAT command
+##                      and the line of the log (replay_hold_reach; a wait inside the
+##                      command, a form of its load, does not count): the note {from to
+##                      sheet} is kept,
+##                      the window the changes took the place from and the one they left it
+##                      in; a second change that goes on from `to` moves `to` alone, and
+##                      changes that end where they began leave no note (a look into
+##                      another tab and back). A change with no such command between is the
+##                      log's own (a line that names a window, makes a tab, closes its
+##                      window; a procedure of the log): it ends a note. 1 where a note
+##                      stands or the replay of a log has stopped.
+##   replay_hold_reach  from the command that is being carried out (or from the one at
+##                      `level`), outward to the line of a log that is being given again:
+##                      {file line waits}; {} {} where
+##                      there is none; `waits` is 1 where a `vwait`, a `tkwait` or an
+##                      `update` is under way on the way, that line included.
+##   replay_hold_closing  the engine tells the sheet of a tab or window that is about to go
+##                      (replay_window_closing(), src/scheduler.c), for the stop's sentence.
 ##   replay_hold_line   asked by the engine before a command while a note stands: 1 where
 ##                      the command is a line of a log that is being given again (the frame
 ##                      of the command is that file's, replay_hold_files), 0 where it is not
 ##                      (an event's own command, a command of a procedure: the note stands),
-##                      -1 where no log is being given again or no note stands.
+##                      -1 where no log is being given again or no note stands. After a
+##                      stop (replay_hold_stopped): 2 for a line of the stopped log and for a
+##                      command of a procedure of it, 0 for an event's command.
 ##   replay_hold_stop   the sentence of a line that was not carried out because the window
 ##                      could not be made current again: `gone` (it was closed meanwhile) or
 ##                      `busy` (the window that is current lets nothing go). The line raises
 ##                      with it, the door stops the replay as at any line that fails, and the
-##                      short line says it where the designer looks.
+##                      short line says it where the designer looks. The stop is kept
+##                      (replay_hold_stopped: the file, the sentence, the line): `over` is
+##                      the sentence of every later line of that log, and where a `catch`
+##                      of the log swallowed them all the replay still ends as a line that
+##                      failed, with the first sentence (replay_action_log).
 ## The engine does the rest (replay_window_hold(), src/scheduler.c): where the current window
-## is still the one the events left current it makes `from` current again, as the pointer
-## does, with no line in any log, asks that it is, and else raises. Where the current window
-## is a third one, a line of the log moved it after the events and it is left there. A
-## note that still stands when the replay has ended is dropped by the first command after it
+## is still the one the changes left current it makes `from` current again, as the pointer
+## does, with no line in any log, asks that it is, and else raises. A line of the log that
+## itself names a window (`xschem new_schematic switch <window> <file>`) is carried out as it
+## always was; where its switch arrived the note ends (replay_window_named()). A note that
+## still stands when the replay has ended is dropped by the first command after it
 ## (replay_hold_line answers -1 there; the door's own next command is one), so no note of
 ## one replay reaches the next. After the last line the pointer decides again, as
 ## everywhere: a crossing event that still waits then is carried out, and the window under
-## the pointer is the current one.
+## the pointer is the current one. NOT HELD: a line of the log that is a procedure which
+## draws, or a `source` of a file whose lines draw: their commands are no lines of the log
+## and act where the hand left the place, until the log's next `xschem` line.
 set replay_hold_mark {}
 set replay_hold_files {}
-proc replay_hold_taken {pre post sheet} {
-  if {![llength $::replay_files_under_way]} { set ::replay_hold_mark {} ; return 0 }
-  lassign $::replay_hold_mark from to was
-  if {$from ne {} && $pre == $to} { set to $post } else { set from $pre ; set to $post ; set was $sheet }
+set replay_hold_sheet {}
+set replay_hold_stopped {}
+set replay_hold_at {}
+proc replay_hold_reach {{level 0}} {
+  set waits 0
+  for {set i [expr {$level > 0 ? $level - 1 : [info frame] - 1}]} {$i >= 1} {incr i -1} {
+    if {[catch {info frame $i} fr]} { continue }
+    if {[dict exists $fr cmd] && [regexp {^\s*(::)?(vwait|tkwait|update)\M} [dict get $fr cmd]]} { set waits 1 }
+    if {[dict get $fr type] ne {source} || ![dict exists $fr file]} { continue }
+    set f [file normalize [dict get $fr file]]
+    if {[lsearch -exact $::replay_hold_files $f] >= 0} { return [list $f [dict get $fr line] $waits] }
+  }
+  return [list {} {} $waits]
+}
+proc replay_hold_taken {pre post sheet {level 0}} {
+  if {![llength $::replay_files_under_way]} { set ::replay_hold_mark {} ; set ::replay_hold_sheet {} ; return 0 }
+  if {$sheet ne {}} { dict set ::replay_hold_sheet $pre $sheet }
+  if {![lindex [replay_hold_reach $level] 2]} {
+    set ::replay_hold_mark {}
+    return [expr {$::replay_hold_stopped ne {}}]
+  }
+  lassign $::replay_hold_mark from to
+  if {$from ne {} && $pre == $to} { set to $post } else { set from $pre ; set to $post }
+  set was [expr {[dict exists $::replay_hold_sheet $from] ? [dict get $::replay_hold_sheet $from] : {}}]
   set ::replay_hold_mark [expr {$from == $to ? {} : [list $from $to $was]}]
-  return [expr {$::replay_hold_mark ne {}}]
+  return [expr {$::replay_hold_mark ne {} || $::replay_hold_stopped ne {}}]
+}
+proc replay_hold_closing {num sheet} {
+  if {[llength $::replay_files_under_way] && $sheet ne {}} { dict set ::replay_hold_sheet $num $sheet }
 }
 proc replay_hold_line {} {
-  if {![llength $::replay_files_under_way] || $::replay_hold_mark eq {}} { return -1 }
+  if {![llength $::replay_files_under_way]} { set ::replay_hold_stopped {} ; return -1 }
+  if {$::replay_hold_stopped ne {}} {
+    lassign [replay_hold_reach] f l w
+    return [expr {$f ne {} && $f eq [lindex $::replay_hold_stopped 0] && !$w ? 2 : 0}]
+  }
+  if {$::replay_hold_mark eq {}} { return -1 }
   ## the frame of the command that is asked about: the one this procedure was called from, or
   ## the one before it where that is the engine's own call of this procedure
   set fr [info frame -1]
   if {[dict exists $fr cmd] && [string match replay_hold_line* [string trim [dict get $fr cmd]]]} { set fr [info frame -2] }
   if {[dict get $fr type] ne {source} || ![dict exists $fr file]} { return 0 }
-  return [expr {[lsearch -exact $::replay_hold_files [file normalize [dict get $fr file]]] >= 0 ? 1 : 0}]
+  set f [file normalize [dict get $fr file]]
+  if {[lsearch -exact $::replay_hold_files $f] < 0} { return 0 }
+  set ::replay_hold_at [list $f [dict get $fr line]]
+  return 1
 }
 proc replay_hold_stop {line why now} {
+  if {$why eq {over}} {
+    return -code error "$line: the line was not carried out. The replay of this log stopped at a line before this one, and no later line of the log is carried out. That line's sentence: [lindex $::replay_hold_stopped 1]"
+  }
   set was [lindex $::replay_hold_mark 2]
   set own [expr {$was eq {} ? {the window the log's lines were working in} : "the window the log's lines were working in ($was)"}]
   set here [expr {$now eq {} ? {another window} : $now}]
+  ## `on another sheet` only where that is so: not for a line that names its window itself,
+  ## and not where the two windows show one sheet
+  set where [expr {($was ne {} && $was eq $now) || [string match {xschem new_schematic *} $line] || [string match {xschem switch *} $line] ? {in another window} : {on another sheet}}]
   catch { after idle [list after idle [list replay_short_say {The replay stopped: its window could not be made current again}]] }
   if {$why eq {gone}} {
-    return -code error "$line: the line was not carried out. While the replay waited, another window became the current one ($here), and $own was closed: this line would be carried out on another sheet. Nothing was changed by this line. Open that sheet again, click on it, then give the lines from this one on by hand."
+    set msg "$line: the line was not carried out. While the replay waited, another window became the current one ($here), and $own was closed: this line would be carried out $where. Nothing was changed by this line. Open that sheet again, click on it, then give the lines from this one on by hand."
+  } else {
+    set msg "$line: the line was not carried out. While the replay waited, another window became the current one ($here), and $own could not be made current again: a command is still under way in the window that is current. Nothing was changed by this line. End that command, click on the sheet the log was working in, then give the lines from this one on by hand."
   }
-  return -code error "$line: the line was not carried out. While the replay waited, another window became the current one ($here), and $own could not be made current again: a command is still under way in the window that is current. Nothing was changed by this line. End that command, click on the sheet the log was working in, then give the lines from this one on by hand."
+  set ::replay_hold_stopped [list [lindex $::replay_hold_at 0] $msg [lindex $::replay_hold_at 1]]
+  return -code error $msg
 }
 ## Issue 2363: THE REPLAY KEEPS THE SESSION'S NAME OF A TAB OR WINDOW BESIDE ITS NAME HERE. In
 ## an xschem where a Waveforms window took a place, the line of a door that made a tab or

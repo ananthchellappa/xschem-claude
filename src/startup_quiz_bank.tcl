@@ -10314,15 +10314,17 @@ startup_quiz::add replay-line-stays-in-its-window {
        lines waits, your pointer comes to rest on the other window's sheet, so the log's
        later wires are drawn on that other sheet.}
   ok  false
-  why {While a log is given again, a window that the pointer, a click or a key made current
-       is noted, and before the next line of the log the window its own lines left current
-       is made current again, with no line in any log. If that window was closed meanwhile
-       the line is not carried out and the replay stops with a sentence. A line of the log
-       that names a window still moves the place (issue 2380).}
+  why {While a line of the log waits, a window or tab that your hand makes current (the
+       pointer, a click, a key, a tab, a menu bar or a toolbar) is noted, and before the
+       log's next line the window its own lines left current is made current again, with
+       no line in any log. If you closed that window meanwhile, the line is not carried
+       out and the replay stops there with a sentence (issue 2380).}
   proof {[P_proc ::replay_hold_taken] && [P_proc ::replay_hold_line] && [P_proc ::replay_hold_stop]
+         && [P_proc ::replay_hold_reach] && [P_body ::replay_hold_taken {[replay_hold_reach $level]}]
          && [P_body ::replay_action_log {lappend ::replay_hold_files [file normalize $src]}]
          && [P_has src/scheduler.c {if(replay_window_hold(interp, argc, argv) != TCL_OK) return TCL_ERROR;}]
-         && [P_has src/callback.c {if(xctx->window_number != window_before) replay_window_taken(window_before);}]}
+         && [P_has src/scheduler.c {replay_window_taken(was, depth > 0 && depth < REPLAY_FRAMES ? replay_frame_level[depth] : 0);}]
+         && [P_has src/xinit.c {replay_window_closing(); /* issue 2380: the sheet of a tab that goes}]}
 }
 # issue 2327: the setting of a ticked or radio entry of a menu bar is a line of the log; a
 # pick in a menu of Tk's own file chooser is none.

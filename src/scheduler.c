@@ -10393,6 +10393,7 @@ static char *replay_open_list(void)
  * proof), its outcome is told to replay_name_done, an error is said with the line as the log
  * has it (replay_name_failed), and 1 is returned with the line's own code in *rc.
  * `sheet`: the file a window's line names, else "". */
+static void replay_window_named(const char *win); /* issue 2380, below */
 static int replay_mapped = 0;
 static int replay_name_line(Tcl_Interp *interp, int argc, const char *argv[], int at, const char *sub,
                             const char *sheet, int *rc)
@@ -13108,6 +13109,8 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
         /* issue 2292: `destroy` that closed nothing: at a replay the line stops it (replay_close_stop()) */
         if(close_why && get_window_count() == tabs_before &&
            replay_close_stop(interp, argv[3], close_why)) return TCL_ERROR;
+        /* issue 2380: a window's own line of a log, carried out while a note stood */
+        if(argc > 3 && !strcmp(argv[2], "switch")) replay_window_named(argv[3]);
         /* issue 2376: a switch that did not arrive, asked by another program or with `-strict` */
         if(r && argc > 3 && !strcmp(argv[2], "switch") &&
            switch_refused(interp, "xschem new_schematic switch", argv[3], strict) != TCL_OK) return TCL_ERROR;
@@ -18938,6 +18941,7 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
         }
       }
       r = new_schematic("switch", argv[2], NULL, 1);
+      replay_window_named(argv[2]); /* issue 2380: as at `xschem new_schematic switch <place>` */
       if(r && switch_refused(interp, "xschem switch", argv[2], strict) != TCL_OK) return TCL_ERROR;
       Tcl_SetResult(interp, my_itoa(r), TCL_VOLATILE);
     }
@@ -20736,18 +20740,27 @@ void tclsetcadsnap(double value)
 
 /* ISSUE 2380 -- WHILE A LOG IS BEING GIVEN AGAIN ITS NEXT LINE ACTS IN THE WINDOW ITS OWN LINES
  * LEFT CURRENT. The lines of a log run back to back, and a line names no window: it acts in
- * the current one. An event of a drawing area makes another window current (the pointer that
- * enters its sheet, a key or a press there: handle_window_switching(), callback.c; a key that
- * turns the tab). The waits of the forms mark their window busy or hold the pointer, so no
- * such event is carried out while they stand; but the crossing event of a form that closed
- * with the pointer over another window's sheet waits, and the first line of the log that reads
- * the editor's events while its window is not busy carries it out: every line after it then
- * acted on the other sheet.
- *   replay_window_taken()  callback() calls it where the current window after an event is
- *       another one than before it. The numbers of the two windows go to replay_hold_taken
- *       (xschem.tcl), which keeps them while a log is being given again: the window the
- *       events took the place from, and the one they left it in.
- *   replay_window_hold()   xschem() asks it before a command is carried out, while such a note
+ * the current one. While a line of the log waits (a form of it stands, a typed `delay` or
+ * `update`) a hand makes another window or tab current by many doors: the pointer that
+ * comes onto its sheet, a click there, a key typed in it, a click on a tab, the key that
+ * turns the tab, a press on a window's menu bar or toolbar, the window manager's close of
+ * the log's own window, the tab menu's `Close tab`. Every one of them is a command of this
+ * dispatcher, so the note is taken at ONE place, whichever door it was:
+ *   replay_window_sample() the start and the end of every command of the dispatcher, at any
+ *       depth. Where the current window's own number is another one than at the sample
+ *       before, the code of ONE command made the change: seen at a command's start, the
+ *       command that one is carried out in; seen at its end, the command itself.
+ *       replay_window_taken() hands the two numbers and that command's place among the
+ *       commands under way (`info frame`, asked at its start: replay_frame_note()) to
+ *       replay_hold_taken (xschem.tcl), which keeps them while a log is being given again and
+ *       only where the change was a hand's: a command that waits for events is under way
+ *       between the command that made the change and the line of the log. A wait INSIDE
+ *       that command (a form of its load) is not between them. What a line or a procedure of
+ *       the log does itself (it names a window, makes a tab, closes its window) is the log's
+ *       own and ends a note.
+ *   replay_window_closing() destroy_window() and destroy_tab() (xinit.c) tell the sheet of
+ *       a window or tab that goes, for the sentence of a stop.
+ *   replay_window_hold()   xschem() asks it before a command is carried out, while a note
  *       stands. Where the command is a line of a log that is being given again
  *       (replay_hold_line, xschem.tcl) and the current window is still the one the events
  *       left current, the window they took the place from is made current again, as the
@@ -20755,23 +20768,42 @@ void tclsetcadsnap(double value)
  *       the current one now. Where it is not (it was closed meanwhile; the window that is
  *       current is busy and lets nothing go) the line is not carried out: the command raises
  *       with one sentence (replay_hold_stop), and the replay stops there as at any line it
- *       cannot carry out. Where the current window is neither of the two, something that is
- *       no event of a drawing area moved it after them (a line of the log that makes or
- *       names a window): it is left where it is.
+ *       cannot carry out. From then on no line of that log and no command of a procedure of
+ *       it is carried out, whatever a `catch` of the log swallowed, until that log has ended
+ *       (the answer 2 of replay_hold_line).
+ *   replay_window_named()  a line of the log that itself names a window (`xschem
+ *       new_schematic switch <window> ...`, `xschem switch <window>`) says where it goes: it
+ *       is carried out as it always was, with no way back before it and no stop, and where
+ *       its switch arrived the note ends there (the two branches ask after their switch).
+ *       Where it did not arrive the note stands for the next line.
  * The note is of a window's own number (xctx->window_number: never given twice), so a window
- * closed and another one made at its place is not taken for it. With no note standing the
- * cost is one test of an int for each command. Nothing is noted, and no window is made
- * current, while no log is being given again. */
-static int replay_hold_pending = 0;
+ * closed and another one made at its place is not taken for it. With no log being given
+ * again the cost of a command is one test of an int, two comparisons of two ints and one
+ * lookup of a Tcl variable; `info frame` is asked for a command only while a log is being
+ * given again, and the note's procedure only where the current window changed then. */
+static int replay_hold_pending = 0; /* a note stands, or the replay of a log has stopped */
+static int replay_hold_holding = 0; /* replay_window_hold() is at its own way back */
+static int replay_hold_named = 0;   /* -1: the hold let a window's own line through; else that line's depth */
+static int replay_last_number = 0;  /* the window that was current at the last sample */
+#define REPLAY_FRAMES 64
+static int replay_frame_level[REPLAY_FRAMES]; /* by depth: `info frame` at the start of that command, 0: not asked */
 
-void replay_window_taken(int before)
+static int replay_under_way(void)
+{
+  const char *u = Tcl_GetVar(interp, "replay_files_under_way", TCL_GLOBAL_ONLY);
+  return u && u[0];
+}
+
+static void replay_window_taken(int before, int level)
 {
   Xschem_ctx **sx = get_save_xctx();
-  const char *av[4], *sheet = "";
-  char a[32], b[32], *cmd;
+  const char *av[5], *sheet = "";
+  char a[32], b[32], l[32], *cmd;
+  Tcl_Obj *res;
   int k;
 
   if(!xctx || before <= 0 || xctx->window_number <= 0 || xctx->window_number == before) return;
+  if(replay_hold_holding || !replay_under_way()) return;
   for(k = 0; k < MAX_NEW_WINDOWS; ++k) {
     Xschem_ctx *c = sx[k];
     if(c && c != xctx && c->window_number == before && !c->wave_viewer && c->sch[c->currsch])
@@ -20779,33 +20811,114 @@ void replay_window_taken(int before)
   }
   my_snprintf(a, S(a), "%d", before);
   my_snprintf(b, S(b), "%d", xctx->window_number);
-  av[0] = "replay_hold_taken"; av[1] = a; av[2] = b; av[3] = sheet;
-  cmd = Tcl_Merge(4, av);
-  if(Tcl_EvalEx(interp, cmd, -1, TCL_EVAL_GLOBAL) == TCL_OK && !strcmp(Tcl_GetStringResult(interp), "1"))
-    replay_hold_pending = 1;
+  my_snprintf(l, S(l), "%d", level);
+  av[0] = "replay_hold_taken"; av[1] = a; av[2] = b; av[3] = sheet; av[4] = l;
+  cmd = Tcl_Merge(5, av);
+  res = Tcl_GetObjResult(interp); /* the answer of the command that is ending stays its answer */
+  Tcl_IncrRefCount(res);
+  replay_hold_pending = (Tcl_EvalEx(interp, cmd, -1, TCL_EVAL_GLOBAL) == TCL_OK &&
+                         !strcmp(Tcl_GetStringResult(interp), "1"));
   Tcl_Free(cmd);
+  Tcl_SetObjResult(interp, res);
+  Tcl_DecrRefCount(res);
+}
+
+/* depth: the command whose own code made the change. At the start of a command that is the
+ * one it is carried out in (0: none), at its end the command itself */
+static void replay_window_sample(int depth)
+{
+  int now = xctx ? xctx->window_number : 0;
+  int was = replay_last_number;
+
+  if(now == was) return;
+  replay_last_number = now;
+  if(was > 0 && now > 0)
+    replay_window_taken(was, depth > 0 && depth < REPLAY_FRAMES ? replay_frame_level[depth] : 0);
+}
+
+/* the place of a command among the commands under way (`info frame`), asked at its start while
+ * a log is being given again: replay_hold_reach (xschem.tcl) looks outward from there */
+static void replay_frame_note(int depth)
+{
+  if(depth <= 0 || depth >= REPLAY_FRAMES) return;
+  replay_frame_level[depth] = 0;
+  if(!replay_under_way()) return;
+  if(Tcl_EvalEx(interp, "info frame", -1, 0) == TCL_OK) replay_frame_level[depth] = atoi(Tcl_GetStringResult(interp));
   Tcl_ResetResult(interp);
+}
+
+void replay_window_closing(void)
+{
+  const char *av[3];
+  char a[32], *cmd;
+  Tcl_Obj *res;
+
+  if(!xctx || xctx->wave_viewer || !xctx->sch[xctx->currsch] || !replay_under_way()) return;
+  my_snprintf(a, S(a), "%d", xctx->window_number);
+  av[0] = "replay_hold_closing"; av[1] = a; av[2] = xctx->sch[xctx->currsch];
+  cmd = Tcl_Merge(3, av);
+  res = Tcl_GetObjResult(interp);
+  Tcl_IncrRefCount(res);
+  Tcl_EvalEx(interp, cmd, -1, TCL_EVAL_GLOBAL);
+  Tcl_Free(cmd);
+  Tcl_SetObjResult(interp, res);
+  Tcl_DecrRefCount(res);
+}
+
+static void replay_window_named(const char *win)
+{
+  int n;
+
+  if(replay_hold_named <= 0 || !replay_hold_pending || !xctx || !win) return;
+  n = get_tab_or_window_number(win);
+  if(!(xctx->current_win_path && !strcmp(win, xctx->current_win_path)) &&
+     !(n >= 0 && get_save_xctx()[n] == xctx)) return; /* it did not arrive: the note stands */
+  replay_hold_pending = 0;
+  Tcl_SetVar(interp, "replay_hold_mark", "", TCL_GLOBAL_ONLY);
 }
 
 static int replay_window_hold(Tcl_Interp *interp, int argc, const char *argv[])
 {
-  static int holding = 0;
   Xschem_ctx **sx = get_save_xctx(), *own = NULL;
   const char *mark, *av[4];
   char *path = NULL, *ln, *cmd;
   int k, line = 0, from = 0, to = 0, rc;
 
-  if(!replay_hold_pending || holding || !xctx || !strcmp(argv[1], "callback")) return TCL_OK;
-  holding = 1;
+  if(!replay_hold_pending || replay_hold_holding || !xctx || !strcmp(argv[1], "callback")) return TCL_OK;
+  replay_hold_holding = 1;
   if(Tcl_EvalEx(interp, "replay_hold_line", -1, 0) == TCL_OK) line = atoi(Tcl_GetStringResult(interp));
   Tcl_ResetResult(interp);
-  if(!line) { holding = 0; return TCL_OK; } /* no line of a log: the note stands */
+  if(!line) { replay_hold_holding = 0; return TCL_OK; } /* no line of a log: the note stands */
+  if(line == 2) { /* the replay of this log has stopped: nothing more of it is carried out */
+    ln = Tcl_Merge(argc, argv);
+    av[0] = "replay_hold_stop"; av[1] = ln; av[2] = "over"; av[3] = "";
+    cmd = Tcl_Merge(4, av);
+    rc = Tcl_EvalEx(interp, cmd, -1, TCL_EVAL_GLOBAL);
+    Tcl_Free(cmd);
+    if(rc == TCL_OK) {
+      Tcl_ResetResult(interp);
+      Tcl_AppendResult(interp, ln, ": the line was not carried out: the replay of this log stopped "
+        "at a line before this one. Nothing was changed by this line.", NULL);
+    }
+    Tcl_Free(ln);
+    replay_hold_holding = 0;
+    return TCL_ERROR;
+  }
   mark = Tcl_GetVar(interp, "replay_hold_mark", TCL_GLOBAL_ONLY);
   if(line > 0 && mark) sscanf(mark, "%d %d", &from, &to);
   replay_hold_pending = 0;
   if(from <= 0 || xctx->window_number != to) {
     Tcl_SetVar(interp, "replay_hold_mark", "", TCL_GLOBAL_ONLY);
-    holding = 0;
+    replay_hold_holding = 0;
+    return TCL_OK;
+  }
+  /* a line that itself names a window says where it goes: replay_window_named() */
+  if((argc > 3 && !strcmp(argv[1], "new_schematic") && !strcmp(argv[2], "switch") &&
+      argv[3][0] && strcmp(argv[3], "previous")) ||
+     (argc > 2 && !strcmp(argv[1], "switch") && argv[2][0] && strcmp(argv[2], "previous"))) {
+    replay_hold_pending = 1;
+    replay_hold_named = -1;
+    replay_hold_holding = 0;
     return TCL_OK;
   }
   for(k = 0; k < MAX_NEW_WINDOWS; ++k) {
@@ -20816,9 +20929,10 @@ static int replay_window_hold(Tcl_Interp *interp, int argc, const char *argv[])
     new_schematic("switch", path, "", 1);
     my_free(_ALLOC_ID_, &path);
   }
+  replay_last_number = xctx ? xctx->window_number : 0;
   if(xctx && xctx->window_number == from) {
     Tcl_SetVar(interp, "replay_hold_mark", "", TCL_GLOBAL_ONLY);
-    holding = 0;
+    replay_hold_holding = 0;
     return TCL_OK;
   }
   ln = Tcl_Merge(argc, argv);
@@ -20834,7 +20948,8 @@ static int replay_window_hold(Tcl_Interp *interp, int argc, const char *argv[])
   }
   Tcl_Free(ln);
   Tcl_SetVar(interp, "replay_hold_mark", "", TCL_GLOBAL_ONLY);
-  holding = 0;
+  replay_hold_pending = 1; /* the replay of this log has stopped: replay_hold_line answers 2 from here on */
+  replay_hold_holding = 0;
   return TCL_ERROR;
 }
 
@@ -20854,9 +20969,13 @@ int xschem(ClientData clientdata, Tcl_Interp *interp, int argc, const char * arg
    return TCL_ERROR;
  }
  /* issue 2380: a line of a log that is being given again acts in the window the log's own
-  * lines left current, or is not carried out */
+  * lines left current, or is not carried out. First the sample: a change of the current
+  * window since the sample before was made by the command this one is carried out in */
+ replay_window_sample(xschem_depth); /* a change the command this one is carried out in made itself */
  if(replay_window_hold(interp, argc, argv) != TCL_OK) return TCL_ERROR;
  ++xschem_depth;
+ replay_frame_note(xschem_depth);
+ if(replay_hold_named < 0) replay_hold_named = xschem_depth; /* a window's own line, let through */
  /* issue 2313: a command begins. The outermost one, and a key or a button of a drawing area
   * carried out inside another command (a guard), note the window in front and its sheet, for
   * the window's line of the session log (util.c); an event of a drawing area says its kind */
@@ -20958,6 +21077,12 @@ int xschem(ClientData clientdata, Tcl_Interp *interp, int argc, const char * arg
    * match. Three tests and out while the feature is not in use (sel_dim_sync(), xinit.c).
    * BEFORE the depth goes to 0: the repaint evaluates Tcl (a symbol's tcleval() text), that Tcl
    * runs xschem commands, and each of them must come back to a depth of 1 and not to this line. */
+  /* issue 2380: the command is done. A window's own line that was let through has been carried
+   * out; and where another window is current than at the sample before, this command's own
+   * code made the change: a log that is being given again takes its note
+   * (replay_window_sample(), above) */
+  if(replay_hold_named == xschem_depth) replay_hold_named = 0;
+  replay_window_sample(xschem_depth);
   if(xschem_depth == 1) log_front_command_end(); /* issue 2313 (util.c) */
   if(xschem_depth == 1) sel_dim_sync();
   if(--xschem_depth == 0) fluid_reroute_orphan_check();

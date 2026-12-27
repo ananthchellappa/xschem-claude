@@ -13548,8 +13548,6 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
   /* issue 2388: the time of this key event, taken here: an event carried out inside this one
    * hands on its own */
   unsigned long key_time = key_time_given;
-  /* issue 2380: the number of the window that is current as this event arrives */
-  int window_before = xctx->window_number;
 
   key_time_given = 0;
   /* a key from another window's canvas while a waveform viewer is the current context:
@@ -13929,11 +13927,6 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
     const char *served = Tcl_GetVar(interp, "command_options_served", TCL_GLOBAL_ONLY);
     if(served && served[0]) tcleval("catch {command_options_follow}");
   }
-  /* issue 2380: this event left another window current than it found (the pointer came onto
-   * its sheet, a key or a press in it, a key that turned the tab): a log that is being given
-   * again keeps the note, and its next line goes back (replay_window_taken(), scheduler.c).
-   * A visit that only draws ends in the window it began in and is not noted. */
-  if(xctx->window_number != window_before) replay_window_taken(window_before);
   return 0;
 }
 

@@ -26,7 +26,9 @@
 ##    in one wait.
 ## K  while the line waits the window the hand went to stays the hand's.
 ## C  a line of the log that names a window, and a procedure of the log that makes another
-##    window current, still go where they say after the pointer moved.
+##    window current, still go where they say after the pointer moved. C5 a line that names
+##    a window and waits inside its own switch (an event's command ends inside that wait)
+##    is still the log's own.
 ## N  outside a replay nothing is held (the same lines given to `source`).
 ## E  the note ends with the replay.
 ## H  the session log gains no line of a window from the way back.
@@ -34,6 +36,17 @@
 ##    window was closed meanwhile. The replay stops with one sentence, the other sheet is
 ##    as it was.
 ## W  a Waveforms window is the other window: the pointer comes onto it while a line waits.
+## K2, T, M, B  the doors of a hand that are no crossing and no click on a sheet: a key typed
+##    in the other window, a click on another tab, the key that turns the tab, a press on the
+##    other window's menu bar and toolbar, the keyboard given to it with mouse_follows_focus
+##    off.
+## Y  the log's own window or tab closed by a hand with the pointer never on another sheet
+##    (its corner during a wait and while a form stands; the tab menu's `Close tab`); the
+##    other window closed; a log that closes its own window and tab by its lines.
+## N2 a line of the log that itself names a window which is there, after the log's window
+##    was closed. C3, C4 after a stop no later line of the log is carried out, also where a
+##    `catch` of the log swallowed the stop.
+## The display's rows run with a second tab in the main window.
 source [file join [file dirname [info script]] scratch.tcl]
 
 set fail 0; set npass 0
@@ -67,7 +80,7 @@ proc have {p} { return [expr {[llength [info procs $p]] > 0}] }
 # THE FIXTURE: three empty sheets in the suite's own folder, and the logs the rows give
 set head "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {}\nV {}\nS {}\nF {}\nE {}"
 set FX [file join $S fx] ; file mkdir $FX ; file mkdir [file join $S logs]
-foreach n {A B C} { set F$n [file join $FX sheet$n.sch] ; wfile [set F$n] $head }
+foreach n {A B C D} { set F$n [file join $FX sheet$n.sch] ; wfile [set F$n] $head }
 proc mklog {name lines} { set p [file join $::S logs $name.log] ; wfile $p [join $lines \n] ; return $p }
 
 proc cur {} { return [xschem get current_win_path] }
@@ -106,6 +119,8 @@ proc fresh {} {
     catch {xschem set semaphore 0}
     catch {xschem set_modify 1} ; catch {xschem save} ; catch {xschem set_modify 0}
   }
+  # the main window's first tab in front again
+  catch { if {[info exists ::WA]} { go $::WA } }
 }
 # a log given again through the door's runner; its answer, or what it raised
 proc rp {log} {
@@ -122,22 +137,32 @@ set WA [cur]
 check "U0-2380 THE THREE PROCEDURES OF THE RULE ARE THERE (the note, the test of a line, the sentence)" \
   [list [have replay_hold_taken] [have replay_hold_line] [have replay_hold_stop]] {1 1 1}
 
+# a call as the event loop makes it while a command of this suite waits: what a hand does
+# while a line of a log waits is carried out so
+proc byhand {args} {
+  unset -nocomplain ::bh_r
+  after 0 [list apply {{cmd} { set ::bh_r [uplevel #0 $cmd] }} $args]
+  vwait ::bh_r
+  return $::bh_r
+}
 set u1 {no proc}
 if {[have replay_hold_taken]} {
   set was $::replay_files_under_way
   set ::replay_hold_mark {}
-  set a0 [replay_hold_taken 3 5 a.sch] ; set m0 [mark]
+  set a0 [byhand replay_hold_taken 3 5 a.sch] ; set m0 [mark]
   set ::replay_files_under_way {{stand-in 1}}
-  set a1 [replay_hold_taken 3 5 a.sch] ; set m1 [mark]
-  set a2 [replay_hold_taken 5 7 b.sch] ; set m2 [mark]
-  set a3 [replay_hold_taken 7 3 c.sch] ; set m3 [mark]
-  set a4 [replay_hold_taken 4 6 d.sch] ; set m4 [mark]
-  set a5 [replay_hold_taken 9 2 e.sch] ; set m5 [mark]
-  set ::replay_files_under_way $was ; set ::replay_hold_mark {}
-  set u1 [list $a0 $m0 $a1 $m1 $a2 $m2 $a3 $m3 $a4 $m4 $a5 $m5]
+  set a1 [byhand replay_hold_taken 3 5 a.sch] ; set m1 [mark]
+  set a2 [byhand replay_hold_taken 5 7 b.sch] ; set m2 [mark]
+  set a3 [byhand replay_hold_taken 7 3 c.sch] ; set m3 [mark]
+  set a4 [byhand replay_hold_taken 4 6 d.sch] ; set m4 [mark]
+  set a5 [byhand replay_hold_taken 9 2 e.sch] ; set m5 [mark]
+  set a6 [byhand replay_hold_taken 2 4 {}] ; set m6 [mark]
+  set a7 [replay_hold_taken 4 8 f.sch] ; set m7 [mark]
+  set ::replay_files_under_way $was ; set ::replay_hold_mark {} ; catch {set ::replay_hold_sheet {}}
+  set u1 [list $a0 $m0 $a1 $m1 $a2 $m2 $a3 $m3 $a4 $m4 $a5 $m5 $a6 $m6 $a7 $m7]
 }
-check "U1-2380 THE NOTE: with no log being given again an event that leaves another window current leaves no note; while one is, the note holds the window the events took the place from, the window they left it in and the first one's sheet; a second event that goes on from there moves the second window alone; events that end where they began leave no note; an event that starts from another window than the note's second begins a new note (the answer and the note, six times)" \
-  $u1 [list 0 {} 1 {3 5 a.sch} 1 {3 7 a.sch} 0 {} 1 {4 6 d.sch} 1 {9 2 e.sch}]
+check "U1-2380 THE NOTE: with no log being given again a change of the current window leaves no note; while one is, a change made while a command waits for events (a hand's) leaves the note: the window the changes took the place from, the window they left it in and the first one's sheet; a second change that goes on from there moves the second window alone; changes that end where they began leave no note; a change that starts from another window than the note's second begins a new note; a window told with no sheet keeps the sheet it was told with before; a change with no command that waits under way (the log's own) ends the note (the answer and the note, eight times)" \
+  $u1 [list 0 {} 1 {3 5 a.sch} 1 {3 7 a.sch} 0 {} 1 {4 6 d.sch} 1 {9 2 e.sch} 1 {9 4 e.sch} 0 {}]
 
 set u2 {no proc}
 if {[have replay_hold_line]} {
@@ -150,26 +175,36 @@ if {[have replay_hold_line]} {
   set l2 [replay_hold_line]
   set ::replay_hold_mark {}
   set l3 [replay_hold_line]
+  catch {set ::replay_hold_stopped [list /no/such/file.log {a sentence} 4]}
+  set l4 [replay_hold_line]
   set ::replay_files_under_way $was ; set ::replay_hold_mark {}
-  set u2 [list $l0 $l1 $l2 $l3]
+  set l5 [replay_hold_line]
+  set l6 {not there} ; catch {set l6 $::replay_hold_stopped}
+  set u2 [list $l0 $l1 $l2 $l3 $l4 $l5 $l6]
 }
-check "U2-2380 WHICH COMMAND IS A LINE OF A LOG: with no log being given again the answer is -1, with a note or with none; while one is being given and a note stands, a command of this suite's own file (no file of a replay) is no line of a log; with no note the answer is -1 again" \
-  $u2 {-1 -1 0 -1}
+check "U2-2380 WHICH COMMAND IS A LINE OF A LOG: with no log being given again the answer is -1, with a note or with none; while one is being given and a note stands, a command of this suite's own file (no file of a replay) is no line of a log; with no note the answer is -1 again; after a stop of another file's replay a command of this suite's file is no line of that log (0); with no log being given again the answer is -1 and the stop is forgotten" \
+  $u2 {-1 -1 0 -1 0 -1 {}}
 
 set u3 {no proc}
 if {[have replay_hold_stop]} {
   set ::replay_hold_mark {3 5 /w/sheetA.sch}
   set rg [catch {replay_hold_stop {xschem wire 0 0 10 0} gone /w/sheetB.sch} sg]
+  set ro [catch {replay_hold_stop {xschem wire 0 0 20 0} over {}} so]
   set rb [catch {replay_hold_stop {xschem wire 0 0 10 0} busy /w/sheetB.sch} sb]
+  set rw [catch {replay_hold_stop {xschem new_schematic destroy .x1.drw} gone /w/sheetB.sch} sw]
+  set rs [catch {replay_hold_stop {xschem wire 0 0 10 0} gone /w/sheetA.sch} ss]
   set ::replay_hold_mark {}
   set rn [catch {replay_hold_stop {xschem wire 0 0 10 0} gone {}} sn]
   catch {update idletasks}
-  set u3 [list $rg [string match {xschem wire 0 0 10 0: the line was not carried out. *(/w/sheetB.sch)*(/w/sheetA.sch) was closed*Nothing was changed by this line. Open that sheet again*by hand.} $sg] \
+  catch {set ::replay_hold_stopped {}}
+  set u3 [list $rg [string match {xschem wire 0 0 10 0: the line was not carried out. *(/w/sheetB.sch)*(/w/sheetA.sch) was closed: this line would be carried out on another sheet. Nothing was changed by this line. Open that sheet again*by hand.} $sg] \
                $rb [string match {xschem wire 0 0 10 0: the line was not carried out. *(/w/sheetB.sch)*(/w/sheetA.sch) could not be made current again: a command is still under way*Nothing was changed by this line. End that command*by hand.} $sb] \
-               $rn [string match {*(another window), and the window the log's lines were working in was closed*} $sn]]
+               $rn [string match {*(another window), and the window the log's lines were working in was closed*} $sn] \
+               $ro [string match {xschem wire 0 0 20 0: the line was not carried out. The replay of this log stopped at a line before this one, and no later line of the log is carried out. That line's sentence: xschem wire 0 0 10 0: the line was not carried out. *was closed*} $so] \
+               [string match {*was closed: this line would be carried out in another window. Nothing*} $sw] [string match {*was closed: this line would be carried out in another window. Nothing*} $ss]]
 }
-check "U3-2380 THE SENTENCE OF A LINE THAT WAS NOT CARRIED OUT: it raises; it begins with the line; it names the window that is current and the sheet the log was working in; it says what was found (that window was closed; the current window is busy), that nothing was changed by the line, and what to do; a note with no sheet names no sheet" \
-  $u3 {1 1 1 1 1 1}
+check "U3-2380 THE SENTENCE OF A LINE THAT WAS NOT CARRIED OUT: it raises; it begins with the line; it names the window that is current and the sheet the log was working in; it says what was found (that window was closed; the current window is busy), that nothing was changed by the line, and what to do; a note with no sheet names no sheet; a later line of a log that stopped is told so, with the sentence of the line that stopped; `on another sheet` is said only where that is so (not for a line that names its window, not where the two windows show one sheet)" \
+  $u3 {1 1 1 1 1 1 1 1 1 1}
 
 set log [mklog u4 [list {xschem wire 0 -500 100 -500} {xschem text 300 -300 0 0 hello {} 0.4 1} {xschem wire 0 -600 100 -600}]]
 set r [rp $log]
@@ -188,13 +223,18 @@ if {$WT ne {}} { catch { go $WT ; xschem set_modify 0 ; xschem new_schematic des
 go $WA
 
 if {!$GUI} {
-  puts "skip: S0-2380 S1-2380 F1-2380 to F5-2380 X1-2380 K1-2380 C1-2380 C2-2380 N1-2380 E1-2380 H1-2380 G1-2380 G2-2380 W1-2380 two schematic windows, a real pointer, the forms and the Command window (no display: there are no separate windows and no pointer)"
+  puts "skip: S0-2380 S1-2380 F1-2380 to F5-2380 X1-2380 K1-2380 C1-2380 C2-2380 C5-2380 N1-2380 E1-2380 H1-2380 G1-2380 G2-2380 W1-2380 K2-2380 T1-2380 T2-2380 T3-2380 M1-2380 B1-2380 Y1-2380 to Y5-2380 N2-2380 C3-2380 C4-2380 two schematic windows, a real pointer, the forms and the Command window (no display: there are no separate windows and no pointer)"
   t_finish
 }
 
 # ── the display: two schematic windows, the Command window, a real pointer ──
 if {![winfo exists .ciw]} { catch {ciw_create} ; update }
 set ptr0 [winfo pointerxy .]
+# the main window has a second tab behind the first (sheetD); the rows of the display run with it
+set b [ctxs] ; xschem new_schematic create {} $FD ; update
+set WD [newest $b]
+go $WA ; update
+set TABD {} ; foreach c [winfo children .tabs] { catch { if {[lindex [$c cget -command] 3] eq $WD} { set TABD $c } } }
 set b [ctxs] ; xschem new_schematic create_window {} $FB ; update
 set WB [newest $b]
 set TB [winfo toplevel $WB]
@@ -410,6 +450,27 @@ set r [rp $log]
 check "C2-2380 A PROCEDURE OF THE LOG THAT MAKES A WINDOW CURRENT AFTER THE POINTER MOVED IS NOT UNDONE: the wire after it is drawn in the window the procedure went to (the answer; the window current after the pointer came; the first sheet; the second; the third)" \
   [list $r $::hand [wires $WA] [wires $WB] [wires $WC]] [list 1 [list $WB] [list $a1] {} [list $a2]]
 
+# the engine's own Tcl of a switch waits before its first command (a form of a load, a hook
+# that reads events): a command of an event that ends inside that wait finds another window
+# current than the command before it, and the change is still the line's own
+fresh
+into $WA
+rename restore_ctx t2380_restore_ctx
+proc restore_ctx {context} {
+  if {$::t2380_wait} {
+    set ::t2380_wait 0
+    after 0 { lappend ::hand [cur] ; set ::t2380_seen 1 }
+    vwait ::t2380_seen
+  }
+  t2380_restore_ctx $context
+}
+set ::hand {} ; set ::t2380_wait 0
+set log [mklog c5 [list [list xschem new_schematic switch $WA $FA] {xschem wire 0 -500 100 -500} {set ::t2380_wait 1} [list xschem new_schematic switch $WB $FB] {xschem wire 0 -400 100 -400} {xschem wire 0 -410 100 -410}]]
+set r [rp $log]
+rename restore_ctx {} ; rename t2380_restore_ctx restore_ctx
+check "C5-2380 A LINE THAT NAMES A WINDOW AND WAITS INSIDE ITS OWN SWITCH IS STILL THE LOG'S OWN: a command of an event that ends inside that wait, the first one to end after the change, does not make the change a hand's, and the wires after the line are drawn in the window it named (the answer; the window that command found current; the note after the replay; the first sheet; the second)" \
+  [list $r $::hand [mark] [wires $WA] [wires $WB]] [list 1 [list $WB] {} [list $a1] [list $b0 {0 -410 100 -410}]]
+
 # ── N: outside a replay ──
 fresh
 into $WA
@@ -471,6 +532,165 @@ check "G1-2380 THE LOG'S WINDOW WAS CLOSED WHILE ITS LINE WAITED: the replay sto
   [list 0 [list $WA 0 $WA] 1 $SHORT {} {} [list $f1]]
 
 catch { go $WC ; xschem set_modify 0 ; xschem new_schematic destroy $WC {} } ; catch {update}
+fresh
+
+# ── the doors of a hand that are no crossing and no click on a sheet ──
+# the lower window again (row G1 closed it), below the main window
+proc lower_window {} {
+  set b [ctxs] ; xschem new_schematic create_window {} $::FB ; update
+  set ::WB [newest $b] ; set ::TB [winfo toplevel $::WB]
+  lay $::TB 820x300+20+400 ; raise $::TB ; update ; after 200 ; update
+  go $::WA
+}
+# the pointer off every sheet: on the Command window's pane
+proc off_sheets {} { lassign [centre .ciw.l.t] x y ; warp_to [expr {[winfo screenwidth .] - 3}] [expr {[winfo screenheight .] - 3}] ; warp_to $x $y }
+lower_window
+fresh
+into $WA ; off_sheets
+set ::hand {} ; after 150 { focus -force $::WB ; update ; lappend ::hand [cur] ; event generate $::WB <KeyPress> -keysym Shift_L ; event generate $::WB <KeyRelease> -keysym Shift_L ; update ; lappend ::hand [cur] }
+set r [rp [mklog k2 $waits]]
+check "K2-2380 A KEY TYPED IN THE OTHER WINDOW WHILE A LINE WAITS (the keyboard there, the pointer on no sheet): that window is the current one after the key, and the lines after the wait are carried out in the log's window (the answer; the window current before the key and after it; the log's sheet; the other sheet)" \
+  [list $r $::hand [wires $WA] [wires $WB]] [list 1 [list $WA $WB] [list $a1 $a2 $a3] {}]
+
+fresh
+into $WA ; off_sheets
+set ::hand {} ; after 150 { $::TABD invoke ; update ; lappend ::hand [cur] }
+set r [rp [mklog t1 $waits]]
+check "T1-2380 A CLICK ON ANOTHER TAB WHILE A LINE WAITS: that tab is in front after it, and the lines after the wait are carried out in the log's tab (the answer; the tab current after the click; the log's sheet; the other tab's sheet)" \
+  [list $r $::hand [wires $WA] [wires $WD]] [list 1 [list $WD] [list $a1 $a2 $a3] {}]
+
+fresh
+go $WD ; go $WA ; update
+into $WA
+set ::hand {} ; after 150 { focus -force .drw ; update ; event generate .drw <KeyPress> -keysym Tab -state 4 ; event generate .drw <KeyRelease> -keysym Tab -state 4 ; update ; lappend ::hand [cur] }
+set r [rp [mklog t2 $waits]]
+check "T2-2380 THE KEY THAT TURNS THE TAB (Ctrl-Tab on the main sheet) WHILE A LINE WAITS: the tab that was in front before is in front after it, and the lines after the wait are carried out in the log's tab (the answer; the tab current after the key; the log's sheet; the other tab's sheet)" \
+  [list $r $::hand [wires $WA] [wires $WD]] [list 1 [list $WD] [list $a1 $a2 $a3] {}]
+
+fresh
+into $WA ; off_sheets
+set ::mb {} ; foreach c [winfo children $TB] { if {[string match *menubar* $c] && [winfo class $c] eq {Menu}} { set ::mb $c } }
+set ::hand {} ; after 150 { catch { set m [$::mb entrycget View -menu] ; uplevel #0 [$m cget -postcommand] } ; update ; lappend ::hand [cur] }
+set r [rp [mklog m1 $waits]]
+check "M1-2380 A PRESS ON THE OTHER WINDOW'S MENU BAR WHILE A LINE WAITS (what the `View` menu runs as it is posted): that window is the current one after it, and the lines after the wait are carried out in the log's window (the answer; the window current after the press; the log's sheet; the other sheet)" \
+  [list $r $::hand [wires $WA] [wires $WB]] [list 1 [list $WB] [list $a1 $a2 $a3] {}]
+
+fresh
+into $WA ; off_sheets
+set ::hand {} ; after 150 { lappend ::hand [bar_press_window [winfo toplevel $::WB] {a button}] ; update ; lappend ::hand [cur] }
+set r [rp [mklog b1 $waits]]
+check "B1-2380 A PRESS ON THE OTHER WINDOW'S TOOLBAR WHILE A LINE WAITS (the rule every button of the bar asks first): that window is the current one after it, and the lines after the wait are carried out in the log's window (the answer; the rule's answer and the window current after the press; the log's sheet; the other sheet)" \
+  [list $r $::hand [wires $WA] [wires $WB]] [list 1 [list 1 $WB] [list $a1 $a2 $a3] {}]
+
+fresh
+into $WA ; off_sheets
+set ::mouse_follows_focus 0
+set ::hand {} ; after 150 { focus -force $::WB ; update ; after 100 ; update ; lappend ::hand [cur] }
+set r [rp [mklog t3 $waits]]
+set ::mouse_follows_focus 1
+check "T3-2380 THE KEYBOARD GIVEN TO THE OTHER WINDOW WITH mouse_follows_focus OFF WHILE A LINE WAITS: that window is the current one after it, and the lines after the wait are carried out in the log's window (the answer; the window current after it; the log's sheet; the other sheet)" \
+  [list $r $::hand [wires $WA] [wires $WB]] [list 1 [list $WB] [list $a1 $a2 $a3] {}]
+
+# ── Y: the log's own window or tab is closed by a hand, the pointer never on another sheet ──
+set inb [list [list xschem new_schematic switch $WB $FB] {xschem wire 0 -500 100 -500} {xschem save} {delay 900} {xschem wire 0 -600 100 -600} {xschem wire 0 -700 100 -700}]
+proc file_wires {f} { set o {} ; catch { set fd [open $f r] ; foreach l [split [read $fd] \n] { if {[string match {N *} $l]} { lappend o [lrange $l 1 4] } } ; close $fd } ; return [lsort $o] }
+fresh
+into $WB ; off_sheets
+set p0 [pane_end]
+set ::hand {} ; after 150 { lappend ::hand [cur] ; uplevel #0 [wm protocol $::TB WM_DELETE_WINDOW] ; update ; lappend ::hand [winfo exists $::TB] [cur] }
+set r [rp [mklog y1 $inb]]
+set st [stopped_line $p0]
+check "Y1-2380 THE LOG'S WINDOW CLOSED BY ITS CORNER WHILE A LINE WAITS, THE POINTER NEVER ON ANOTHER SHEET: the replay stops at the first line after the wait with the sentence, and nothing of the rest is on any sheet (the answer; the window current before the close, the closed window gone, the window current after it; the stop names the line and the closed window's sheet; the main sheet in its window and in its file; the closed window's file holds the wire of before the wait)" \
+  [list $r $::hand [string match "# replay STOPPED in *: xschem wire 0 -600 100 -600: the line was not carried out. While the replay waited, another window became the current one ($FA), and the window the log's lines were working in ($FB) was closed: this line would be carried out on another sheet. Nothing was changed by this line. *" $st] [wires $WA] [saved $WA] [file_wires $FB]] \
+  [list 0 [list $WB 0 $WA] 1 {} {} [list $f1]]
+
+lower_window
+fresh
+into $WB ; off_sheets
+set p0 [pane_end]
+# the hand at the text's form: it waits for the form, closes the log's window by its corner
+# and leaves the form by a key; nothing reads the editor's events after
+proc y2_hand {{n 0}} {
+  if {![winfo exists .dialog]} {
+    if {$n < 150} { after 100 [list y2_hand [expr {$n + 1}]] } else { lappend ::hand {no form came} }
+    return
+  }
+  update
+  lappend ::hand [cur] 1
+  uplevel #0 [wm protocol $::TB WM_DELETE_WINDOW] ; update
+  lappend ::hand [winfo exists $::TB]
+  catch { focus -force .dialog.f2.txt ; update }
+  catch { event generate .dialog.f2.txt <KeyPress> -keysym Escape }
+  if {[winfo exists .dialog]} { catch { .dialog.buttons.cancel invoke } }
+}
+set ::hand {} ; after 300 y2_hand
+set r [rp [mklog y2 [list [list xschem new_schematic switch $WB $FB] {xschem wire 0 -500 100 -500} {xschem save} {xschem place_text} {xschem wire 0 -600 100 -600} {xschem wire 0 -700 100 -700}]]]
+set st [stopped_line $p0]
+check "Y2-2380 THE LOG'S WINDOW CLOSED BY ITS CORNER WHILE THE TEXT'S FORM OF ONE OF ITS LINES STANDS: the form is left, the replay stops at the first line after it with the sentence, and nothing of the rest is on any sheet (the answer; the window current and the form up before the close, the closed window gone; the stop names the line; the main sheet in its window and in its file; the closed window's file)" \
+  [list $r $::hand [string match "# replay STOPPED in *: xschem wire 0 -600 100 -600: the line was not carried out. While the replay waited, another window became the current one ($FA), and the window the log's lines were working in ($FB) was closed: *" $st] [wires $WA] [saved $WA] [file_wires $FB]] \
+  [list 0 [list $WB 1 0] 1 {} {} [list $f1]]
+
+fresh
+go $WD ; update
+into $WA ; off_sheets
+set p0 [pane_end]
+set ::hand {} ; after 150 { lappend ::hand [cur] ; catch { tab_ctx_cmd $::TABD close } ; update ; lappend ::hand [lsearch -exact [ctxs] $::WD] [cur] }
+set r [rp [mklog y3 [list [list xschem new_schematic switch $WD $FD] {xschem wire 0 -500 100 -500} {xschem save} {delay 900} {xschem wire 0 -600 100 -600} {xschem wire 0 -700 100 -700}]]]
+set st [stopped_line $p0]
+check "Y3-2380 THE LOG'S TAB CLOSED BY THE TAB MENU'S `Close tab` WHILE A LINE WAITS: the replay stops at the first line after the wait with the sentence, and nothing of the rest is on any sheet (the answer; the tab current before the close, the tab gone, the tab current after it; the stop names the line and the closed tab's sheet; the first tab's sheet in its window and in its file; the closed tab's file holds the wire of before the wait)" \
+  [list $r $::hand [string match "# replay STOPPED in *: xschem wire 0 -600 100 -600: the line was not carried out. While the replay waited, another window became the current one ($FA), and the window the log's lines were working in ($FD) was closed: *" $st] [wires $WA] [saved $WA] [file_wires $FD]] \
+  [list 0 [list $WD -1 $WA] 1 {} {} [list $f1]]
+
+lower_window
+fresh
+into $WA ; off_sheets
+set ::hand {} ; after 150 { uplevel #0 [wm protocol $::TB WM_DELETE_WINDOW] ; update ; lappend ::hand [winfo exists $::TB] [cur] }
+set r [rp [mklog y4 $waits]]
+check "Y4-2380 THE OTHER WINDOW CLOSED BY ITS CORNER WHILE A LINE WAITS (a control): the replay goes on in its own window (the answer; the other window gone, the window current after it; the log's sheet)" \
+  [list $r $::hand [wires $WA]] [list 1 [list 0 $WA] [list $a1 $a2 $a3]]
+
+# a log that closes its own window and its own tab by its lines goes on (a control: what a line
+# of the log closes is not taken for a hand's)
+lower_window
+set b [ctxs] ; xschem new_schematic create {} $FD ; update ; set WD [newest $b] ; go $WA ; update
+fresh
+into $WA ; off_sheets
+set r [rp [mklog y5 [list [list xschem new_schematic switch $WB $FB] {xschem wire 0 -500 100 -500} {xschem save} [list xschem new_schematic destroy $WB] {delay 300} {xschem wire 0 -600 100 -600} [list xschem new_schematic switch $WD $FD] {xschem wire 0 -400 100 -400} {xschem save} [list xschem new_schematic destroy $WD] {delay 300} {xschem wire 0 -700 100 -700}]]]
+check "Y5-2380 A LOG THAT CLOSES ITS OWN WINDOW AND ITS OWN TAB BY ITS LINES GOES ON (a control): the lines after each close are carried out in the window the close left current (the answer; the closed window's file; the closed tab's file; the main sheet; the window current at the end)" \
+  [list $r [file_wires $FB] [file_wires $FD] [wires $WA] [cur]] [list 1 [list $f1] [list $g0] [list $a2 $a3] $WA]
+
+# ── N2: a line of the log that itself names a window which is there ──
+lower_window
+fresh
+into $WB
+set ::hand {} ; after 150 { into $::WA ; lappend ::hand [cur] ; uplevel #0 [wm protocol $::TB WM_DELETE_WINDOW] ; update ; lappend ::hand [winfo exists $::TB] [cur] }
+set r [rp [mklog n2 [list [list xschem new_schematic switch $WB $FB] {xschem wire 0 -500 100 -500} {xschem save} {delay 900} [list xschem new_schematic switch $WA $FA] {xschem wire 0 -600 100 -600} {xschem wire 0 -700 100 -700}]]]
+check "N2-2380 AFTER THE LOG'S WINDOW WAS CLOSED, A LINE OF THE LOG THAT ITSELF NAMES A WINDOW WHICH IS THERE IS CARRIED OUT, AND THE LINES AFTER IT ACT THERE (the answer; the window current after the pointer came, the closed window gone, the window current after the close; the named window's sheet; the closed window's file)" \
+  [list $r $::hand [wires $WA] [file_wires $FB]] [list 1 [list $WA 0 $WA] [list $a2 $a3] [list $f1]]
+
+# ── C3: after a stop the replay is over ──
+lower_window
+fresh
+into $WB
+set p0 [pane_end]
+set ::hand {} ; after 150 { into $::WA ; uplevel #0 [wm protocol $::TB WM_DELETE_WINDOW] ; update ; lappend ::hand [winfo exists $::TB] [cur] }
+set r [rp [mklog c3 [list [list xschem new_schematic switch $WB $FB] {xschem wire 0 -500 100 -500} {xschem save} {delay 900} {catch {xschem wire 0 -600 100 -600}} {xschem wire 0 -700 100 -700}]]]
+set st [stopped_line $p0]
+check "C3-2380 A STOP THAT A `catch` OF THE LOG SWALLOWED IS THE REPLAY'S END ALL THE SAME: the line after the caught one is not carried out either, the door answers 0 and the stop names that line (the answer; the closed window gone, the window current; the stop's line; the other sheet in its window and in its file)" \
+  [list $r $::hand [string match "# replay STOPPED in *: xschem wire 0 -700 100 -700: the line was not carried out. The replay of this log stopped at a line before this one*" $st] [wires $WA] [saved $WA]] \
+  [list 0 [list 0 $WA] 1 {} {}]
+
+lower_window
+fresh
+into $WB
+set p0 [pane_end]
+set ::hand {} ; after 150 { into $::WA ; uplevel #0 [wm protocol $::TB WM_DELETE_WINDOW] ; update ; lappend ::hand [winfo exists $::TB] [cur] }
+proc t2380_draw {y} { xschem wire 0 $y 100 $y }
+set r [rp [mklog c4 [list [list xschem new_schematic switch $WB $FB] {xschem wire 0 -500 100 -500} {xschem save} {delay 900} {catch {xschem wire 0 -600 100 -600}} {catch {t2380_draw -700}} {catch {xschem wire 0 -800 100 -800}}]]]
+set st [stopped_line $p0]
+check "C4-2380 EVERY LATER LINE OF THE LOG IN A `catch`, ONE OF THEM A PROCEDURE THAT DRAWS: nothing is drawn, and the door answers 0 with the first stop's sentence (the answer; the closed window gone, the window current; the stop names the first line that was not carried out; the other sheet in its window and in its file)" \
+  [list $r $::hand [string match "# replay STOPPED in *: xschem wire 0 -600 100 -600: the line was not carried out. While the replay waited, another window became the current one ($FA), and the window the log's lines were working in ($FB) was closed: *" $st] [wires $WA] [saved $WA]] \
+  [list 0 [list 0 $WA] 1 {} {}]
 fresh
 
 # ── W: a Waveforms window is the other window ──

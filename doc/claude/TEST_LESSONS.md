@@ -3638,6 +3638,41 @@ on the socket was empty too.
 * **A mutant that no row turns red can be a line that does nothing.** Before a row is
   written for it, ask what else does the line's work: here a reset at the replay's start
   and end did what the first command after the replay already did, and the line went.
+* **A place in the code "where a hand makes a window current" is also reached by the log's
+  own lines.** The log's `xschem new_schematic destroy` goes through `destroy_window()`
+  and `destroy_tab()` like the corner's cross, a log's `next_tab` line is the proc the
+  tab-turning key runs, and the tab menu's `Close tab` of a tab that is not in front looks
+  into it and comes back. A note written at such a place stops a log at its own lines.
+  What tells a hand from the log is the command that waits (`vwait`, `tkwait`, `update`)
+  between the change and the line of the log, and `info frame` shows it: every row of a
+  door has a control of the same change made by a line of the log (the log closes its own
+  window and its own tab), and the mutant that drops the test turns the control red.
+* **"Who changed it" read at the end of a command names the wrong command where another
+  one ends first.** The engine changes the current window in the middle of a command and
+  then runs Tcl; where that Tcl waits (a question of a load, a hook that reads events)
+  before its first command of the dispatcher, the first command to END after the change
+  is an event's, inside the wait, and a test made there sees a wait and calls the log's
+  own change a hand's. The sample is taken at a command's start too, and names the
+  command the new one is carried out in. The row for it renames the first procedure the
+  engine calls after the change (`restore_ctx`) to one that waits for a timer whose script
+  is a command of the dispatcher, and reads where the log's next wires land.
+* **A row that calls a procedure of the event loop from its own level measures another
+  road.** `replay_hold_taken` called by the suite has no waiting command above it and
+  answers as for a line of the log. The suite's `byhand` runs the call from a timer under
+  a `vwait` of its own; a door is given from a timer that fires inside the log's `delay`.
+* **A procedure defined in a sourced file shows that file in its frames.** A frame of type
+  `source` names the file a command was READ from, not the file that is being sourced now:
+  a walk that looks for "the log's line" compares the frame's file with the files that are
+  being given again, and a helper of the suite sourced from the suite's file is not one.
+* **A window closed "by the corner" is closed by the script `wm protocol <top>
+  WM_DELETE_WINDOW` holds**, called from a timer inside the log's waiting line; a tab by
+  the tab menu's own procedure. The row then reads EVERY sheet's file for the lines after
+  the stop, the main window's included: a row that reads only the window that went is
+  green on a build that draws the rest in the window which became current.
+* **"No later line is carried out" needs a log that swallows the stop.** A log whose
+  lines stand bare ends at the stop's error anyway; the row's log holds the stopped line
+  inside a `catch` and goes on, and reads the door's answer, the line the replay ended at
+  and the sheets.
 
 ### One typed door pressed while the other waits (issues 2371, 2372)
 
