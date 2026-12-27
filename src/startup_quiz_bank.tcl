@@ -11001,12 +11001,14 @@ startup_quiz::add create-instance-places-in-its-own-window {
        window the pointer crossed last.}
   ok  false
   why {It comes into hand in the window the form was opened from, and after each drop there
-       the next one is armed, in a window of its own too. If that window is closed or has
-       another tab in front by then, nothing is armed and the form's status line says so:
-       open Create Instance again in the sheet you mean (issue 2378).}
+       the next one is armed, in a window of its own too. If that window is closed, the
+       form's status line says so: open Create Instance again in the sheet you mean. If
+       another tab is in front or it cannot be reached then, the line says that, and back
+       in that sheet the symbol is in hand again by itself (issue 2378).}
   proof {[P_proc ::ciform::note_place]
          && [P_body ::ciform::arm {set did [formplace::visit $win}]
-         && [P_body ::formplace::sentence {the window this form was opened from is closed}]}
+         && [P_body ::formplace::sentence {the window this form was opened from is closed}]
+         && [P_proc ::formplace::back] && [P_body ::ciform::not_placed {formplace::owe ciform}]}
 }
 
 startup_quiz::add label-and-pin-forms-place-in-their-own-window {
@@ -11017,12 +11019,15 @@ startup_quiz::add label-and-pin-forms-place-in-their-own-window {
   ok  false
   why {The label comes into hand in the window the form was opened from, and the Add Pin form
        does the same. After each drop there the next name of the list is armed, in a window of
-       its own too. If that window is closed or has another tab in front, nothing is armed and
-       the form's status line says how to go on (issue 2399).}
+       its own too. If that window is closed, the form's status line says how to go on. If
+       another tab is in front or it cannot be reached then, the line says that, and back in
+       that sheet the name is in hand again by itself (issue 2399).}
   proof {[P_proc ::addlabel::note_place] && [P_proc ::addpin::note_place]
          && [P_body ::addlabel::arm {set did [formplace::visit $win}]
          && [P_body ::addpin::arm {set did [formplace::visit $win}]
-         && [P_body ::formplace::sentence {the window this form was opened from is closed}]}
+         && [P_body ::formplace::sentence {the window this form was opened from is closed}]
+         && [P_proc ::formplace::back] && [P_body ::addlabel::not_placed {formplace::owe addlabel}]
+         && [P_body ::addpin::not_placed {formplace::owe addpin}]}
 }
 
 # issue 2376: a switch to a window that does not arrive is an error for a message another

@@ -17993,6 +17993,7 @@ proc addpin::abort_in_place {} { formplace::give_up addpin }
 proc addpin::not_placed {why} {
   variable armed ; variable last
   formplace::give_up addpin
+  formplace::owe addpin
   set armed 0 ; set last {}
   addpin::status [formplace::sentence $why [formplace::again sym Symbol {Place symbol pin}]]
   return
@@ -18139,14 +18140,15 @@ proc addpin::arm {} {
     set got
   }]
   if {[lindex $did 0] ne {ok}} { return [addpin::not_placed [lindex $did 0]] }
+  # (the canvas of that window can be another one than at the key: a tab made a window of its
+  # own. Before the `kept` answer: a key that changes nothing must leave the hook there too)
+  formplace::hook [lindex [addpin::where] 2] {addpin::after_drop %b %W}
+  formplace::grab_esc addpin
   if {[lindex $did 1] eq {kept}} return
   set last [list $current $d $overbar]
   set armed 1
   variable drop_snap
   set drop_snap [lindex $did 1 1]  ;# issue 0122 E1 / 0246: PIN witness baseline for THIS preview
-  # (the canvas of that window can be another one than at the key: a tab made a window of its own)
-  formplace::hook [lindex [addpin::where] 2] {addpin::after_drop %b %W}
-  formplace::grab_esc addpin
   set nleft [llength $pending]
   set more [expr {$nleft > 1 ? " (+[expr {$nleft-1}] queued)" : {}}]
   if {$there} {
@@ -18209,7 +18211,7 @@ proc addpin::cycle_type {} {
 ## still there) it does in that place, through formplace::visit: the ONE way there and back of
 ## the three forms. A sheet loaded into that same tab or window, and a way down or up in it, is
 ## still that place: a form goes on in what its window shows, as it always did with one window.
-namespace eval formplace {}
+namespace eval formplace { variable owed {} }
 ## the number of the tab or window that is current ({} where the engine gives none)
 proc formplace::number {} {
   set num {} ; catch {set num [xschem get window_number]}
@@ -18316,12 +18318,70 @@ proc formplace::give_up {ns} {
   if {!$armed} return
   set did {}
   catch {set did [formplace::visit $win [list ${ns}::abort_if_placing]]}
-  if {[lindex $did 0] in {inhand held busy}} { return [lindex $did 0] }
+  if {[lindex $did 0] in {inhand held busy}} { formplace::owe $ns 1 ; return [lindex $did 0] }
   return
+}
+## A GIVE-UP THAT IS OWED. Where the form's place could not be gone to (a move in hand, or a
+## command under way, in the window in front), the thing the form had in hand there stayed in
+## hand: the next click put it down (a cell or a name the fields no longer said) and it
+## outlived a form closed in that moment. The give-up is owed instead and is paid the moment
+## the place is the current window again: the pointer coming into its drawing area, before any
+## press there (formplace::back, called by the drawing area's <Enter> and after a hand's
+## change of tab, tab_by_hand). `owed` holds, for
+## {<form> <place>}, `had`: 1 where the form had a thing armed there when it was refused.
+## Every sentence of a form owes too, with `had` 0: back in its own sheet the form tries again.
+proc formplace::owe {ns {had 0}} {
+  variable owed
+  set k [list $ns [set ::${ns}::place]]
+  if {[lindex [formplace::where [lindex $k 1]] 0] eq {gone}} return
+  if {![dict exists $owed $k] || $had} { dict set owed $k $had }
+}
+## How a form knows ITS OWN thing in the window that is current: it had one armed there (`had`
+## of formplace::owe) and what is in hand there is of its kind. Create Instance: a symbol to be
+## placed. The label and the pin form: a form's preview (the engine's sympin_preview), the
+## label's being the one the engine marks as a net label (wirelabel_preview).
+proc formplace::own {ns} {
+  set u [xschem get ui_state]
+  if {$ns eq {ciform}} { return [expr {($u & 8192) != 0}] }
+  if {!($u & 16384) || ![xschem get sympin_preview]} { return 0 }
+  return [expr {([xschem get wirelabel_preview] != 0) == ($ns eq {addlabel})}]
+}
+## The pointer came into a drawing area, or a tab was brought in front by hand: what is owed
+## in the window that is current now is paid, once. The form's own thing is given up; anything else that rides the pointer there (a
+## move or a copy begun meanwhile, another form's thing) is left alone and nothing is armed
+## over it. Where the form still stands in that place with nothing armed, the thing its fields
+## say NOW is armed by the form's own arm, the road of a changed field, and its status line
+## says what is so; a form that is gone leaves the give-up alone. A debt goes unpaid with its
+## place, and waits while that place is a tab not in front or in the middle of a command. No
+## line in the session log.
+proc formplace::back {} {
+  variable owed
+  if {![dict size $owed]} return
+  set cur {} ; catch {set cur [xschem get current_win_path]}
+  dict for {k had} $owed {
+    lassign $k ns at
+    lassign [formplace::where $at] st win
+    if {$st eq {gone}} { dict unset owed $k ; continue }
+    if {$st ne {ok} || $win ne $cur || [xschem get semaphore] > 0} continue
+    dict unset owed $k
+    set up [expr {[winfo exists .$ns] && [set ::${ns}::place] eq $at}]
+    if {$up && [set ::${ns}::armed]} continue
+    if {$had && [formplace::own $ns]} { ${ns}::abort_if_placing } elseif {[xschem get ui_state] & 96} continue
+    if {$up} { catch {${ns}::arm} }
+  }
+}
+## A tab or window was closed (delete_ctx): a form whose place it was says so at once, where
+## its line went on saying `placing ... in <that sheet>` until the next key or click.
+proc formplace::look {} {
+  foreach ns {ciform addlabel addpin} {
+    if {[winfo exists .$ns] && [lindex [formplace::where [set ::${ns}::place]] 0] eq {gone}} { ${ns}::not_placed gone }
+  }
 }
 ## How a form is asked again, for the sentences below: by the key the menu of the main window
 ## shows for its entry `label` of the menu `menu` (`press l`), else by that entry itself, named
-## with its menu's title `title` (`use Symbol > Add Wire Label`)
+## with its menu's title `title` (`use Symbol > Add Wire Label`). The key is said as it is
+## typed: the menu writes a plain key as a capital (`P`), which reads as Shift-P, another
+## command; one letter is said small (`press p`), a chord with `-` (`Shift-P`).
 proc formplace::again {menu title label} {
   set key {}
   catch {
@@ -18330,7 +18390,7 @@ proc formplace::again {menu title label} {
       if {[$m type $i] eq {command} && [$m entrycget $i -label] eq $label} { set key [$m entrycget $i -accelerator] }
     }
   }
-  if {$key ne {}} { return "press $key" }
+  if {$key ne {}} { return "press [expr {[string length $key] == 1 ? [string tolower $key] : [string map {+ -} $key]}]" }
   return "use $title > $label"
 }
 ## The one sentence of a thing that was not put in hand, for the form's status line. `why`:
@@ -18753,6 +18813,7 @@ proc addlabel::abort_in_place {} { formplace::give_up addlabel }
 proc addlabel::not_placed {why} {
   variable armed ; variable last
   formplace::give_up addlabel
+  formplace::owe addlabel
   set armed 0 ; set last {}
   addlabel::status [formplace::sentence $why [formplace::again sym Symbol {Add Wire Label}]]
   return
@@ -18983,14 +19044,15 @@ proc addlabel::arm {} {
     set got
   }]
   if {[lindex $did 0] ne {ok}} { return [addlabel::not_placed [lindex $did 0]] }
+  # (the canvas of that window can be another one than at the key: a tab made a window of its
+  # own. Before the `kept` answer: a key that changes nothing must leave the hook there too)
+  formplace::hook [lindex [addlabel::where] 2] {addlabel::after_drop %b %W}
+  formplace::grab_esc addlabel
   if {[lindex $did 1] eq {kept}} return
   set last [list $current $overbar]
   set armed 1
   variable drop_snap
   set drop_snap [lindex $did 1 1]  ;# issue 0122 E1 / 0246: LABEL witness baseline for THIS preview
-  # (the canvas of that window can be another one than at the key: a tab made a window of its own)
-  formplace::hook [lindex [addlabel::where] 2] {addlabel::after_drop %b %W}
-  formplace::grab_esc addlabel
   set nleft [llength $pending]
   set more [expr {$nleft > 1 ? " (+[expr {$nleft-1}] queued)" : {}}]
   if {$there} {
@@ -23822,6 +23884,9 @@ proc tab_by_hand {args} {
   ## that came in front, as a click on that tab's button writes it
   if {[lindex $args end] eq {previous} && $after ne {}} { set args [lreplace $args end end $after] }
   if {$after ne $before && $after eq [lindex $args end]} { tab_line_log }
+  ## issues 2378, 2399: what a form owes in the tab that came in front is paid (the pointer
+  ## may rest in the sheet, and then no <Enter> comes); after the key's own command is over
+  after idle {catch formplace::back}
   return $r
 }
 
@@ -26806,6 +26871,8 @@ proc delete_ctx {context} {
   ## with it (rdw::pick_ctx_gone, src/rdw.tcl)
   if {[llength [info commands ::rdw::pick_ctx_gone]]} { catch {::rdw::pick_ctx_gone $context} }
   if {![info exists has_x]} {return}
+  ## issues 2378, 2399: a form that was opened from this tab or window says that it is closed
+  after idle {catch formplace::look}
   set tctx::tctx $context
   uplevel #0 {
     # puts "delete_ctx $tctx::tctx"
@@ -27047,6 +27114,13 @@ proc clone_canvas_bindings {src dst} {
     if {$top eq {.}} { set top {} }
     menukeys::follow $top $dst
   }
+  # issues 2378, 2399: a form that is up has its hook of the release and its Escape on this
+  # canvas too. A tab that holds a form's thing in hand and is made a window of its own gets
+  # this canvas: the first click put the thing down, no next one was armed, and the label and
+  # pin forms kept the name on their list.
+  foreach ns {ciform addlabel addpin} {
+    if {[winfo exists .$ns]} { formplace::hook $dst "${ns}::after_drop %b %W" ; catch {formplace::grab_esc $ns} }
+  }
   return   ;# the proc answers nothing, as before (rows CR8 of test_cmdmode_0201 read its answer)
 }
 
@@ -27245,6 +27319,7 @@ global env has_x OS autofocus_mainwindow hi_descend_key
         if {\$close_ctxmenu_on_leave} {destroy .ctxmenu}
         if {\$autofocus_mainwindow} {focus $topwin}
         xschem callback %W %T %x %y 0 0 0 0
+        formplace::back
       }
     "
     bind $topwin <Unmap> " wm withdraw .infotext; set show_infowindow 0 "

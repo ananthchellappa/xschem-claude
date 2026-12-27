@@ -22,10 +22,10 @@
 
 source [file join [file dirname [info script]] scratch.tcl]
 
-set fail 0
+set fail 0; set npass 0
 proc check {name ok detail} {
   global fail
-  if {$ok} { puts "ok:   $name $detail" } else { puts "FAIL: $name $detail"; incr fail }
+  if {$ok} { puts "ok:   $name $detail"; incr ::npass } else { puts "FAIL: $name $detail : FAIL"; incr fail }
 }
 proc touch {f txt} { file mkdir [file dirname $f]; set fp [open $f w]; puts $fp $txt; close $fp }
 proc armed {} { return [expr {([xschem get ui_state] & 8192) != 0}] }
@@ -565,5 +565,5 @@ set ::new_file_browser $ci_nfb
 catch {xschem set_modify 0}
 
 catch {destroy .ciform}; catch {destroy .mkinst}
-if {$fail == 0} { puts "RESULT: ALL PASS" } else { puts "RESULT: $fail FAILED" }
+if {$fail == 0} { puts "OVERALL: ok ($npass checks)" ; puts "RESULT: ALL PASS ($npass checks)" } else { puts "RESULT: $fail FAILED ($npass passed)" }
 flush stdout

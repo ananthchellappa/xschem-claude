@@ -78,14 +78,36 @@ window took it away.
 
   > not placing: put down what is in hand in the window in front, or press Esc there, then press l in the sheet you mean
 
-  For Add Pin the same five with `press P`. The key named is the one the menu shows for the
-  form's entry (Symbol > `Add Wire Label`: `l`; Symbol > `Place symbol pin`: `P`); where the
-  menu shows none, the sentence reads `use Symbol > Add Wire Label` (`use Symbol > Place
-  symbol pin`) in its place. The second sentence is said where the form was opened from a
-  tab of the main window and another tab is in front: a name the form left in hand in the tab
-  of the key is given up then. The way out works as it is written: the key in the sheet
-  that is meant makes that sheet's window the one the form places in. A name typed or changed
-  in the form tries again as well.
+  For Add Pin the same five with `press p`. The key named is the one the menu shows for the
+  form's entry, said as it is typed: one letter in its small letter (the menu writes the
+  plain key `p` of Symbol > `Place symbol pin` as a capital `P`, which reads as Shift-P,
+  the key of another command), a chord as `Shift-P`. Where the menu shows no key, the
+  sentence reads `use Symbol > Add Wire Label` (`use Symbol > Place symbol pin`) in its
+  place. The second sentence is said where the form was opened from a tab of the main
+  window and another tab is in front: a name the form left in hand in the tab of the key is
+  given up then. The way out works as it is written: the key in the sheet that is meant
+  makes that sheet's window the one the form places in. A name typed or changed in the form
+  tries again as well.
+- **After a sentence a form tries again by itself, back in its own sheet**: when the pointer
+  comes into the sheet the form was opened from (with tabs: when that tab is in front
+  again), the first name of the list is in hand there, with no key and no click, and the
+  status line says `placing ...`. Until then the sentence stands. The Create Instance form
+  does the same.
+- **A name a form had in hand before such a sentence is not left behind.** A name is
+  changed, or the form is closed, while the window in front holds a move, the symbol of a
+  Create Instance form, or is in the middle of a command: the form's own window cannot be
+  gone to at that moment, so the name of before is still in hand there. It is given up the
+  moment the pointer is back in that window, before a click there can put it down; where the
+  form still stands, the name its field says now is in hand; a form that was closed leaves
+  nothing in hand. No name is put down that the field does not say, none twice, and the list
+  is one name shorter only for a name that was put down. Only the form's own name is given
+  up: a move or a copy that is in hand in that window by then stays in hand, and nothing is
+  armed over it.
+- **A tab made a window of its own** (the tab's `Detach`) while a form holds a name in hand
+  there goes on as any window: each click on a wire puts one name down, the list is one
+  name shorter and the next name is in hand.
+- **The form's sheet closed while the form is up** (the main window's close button, another
+  window being current): the form says at once that its window is closed.
 - **A sheet loaded into the window of the key, and a way down or up in it, is still that
   window** (as the Create Instance form has it).
 - **With one window, and with tabs in one window where the form is used in the tab it was
@@ -126,13 +148,27 @@ another window therefore does nothing at that moment and runs its door again onc
 command is over (`formplace::note`, its argument `later`): the name in hand in the place
 before is given up first, then the name is put in hand in the new place.
 
+What was added after the second reading is in `formplace`, for the three forms, and is
+written out in issue 2378's file (its How): `formplace::owe`, `formplace::back`,
+`formplace::own`, `formplace::look`, the lines in `set_bindings`, `tab_by_hand`,
+`clone_canvas_bindings` and `delete_ctx`. In `addlabel::arm` and `addpin::arm` the release
+hook and the Escape are put on the place's drawing area before the answer `kept` (a key
+that changes nothing).
+
 ## Limits
 
-- **A name a form has in hand while its window cannot be reached** (a command under way in
-  the window in front or in the form's window, a move in hand in the window in front) stays
-  in hand there when the form is closed or a name is typed in that moment. It is seen when
-  the pointer is back in that window; a click there puts it down (the form's list is not
-  made shorter for it), Escape there gives it up.
+- **What is owed is paid when the form's window is current again by the pointer or by a
+  hand's change of tab.** A script that makes that window current pays nothing, and a
+  window that is in the middle of a command when the pointer comes in is paid at the
+  pointer's next coming in.
+- **A form knows its own name in hand by its kind** (a form's preview; the label's is the
+  one the engine marks as a net label): a preview that a script put in hand in the form's
+  window between the sentence and the pointer's return is taken for the form's and given
+  up.
+- **A move or a copy still in hand in another window** when the pointer comes back into the
+  form's sheet is not looked for: the name is armed all the same, as the form's key typed
+  there always armed it, and the thing armed last takes the engine's one record of a gesture
+  under way.
 - **A press on an object in another window, or in another tab, while a name is in hand**:
   the engine keeps one record of a gesture under way for the whole program and a press on
   an object takes it, before any code of a form runs; the engine's own line about a gesture
@@ -141,9 +177,6 @@ before is given up first, then the name is put in hand in the new place.
   down (row B4).
 - **Two forms asked in two windows** each hold their own thing in hand in their own window,
   as before.
-- **After one of the sentences a click in the sheet does not try again** (the Create
-  Instance form does): these two forms go on as after their own `placement paused`, by a
-  name typed or by the form asked again.
 - **The scripted doors** (`xschem add_wire_label -place`, `xschem add_sch_pin -place`,
   `xschem add_symbol_pin -place`) arm in the window that is current, as before: they are
   not the form.
@@ -156,16 +189,20 @@ before is given up first, then the name is put in hand in the new place.
 
 ## Open (the user's to decide)
 
-1. **After a sentence, how a form goes on**: by a name typed or by the form asked again
-   (built, as after these forms' own `placement paused`). The other way: the next click in
-   the form's own sheet arms the name again, as the Create Instance form does.
-2. **The key the sentence names** is the one the menu shows for the form's entry (built:
-   `press l`, `press P`). The menu shows a capital `P` for the Add Pin form's key, which is
-   the plain key `p`. The other way: the sentence always names the menu's entry.
+1. **After a sentence, how a form goes on**: back in its own sheet the name is in hand again
+   without a key or a click, the same in the three forms (built). The other ways: only by a
+   name typed or by the form asked again, as after these forms' own `placement paused`; or
+   by the next click in the form's own sheet.
+2. **The key the sentence names** is the one the menu shows for the form's entry, said as it
+   is typed (built: `press l`, `press p`). The other way: the sentence always names the
+   menu's entry.
 
 ## Tests
 
 `tests/headless/test_label_and_pin_forms_in_the_window_they_were_opened_from_2399.tcl`, on
 three arms (`--nogui`, the display, `--logdir`); every group of rows runs once for each
 form, and a real pointer walks from one window across the other to the form. Seen red on
-the code before the change: `doc/claude/left_1915_batch/receipts/R15-B10d-2399-fix.md`.
+the code before the change: `doc/claude/left_1915_batch/receipts/R15-B10d-2399-fix.md`. The
+rows D (a name in hand before a sentence; D4: two forms up at once), X (a tab made a window
+of its own, the sheet closed) and the pointer's return in the rows R, seen red before their
+change: `doc/claude/left_1915_batch/receipts/R15-B10d-repair.md`.

@@ -69,6 +69,7 @@ proc ciform::abort_in_place {} { formplace::give_up ciform }
 proc ciform::not_placed {why} {
   variable armed ; variable refused
   ciform::abort_in_place
+  formplace::owe ciform   ;# back in its own sheet the form tries again (formplace::back)
   set armed 0
   set refused 1
   # the key `i` is named where the main canvas has it for this form (the Cadence key file)

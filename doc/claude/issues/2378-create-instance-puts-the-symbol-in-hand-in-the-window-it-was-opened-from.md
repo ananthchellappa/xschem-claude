@@ -80,8 +80,25 @@ took its symbol away.
   Create Instance` in the place of `press i`. The way out stands before the reason, so
   that a form made narrow by hand cuts the reason and not the way out. It works as it is
   written: the key in the sheet that is meant makes that sheet's window the one the form
-  places in. Back in the sheet the form was opened from, the next click there arms the
-  symbol again as well.
+  places in.
+- **After a sentence the form tries again by itself, back in its own sheet**: when the
+  pointer comes into the sheet the form was opened from (with tabs: when that tab is in
+  front again), the symbol is in hand there, with no key and no click, and the status line
+  says `placing ...`. Until then the sentence stands. The Add Wire Label and the Add Pin
+  form do the same.
+- **A symbol the form had in hand before such a sentence is not left behind.** The Cell is
+  changed, or the form is closed, while the window in front holds a move or is in the middle
+  of a command: the form's own window cannot be gone to at that moment, so the symbol of
+  before is still in hand there. It is given up the moment the pointer is back in that
+  window, before a click there can put it down; where the form still stands, the cell its
+  fields name now is in hand; a form that was closed leaves nothing in hand. Only the form's
+  own symbol is given up: a move or a copy that is in hand in that window by then stays in
+  hand, and nothing is armed over it.
+- **A tab made a window of its own** (the tab's `Detach`) while the form holds a symbol in
+  hand there goes on as any window: each click puts one down and the next is in hand, and
+  Escape typed in its sheet ends the placing.
+- **The form's sheet closed while the form is up** (the main window's close button, another
+  window being current): the form says at once that its window is closed.
 - **A sheet loaded into the window of the key, and a way down or up in it, is still that
   window**: the form goes on in what its window shows, as it always did with one window.
 - **With one window, and with tabs in one window where the form is used in the tab it was
@@ -112,16 +129,35 @@ back is one piece of code for three forms: `ciform::visit` and the bodies of
 `ciform::release_place_esc` and the sentences live in the namespace `formplace` of
 `src/xschem.tcl`, and the Create Instance form calls them there.)
 
+What was added after the second reading (all in `formplace`, for the three forms).
+`formplace::give_up` notes a give-up that was refused (`formplace::owe`, with `had` 1: the
+form had a thing armed there), and each form's `not_placed` notes that a sentence stands
+(`had` 0). `formplace::back` pays what is owed in the window that is current: it is called
+by every drawing area's `<Enter>` (`set_bindings`), after the engine made that window
+current, and after a hand's change of tab (`tab_by_hand`). The form's own thing is given
+up by the form's `abort_if_placing`; `formplace::own` is how the form knows it: the form
+had one armed there, and what is in hand is of its kind (a symbol to be placed; for the
+label and pin forms a form's preview, the label's marked by the engine as a net label).
+Then, where the form still stands in that place with nothing armed, its own `arm` runs:
+the road of a changed field. `clone_canvas_bindings`, which the engine calls for every
+drawing area that is made, puts a standing form's release hook and Escape on it.
+`formplace::look`, run from `delete_ctx`, says the `closed` sentence when a form's place
+goes.
+
 ## Limits
 
-- **A symbol the form has in hand while its window cannot be reached** (a command under way
-  in the window in front or in the form's window, a move in hand in the window in front)
-  stays in hand there when the form is closed or its fields change in that moment. It is
-  seen when the pointer is back in that window, and Escape there gives it up.
-- **A move or a copy in hand in a third window** (neither the one in front nor the form's)
-  is not looked for: the engine keeps one record of a gesture under way for the whole
-  program, and a symbol armed by the form then takes that record, as a symbol armed in any
-  window always did.
+- **What is owed is paid when the form's window is current again by the pointer or by a
+  hand's change of tab.** A script that makes that window current pays nothing, and a
+  window that is in the middle of a command when the pointer comes in is paid at the
+  pointer's next coming in.
+- **The form knows its own symbol by its kind**: a symbol to be placed that a script put in
+  hand in the form's window between the sentence and the pointer's return is taken for the
+  form's and given up.
+- **A move or a copy still in hand in another window** when the pointer comes back into the
+  form's sheet is not looked for, there or in a third window: the symbol is armed all the
+  same, as the form's key typed there always armed it. The engine keeps one record of a
+  gesture under way for the whole program, and the thing armed last takes it, as a symbol
+  armed in any window always did.
 - **Escape typed in another tab of the main window** closes the form, as before; a symbol
   the form holds in hand in its own tab, which is not in front, is given up by a visit.
 - **The Library Manager's `Place symbol`** arms for the current window, as it did (measured,
@@ -157,4 +193,9 @@ back is one piece of code for three forms: `ciform::visit` and the bodies of
 `tests/headless/test_create_instance_in_the_window_it_was_opened_from_2378.tcl`, on three
 arms (`--nogui`, the display, `--logdir`); a real pointer walks from one window across the
 other to the form. Seen red on the code before the change:
-`doc/claude/left_1915_batch/receipts/R15-B10d-fix.md`.
+`doc/claude/left_1915_batch/receipts/R15-B10d-fix.md`. The rows D (a symbol in hand before a
+sentence), X (a tab made a window of its own, the sheet closed, a visit that raises) and the
+pointer's return in the rows R, seen red before their change:
+`doc/claude/left_1915_batch/receipts/R15-B10d-repair.md`.
+`tests/headless/test_create_instance.tcl` (the form's older suite) prints the gate's
+`OVERALL:` line since then and is registered for the display arm.

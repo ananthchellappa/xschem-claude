@@ -3770,6 +3770,22 @@ on the socket was empty too.
   answer to check is `xschem get mousex_snap` and `mousey_snap` of that window.
 * **A mutant's old text is handed over as a braced word**, so its braces must pair: take a
   piece of the line that has none (`eq {busy} && $later ne {}`, not the whole `if`).
+* **A row that closes a window with a thing in hand opens a red in a neighbour (issues 2378,
+  2399).** The engine keeps its one record of a gesture under way open then, and `xschem
+  load` does not close it: the NEXT group's count of `leaked-armed` lines was 1, in a row
+  that had done nothing. The row that closes the window closes the record too (a move taken
+  and given up) and says why.
+* **The names read from a sheet's devices include the one in hand**: a thing that rides the
+  pointer is a device of the sheet already. After a drop that arms the next name the sheet
+  reads `n1 n2` with `n2` in hand; a helper says in its comment which of the two it reads.
+* **Something paid at the pointer's `<Enter>` needs a pointer that really comes in.** A
+  script's change of window sends no Enter, and neither does a tab brought in front while
+  the pointer rests in the sheet: that second road is the tab button's own command
+  (`tab_by_hand`), and its row calls that command with the pointer at rest.
+* **The red of a row written for a repair is taken twice**: against the unchanged product
+  when the row is first written, and at the end against the cure taken out in memory (the
+  cure's mutants together in one copy of the suite), because rows go on changing while the
+  cure is written and the copy can no longer run the product of before.
 
 ### Pixels of small letters, a helper's name, and where a form stands (issue 2389)
 

@@ -21,10 +21,16 @@
 ##    typed in its sheet; the form opened again from another window moves there.
 ## R  nothing armed, one sentence in the form: the window of the key closed; another tab in
 ##    front of it; a command under way in the window in front; in the window of the key; a move
-##    in hand in the window in front. The way out each sentence names.
+##    in hand in the window in front. The way out each sentence names, and the pointer back
+##    in the form's own sheet: the symbol is in hand again without a key or a click.
+## D  a symbol the form had in hand BEFORE such a sentence: given up, and the cell the fields
+##    name now armed, the moment the pointer is back in the form's window; the form closed in
+##    that moment; a move of the designer's own in the form's window is left alone.
+## X  the form's tab made a window of its own with a symbol in hand; the form's sheet closed
+##    by the main window's close button; a visit whose script raises.
 ## T  tabs in one window: opened in a tab and used in that tab, as before.
 ## L  with the session log on: the lines of a placement are the same whether the pointer
-##    crossed another window or not, and none is a line of a switch.
+##    crossed another window or not.
 ##
 ## Every wait is a poll with a bound. No sheet outside the suite's own scratch folder is saved.
 source [file join [file dirname [info script]] scratch.tcl]
@@ -74,6 +80,7 @@ set FX [file join $S fx]
 wfile [file join $FX tlib dev symbol dev.sym] "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {type=subcircuit\nformat=\"@name @pinlist @symname\"\ntemplate=\"name=X1\"}\nV {}\nS {}\nF {}\nE {}\nL 4 -20 0 20 0 {}\nB 5 -22.5 -2.5 -17.5 2.5 {name=P dir=inout}"
 wfile [file join $FX tlib dev schematic dev.sch] "$head\nC {devices/iopin.sym} 0 0 0 0 {name=p1 lab=P}"
 set FDEV [file join $FX tlib dev schematic dev.sch]
+wfile [file join $FX tlib dev2 symbol dev2.sym] "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {type=subcircuit\nformat=\"@name @pinlist @symname\"\ntemplate=\"name=Y1\"}\nV {}\nS {}\nF {}\nE {}\nL 4 -20 0 20 0 {}\nB 5 -22.5 -2.5 -17.5 2.5 {name=P dir=inout}"
 wfile [file join $FX library.defs] "DEFINE tlib [file join $FX tlib]"
 set ::XSCHEM_LIBRARY_DEFS [file join $FX library.defs]
 proc t_sheets {} {
@@ -509,9 +516,9 @@ if {$WC eq $WA || ![is_tab $WC]} {
   key_i
   set r5 [list $r4 [says] [hand $WA] [hand $WC]]
   set OTHER "not placing: press i in the sheet you mean (the window this form was opened from shows another sheet now)"
-  check "R2-2378 ANOTHER TAB IN FRONT OF THE TAB OF THE KEY: a click in the tab that is in front arms nothing there, the symbol the form left in hand in the tab of the key is given up, and the form says one sentence; the tab in front stays in front and current and the order of the tabs is as it was; the fields typed say the same; back in the tab of the key the next click there arms the symbol again; and the way out the sentence names (the key in the tab that is meant) makes that tab the form's: what the form held in the first tab is given up and the symbol is in hand in the tab of the second key (in hand before; after a click in the other tab: the sentence, in hand, its devices, current, in front, the order; after the fields; back in the tab of the key after a click; the other tab in front again and a click: the sentence, then the key: the line, in hand first tab, this tab; an engine line of a gesture armed twice)" \
+  check "R2-2378 ANOTHER TAB IN FRONT OF THE TAB OF THE KEY: a click in the tab that is in front arms nothing there, the symbol the form left in hand in the tab of the key is given up, and the form says one sentence; the tab in front stays in front and current and the order of the tabs is as it was; the fields typed say the same; back in the tab of the key the symbol is in hand again when the pointer comes into the sheet, without a click or a key, and one click puts it down; and the way out the sentence names (the key in the tab that is meant) makes that tab the form's: what the form held in the first tab is given up and the symbol is in hand in the tab of the second key (in hand before; after a click in the other tab: the sentence, in hand, its devices, current, in front, the order; after the fields; back in the tab of the key after a click; the other tab in front again and a click: the sentence, then the key: the line, in hand first tab, this tab; an engine line of a gesture armed twice)" \
     [list $h0 $r1 $r2 $r3 $r5 [trace_twice]] \
-    [list {1 0} [list $OTHER 0 0 RC $WC $WC 1] [list $OTHER 0 0 $WC $WC] [list $PLACING 1 0 {RA X1}] [list $OTHER $PLACING 0 1] 0]
+    [list {1 0} [list $OTHER 0 0 RC $WC $WC 1] [list $OTHER 0 0 $WC $WC] [list $PLACING 1 0 {RA X1 X2}] [list $OTHER $PLACING 0 1] 0]
   catch {destroy .ciform} ; update
   go $WC ; xschem abort_operation ; xschem set_modify 0 ; xschem load $FC ; update
   go $WA ; xschem abort_operation ; xschem set_modify 0 ; xschem load $FA ; update
@@ -530,6 +537,21 @@ if {$WC eq $WA || ![is_tab $WC]} {
   set ca [cur] ; set fa [front]
   check "R7-2378 ESCAPE TYPED IN ANOTHER TAB while the form holds a symbol in hand in the tab of the key: the form closes, as before, and the symbol in the tab that is not in front is given up; the tab in front stays in front and current (in hand before; the form; current; in front; in hand after)" \
     [list $h0 [winfo exists .ciform] $ca $fa [list [hand $WA] [hand $WC]]] [list {1 0} 0 $WC $WC {0 0}]
+  go $WA ; xschem abort_operation ; xschem set_modify 0 ; xschem load $FA ; update
+
+  # the tab of the key brought in front again by its tab button while the pointer rests in the sheet
+  into .drw
+  key_i
+  to_form direct
+  type_fields
+  go $WC ; update
+  into .drw
+  click_here
+  set t0 [list [says] [hand $WA]]
+  tab_by_hand new_schematic switch $WA ; update ; after 200 ; update
+  check "R8-2378 THE TAB OF THE KEY BROUGHT IN FRONT AGAIN BY ITS TAB BUTTON while the pointer rests in the sheet (no pointer comes in): the symbol is in hand there again all the same, without a key or a click (the other tab in front after a click: the sentence, in hand; the tab of the key in front again: current, the line, in hand)" \
+    [list $t0 [list [cur] [says] [hand $WA]]] [list [list $OTHER 0] [list $WA $PLACING 1]]
+  catch {destroy .ciform} ; update
   go $WA ; xschem abort_operation ; xschem set_modify 0 ; xschem load $FA ; update
 
   # the first tab closed while the form of the second tab is up: the sheet of the key is given
@@ -603,10 +625,11 @@ set s1 [says] ; set c1 [cur] ; set m1 [xschem get semaphore]
 xschem set semaphore 0
 set h1 [list [hand $WA] [hand $WB]]
 back_into $WA
+set b1 [list [says] [hand $WA]]
 key_i
-check "R3-2378 A COMMAND UNDER WAY IN THE WINDOW IN FRONT (it cannot be left): nothing is armed anywhere, the form says one sentence, and the window in front stays current and as busy as it was; the way out as it is written (the command ended, the key in the sheet that is meant) arms the symbol there (current; the sentence; current after; its count; in hand; then the line and in hand)" \
-  [list $c0 $s1 $c1 $m1 $h1 [list [says] [hand $WA] [hand $WB]]] \
-  [list $WB "not placing: let the command under way in the window in front end, then press i in the sheet you mean" $WB 1 {0 0} [list $PLACING 1 0]]
+check "R3-2378 A COMMAND UNDER WAY IN THE WINDOW IN FRONT (it cannot be left): nothing is armed anywhere, the form says one sentence, and the window in front stays current and as busy as it was; the command ended, THE POINTER BACK IN THE SHEET OF THE KEY: the symbol is in hand there without a key or a click and the form says its line; the way out as it is written (the key there) leaves it so (current; the sentence; current after; its count; in hand; the pointer back: the line, in hand; after the key: the line and in hand)" \
+  [list $c0 $s1 $c1 $m1 $h1 $b1 [list [says] [hand $WA] [hand $WB]]] \
+  [list $WB "not placing: let the command under way in the window in front end, then press i in the sheet you mean" $WB 1 {0 0} [list $PLACING 1] [list $PLACING 1 0]]
 
 t_reset
 into $WA
@@ -622,10 +645,11 @@ go $WD
 set h1 [list [hand $WA] [hand $WD]]
 catch { go $WD ; xschem set_modify 0 ; xschem new_schematic destroy $WD {} ; update }
 into $WA
+set b1 [list [says] [hand $WA]]
 key_i
-check "R4-2378 A COMMAND UNDER WAY IN THE WINDOW OF THE KEY while another window is current (a window was made meanwhile): the window of the key is not gone to, nothing is armed, one sentence; the new window stays current and the window of the key as busy as it was; the way out as it is written (the command ended, the key there) arms the symbol (a new window; the sentence; current; the count of the window of the key; in hand; then the line and in hand)" \
-  [list [expr {$WD ni [list $WA $WB]}] $s1 [expr {$c1 eq $WD}] $m1 $h1 [list [says] [hand $WA]]] \
-  [list 1 "not placing: let the command under way in the window this form was opened from end, then press i there" 1 1 {0 0} [list $PLACING 1]]
+check "R4-2378 A COMMAND UNDER WAY IN THE WINDOW OF THE KEY while another window is current (a window was made meanwhile): the window of the key is not gone to, nothing is armed, one sentence; the new window stays current and the window of the key as busy as it was; the command ended, THE POINTER BACK IN THE SHEET OF THE KEY: the symbol is in hand there without a key or a click; the way out as it is written (the key there) leaves it so (a new window; the sentence; current; the count of the window of the key; in hand; the pointer back: the line, in hand; after the key: the line and in hand)" \
+  [list [expr {$WD ni [list $WA $WB]}] $s1 [expr {$c1 eq $WD}] $m1 $h1 $b1 [list [says] [hand $WA]]] \
+  [list 1 "not placing: let the command under way in the window this form was opened from end, then press i there" 1 1 {0 0} [list $PLACING 1] [list $PLACING 1]]
 
 t_reset
 trace_on
@@ -640,10 +664,11 @@ set s1 [says] ; set u1 [expr {([xschem get ui_state] & 32) != 0}] ; set c1 [cur]
 xschem abort_operation
 set h1 [list [hand $WA] [hand $WB]]
 back_into $WA
+set b1 [list [says] [hand $WA]]
 key_i
-check "R5-2378 A MOVE IN HAND IN THE WINDOW IN FRONT (the engine keeps one record of a gesture under way for the whole program): nothing is armed in the window of the key, the move is still in hand, one sentence; the way out as it is written (the move given up there, the key in the sheet that is meant) arms the symbol; no engine line of a gesture armed twice (a move in hand; the sentence; still in hand; current; a symbol in hand; then the line and in hand; the engine's line)" \
-  [list $u0 $s1 $u1 $c1 $h1 [list [says] [hand $WA] [hand $WB]] [trace_twice]] \
-  [list 1 "not placing: put down what is in hand in the window in front, or press Esc there, then press i in the sheet you mean" 1 $WB {0 0} [list $PLACING 1 0] 0]
+check "R5-2378 A MOVE IN HAND IN THE WINDOW IN FRONT (the engine keeps one record of a gesture under way for the whole program): nothing is armed in the window of the key, the move is still in hand, one sentence; the move given up there, THE POINTER BACK IN THE SHEET OF THE KEY: the symbol is in hand there without a key or a click; the way out as it is written (the key there) leaves it so; no engine line of a gesture armed twice (a move in hand; the sentence; still in hand; current; a symbol in hand; the pointer back: the line, in hand; after the key: the line and in hand; the engine's line)" \
+  [list $u0 $s1 $u1 $c1 $h1 $b1 [list [says] [hand $WA] [hand $WB]] [trace_twice]] \
+  [list 1 "not placing: put down what is in hand in the window in front, or press Esc there, then press i in the sheet you mean" 1 $WB {0 0} [list $PLACING 1] [list $PLACING 1 0] 0]
 
 # the sentence where the key `i` is not the form's (the stock keys): the menu's entry is named
 t_reset
@@ -659,12 +684,121 @@ bind .drw <Key-i> $ki
 check "R6-2378 THE WAY OUT IS NAMED AS IT CAN BE TAKEN: where the key `i` does not open the form (the stock keys), the sentence names the menu's entry" \
   $s1 "not placing: use Edit > Create Instance in the sheet you mean (the window this form was opened from is closed)"
 
+# ── D: a symbol the form had in hand before a sentence ──
+set INHAND "not placing: put down what is in hand in the window in front, or press Esc there, then press i in the sheet you mean"
+set PLACING2 "placing tlib/dev2 (symbol) — click the canvas to place; Esc to finish"
+## the form asked in the main window and a symbol of `dev` in hand there; then the pointer in
+## the other window and a move in hand there
+proc t_armed_then_move {} {
+  t_reset
+  into $::WA
+  key_i
+  to_form round
+  type_fields
+  back_into $::WB
+  set ::t_h0 [list [hand $::WA] [hand $::WB]]
+  xschem select_all
+  xschem move_objects start 100 -70
+  lappend ::t_h0 [expr {([xschem get ui_state] & 32) != 0}]
+}
+t_armed_then_move
+set h0 $t_h0
+to_form direct
+type_fields tlib dev2 symbol
+set d1 [list [says] [cur]]
+xschem abort_operation
+set d1 [linsert $d1 1 [hand $WA] [names $WA]]
+back_into $WA
+set d2 [list [cur] [says] [hand $WA] [names $WA]]
+click_here
+check "D1-2378 A SYMBOL IN HAND BEFORE A SENTENCE: the form has a symbol in hand in the window of the key; a move is in hand in the window in front and the Cell field is changed: the sentence, and the symbol of before is still in hand in the window of the key (it cannot be gone to); the move given up, THE POINTER BACK IN THE WINDOW OF THE KEY: the symbol of before is given up and the cell the fields name now is in hand, without a click or a key, and the form says its line; one click puts down a device of the cell the fields name (before: in hand in the window of the key, in the other, a move there; after the field: the sentence, in hand, devices, current; the pointer back: current, the line, in hand, devices; after one click: devices, in hand)" \
+  [list $h0 $d1 $d2 [list [names $WA] [hand $WA]]] \
+  [list {1 0 1} [list $INHAND 1 {RA X1} $WB] [list $WA $PLACING2 1 {RA Y1}] [list {RA Y1 Y2} 1]]
+
+t_armed_then_move
+to_form direct
+.ciform.b.close invoke ; update
+set c1 [winfo exists .ciform]
+xschem abort_operation
+lappend c1 [hand $WA] [hand $WB]
+back_into $WA
+set c2 [list [cur] [hand $WA] [names $WA]]
+click_here
+check "D2-2378 THE FORM CLOSED IN THAT MOMENT (its `Close` button, a move in hand in the window in front): the form goes and its symbol is still in hand in the window of the key; the pointer back there: the symbol is given up, and a click puts nothing down (the form, in hand in the window of the key, in the other; the pointer back: current, in hand, devices; after a click: devices, in hand)" \
+  [list $c1 $c2 [list [names $WA] [hand $WA]]] [list {0 1 0} [list $WA 0 RA] {RA 0}]
+
+t_armed_then_move
+to_form direct
+type_fields tlib dev2 symbol
+xschem abort_operation
+# (meanwhile, by a script, in the window of the key: the symbol given up and a move of the designer's own taken in hand)
+in_win $WA { xschem abort_operation ; xschem select_all ; xschem move_objects start 100 -70 }
+set m0 [expr {([in_win $WA {xschem get ui_state}] & 32) != 0}]
+back_into $WA
+set m1 [list [expr {([xschem get ui_state] & 32) != 0}] [hand $WA] [names $WA] [says]]
+check "D3-2378 A MOVE OF THE DESIGNER'S OWN in the window of the key is not the form's to give up: the pointer back there, the move is still in hand, nothing is armed over it, and the sentence stands (a move in hand there; the pointer back: the move in hand, a symbol in hand, devices, the line)" \
+  [list $m0 $m1] [list 1 [list 1 0 RA $INHAND]]
+in_win $WA {xschem abort_operation}
+
+# ── X: the form's tab made a window of its own; the form's sheet closed; a visit that raises ──
+t_reset 0
+go $WA
+xschem new_schematic create {} $FC ; update
+set WC [cur]
+if {$WC eq $WA || ![is_tab $WC]} {
+  puts "skip: X1-2378 the form's tab made a window of its own with a symbol in hand (the tabs are off here)"
+} else {
+  into .drw
+  key_i
+  to_form direct
+  type_fields
+  set h0 [hand $WC]
+  set np $::ciform::place
+  catch {xschem new_schematic detach $WC} ; update ; after 400 ; update
+  # (the sheet is found again by its number: its name is another one now)
+  foreach e [xschem windows] { if {[lindex $e 5] eq $np} { set WC [lindex $e 0] } }
+  set t0 [is_tab $WC]
+  lay [winfo toplevel $WC] 560x500+600+60 ; raise [winfo toplevel $WC] ; update ; after 200 ; update
+  into $WC 20 10
+  click_here
+  set x1 [list [names $WC] [hand $WC]]
+  into $WC -60 -40
+  click_here
+  check "X1-2378 THE FORM'S TAB MADE A WINDOW OF ITS OWN with a symbol in hand, no key typed in the form: the symbol is still in hand there; one click puts it down and the next is in hand, a second click the same, as in any window (in hand before; a tab after; after one click: devices, in hand; after two)" \
+    [list $h0 $t0 $x1 [list [names $WC] [hand $WC]]] [list 1 0 [list {RC X1 X2} 1] [list {RC X1 X2 X3} 1]]
+}
+
+t_reset
+into $WA
+key_i
+to_form $WB
+type_fields
+set s0 [list [cur] [says]]
+foreach w [ctxs] { in_win $w {xschem set_modify 0} }
+uplevel #0 [wm protocol . WM_DELETE_WINDOW] ; update ; after 300 ; update
+check "X2-2378 THE FORM'S SHEET CLOSED BY THE MAIN WINDOW'S CLOSE BUTTON while another window is current: the form stays and says at once that its window is closed, with no key and no click (before: current, the line; after: the form, its line)" \
+  [list $s0 [winfo exists .ciform] [says]] \
+  [list [list $WB "placing tlib/dev (symbol) in 'sheetA.sch' — click its canvas to place; Esc to finish"] 1 "not placing: press i in the sheet you mean (the window this form was opened from is closed)"]
+catch {destroy .ciform} ; update
+set WA [cur]
+# (a window closed with a thing in hand leaves the engine's one record of a gesture under way
+# open: older than this issue. A move taken and given up closes it for the rows that follow.)
+xschem select_all ; xschem move_objects start 0 0 ; xschem abort_operation ; xschem unselect_all
+
+t_reset
+into $WB
+set q0 {} ; catch {set q0 $::tctx::tab_queue}
+set rc [catch {formplace::visit $WA {error boom}} e]
+set q1 {} ; catch {set q1 $::tctx::tab_queue}
+check "X3-2378 A VISIT WHOSE SCRIPT RAISES takes the way back all the same: the error comes out, and the window that was current is current again (raised, its word, current, the order of the tabs as it was)" \
+  [list $rc $e [cur] [expr {$q0 eq $q1}]] [list 1 boom $WB 1]
+
 # ── L: the session log ──
 t_reset
 set LOG {}
 catch {set LOG [xschem get actionlog_filename]}
 if {$LOG eq {} || ![file exists $LOG]} {
-  puts "skip: L1-2378 the lines of a placement in the session log are the same whether the pointer crossed another window or not, and none is a line of a switch (no session log: run with --logdir)"
+  puts "skip: L1-2378 the lines of a placement in the session log are the same whether the pointer crossed another window or not (no session log: run with --logdir)"
 } else {
   ## the lines the session log got since the mark, the comments left out
   proc log_mark {} { set ::lm [string length [rfile $::LOG]] }
@@ -688,10 +822,9 @@ if {$LOG eq {} || ![file exists $LOG]} {
     lappend got [list [expr {$c1 eq ($how eq {cross} ? $WB : $WA)}] [names $WA] [log_new]]
   }
   lassign $got g1 g2
-  set sw 0 ; foreach l [lindex $g2 2] { if {[string match {*new_schematic switch*} $l]} { incr sw } }
   set inst 0 ; foreach l [lindex $g2 2] { if {[string match {xschem instance *} $l]} { incr inst } }
-  check "L1-2378 THE SESSION LOG: the key in the main window, the fields typed, one click there, Escape: the lines are the same whether the pointer went round the other window or across it, one of them is the line of the device that was put down, and none is a line of a switch to another window (the window crossed was current on the way: round 0, across 1; the devices; the same lines; lines of a device; lines of a switch)" \
-    [list [lindex $g1 0] [lindex $g2 0] [lindex $g1 1] [lindex $g2 1] [expr {[lindex $g1 2] eq [lindex $g2 2]}] $inst $sw] {1 1 {RA X1} {RA X1} 1 1 0}
+  check "L1-2378 THE SESSION LOG: the key in the main window, the fields typed, one click there, Escape: the lines are the same whether the pointer went round the other window or across it, and one of them is the line of the device that was put down (the window crossed was current on the way: round 0, across 1; the devices; the same lines; lines of a device)" \
+    [list [lindex $g1 0] [lindex $g2 0] [lindex $g1 1] [lindex $g2 1] [expr {[lindex $g1 2] eq [lindex $g2 2]}] $inst] {1 1 {RA X1} {RA X1} 1 1}
 }
 
 t_reset 0
