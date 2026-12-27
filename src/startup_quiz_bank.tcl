@@ -10351,7 +10351,7 @@ startup_quiz::add replay-line-stays-in-its-window {
 # Issue 2400, under {Separate windows}: a notice holds the window it is for until it is
 # answered; a key or a press on a sheet meanwhile says so and brings the box up.
 startup_quiz::add load-notice-keeps-its-window {
-  type tf  kind myth  topic {Separate windows}
+  type tf  kind myth  topic {A notice that waits}
   q   {You ask for a new window for a file that is not there, and the box "Unable to open
        file" comes up. On the way to its OK your pointer crosses another window's sheet,
        so that other sheet is the one that is cleared when you press OK.}
