@@ -208,7 +208,7 @@ proc ciform::open {{lcv {}}} {
   # clicks the canvas this binding -- not the `.drw` slot -- is the one Tk fires (issue 0245).
   # The Close BUTTON keeps plain ::escape.
   ciform::grab_esc
-  bind $w   <Key-Escape> {ciform::canvas_escape}
+  bind $w   <Key-Escape> {formplace::escape ciform}
   bind $w   <Destroy>    {if {{%W} eq {.ciform}} {ciform::on_destroy}}
 
   if {$have} { ciform::set_fields $lcv }

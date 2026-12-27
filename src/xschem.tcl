@@ -18354,9 +18354,19 @@ proc formplace::own {ns} {
 ## says what is so; a form that is gone leaves the give-up alone. A debt goes unpaid with its
 ## place, and waits while that place is a tab not in front or in the middle of a command. No
 ## line in the session log.
-proc formplace::back {} {
+## It is also paid BEFORE THE ENGINE HANDLES A PRESS in a drawing area (set_bindings): a tab
+## closed by its key, or changed by a typed line, brings the form's tab in front with the
+## pointer at rest, no <Enter> comes, and the press put the old thing down. The answer is how
+## much was paid: a press that pays is used up (it puts nothing down and selects nothing), and
+## the thing the fields say is seen in hand before the next click. And where a press on the
+## window's toolbar or menu bar makes it current (menu_window_current), with `arm` 0: the
+## form arms nothing under the command the designer is starting. Where nothing is armed (that
+## press; something else rides the pointer) a form that stands says that its placing is
+## paused and how to go on, in the place of a sentence that is no longer so.
+proc formplace::back {{arm 1}} {
   variable owed
-  if {![dict size $owed]} return
+  if {![dict size $owed]} { return 0 }
+  set paid 0
   set cur {} ; catch {set cur [xschem get current_win_path]}
   dict for {k had} $owed {
     lassign $k ns at
@@ -18366,9 +18376,22 @@ proc formplace::back {} {
     dict unset owed $k
     set up [expr {[winfo exists .$ns] && [set ::${ns}::place] eq $at}]
     if {$up && [set ::${ns}::armed]} continue
-    if {$had && [formplace::own $ns]} { ${ns}::abort_if_placing } elseif {[xschem get ui_state] & 96} continue
-    if {$up} { catch {${ns}::arm} }
+    set go $arm
+    if {$had && [formplace::own $ns]} { ${ns}::abort_if_placing ; incr paid } elseif {[xschem get ui_state] & 96} { set go 0 }
+    if {$up && $go} { catch {${ns}::arm} ; incr paid } elseif {$up} {
+      ${ns}::status "placement paused (another action took over) -- edit the [expr {$ns eq {ciform} ? {cell} : {name}}] or reopen to resume"
+    }
   }
+  return $paid
+}
+## Escape typed in a form's own field: the form's escape (its thing given up in its place),
+## then the engine's Escape only where the window that is current is the form's place, as it
+## is with one window. It ran in whatever window was current: a move of the designer's own
+## that rode in another window was given up when a form was closed by Escape.
+proc formplace::escape {ns} {
+  set here [expr {[lindex [formplace::where [set ::${ns}::place]] 1] eq [xschem get current_win_path]}]
+  ${ns}::escape
+  if {$here} { catch {xschem escape} }
 }
 ## A tab or window was closed (delete_ctx): a form whose place it was says so at once, where
 ## its line went on saying `placing ... in <that sheet>` until the next key or click.
@@ -18746,7 +18769,7 @@ proc addpin::open {{again 0}} {
   # addpin::open then Escape left both words byte-identical until this line forwarded too.
   # The Close BUTTON keeps plain ::escape -- a mouse click on Close is not the Escape key.
   addpin::grab_esc
-  bind $w   <Key-Escape> {addpin::canvas_escape}
+  bind $w   <Key-Escape> {formplace::escape addpin}
   bind $w   <Destroy>    {if {{%W} eq {.addpin}} {addpin::on_destroy}}
 
   raise_activate_toplevel $w
@@ -19181,7 +19204,7 @@ proc addlabel::open {{again 0}} {
   # `focus $w.f.ename`, so until the user next clicks the canvas Tk fires THIS binding and never
   # the `.drw` slot. The Close BUTTON keeps plain ::escape. See addpin::open for the measurement.
   addlabel::grab_esc
-  bind $w   <Key-Escape> {addlabel::canvas_escape}
+  bind $w   <Key-Escape> {formplace::escape addlabel}
   bind $w   <Destroy>    {if {{%W} eq {.addlabel}} {addlabel::on_destroy}}
 
   raise_activate_toplevel $w
@@ -23868,8 +23891,7 @@ proc tab_line_log {{place 0}} {
 ## tab button's command is now this proc with the same three words behind it (the window
 ## stays the fourth word of the button's command: tab_ctx_cmd and the suites read it there).
 ## It brings the tab in front and, WHEN THE TAB IN FRONT REALLY CHANGED, writes `xschem
-## new_schematic switch <window>`, as the hop of the Cadence-style keys does
-## (cadence::focus_window). The keys that go to the next and the previous tab (next_tab,
+## new_schematic switch <window>` (tab_line_log). The keys that go to the next and the previous tab (next_tab,
 ## prev_tab) invoke the button and follow; Ctrl-Tab, which goes to the tab that was in front
 ## before, runs this proc from handle_key_press() with `previous` in the window's place (until then
 ## it ran new_schematic() in C and wrote nothing). Nothing is written when the tab was in front already; inside a scope
@@ -26044,9 +26066,12 @@ proc main_window_current {} {
 # tests/headless/test_close_other_window_1720.tcl.
 proc menu_window_current {{win {}}} {
   if {[xschem get ui_state] & 64} { return {} }
-  if {$win eq {}} { return [main_window_current] }
-  xschem new_schematic switch $win
-  return {}
+  set old {}
+  if {$win eq {}} { set old [main_window_current] } else { xschem new_schematic switch $win }
+  ## issues 2378, 2399: what a form owes in the window that is current now is paid before the
+  ## bar's command begins: the form's old thing is given up, nothing is armed under the command
+  catch {formplace::back 0}
+  return $old
 }
 
 ## Issue 2375: A PRESS ON A WINDOW'S TOOLBAR, OR ON A COMMAND ENTRY OF ITS MENU BAR (`Netlist`,
@@ -27273,10 +27298,11 @@ global env has_x OS autofocus_mainwindow hi_descend_key
     bind $topwin <Double-Button-2> "xschem callback %W -3 %x %y 0 %b 0 %s"
     bind $topwin <Double-Button-3> "xschem callback %W -3 %x %y 0 %b 0 %s"
     bind $topwin <Configure> "xschem callback %W %T %x %y 0 %w %h 0"
+    # (issues 2378, 2399: a press that pays what a form owes here is used up, formplace::back)
     if {$autofocus_mainwindow} {
-      bind $topwin <ButtonPress> "focus $topwin; xschem callback %W %T %x %y 0 %b 0 %s"
+      bind $topwin <ButtonPress> "focus $topwin; if {\[formplace::back\]} break; xschem callback %W %T %x %y 0 %b 0 %s"
     } else {
-      bind $topwin <ButtonPress> "focus $topwin; xschem callback %W %T %x %y 0 %b 0 %s"
+      bind $topwin <ButtonPress> "focus $topwin; if {\[formplace::back\]} break; xschem callback %W %T %x %y 0 %b 0 %s"
     }
     bind $topwin <ButtonRelease> "xschem callback %W %T %x %y 0 %b 0 %s"
 

@@ -32,6 +32,11 @@
 ##    label form and a Create Instance form up at once.
 ## X  the form's tab made a window of its own with a name in hand; the form's sheet closed by
 ##    the main window's close button.
+## Q  the form's tab in front again with the pointer at rest in the sheet (the tab in front
+##    closed by its key; a typed switch): the first press puts nothing down, the next click
+##    puts down the name the field says.
+## E  Escape typed in the form's field leaves a move that rides in another window in hand.
+## M  the label form's debt and a PIN's preview in hand in its window: the pin stays in hand.
 ## T  tabs in one window: opened in a tab and used in that tab, as before; tabs and a window.
 ## V  the Add Pin form asked in a symbol sheet while the other window shows a schematic.
 ## L  with the session log on: the lines of a placement are the same whether the pointer
@@ -312,6 +317,7 @@ foreach {T K FORM NS DEV AGAIN MENU WHAT} {
   set INHAND "not placing: put down what is in hand in the window in front, or press Esc there, then $AGAIN in the sheet you mean"
   set HELD   "not placing: let the command under way in the window this form was opened from end, then $AGAIN there"
   set BUSY   "not placing: let the command under way in the window in front end, then $AGAIN in the sheet you mean"
+  set PAUSED "placement paused (another action took over) -- edit the name or reopen to resume"
 
   # ── N: one window, as before ──
   set one {}
@@ -746,8 +752,8 @@ foreach {T K FORM NS DEV AGAIN MENU WHAT} {
   set m0 [expr {([in_win $WA {xschem get ui_state}] & 32) != 0}]
   back_into $WA
   set m1 [list [expr {([xschem get ui_state] & 32) != 0}] [hand $WA] [labs $WA] [says] [field]]
-  check "D3$T-2399 $WHAT, A MOVE OF THE DESIGNER'S OWN in the window of the key is not the form's to give up: the pointer back there, the move is still in hand, nothing is armed over it, the sentence stands and the list is whole (a move in hand there; the pointer back: the move in hand, a name in hand, the names on the sheet, the line, the list)" \
-    [list $m0 $m1] [list 1 [list 1 0 {} $INHAND {zz n2}]]
+  check "D3$T-2399 $WHAT, A MOVE OF THE DESIGNER'S OWN in the window of the key is not the form's to give up: the pointer back there, the move is still in hand, nothing is armed over it, the form's line says that the placing is paused and how to go on, and the list is whole (a move in hand there; the pointer back: the move in hand, a name in hand, the names on the sheet, the line, the list)" \
+    [list $m0 $m1] [list 1 [list 1 0 {} $PAUSED {zz n2}]]
   in_win $WA {xschem abort_operation}
 
   # ── X: the form's tab made a window of its own; the form's sheet closed ──
@@ -796,6 +802,58 @@ foreach {T K FORM NS DEV AGAIN MENU WHAT} {
   # open: older than this issue. A move taken and given up closes it for the rows that follow.)
   xschem select_all ; xschem move_objects start 0 0 ; xschem abort_operation ; xschem unselect_all
 
+  # ── Q: the form's tab in front again with the pointer at rest in the sheet ──
+  foreach {tag door} {Q1 close Q2 typed} {
+    t_reset 0
+    go $WA
+    xschem new_schematic create {} $FC ; update
+    set WC [cur]
+    if {$WC eq $WA || ![is_tab $WC]} {
+      puts "skip: $tag$T-2399 the form's tab in front again with the pointer at rest (the tabs are off here)"
+      continue
+    }
+    xschem zoom_full ; update
+    go $WA ; update
+    into .drw
+    key_form
+    to_form direct
+    typed "n1 n2"
+    go $WC ; update
+    # (a move taken in the tab in front with no click: nothing gives up what the form left in its own tab)
+    xschem select_all ; xschem move_objects start 100 -70
+    typed "zz n2"
+    set q0 [list [says] [dict size $::formplace::owed]]
+    xschem abort_operation ; xschem unselect_all ; xschem set_modify 0
+    onto $WC .drw 150 -100
+    if {$door eq {close}} {
+      focus -force .drw ; update
+      event generate .drw <KeyPress-w> -state 4 -x 300 -y 200 ; update
+      event generate .drw <KeyRelease-w> -state 4 -x 300 -y 200 ; update
+    } else {
+      xschem new_schematic switch $WA ; update
+    }
+    after 300 ; update
+    set q1 [list [cur] [hand $WA] [labs $WA]]
+    click_here
+    set q2 [list [labs $WA] [field] [hand $WA] [says]]
+    click_here
+    check "$tag$T-2399 $WHAT, THE FORM'S TAB IN FRONT AGAIN WITH THE POINTER AT REST IN THE SHEET ([expr {$door eq {close} ? {the tab in front closed by its key, Ctrl-w} : {a typed switch to the form's tab}}]; the form's name of before still in hand in its tab, the name changed meanwhile): the FIRST PRESS on the wire puts nothing down: the name of before is given up and the name the field says now is in hand, and the form says its line; the NEXT click puts that name down and the list is one name shorter (the sentence, a debt; before the press: current, in hand, the names on the sheet; after the first click: the names on the sheet, the list, in hand, the line; after the second: the names on the sheet, the list, in hand)" \
+      [list $q0 $q1 $q2 [list [labs $WA] [field] [hand $WA]]] \
+      [list [list $OTHER 1] [list $WA 1 n1] [list zz {zz n2} 1 [line zz $Q]] [list {zz n2} n2 1]]
+    catch {destroy $FORM} ; update
+  }
+
+  # ── E: Escape typed in the form's field ──
+  t_armed_then_move
+  to_form direct
+  focus -force $FORM.f.ename ; update
+  event generate $FORM.f.ename <KeyPress-Escape> ; update ; after 100 ; update
+  set e1 [list [winfo exists $FORM] [cur] [expr {([xschem get ui_state] & 32) != 0}]]
+  xschem abort_operation
+  back_into $WA
+  check "E1$T-2399 $WHAT, ESCAPE TYPED IN THE FORM'S FIELD while a move of the designer's own rides in the window in front: the form closes and the move is still in hand there; the form's name is given up when the pointer is back in the window of the key (the form, current, the move in hand; in hand in the window of the key after the pointer's return)" \
+    [list $e1 [hand $WA]] [list [list 0 $WB 1] 0]
+
   # ── L: the session log ──
   t_reset
   if {$LOG eq {} || ![file exists $LOG]} {
@@ -822,6 +880,22 @@ foreach {T K FORM NS DEV AGAIN MENU WHAT} {
       [list [lindex $g1 0] [lindex $g2 0] [lindex $g1 1] [lindex $g2 1] [expr {[lindex $g1 2] eq [lindex $g2 2]}] [expr {$named >= 1}]] [list 1 1 "RA ${DEV}1" "RA ${DEV}1" 1 1]
   }
 }
+
+# ── M: the label form's debt and a pin's preview ──
+set K l ; set FORM .addlabel ; set NS addlabel
+t_armed_then_move
+to_form direct
+typed "zz n2"
+xschem abort_operation
+# (meanwhile, by a script, in the window of the key: the label given up and a PIN's preview put in hand)
+in_win $WA { xschem abort_operation ; set ::pin_new_name q1 ; set ::pin_new_dir inout ; set ::pin_new_overbar 0 ; xschem add_sch_pin -place }
+set m0 [in_win $WA {list [expr {([xschem get ui_state] & 16384) != 0}] [xschem get wirelabel_preview]}]
+back_into $WA
+check "M1-2399 THE LABEL FORM'S DEBT AND A PIN'S PREVIEW in hand in its window: the pin is not the label form's to give up: the pointer back there, the pin is still in hand, no label is armed over it, and the label form says that the placing is paused (a preview in hand, a label's; the pointer back: in hand, a label's, the names on the sheet, the line, the list)" \
+  [list $m0 [list [hand $WA] [xschem get wirelabel_preview] [labs $WA] [says] [field]]] \
+  [list {1 0} [list 1 0 q1 "placement paused (another action took over) -- edit the name or reopen to resume" {zz n2}]]
+in_win $WA {xschem abort_operation}
+catch {destroy .addlabel} ; update
 
 # ── D4: two forms up at once ──
 set K l ; set FORM .addlabel ; set NS addlabel

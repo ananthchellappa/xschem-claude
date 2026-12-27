@@ -49,7 +49,10 @@ display with a real pointer (window A left, window B in the middle, the form on 
   when it was refused, and what is in hand there is of its kind (Create Instance: a symbol
   to be placed; label and pin: a form's preview, the label's being the one the engine marks
   as a net label). It is given up by the form's own `abort_if_placing`. Anything else that
-  rides the pointer there is left alone and nothing is armed over it.
+  rides the pointer there is left alone and nothing is armed over it. (Not so for a symbol
+  of the designer's own chosen through that window's toolbar or menu bar while a debt
+  stood: it is of the Create Instance form's kind and was given up at the pointer's return.
+  The next commit pays the debt at the bar's press: `R15-B10d-last.md`.)
 - **Where the form still stands in that place with nothing armed, its own `arm` runs**: the
   road of a changed field, so the thing the fields say now is in hand and the status line
   says `placing ...`. A form that is gone leaves the give-up alone.

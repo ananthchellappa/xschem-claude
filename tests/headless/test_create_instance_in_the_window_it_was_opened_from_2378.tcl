@@ -28,6 +28,13 @@
 ##    that moment; a move of the designer's own in the form's window is left alone.
 ## X  the form's tab made a window of its own with a symbol in hand; the form's sheet closed
 ##    by the main window's close button; a visit whose script raises.
+## P  a press on the window's toolbar while the form owes there: the form's symbol of before
+##    is given up before the command begins, and a symbol of the designer's own stays in hand
+##    at the pointer's return; a press that is refused pays nothing.
+## Q  the form's tab in front again with the pointer at rest in the sheet (the tab in front
+##    closed by its key; a typed switch): the first press puts nothing down, the next click
+##    puts down what the fields say.
+## E  Escape typed in the form's field leaves a move that rides in another window in hand.
 ## T  tabs in one window: opened in a tab and used in that tab, as before.
 ## L  with the session log on: the lines of a placement are the same whether the pointer
 ##    crossed another window or not.
@@ -81,6 +88,8 @@ wfile [file join $FX tlib dev symbol dev.sym] "v {xschem version=3.4.8RC file_ve
 wfile [file join $FX tlib dev schematic dev.sch] "$head\nC {devices/iopin.sym} 0 0 0 0 {name=p1 lab=P}"
 set FDEV [file join $FX tlib dev schematic dev.sch]
 wfile [file join $FX tlib dev2 symbol dev2.sym] "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {type=subcircuit\nformat=\"@name @pinlist @symname\"\ntemplate=\"name=Y1\"}\nV {}\nS {}\nF {}\nE {}\nL 4 -20 0 20 0 {}\nB 5 -22.5 -2.5 -17.5 2.5 {name=P dir=inout}"
+wfile [file join $FX tlib dev3 symbol dev3.sym] "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {type=subcircuit\nformat=\"@name @pinlist @symname\"\ntemplate=\"name=Z1\"}\nV {}\nS {}\nF {}\nE {}\nL 4 -20 0 20 0 {}\nB 5 -22.5 -2.5 -17.5 2.5 {name=P dir=inout}"
+set SYM3 [file join $FX tlib dev3 symbol dev3.sym]
 wfile [file join $FX library.defs] "DEFINE tlib [file join $FX tlib]"
 set ::XSCHEM_LIBRARY_DEFS [file join $FX library.defs]
 proc t_sheets {} {
@@ -736,8 +745,9 @@ in_win $WA { xschem abort_operation ; xschem select_all ; xschem move_objects st
 set m0 [expr {([in_win $WA {xschem get ui_state}] & 32) != 0}]
 back_into $WA
 set m1 [list [expr {([xschem get ui_state] & 32) != 0}] [hand $WA] [names $WA] [says]]
-check "D3-2378 A MOVE OF THE DESIGNER'S OWN in the window of the key is not the form's to give up: the pointer back there, the move is still in hand, nothing is armed over it, and the sentence stands (a move in hand there; the pointer back: the move in hand, a symbol in hand, devices, the line)" \
-  [list $m0 $m1] [list 1 [list 1 0 RA $INHAND]]
+set PAUSED "placement paused (another action took over) -- edit the cell or reopen to resume"
+check "D3-2378 A MOVE OF THE DESIGNER'S OWN in the window of the key is not the form's to give up: the pointer back there, the move is still in hand, nothing is armed over it, and the form's line says that the placing is paused and how to go on (a move in hand there; the pointer back: the move in hand, a symbol in hand, devices, the line)" \
+  [list $m0 $m1] [list 1 [list 1 0 RA $PAUSED]]
 in_win $WA {xschem abort_operation}
 
 # ── X: the form's tab made a window of its own; the form's sheet closed; a visit that raises ──
@@ -792,6 +802,91 @@ set rc [catch {formplace::visit $WA {error boom}} e]
 set q1 {} ; catch {set q1 $::tctx::tab_queue}
 check "X3-2378 A VISIT WHOSE SCRIPT RAISES takes the way back all the same: the error comes out, and the window that was current is current again (raised, its word, current, the order of the tabs as it was)" \
   [list $rc $e [cur] [expr {$q0 eq $q1}]] [list 1 boom $WB 1]
+
+# ── P: a press on the window's toolbar while the form owes there ──
+rename ::load_file_dialog ::t_load_file_dialog_2378
+proc ::load_file_dialog {args} { return $::SYM3 }
+## the toolbar's `Insert Symbol` of the main window is pressed (the button's own command; the
+## symbol dialog is stood in for and answers the third cell)
+proc t_bar_insert {} {
+  if {[winfo exists .toolbar.bToolInsertSymbol]} { .toolbar.bToolInsertSymbol invoke } else { bar_press_own {} {Insert Symbol} {xschem place_symbol} }
+  update
+}
+t_armed_then_move
+to_form direct
+type_fields tlib dev2 symbol
+xschem abort_operation
+set o0 [dict size $::formplace::owed]
+t_bar_insert
+set p1 [list [cur] [hand $WA] [names $WA] [says]]
+back_into $WA
+set p2 [list [hand $WA] [names $WA]]
+click_here
+check "P1-2378 A PRESS ON THE WINDOW'S TOOLBAR WHILE THE FORM OWES THERE (the form's symbol of before still in hand in the window of the key, the pointer on the form; the toolbar's `Insert Symbol` of that window, a symbol of the designer's own chosen): the form's symbol of before is given up before the command begins, nothing of the form's is armed under it and the form's line says that the placing is paused and how to go on; the designer's symbol is alone in hand, stays in hand when the pointer comes into the sheet, and one click puts it down (a debt before; after the press: current, in hand, devices, the line; the pointer in the sheet: in hand, devices; after a click: the first two devices)" \
+  [list $o0 $p1 $p2 [lrange [names $WA] 0 1]] [list 1 [list $WA 1 {RA Z1} $PAUSED] [list 1 {RA Z1}] {RA Z1}]
+
+t_armed_then_move
+to_form direct
+type_fields tlib dev2 symbol
+xschem abort_operation
+xschem set semaphore 1
+set r [bar_press_window {} {Insert Symbol}]
+set c [cur]
+xschem set semaphore 0
+check "P2-2378 A PRESS ON THAT TOOLBAR WHILE THE WINDOW IN FRONT IS IN THE MIDDLE OF A COMMAND is refused, as before, and pays nothing: the window in front stays current, the debt stands, and the form's symbol of before is still in hand in the window of the key (the press went on; current; debts; in hand; devices)" \
+  [list $r $c [dict size $::formplace::owed] [hand $WA] [names $WA]] [list 0 $WB 1 1 {RA X1}]
+rename ::load_file_dialog {} ; rename ::t_load_file_dialog_2378 ::load_file_dialog
+
+# ── Q: the form's tab in front again with the pointer at rest in the sheet ──
+foreach {tag door} {Q1 close Q2 typed} {
+  t_reset 0
+  go $WA
+  xschem new_schematic create {} $FC ; update
+  set WC [cur]
+  if {$WC eq $WA || ![is_tab $WC]} {
+    puts "skip: $tag-2378 the form's tab in front again with the pointer at rest (the tabs are off here)"
+    continue
+  }
+  go $WA ; update
+  into .drw
+  key_i
+  to_form direct
+  type_fields
+  go $WC ; update
+  # (a move taken in the tab in front with no click: nothing gives up what the form left in its own tab)
+  xschem select_all ; xschem move_objects start 100 -70
+  type_fields tlib dev2 symbol
+  set q0 [list [says] [dict size $::formplace::owed]]
+  xschem abort_operation ; xschem unselect_all ; xschem set_modify 0
+  into .drw
+  if {$door eq {close}} {
+    focus -force .drw ; update
+    event generate .drw <KeyPress-w> -state 4 -x 300 -y 200 ; update
+    event generate .drw <KeyRelease-w> -state 4 -x 300 -y 200 ; update
+  } else {
+    xschem new_schematic switch $WA ; update
+  }
+  after 300 ; update
+  set q1 [list [cur] [hand $WA] [names $WA]]
+  click_here
+  set q2 [list [names $WA] [hand $WA] [says]]
+  click_here
+  check "$tag-2378 THE FORM'S TAB IN FRONT AGAIN WITH THE POINTER AT REST IN THE SHEET ([expr {$door eq {close} ? {the tab in front closed by its key, Ctrl-w} : {a typed switch to the form's tab}}]; the form's symbol of before still in hand in its tab, the Cell changed meanwhile): the FIRST PRESS in the sheet puts nothing down: the symbol of before is given up and the cell the fields name now is in hand, and the form says its line; the NEXT click puts down a device of the cell the fields name (the sentence, a debt; before the press: current, in hand, devices; after the first click: devices, in hand, the line; after the second: devices, in hand)" \
+    [list $q0 $q1 $q2 [list [names $WA] [hand $WA]]] \
+    [list [list "not placing: press i in the sheet you mean (the window this form was opened from shows another sheet now)" 1] [list $WA 1 {RA X1}] [list {RA Y1} 1 $PLACING2] [list {RA Y1 Y2} 1]]
+  catch {destroy .ciform} ; update
+}
+
+# ── E: Escape typed in the form's field ──
+t_armed_then_move
+to_form direct
+focus -force .ciform.f.ecell ; update
+event generate .ciform.f.ecell <KeyPress-Escape> ; update ; after 100 ; update
+set e1 [list [winfo exists .ciform] [cur] [expr {([xschem get ui_state] & 32) != 0}]]
+xschem abort_operation
+back_into $WA
+check "E1-2378 ESCAPE TYPED IN THE FORM'S FIELD while a move of the designer's own rides in the window in front: the form closes and the move is still in hand there; the form's symbol is given up when the pointer is back in the window of the key (the form, current, the move in hand; in hand in the window of the key after the pointer's return)" \
+  [list $e1 [hand $WA]] [list [list 0 $WB 1] 0]
 
 # ── L: the session log ──
 t_reset

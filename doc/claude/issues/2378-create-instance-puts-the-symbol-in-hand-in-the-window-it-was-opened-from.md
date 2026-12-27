@@ -85,7 +85,10 @@ took its symbol away.
   pointer comes into the sheet the form was opened from (with tabs: when that tab is in
   front again), the symbol is in hand there, with no key and no click, and the status line
   says `placing ...`. Until then the sentence stands. The Add Wire Label and the Add Pin
-  form do the same.
+  form do the same. Where neither the pointer's coming in nor a press paid (a sentence about
+  a window that is closed; a placing that is paused, below), the next click in the form's
+  sheet arms the symbol again as well: this form's older second road, which the two other
+  forms do not have.
 - **A symbol the form had in hand before such a sentence is not left behind.** The Cell is
   changed, or the form is closed, while the window in front holds a move or is in the middle
   of a command: the form's own window cannot be gone to at that moment, so the symbol of
@@ -94,6 +97,24 @@ took its symbol away.
   fields name now is in hand; a form that was closed leaves nothing in hand. Only the form's
   own symbol is given up: a move or a copy that is in hand in that window by then stays in
   hand, and nothing is armed over it.
+- **The form's tab in front again with the pointer at rest in the sheet** (the tab in front
+  closed by its key, Ctrl-w; a typed line that changes the tab): no pointer comes in, so the
+  FIRST PRESS in the sheet pays. That press puts nothing down and selects nothing: the
+  symbol of before is given up, the cell the fields name now is in hand and is seen there,
+  and the next click puts it down. With nothing owed a press is what it always was.
+- **A press on that window's toolbar or menu bar** while the form owes there: the form's
+  symbol of before is given up before the command of the bar begins, and the form arms
+  nothing under it. A symbol of the designer's own chosen there (the toolbar's `Insert
+  Symbol`) is alone in hand and stays in hand when the pointer comes into the sheet. The
+  form's line then reads
+
+  > placement paused (another action took over) -- edit the cell or reopen to resume
+
+  and it reads the same where a move or a copy of the designer's own rides in the form's
+  window at the pointer's return (the sentence of before would no longer be so).
+- **Escape typed in the form's own field** gives up the form's symbol in the form's window
+  and ends nothing in another window: a move that rides in the window in front stays in
+  hand. With the form's own window current it ends what is under way there, as before.
 - **A tab made a window of its own** (the tab's `Detach`) while the form holds a symbol in
   hand there goes on as any window: each click puts one down and the next is in hand, and
   Escape typed in its sheet ends the placing.
@@ -144,15 +165,30 @@ drawing area that is made, puts a standing form's release hook and Escape on it.
 `formplace::look`, run from `delete_ctx`, says the `closed` sentence when a form's place
 goes.
 
+What the closing read added. `formplace::back` answers how much it paid and takes an
+argument: the drawing area's `<ButtonPress>` (`set_bindings`) calls it before the engine's
+own handling and ends there where something was paid; `menu_window_current`, which every
+press on a window's toolbar and menu bar goes through (`bar_press_window`), calls it with
+`0`: the give-up, and no arming. Where nothing is armed for a form that stands, its line is
+set to the `placement paused` words. `formplace::escape` is the form's own `<Key-Escape>`
+for the three forms: the form's `escape`, then the engine's Escape only where the window
+that is current is the form's place.
+
 ## Limits
 
-- **What is owed is paid when the form's window is current again by the pointer or by a
-  hand's change of tab.** A script that makes that window current pays nothing, and a
-  window that is in the middle of a command when the pointer comes in is paid at the
-  pointer's next coming in.
-- **The form knows its own symbol by its kind**: a symbol to be placed that a script put in
-  hand in the form's window between the sentence and the pointer's return is taken for the
-  form's and given up.
+- **What is owed is paid at four doors**: the pointer coming into the form's sheet, a hand's
+  change of tab, a press on that window's toolbar or menu bar, and the first press in its
+  sheet. A designer who brings the form's tab in front by closing the tab before it and
+  clicks at once therefore clicks twice: the first click arms, the second puts down. A
+  window that is in the middle of a command pays at the next of these doors.
+- **A KEY typed in the sheet pays nothing.** With the form's tab in front again and the
+  pointer at rest (the tab before it closed by its key), a key that puts a symbol of the
+  designer's own in hand there (Insert) comes before any of the four doors: the first press
+  then takes that symbol for the form's, by its kind, and gives it up for the cell of the
+  fields. The press puts nothing down.
+- **After `placement paused` this form arms again at the next click in its sheet** (its
+  second road): the click that puts a symbol of the designer's own down leaves the form's
+  symbol in hand after it. Escape gives it up.
 - **A move or a copy still in hand in another window** when the pointer comes back into the
   form's sheet is not looked for, there or in a third window: the symbol is armed all the
   same, as the form's key typed there always armed it. The engine keeps one record of a
@@ -196,6 +232,9 @@ other to the form. Seen red on the code before the change:
 `doc/claude/left_1915_batch/receipts/R15-B10d-fix.md`. The rows D (a symbol in hand before a
 sentence), X (a tab made a window of its own, the sheet closed, a visit that raises) and the
 pointer's return in the rows R, seen red before their change:
-`doc/claude/left_1915_batch/receipts/R15-B10d-repair.md`.
+`doc/claude/left_1915_batch/receipts/R15-B10d-repair.md`. The rows P (a press on the
+toolbar), Q (the first press with the pointer at rest) and E (Escape in the form's field):
+`doc/claude/left_1915_batch/receipts/R15-B10d-last.md`.
 `tests/headless/test_create_instance.tcl` (the form's older suite) prints the gate's
-`OVERALL:` line since then and is registered for the display arm.
+`OVERALL:` line since then and is registered for the display arm; without a display it
+prints a `skip:` line and its banner.

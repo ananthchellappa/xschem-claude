@@ -103,6 +103,19 @@ window took it away.
   is one name shorter only for a name that was put down. Only the form's own name is given
   up: a move or a copy that is in hand in that window by then stays in hand, and nothing is
   armed over it.
+- **The form's tab in front again with the pointer at rest in the sheet** (the tab in front
+  closed by its key, Ctrl-w; a typed line that changes the tab): no pointer comes in, so the
+  FIRST PRESS in the sheet pays. That press puts nothing down and selects nothing: the name
+  of before is given up, the name the field says now is in hand and is seen there, and the
+  next click on the wire puts it down. With nothing owed a press is what it always was.
+- **A press on that window's toolbar or menu bar** while a form owes there: the form's name
+  of before is given up before the command of the bar begins, and the form arms nothing
+  under it; its line reads `placement paused (another action took over) -- edit the name or
+  reopen to resume`, the words these forms always had for it. The line reads the same where
+  something of the designer's own (a move, a copy, a pin of the other form) rides in the
+  form's window at the pointer's return.
+- **Escape typed in a form's own field** gives up the form's name in the form's window and
+  ends nothing in another window: a move that rides in the window in front stays in hand.
 - **A tab made a window of its own** (the tab's `Detach`) while a form holds a name in hand
   there goes on as any window: each click on a wire puts one name down, the list is one
   name shorter and the next name is in hand.
@@ -150,21 +163,24 @@ before is given up first, then the name is put in hand in the new place.
 
 What was added after the second reading is in `formplace`, for the three forms, and is
 written out in issue 2378's file (its How): `formplace::owe`, `formplace::back`,
-`formplace::own`, `formplace::look`, the lines in `set_bindings`, `tab_by_hand`,
+`formplace::own`, `formplace::look`, `formplace::escape`, the lines in `set_bindings` (the
+drawing area's `<Enter>` and `<ButtonPress>`), `tab_by_hand`, `menu_window_current`,
 `clone_canvas_bindings` and `delete_ctx`. In `addlabel::arm` and `addpin::arm` the release
 hook and the Escape are put on the place's drawing area before the answer `kept` (a key
 that changes nothing).
 
 ## Limits
 
-- **What is owed is paid when the form's window is current again by the pointer or by a
-  hand's change of tab.** A script that makes that window current pays nothing, and a
-  window that is in the middle of a command when the pointer comes in is paid at the
-  pointer's next coming in.
+- **What is owed is paid at four doors**: the pointer coming into the form's sheet, a hand's
+  change of tab, a press on that window's toolbar or menu bar, and the first press in its
+  sheet. A designer who brings the form's tab in front by closing the tab before it and
+  clicks at once therefore clicks twice: the first click arms, the second puts down. A
+  window that is in the middle of a command pays at the next of these doors.
 - **A form knows its own name in hand by its kind** (a form's preview; the label's is the
-  one the engine marks as a net label): a preview that a script put in hand in the form's
-  window between the sentence and the pointer's return is taken for the form's and given
-  up.
+  one the engine marks as a net label, so a pin's preview is not the label form's and the
+  other way round). A KEY typed in the sheet pays nothing: with the form's tab in front
+  again and the pointer at rest, the SAME form's key typed there and a name typed come
+  before any of the four doors, and the form then simply has that name in hand.
 - **A move or a copy still in hand in another window** when the pointer comes back into the
   form's sheet is not looked for: the name is armed all the same, as the form's key typed
   there always armed it, and the thing armed last takes the engine's one record of a gesture
@@ -190,9 +206,11 @@ that changes nothing).
 ## Open (the user's to decide)
 
 1. **After a sentence, how a form goes on**: back in its own sheet the name is in hand again
-   without a key or a click, the same in the three forms (built). The other ways: only by a
-   name typed or by the form asked again, as after these forms' own `placement paused`; or
-   by the next click in the form's own sheet.
+   without a key or a click, and where no pointer came in the first press in the sheet arms
+   it; the same in the three forms (built). After `placement paused` the three differ: these
+   two forms wait for a name typed or their key, the Create Instance form also arms at the
+   next click in its sheet (its older second road, kept). The other ways: only by a name
+   typed or by the form asked again; or the next click for the three.
 2. **The key the sentence names** is the one the menu shows for the form's entry, said as it
    is typed (built: `press l`, `press p`). The other way: the sentence always names the
    menu's entry.
@@ -205,4 +223,6 @@ form, and a real pointer walks from one window across the other to the form. See
 the code before the change: `doc/claude/left_1915_batch/receipts/R15-B10d-2399-fix.md`. The
 rows D (a name in hand before a sentence; D4: two forms up at once), X (a tab made a window
 of its own, the sheet closed) and the pointer's return in the rows R, seen red before their
-change: `doc/claude/left_1915_batch/receipts/R15-B10d-repair.md`.
+change: `doc/claude/left_1915_batch/receipts/R15-B10d-repair.md`. The rows Q (the first
+press with the pointer at rest), E (Escape in a form's field) and M (the label's preview
+against the pin's): `doc/claude/left_1915_batch/receipts/R15-B10d-last.md`.

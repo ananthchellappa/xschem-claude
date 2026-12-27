@@ -3786,6 +3786,16 @@ on the socket was empty too.
   when the row is first written, and at the end against the cure taken out in memory (the
   cure's mutants together in one copy of the suite), because rows go on changing while the
   cure is written and the copy can no longer run the product of before.
+* **A key that closes a form takes its release with it**: `event generate <form's field>
+  <KeyRelease-Escape>` after the press raises `bad window path name`, the suite dies there
+  and the launcher says NORESULT with no row named. Send the press alone, and read a
+  NORESULT in the suite's raw output (the launcher shows red rows only).
+* **A row about the pointer AT REST must not move it between the door and the click.** The
+  doors that send no `<Enter>` (a tab closed by its key, a typed change of tab) are reached
+  with the pointer already in the sheet: put it there first (`into`, `onto`), then the door,
+  then `click_here`, and read the state once before the press.
+* **A press that is used up still sends its release to the engine.** The row reads the sheet
+  after the whole click: nothing put down, the new thing in hand; and after the next click.
 
 ### Pixels of small letters, a helper's name, and where a form stands (issue 2389)
 
