@@ -116,7 +116,9 @@ window took it away.
   there, and the next click on the wire puts it down. With nothing owed a press is what it
   always was. So also by a real hand (the form by its key, two names, the tab bar's ` + `,
   one click in the new tab's sheet, Ctrl-W with the pointer at rest, the left button
-  pressed and held): no name is put down and the sheet is not marked changed.
+  pressed and held): no name is put down and the sheet is not marked changed. Once the tab
+  before it is closed the form's line says what a hand does now, `not placing: click once
+  in this sheet or press l` (`press p`), in the place of a reason that is no longer so.
 - **A press on that window's toolbar or menu bar** while a form owes there: the form's name
   of before is given up before the command of the bar begins, and the form arms nothing
   under it; its line reads `placement paused (another action took over) -- edit the name or
@@ -199,9 +201,20 @@ that changes nothing).
   one the engine marks as a net label, so a pin's preview is not the label form's and the
   other way round).
 - **An `Enter` that is no coming in pays nothing** (a grab begins or ends with the pointer
-  where it was: a window manager's at a real press, a menu's when it closes over the
-  sheet): what is owed waits for the next door, and the first press arms (issue 2378's
-  file, its How and Limits).
+  where it was: a window manager's at a real press, and its own drag of the window with the
+  pointer over the sheet). A form does not arm by itself there: as after Ctrl-W with the
+  pointer at rest, the first press arms and the second puts down (issue 2378's file, its
+  How and Limits).
+- **After a typed line that changes the tab** (no tab is closed) a form's line keeps the
+  sentence of before with its reason, `shows another sheet now`, until a door pays.
+- **A press at the very place where the pointer's coming in armed a form's name, the
+  pointer not moved since, is used up whole** (the place is what is compared): nothing is
+  put down, the name stays in hand and the
+  list is whole, the next press puts it down. It is for a display whose server sends an
+  `Enter` of the normal mode just before a press (none was seen). A hand that comes in and
+  stops at once, then clicks without having moved, loses that one click. What a form's key
+  or its field armed, the door after a change of tab, or a press that paid, is not held
+  back.
 - **A key that pays leaves the form paused, whatever the key's own command is**: the form
   arms nothing by itself after it, also when the pointer then comes into the sheet (the
   debt is paid). It goes on at its own key, at a name typed, or asked again.
@@ -249,7 +262,10 @@ rows D (a name in hand before a sentence; D4: two forms up at once), X (a tab ma
 of its own, the sheet closed) and the pointer's return in the rows R, seen red before their
 change: `doc/claude/left_1915_batch/receipts/R15-B10d-repair.md`. The rows Q (the first
 press with the pointer at rest), E (Escape in a form's field) and M (the label's preview
-against the pin's): `doc/claude/left_1915_batch/receipts/R15-B10d-last.md`. The rows H (a
+against the pin's): `doc/claude/left_1915_batch/receipts/R15-B10d-last.md`. The rows J (an
+`Enter` of the pointer coming in, generated, and a press at the same place; a control with
+one motion between) and W1 (a form's line once the tab before it is closed) in the same
+part. The rows H (a
 real hand: the X server's own keys and button; a named `skip:` where they cannot be made),
 seen red on the join of the batch before their change: the part `One more pass` of the same
 receipt. The rows K (a

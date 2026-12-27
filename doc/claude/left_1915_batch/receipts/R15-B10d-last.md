@@ -290,4 +290,61 @@ and H1p-2399 (the button held: nothing in hand, `n1` on the sheet, the sheet cha
 one red, row A8 (one topic holds seven questions since the join of the batch; not a question
 of this item, and cured in the join). No whole regression was run.
 
+## A guard (on `37e4342fc`): a press at the place where the pointer's coming in armed, with no motion since, is used up
+
+Tcl only; no C. **Proc added** (`src/xschem.tcl`): `formplace::enter` (the drawing area's
+`<Enter>` asks it in the place of `formplace::back`). **Changed**: `formplace::press` (a
+press is used up also where the pointer is still at the noted place), `formplace::back`
+(it forgets the place), the namespace's line (`came`), `formplace::look` (the form's line,
+below). `git diff --numstat -- src/` of this commit: 21 lines added and 6 taken out: the
+guard 14 and 4 (4 of the 14 comment), the form's line 7 and 2 (3 of the 7 comment).
+
+Why: the rule that the first press after a form puts nothing down hung on the modes of
+one display's `Enter` events. A display whose server sends an `Enter` of the normal mode
+just before a press (none was seen) would have the form arm unseen and that press put the
+thing down.
+
+What it does now: where the pointer's coming in pays and leaves a thing to be placed in
+hand, the pointer's place is noted. A press at that very place is used up whole; the thing
+stays in hand and the next press puts it down. A motion to another place lifts it (the
+place is what is compared; motion itself is not followed). What the form's key or field, the door after a
+change of tab, or a press that paid armed is not held back.
+
+Rows J1 (an `Enter` of the pointer coming in, generated, then a press at the same place:
+no device, no name more; the next click puts it down) in both suites, for the three forms,
+red on `37e4342fc` before the change (the click put the device, the name down). Rows J2
+(the same with one motion between: the press puts down) are controls, green before and
+after; so are the rows K3 (the form's own key typed with the pointer at rest, then a
+click). The `Enter` is generated: no display here sends one of the normal mode just before
+a press.
+
+| mutant (one change of the product in the running program) | red in the Create Instance suite | red in the label and pin suite |
+|---|---|---|
+| the guard taken out of `formplace::press` | J1, and no other row | J1w J1p, and no other row |
+
+**The form's line once its tab is in front again by the tab before it closed** (`formplace::look`,
+run at idle after a tab or window is closed; 4 program lines added, 1 taken out, inside
+the count above): the sentence of before gave a reason that was no longer so (`the window
+this form was opened from shows another sheet now`); the line now reads `not placing:
+click once in this sheet or press i` (the form's own key or menu entry, as its sentence
+named it). Rows W1 in both suites, for the three forms, and the line read in the rows H1:
+red before this change (the old sentence stood), green after. After a typed line that
+changes the tab nothing is closed and the sentence of before stands until a door pays.
+
+With nothing noted the press's test costs what it did (tclsh, 200000 turns: 0.35
+microseconds, 0.37 before): the pointer is asked for only where a place is noted.
+
+### Figures (each suite alone; `--nogui` / the display / `--logdir`)
+
+| suite | `--nogui` | the display | `--logdir` |
+|---|---|---|---|
+| `test_create_instance_in_the_window_it_was_opened_from_2378` | 1, its rows a named `skip:` | 51 | 52 |
+| `test_label_and_pin_forms_in_the_window_they_were_opened_from_2399` | 1, its rows a named `skip:` | 90 | 92 |
+| `test_create_instance` | 0 and a `skip:` line | 75 | 75 |
+| `test_load_notice_keeps_its_window_2400` | 2 | 26 | 26 |
+| `test_tab_menu_close_in_a_busy_window_2381` | 0 | 23 | 23 |
+
+`test_issue_stamp` 102 and `test_selflog_grep_guard` 394 with no display. No whole regression
+was run.
+
 

@@ -42,6 +42,8 @@
 ##    key that is only a modifier.
 ## G  the press that pays is used up whole: the right button as that press; button 1 with the
 ##    pointer moved while it is down.
+## J  an Enter of the pointer coming in (generated) and a press at the same place with no
+##    motion between; the same with one motion between.
 ## H  a real hand (real keys, a real pointer): the form by its key, the tab bar's ` + `, one
 ##    click in the new tab, Ctrl-W with the pointer at rest, the left button held and let go.
 ## T  tabs in one window: opened in a tab and used in that tab, as before; tabs and a window.
@@ -383,6 +385,11 @@ proc t_rk {args} {
 ## the real pointer onto a place of the screen, and onto the middle of a widget
 proc t_at {x y} { t_rk m:[expr {$x + 5}],[expr {$y + 5}] m:$x,$y w:150 ; t_settle 4 }
 proc t_ptr {w} { t_at {*}[centre $w] }
+## an Enter of the pointer coming in, generated on the drawing area under the pointer, where it is
+proc t_enter_here {} {
+  set cv [under]
+  event generate $cv <Enter> -x [expr {[winfo pointerx .] - [winfo rootx $cv]}] -y [expr {[winfo pointery .] - [winfo rooty $cv]}] ; update
+}
 
 foreach {T K FORM NS DEV AGAIN MENU WHAT} {
   w l .addlabel addlabel l {press l} {Add Wire Label}   {ADD WIRE LABEL}
@@ -910,6 +917,11 @@ foreach {T K FORM NS DEV AGAIN MENU WHAT} {
       xschem new_schematic switch $WA ; update
     }
     after 300 ; update
+    ## W1: what the form's line says in that moment (the tab before it closed, nothing has paid yet)
+    if {$door eq {close}} {
+      check "W1$T-2399 $WHAT, THE FORM'S TAB IN FRONT AGAIN BY THE TAB BEFORE IT CLOSED, BEFORE ANYTHING HAS PAID: the form's line no longer gives the reason that its window shows another sheet (it shows the form's sheet again): it says what a hand does now (the sentence before the tab was closed; the line after)" \
+        [list [lindex $q0 0] [says]] [list $OTHER "not placing: click once in this sheet or $AGAIN"]
+    }
     set q1 [list [cur] [hand $WA] [labs $WA]]
     click_here
     set q2 [list [labs $WA] [field] [hand $WA] [says]]
@@ -933,7 +945,7 @@ foreach {T K FORM NS DEV AGAIN MENU WHAT} {
 
   # ── K: a key typed in the sheet while the form owes there ──
   if {![t_debt_at_rest]} {
-    puts "skip: K1$T-2399 to K4$T-2399 G1$T-2399 G2$T-2399 a key typed in the sheet, and the press that pays used up whole, while the form owes there (the tabs are off here)"
+    puts "skip: K1$T-2399 to K4$T-2399 G1$T-2399 G2$T-2399 J1$T-2399 J2$T-2399 a key typed in the sheet, the press that pays used up whole, and a press where the pointer's door armed, while the form owes there (the tabs are off here)"
   } else {
     rename ::load_file_dialog ::t_load_file_dialog_2399
     proc ::load_file_dialog {args} { return $::SYM3 }
@@ -980,6 +992,28 @@ foreach {T K FORM NS DEV AGAIN MENU WHAT} {
     check "G2$T-2399 $WHAT, BUTTON 1 AS THE PRESS THAT PAYS, THE POINTER MOVED WHILE IT IS DOWN: the click is used up whole: nothing is left in the sheet, nothing is dragged and no rectangle begins; the name the field says now is in hand after the release, and the next click puts it down (after the release: in hand, the names on the sheet, the line, the list; after a click: the names on the sheet, the list)" \
       [list $g1 [list [labs $WA] [field]]] [list [list 1 zz [line zz $Q] {zz n2}] [list {zz n2} n2]]
     catch {destroy $FORM} ; update
+
+    # ── J: the pointer's door armed, and a press at the same place with no motion between ──
+    ## The Enter is GENERATED, and that is right here: no display of ours sends an Enter of the
+    ## mode NotifyNormal just before a press (a window manager's grab sends one of a grab mode,
+    ## rows H). On a display that did, the form would arm unseen and the same press put it down.
+    t_debt_at_rest
+    t_enter_here
+    set j0 [list [hand $WA] [labs $WA] [says] [field] [dict size $::formplace::owed]]
+    click_here
+    set j1 [list [hand $WA] [labs $WA] [field]]
+    click_here
+    check "J1$T-2399 $WHAT, AN ENTER OF THE POINTER COMING IN (the form owes, its tab in front again, the pointer at rest on the wire) AND A PRESS AT THE SAME PLACE WITH NO MOTION BETWEEN: the door arms the name the field says; the press is used up: no name put down, the name still in hand, the list whole; the next click puts it down (after the Enter: in hand, the names on the sheet, the line, the list, debts; after the click: in hand, the names on the sheet, the list; after the next click: the names on the sheet, the list)" \
+      [list $j0 $j1 [list [labs $WA] [field]]] [list [list 1 zz [line zz $Q] {zz n2} 0] [list 1 zz {zz n2}] [list {zz n2} n2]]
+    catch {destroy $FORM} ; update
+
+    t_debt_at_rest
+    t_enter_here
+    lassign [winfo pointerxy .] px py ; warp_to [expr {$px + 3}] $py ; update
+    click_here
+    check "J2$T-2399 $WHAT, THE SAME WITH ONE MOTION BETWEEN THE ENTER AND THE PRESS (a control): the press puts the name down and the next one is in hand, as it always did (the names on the sheet, the list)" \
+      [list [labs $WA] [field]] [list {zz n2} n2]
+    catch {destroy $FORM} ; update
   }
 
   # ── H: a real hand ──
@@ -1009,8 +1043,8 @@ foreach {T K FORM NS DEV AGAIN MENU WHAT} {
     set h4 [list [hand $WA] [labs $WA] [field]]
     t_rk w:200 bd:1 w:80 bu:1 w:300 ; t_settle 8 ; after 300 ; t_settle 2
     set h5 [list [hand $WA] [labs $WA] [field]]
-    check "H1$T-2399 $WHAT, A REAL HAND: the form by its key in the tab, two names typed, the tab bar's ` + `, one click in the new tab's sheet (the form says that its window shows another sheet), Ctrl-W with the pointer at rest on the wire; THE LEFT BUTTON PRESSED AND HELD puts nothing down: the first name is in hand, the sheet is not changed; let go: the same; the next click puts it down (armed: in hand, the names on the sheet, the line; the new tab: tabs, the line; after Ctrl-W: tabs, in hand, the names on the sheet, the line, debts; the button held: in hand, the names on the sheet, the sheet changed, the line; let go: in hand, the names on the sheet, the list; a second click: the same three)" \
-      [list $h0 $h1 $h2 $h3 $h4 $h5] [list [list 1 n1 [line n1 $Q]] [list 2 $OTHER] [list 1 0 {} $OTHER 1] [list 1 n1 0 [line n1 $Q]] [list 1 n1 {n1 n2}] [list 1 {n1 n2} n2]]
+    check "H1$T-2399 $WHAT, A REAL HAND: the form by its key in the tab, two names typed, the tab bar's ` + `, one click in the new tab's sheet (the form says that its window shows another sheet), Ctrl-W with the pointer at rest on the wire (the form's line then says to click once in this sheet or press its key); THE LEFT BUTTON PRESSED AND HELD puts nothing down: the first name is in hand, the sheet is not changed; let go: the same; the next click puts it down (armed: in hand, the names on the sheet, the line; the new tab: tabs, the line; after Ctrl-W: tabs, in hand, the names on the sheet, the line, debts; the button held: in hand, the names on the sheet, the sheet changed, the line; let go: in hand, the names on the sheet, the list; a second click: the same three)" \
+      [list $h0 $h1 $h2 $h3 $h4 $h5] [list [list 1 n1 [line n1 $Q]] [list 2 $OTHER] [list 1 0 {} "not placing: click once in this sheet or $AGAIN" 1] [list 1 n1 0 [line n1 $Q]] [list 1 n1 {n1 n2}] [list 1 {n1 n2} n2]]
     t_rk k:Escape w:200 ; t_settle 8
     catch {destroy $FORM} ; update
   }

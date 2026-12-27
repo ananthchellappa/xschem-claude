@@ -39,6 +39,8 @@
 ##    at rest): the Insert key and a symbol of the designer's own; Escape; the form's own key;
 ##    a key that is only a modifier.
 ## G  the press that pays is used up whole: the right button as that press.
+## J  an Enter of the pointer coming in (generated) and a press at the same place with no
+##    motion between; the same with one motion between.
 ## H  a real hand (real keys, a real pointer): the form by its key, the tab bar's ` + `, one
 ##    click in the new tab, Ctrl-W with the pointer at rest, the left button held and let go.
 ## T  tabs in one window: opened in a tab and used in that tab, as before.
@@ -873,6 +875,11 @@ foreach {tag door} {Q1 close Q2 typed} {
     xschem new_schematic switch $WA ; update
   }
   after 300 ; update
+  ## W1: what the form's line says in that moment (the tab before it closed, nothing has paid yet)
+  if {$door eq {close}} {
+    check "W1-2378 THE FORM'S TAB IN FRONT AGAIN BY THE TAB BEFORE IT CLOSED, BEFORE ANYTHING HAS PAID: the form's line no longer gives the reason that its window shows another sheet (it shows the form's sheet again): it says what a hand does now (the sentence before the tab was closed; the line after)" \
+      [list [lindex $q0 0] [says]] [list "not placing: press i in the sheet you mean (the window this form was opened from shows another sheet now)" "not placing: click once in this sheet or press i"]
+  }
   set q1 [list [cur] [hand $WA] [names $WA]]
   click_here
   set q2 [list [names $WA] [hand $WA] [says]]
@@ -944,7 +951,7 @@ proc t_drag {dx dy} {
 }
 set OTHERS "not placing: press i in the sheet you mean (the window this form was opened from shows another sheet now)"
 if {![t_debt_at_rest]} {
-  puts "skip: K1-2378 to K4-2378 G1-2378 a key typed in the sheet, and the right button as the press that pays, while the form owes there (the tabs are off here)"
+  puts "skip: K1-2378 to K4-2378 G1-2378 J1-2378 J2-2378 a key typed in the sheet, the right button as the press that pays, and a press where the pointer's door armed, while the form owes there (the tabs are off here)"
 } else {
   rename ::load_file_dialog ::t_load_file_dialog_2378
   proc ::load_file_dialog {args} { return $::SYM3 }
@@ -982,6 +989,32 @@ if {![t_debt_at_rest]} {
   click_here
   check "G1-2378 THE RIGHT BUTTON AS THE PRESS THAT PAYS (the form owes in its tab, that tab in front again, the pointer at rest): the click is used up whole: no menu comes and its release puts nothing down; the cell the fields name now is in hand, and the next click puts it down (after the right click: devices, in hand, the line, a menu; after a click: devices)" \
     [list $g1 [names $WA]] [list [list {RA Y1} 1 $PLACING2 0] {RA Y1 Y2}]
+  catch {destroy .ciform} ; update
+
+  # ── J: the pointer's door armed, and a press at the same place with no motion between ──
+  ## The Enter is GENERATED, and that is right here: no display of ours sends an Enter of the
+  ## mode NotifyNormal just before a press (a window manager's grab sends one of a grab mode,
+  ## rows H). On a display that did, the form would arm unseen and the same press put it down.
+  proc t_enter_here {} {
+    set cv [under]
+    event generate $cv <Enter> -x [expr {[winfo pointerx .] - [winfo rootx $cv]}] -y [expr {[winfo pointery .] - [winfo rooty $cv]}] ; update
+  }
+  t_debt_at_rest
+  t_enter_here
+  set j0 [list [names $WA] [hand $WA] [says] [dict size $::formplace::owed]]
+  click_here
+  set j1 [list [names $WA] [hand $WA]]
+  click_here
+  check "J1-2378 AN ENTER OF THE POINTER COMING IN (the form owes, its tab in front again, the pointer at rest) AND A PRESS AT THE SAME PLACE WITH NO MOTION BETWEEN: the door arms the cell of the fields; the press is used up: no device more, the cell still in hand; the next click puts it down (after the Enter: devices, in hand, the line, debts; after the click: devices, in hand; after the next click: devices)" \
+    [list $j0 $j1 [names $WA]] [list [list {RA Y1} 1 $PLACING2 0] [list {RA Y1} 1] {RA Y1 Y2}]
+  catch {destroy .ciform} ; update
+
+  t_debt_at_rest
+  t_enter_here
+  lassign [winfo pointerxy .] px py ; warp_to [expr {$px + 3}] $py ; update
+  click_here
+  check "J2-2378 THE SAME WITH ONE MOTION BETWEEN THE ENTER AND THE PRESS (a control): the press puts the device down and the next one is in hand, as it always did (devices, in hand)" \
+    [list [names $WA] [hand $WA]] [list {RA Y1 Y2} 1]
   catch {destroy .ciform} ; update
 }
 
@@ -1028,8 +1061,8 @@ if {![t_rk_ok]} {
   set h4 [list [expr {[xschem get instances] - [hand $WA]}] [hand $WA] [names $WA]]
   t_rk w:200 bd:1 w:80 bu:1 w:300 ; t_settle 8 ; after 300 ; t_settle 2
   set h5 [list [expr {[xschem get instances] - [hand $WA]}] [hand $WA] [names $WA]]
-  check "H1-2378 A REAL HAND: the form by its key in the tab, the cell typed, the tab bar's ` + `, one click in the new tab's sheet (the form says that its window shows another sheet), Ctrl-W with the pointer at rest; THE LEFT BUTTON PRESSED AND HELD puts nothing down: the cell of the fields is in hand, the sheet is not changed; let go: the same; the next click puts it down (armed: in hand, devices; the new tab: tabs, the line; after Ctrl-W: tabs, in hand, devices, the line, debts; the button held: devices that stand, in hand, the sheet changed, the line; let go: devices that stand, in hand, devices; a second click: the same three)" \
-    [list $h0 $h1 $h2 $h3 $h4 $h5] [list [list 1 {RA X1}] [list 2 $OTHERS] [list 1 0 RA $OTHERS 1] [list 1 1 0 $PLACING] [list 1 1 {RA X1}] [list 2 1 {RA X1 X2}]]
+  check "H1-2378 A REAL HAND: the form by its key in the tab, the cell typed, the tab bar's ` + `, one click in the new tab's sheet (the form says that its window shows another sheet), Ctrl-W with the pointer at rest (the form's line then says to click once in this sheet or press its key); THE LEFT BUTTON PRESSED AND HELD puts nothing down: the cell of the fields is in hand, the sheet is not changed; let go: the same; the next click puts it down (armed: in hand, devices; the new tab: tabs, the line; after Ctrl-W: tabs, in hand, devices, the line, debts; the button held: devices that stand, in hand, the sheet changed, the line; let go: devices that stand, in hand, devices; a second click: the same three)" \
+    [list $h0 $h1 $h2 $h3 $h4 $h5] [list [list 1 {RA X1}] [list 2 $OTHERS] [list 1 0 RA "not placing: click once in this sheet or press i" 1] [list 1 1 0 $PLACING] [list 1 1 {RA X1}] [list 2 1 {RA X1 X2}]]
   t_rk k:Escape w:200 ; t_settle 8
   catch {destroy .ciform} ; update
 

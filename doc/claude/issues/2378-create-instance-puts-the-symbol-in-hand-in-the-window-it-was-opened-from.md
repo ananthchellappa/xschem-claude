@@ -110,7 +110,11 @@ took its symbol away.
   tab's sheet (the form says `not placing: press i in the sheet you mean ...`), Ctrl-W with
   the pointer at rest, then the left button pressed and held: no device stands at the
   pointer, the title shows no `*`, the cell of the fields is in hand; the next click puts
-  it down.
+  it down. Once the tab before it is closed the form's line says what a hand does now,
+
+  > not placing: click once in this sheet or press i
+
+  in the place of a reason that is no longer so (its window shows its own sheet again).
 - **A press on that window's toolbar or menu bar** while the form owes there: the form's
   symbol of before is given up before the command of the bar begins, and the form arms
   nothing under it. A symbol of the designer's own chosen there (the toolbar's `Insert
@@ -195,8 +199,13 @@ for the three forms: the form's `escape`, then the engine's Escape only where th
 that is current is the form's place.
 
 What the pass after the join added. The drawing area's `<Enter>` (`set_bindings`) asks
-`formplace::back` only for an `Enter` of the mode `NotifyNormal`, the pointer truly coming
-in. At a real press a window manager's grab makes the server send the area a `Leave`
+`formplace::enter` only for an `Enter` of the mode `NotifyNormal`, the pointer truly coming
+in: `formplace::back`, and where that left a thing to be placed in hand the pointer's
+place is noted (`formplace::came`). `formplace::press` uses a press up whole also where the
+pointer is still at that place; every `formplace::back` forgets the place, so a later door
+or press starts anew. `formplace::look`, run at idle after a tab or window is closed
+(`delete_ctx`), also rewrites the standing sentence of a form whose place is the current
+window again. At a real press a window manager's grab makes the server send the area a `Leave`
 (`NotifyGrab`) and an `Enter` (`NotifyUngrab`) just before the `ButtonPress`: paid there, the
 form armed and the engine got that same press with a symbol in hand.
 
@@ -221,10 +230,22 @@ the form's mark of a refusal is cleared (Create Instance alone has one): it is w
   clicks at once therefore clicks twice: the first click arms, the second puts down. A
   window that is in the middle of a command pays at the next of these doors.
 - **An `Enter` that is no coming in pays nothing** (a grab begins or ends with the pointer
-  where it was: a window manager's at a real press, a menu's when it closes over the
-  sheet): what is owed waits for the next door, and the first press arms. A display whose
-  server sends an `Enter` of the normal mode just before a press was not seen; there that
-  press would put the cell of the fields down.
+  where it was: a window manager's at a real press, and its own drag of the window with the
+  pointer over the sheet). The form does not arm by itself there: as after Ctrl-W with the
+  pointer at rest, the first press arms and the second puts down. (A press on the menu bar
+  is a door of its own: it pauses the form, above.)
+- **After a typed line that changes the tab** (no tab is closed) the form's line keeps the
+  sentence of before with its reason, `shows another sheet now`, until a door pays: the
+  first press, the form's key, the pointer coming in.
+- **A press at the very place where the pointer's coming in armed the form's symbol, the
+  pointer not moved since, is used up whole**: nothing is put down, the symbol stays in
+  hand, the next press puts it down. The place is what is compared: a pointer moved away
+  and brought back to the same point of the screen is held back too. It is for a display whose server sends an `Enter` of the normal
+  mode just before a press (none was seen): the form would arm unseen and that press put the
+  symbol down. A hand that comes in and stops at once, then clicks without having moved,
+  loses that one click. What the form's key or a field armed, the door after a change of
+  tab, or a press that paid, is not held back; a key typed between the coming in and the
+  press does not lift it.
 - **One notch of the wheel as the first press** is used up as any press that pays: the view
   does not move at that notch, the cell of the fields is in hand, and the next notch moves
   the view. A double click as the first press: its second press is the engine's, as a
@@ -278,7 +299,9 @@ sentence), X (a tab made a window of its own, the sheet closed, a visit that rai
 pointer's return in the rows R, seen red before their change:
 `doc/claude/left_1915_batch/receipts/R15-B10d-repair.md`. The rows P (a press on the
 toolbar), Q (the first press with the pointer at rest) and E (Escape in the form's field):
-`doc/claude/left_1915_batch/receipts/R15-B10d-last.md`. The rows H (a real hand: the X server's own keys
+`doc/claude/left_1915_batch/receipts/R15-B10d-last.md`. The rows J (an `Enter` of the
+pointer coming in, generated, and a press at the same place; a control with one motion
+between) and W1 (the form's line once the tab before it is closed) in the same part. The rows H (a real hand: the X server's own keys
 and button, `tests/headless/real_keys.py`; a named `skip:` where they cannot be made), seen
 red on the join of the batch before their change: the part `One more pass` of the same
 receipt. The rows K (a key typed in the

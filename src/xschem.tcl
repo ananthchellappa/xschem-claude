@@ -18392,7 +18392,7 @@ proc addpin::cycle_type {} {
 ## still there) it does in that place, through formplace::visit: the ONE way there and back of
 ## the three forms. A sheet loaded into that same tab or window, and a way down or up in it, is
 ## still that place: a form goes on in what its window shows, as it always did with one window.
-namespace eval formplace { variable owed {} ; variable eaten 0 }
+namespace eval formplace { variable owed {} ; variable eaten 0 ; variable came {} }
 ## the number of the tab or window that is current ({} where the engine gives none)
 proc formplace::number {} {
   set num {} ; catch {set num [xschem get window_number]}
@@ -18545,7 +18545,7 @@ proc formplace::own {ns} {
 ## press; something else rides the pointer) a form that stands says that its placing is
 ## paused and how to go on, in the place of a sentence that is no longer so.
 proc formplace::back {{arm 1}} {
-  variable owed
+  variable owed ; variable came {}
   if {![dict size $owed]} { return 0 }
   set paid 0
   set cur {} ; catch {set cur [xschem get current_win_path]}
@@ -18579,7 +18579,17 @@ proc formplace::key {sym} {
 ## A press that pays is used up WHOLE (set_bindings): the engine sees neither that press, nor
 ## a motion while its button is down, nor its release, so that click puts nothing down and
 ## drags, selects and begins nothing, with any button. `eaten` is that button; `b` 0: a motion.
-proc formplace::press {b} { variable eaten ; return [set eaten [expr {[formplace::back] ? $b : 0}]] }
+## THE POINTER'S DOOR (the drawing area's <Enter> of the mode NotifyNormal): where paying left
+## a thing to be placed in hand, the pointer's place is noted in `came`. A press at that very
+## place, no motion since, is used up whole as a press that pays is: the designer has not seen
+## the thing in hand, the next press puts it down. Every formplace::back forgets the place.
+proc formplace::enter {} {
+  variable came ; if {[formplace::back] && ([xschem get ui_state] & 24576)} { set came [winfo pointerxy .] }
+}
+proc formplace::press {b} {
+  variable eaten ; variable came ; set here [expr {$came ne {} && $came eq [winfo pointerxy .]}]
+  return [set eaten [expr {[formplace::back] || $here ? $b : 0}]]
+}
 proc formplace::under {b state} {
   variable eaten
   if {!$eaten || ($b && $b != $eaten)} { return 0 }
@@ -18596,10 +18606,15 @@ proc formplace::escape {ns} {
   if {$here} { catch {xschem escape} }
 }
 ## A tab or window was closed (delete_ctx): a form whose place it was says so at once, where
-## its line went on saying `placing ... in <that sheet>` until the next key or click.
+## its line went on saying `placing ... in <that sheet>` until the next key or click. And a
+## form whose own tab is in front again by that closing, nothing paid yet: the reason of its
+## standing sentence (`shows another sheet now`) is no longer so; the line says what holds.
 proc formplace::look {} {
   foreach ns {ciform addlabel addpin} {
-    if {[winfo exists .$ns] && [lindex [formplace::where [set ::${ns}::place]] 0] eq {gone}} { ${ns}::not_placed gone }
+    if {![winfo exists .$ns]} continue
+    lassign [formplace::where [set ::${ns}::place]] st win
+    if {$st eq {gone}} { ${ns}::not_placed gone }
+    if {$st eq {ok} && $win eq [xschem get current_win_path] && [regsub {^(not placing: )(.*) in the sheet you mean \(.*shows another sheet now\)$} [.$ns.status cget -text] {\1click once in this sheet or \2} t]} { ${ns}::status $t }
   }
 }
 ## How a form is asked again, for the sentences below: by the key the menu of the main window
@@ -27709,7 +27724,7 @@ global env has_x OS autofocus_mainwindow hi_descend_key
         if {\$close_ctxmenu_on_leave} {destroy .ctxmenu}
         if {\$autofocus_mainwindow} {focus $topwin}
         xschem callback %W %T %x %y 0 0 0 0
-        if {{%m} eq {NotifyNormal}} {formplace::back}
+        if {{%m} eq {NotifyNormal}} {formplace::enter}
       }
     "
     bind $topwin <Unmap> " wm withdraw .infotext; set show_infowindow 0 "
