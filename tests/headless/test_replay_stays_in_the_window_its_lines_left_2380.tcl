@@ -45,7 +45,11 @@
 ##    other window closed; a log that closes its own window and tab by its lines.
 ## N2 a line of the log that itself names a window which is there, after the log's window
 ##    was closed. C3, C4 after a stop no later line of the log is carried out, also where a
-##    `catch` of the log swallowed the stop.
+##    `catch` of the log swallowed the stop. C7 the pane's short line after a stop and what
+##    a script gets; C8 the line the replay ended at is the stopped one.
+## K3 the hand's change is the last thing inside the wait and nothing reads the window after
+##    it. K4 a crossing carried out by a typed `update` line. C6 the door pressed under an
+##    older wait.
 ## The display's rows run with a second tab in the main window.
 source [file join [file dirname [info script]] scratch.tcl]
 
@@ -223,7 +227,7 @@ if {$WT ne {}} { catch { go $WT ; xschem set_modify 0 ; xschem new_schematic des
 go $WA
 
 if {!$GUI} {
-  puts "skip: S0-2380 S1-2380 F1-2380 to F5-2380 X1-2380 K1-2380 C1-2380 C2-2380 C5-2380 N1-2380 E1-2380 H1-2380 G1-2380 G2-2380 W1-2380 K2-2380 T1-2380 T2-2380 T3-2380 M1-2380 B1-2380 Y1-2380 to Y5-2380 N2-2380 C3-2380 C4-2380 two schematic windows, a real pointer, the forms and the Command window (no display: there are no separate windows and no pointer)"
+  puts "skip: S0-2380 S1-2380 F1-2380 to F5-2380 X1-2380 K1-2380 C1-2380 C2-2380 C5-2380 N1-2380 E1-2380 H1-2380 G1-2380 G2-2380 W1-2380 K2-2380 T1-2380 T2-2380 T3-2380 M1-2380 B1-2380 Y1-2380 to Y5-2380 N2-2380 C3-2380 C4-2380 C6-2380 C7-2380 C8-2380 K3-2380 K4-2380 two schematic windows, a real pointer, the forms and the Command window (no display: there are no separate windows and no pointer)"
   t_finish
 }
 
@@ -591,6 +595,34 @@ set ::mouse_follows_focus 1
 check "T3-2380 THE KEYBOARD GIVEN TO THE OTHER WINDOW WITH mouse_follows_focus OFF WHILE A LINE WAITS: that window is the current one after it, and the lines after the wait are carried out in the log's window (the answer; the window current after it; the log's sheet; the other sheet)" \
   [list $r $::hand [wires $WA] [wires $WB]] [list 1 [list $WB] [list $a1 $a2 $a3] {}]
 
+# ── a hand's change of window is the LAST thing inside the wait: the crossing as the engine
+# gets it, no command reads the window after it, and the wait ends in the timer's own script,
+# so no event follows
+fresh
+into $WA ; off_sheets
+after 150 "[list xschem callback $WB 7 100 100 0 0 0 0] ; set ::t2380_go 1"
+set r [rp [mklog k3 [list [list xschem new_schematic switch $WA $FA] {xschem wire 0 -500 100 -500} {vwait ::t2380_go} {xschem wire 0 -600 100 -600} {xschem wire 0 -700 100 -700}]]]
+set at [cur]
+check "K3-2380 THE POINTER COMES ONTO THE OTHER SHEET AS THE LAST THING INSIDE THE WAIT AND NOTHING READS THE WINDOW AFTER IT: the lines after the wait are carried out in the log's window (the answer; the window current at the replay's end; the log's sheet; the other sheet)" \
+  [list $r $at [wires $WA] [wires $WB]] [list 1 $WA [list $a1 $a2 $a3] {}]
+
+# a door under a typed `update` line of a log: the crossing waits as a timer while the log's
+# lines run back to back, and the log's own `update` carries it out
+fresh
+into $WA ; off_sheets
+after 150 [list xschem callback $WB 7 100 100 0 0 0 0]
+set r [rp [mklog k4 [list [list xschem new_schematic switch $WA $FA] {xschem wire 0 -500 100 -500} {after 400} {update} {xschem wire 0 -600 100 -600} {xschem wire 0 -700 100 -700}]]]
+check "K4-2380 A CROSSING CARRIED OUT BY A TYPED `update` LINE OF THE LOG IS A HAND'S: the lines after it are carried out in the log's window (the answer; the log's sheet; the other sheet)" \
+  [list $r [wires $WA] [wires $WB]] [list 1 [list $a1 $a2 $a3] {}]
+
+# the door pressed under an OLDER wait (a timer inside a `vwait` that is no line of any log):
+# what a line of the log does itself is still the log's own
+fresh
+into $WA ; off_sheets
+set r [byhand rp [mklog c6 [list [list xschem new_schematic switch $WA $FA] {xschem wire 0 -500 100 -500} [list xschem new_schematic switch $WB $FB] {xschem wire 0 -400 100 -400} {delay 300} {xschem wire 0 -410 100 -410}]]]
+check "C6-2380 THE DOOR PRESSED UNDER AN OLDER WAIT: a line of the log that names a window is still the log's own, and the wires after it are drawn in the window it named (the answer; the note after the replay; the first sheet; the second)" \
+  [list $r [mark] [wires $WA] [wires $WB]] [list 1 {} [list $a1] [list $b0 {0 -410 100 -410}]]
+
 # ── Y: the log's own window or tab is closed by a hand, the pointer never on another sheet ──
 set inb [list [list xschem new_schematic switch $WB $FB] {xschem wire 0 -500 100 -500} {xschem save} {delay 900} {xschem wire 0 -600 100 -600} {xschem wire 0 -700 100 -700}]
 proc file_wires {f} { set o {} ; catch { set fd [open $f r] ; foreach l [split [read $fd] \n] { if {[string match {N *} $l]} { lappend o [lrange $l 1 4] } } ; close $fd } ; return [lsort $o] }
@@ -674,11 +706,23 @@ fresh
 into $WB
 set p0 [pane_end]
 set ::hand {} ; after 150 { into $::WA ; uplevel #0 [wm protocol $::TB WM_DELETE_WINDOW] ; update ; lappend ::hand [winfo exists $::TB] [cur] }
-set r [rp [mklog c3 [list [list xschem new_schematic switch $WB $FB] {xschem wire 0 -500 100 -500} {xschem save} {delay 900} {catch {xschem wire 0 -600 100 -600}} {xschem wire 0 -700 100 -700}]]]
+rename replay_stop_line t2380_stop_line
+proc replay_stop_line {path res} { set ::t2380_res $res ; return [t2380_stop_line $path $res] }
+set ::t2380_res {}
+set log [mklog c3 [list [list xschem new_schematic switch $WB $FB] {xschem wire 0 -500 100 -500} {xschem save} {delay 900} {catch {xschem wire 0 -600 100 -600}} {xschem wire 0 -700 100 -700}]]
+set r [rp $log]
+set ended $::replay_ended_at
+rename replay_stop_line {} ; rename t2380_stop_line replay_stop_line
 set st [stopped_line $p0]
-check "C3-2380 A STOP THAT A `catch` OF THE LOG SWALLOWED IS THE REPLAY'S END ALL THE SAME: the line after the caught one is not carried out either, the door answers 0 and the stop names that line (the answer; the closed window gone, the window current; the stop's line; the other sheet in its window and in its file)" \
-  [list $r $::hand [string match "# replay STOPPED in *: xschem wire 0 -700 100 -700: the line was not carried out. The replay of this log stopped at a line before this one*" $st] [wires $WA] [saved $WA]] \
+set over {} ; set seen 0
+foreach l [pane_since $p0] { if {$seen} { set over $l ; break } ; if {$l eq $st && $st ne {}} { set seen 1 } }
+check "C3-2380 A STOP THAT A `catch` OF THE LOG SWALLOWED IS THE REPLAY'S END ALL THE SAME: the line after the caught one is not carried out either, the door answers 0 and the pane has the stop's own sentence (the answer; the closed window gone, the window current; the stop's line; the other sheet in its window and in its file)" \
+  [list $r $::hand [string match "# replay STOPPED in {$log}: xschem wire 0 -600 100 -600: the line was not carried out. While the replay waited, another window became the current one ($FA), and the window the log's lines were working in ($FB) was closed: *" $st] [wires $WA] [saved $WA]] \
   [list 0 [list 0 $WA] 1 {} {}]
+check "C7-2380 THE LINE AFTER A STOP IS ONE SHORT LINE OF THE PANE THAT POINTS TO THE STOP ABOVE, AND WHAT A SCRIPT GETS KEEPS THE STOP'S SENTENCE WHOLE (the pane's line after the stop's; what the replay raised to the door)" \
+  [list $over [string match "xschem wire 0 -700 100 -700: the line was not carried out. The replay of this log stopped at a line before this one, and no later line of the log is carried out. That line's sentence: xschem wire 0 -600 100 -600: the line was not carried out. While the replay waited, another window became the current one ($FA), and the window the log's lines were working in ($FB) was closed: *" $::t2380_res]] \
+  [list {# replay over: it stopped at line 5 (the stop above)} 1]
+check "C8-2380 THE LINE THE REPLAY ENDED AT IS THE STOPPED LINE, NOT THE LATER LINE THAT RAISED (the caught line is the log's fifth, the bare one after it the sixth)" $ended 5
 
 lower_window
 fresh

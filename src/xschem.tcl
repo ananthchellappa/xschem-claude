@@ -9434,6 +9434,13 @@ proc replay_stop_short {p} {
   return [file join {*}[lrange $parts end-1 end]]
 }
 proc replay_stop_line {path res} {
+  ## issue 2380: a line after a stop carries the stop's sentence inside its own
+  ## (replay_hold_stop, `over`). The pane gets the stop's line and one short line under it;
+  ## what the replay raised is as it was
+  set over_ {. The replay of this log stopped at a line before this one, and no later line of the log is carried out. That line's sentence: }
+  if {[set i_ [string first $over_ $res]] >= 0} {
+    return "# replay STOPPED in {$path}: [string range $res [expr {$i_ + [string length $over_]}] end]\n# replay over: it stopped at line $::replay_ended_at (the stop above)"
+  }
   set line "# replay STOPPED in {$path}: $res"
   if {![string match {*. No later line was carried out: *} $res]} { return $line }
   set head {} ; set f {} ; set rest {}
@@ -29934,12 +29941,14 @@ proc replay_action_log {file {src {}} {bytes {}}} {
   set rc [catch {uplevel #0 [list source $src]} res ropts_]
   ## issue 2380: this file's replay stopped at a line whose window could not be made current
   ## again. Where a `catch` of the log swallowed that stop and every later one, the file ran
-  ## to its end: the replay ends as a line that failed all the same, with the first sentence
+  ## to its end: the replay ends as a line that failed all the same, with the first sentence.
+  ## The line it ended at is the STOPPED one wherever a stop is kept, also where a later line
+  ## raised: that line was never carried out, and a script that goes on starts there
   set held_ {}
   if {[lindex $::replay_hold_stopped 0] eq [file normalize $src]} { set held_ $::replay_hold_stopped ; set ::replay_hold_stopped {} }
   if {$held_ ne {} && !$rc} { set rc 1 ; set res [lindex $held_ 1] ; set ropts_ {} }
   set ::replay_ended_at [expr {$rc ? [replay_ended_line $ropts_] : {}}]   ;# issue 2363: the line it ended at
-  if {$held_ ne {} && $::replay_ended_at eq {}} { set ::replay_ended_at [lindex $held_ 2] }
+  if {$held_ ne {}} { set ::replay_ended_at [lindex $held_ 2] }
   set ::replay_hold_files [lrange $::replay_hold_files 0 end-1]
   set ::replay_files_under_way [lrange $::replay_files_under_way 0 end-1]
   xschem log_action -suppress pop

@@ -7,12 +7,15 @@ Functions and procs changed or added, by full name. `src/scheduler.c`: `replay_w
 the sample after it, one call in its `new_schematic` branch and one in its `switch` branch). `src/xinit.c`: `destroy_window()`, `destroy_tab()` (one line each). `src/xschem.tcl`:
 `replay_hold_reach`, `replay_hold_taken`, `replay_hold_closing`, `replay_hold_line`,
 `replay_hold_stop` (new), `replay_action_log` (the file whose lines are held is named around its
-`source`; a stop that a `catch` of the log swallowed still ends the replay as a line that failed).
+`source`; a stop that a `catch` of the log swallowed still ends the replay as a line that failed; the
+line the replay ended at is the stopped one), `replay_stop_line` (the pane's two lines of a line
+after a stop).
 New globals `::replay_hold_mark`, `::replay_hold_files`, `::replay_hold_sheet`,
 `::replay_hold_stopped`, `::replay_hold_at`. No line of `src/callback.c` and none of `src/ciw.tcl`.
 
-Two commits: the first build, and the change after its second reading (the section "What the first
-build did not hold"). The sections below say what the tree does after both.
+Three commits: the first build, the change after its second reading (the section "What the first
+build did not hold"), and a small one after the closing read (the section "After the closing read").
+The sections below say what the tree does after all three.
 
 ## What was asked
 
@@ -97,7 +100,11 @@ issue 2379 for a replayed line.
   window` where the line names its window itself or the two windows show one sheet, else `on another
   sheet`.
 - `replay_action_log`: `lappend ::replay_hold_files [file normalize $src]` before the `source`, the
-  last one taken off after it.
+  last one taken off after it. `::replay_ended_at` is the stopped line wherever a stop is kept, also
+  where a later bare line raised.
+- `replay_stop_line`: where the text the replay raised is a later line's (`over`), the pane gets the
+  stop's own line and under it `# replay over: it stopped at line <n> (the stop above)`. What the
+  replay raises is unchanged.
 
 ## What the first build did not hold, measured on it before the change
 
@@ -235,18 +242,76 @@ cell, nothing simulated): the pointer comes onto it while a line waits (row W1).
 Not tried: a tab detached to a window of its own, a replay inside a replay, the `+` button and the
 main window's close during a wait, a form of a replayed line that closes over a Waveforms window.
 
+## After the closing read
+
+The closing read found no change of the log's own taken for a hand's and left four small things.
+
+- The line after a stop: on the commit before (`1ef818d2f`) the pane showed the later line's whole
+  text with the stop's sentence inside it (twelve pane lines at 1366x768, the first out of view) and
+  `::replay_ended_at` named the later line. Rows C7 and C8 red there first (the pane's line after
+  the stop's was the door's note of applied lines; the line was 6, not 5); row C3 now names the
+  log in the stop's line, so that it reads the stop's own sentence. Green after.
+- Three things the sample rests on, each with a mutant of the closing read:
+
+  | mutant | red rows |
+  |---|---|
+  | the walk begun two frames below the command's place, not one (`replay_hold_reach`) | C6 |
+  | `update` no longer a wait (`replay_hold_reach`) | K4 |
+  | the sample at a command's end dropped (`xschem()`) | none: every row green |
+
+  The third cannot be turned red by a row on this code. Measured: inside one `xschem new_schematic
+  switch_no_tcl_ctx <window>` Tcl runs four commands of the dispatcher after the change
+  (`xschem get schname` twice in Tcl text the engine evaluates itself, `xschem get
+  current_win_path` and `xschem get schname` in `set_tab_names`), inside one `xschem
+  new_schematic switch` thirteen. The sample at the START of the first of them sees
+  the change and gives it to the command it is carried out in, so the sample at a command's end
+  is the first to see a change only where a command runs none after it, and the engine has no
+  such command. Row K3 (the pointer comes onto the other sheet as the last thing inside the wait,
+  nothing reads the window after it) holds the case itself and is green with and without that
+  mutant; a second form of it (a bare `switch_no_tcl_ctx` as the last thing) was green under the
+  mutant too and was taken out again.
+
 ## Gaps I know of
 
 - A procedure of the log that itself draws, and a `source` of a file whose lines draw, act where the
   hand left the place until the next `xschem` line of the log (issue file, Limits and Open 1).
-- The rest of the very line during whose wait the window moved acts where the hand left it.
+- The rest of the very line during whose wait the window moved goes on where the hand left it. One
+  line a session writes does so, measured by the closing read on this code with two windows and a
+  real pointer: a line that makes a new window for a sheet that cannot be opened; the window the
+  pointer crossed while the notice stood has its drawing cleared (18 wires before, none after), and
+  the log's later lines are carried out in the new window (issue file, Limits).
 - After the last line the pointer decides again, as before.
-- A timer of the program itself that changes the current window while a line waits is taken for a
-  hand's: the next line is carried out in the window the log's lines left.
+- A timer, an idle script or a file event of the program itself that changes the current window
+  while a line waits is taken for a hand's: the next line is carried out in the window the log's
+  lines left. Read by the closing read with the lanes joined (the Simulate's own callback, ASE-L's
+  end of a run, the Waveforms window's redraws: each goes and comes back, which leaves no note); not
+  driven.
+- Row C5 is a stand-in (a renamed `restore_ctx` that waits). The road it stands for was driven by
+  the closing read on this code: `xschem new_schematic create {} <a sheet that cannot be opened>`,
+  the notice closed by its button and by a real click: both wires after the line on the new tab, no
+  note, the door's answer 1.
+- The place of a command (`info frame` at its start, the walk one frame below) is held by row C6
+  now. The sample at a command's end is held by no row (the section above).
+- The cost with no replay, measured by the closing read: 200000 calls of `xschem get schname`
+  without a display took 41 to 45 ms before and 51 to 63 ms after (0.04 to 0.09 microseconds a
+  command); 2000 motion steps of a move showed no difference.
+- Doors the one sample covers and no row drives: the `+` button, the main window's close with tabs,
+  the window list's entries, the detach doors, the Cadence keys' hop, ASE-L's raise entries, the tab
+  menu's other entries. Read only, by the closing read too: each ends in a command of the dispatcher.
 - The stop at a current window that is busy is reached in the suite by a busy mark set by the row,
-  not by a hand.
-- The short line of a stop is cut in a main window narrower than about 1085 pixels; the sentence in
-  the Command window's pane is whole.
+  not by a hand's road (read by the closing read: it needs a mark that stands with no wait under
+  way; not driven).
+- A replay inside a replay: driven by the closing read (the inner log's window closed by a hand
+  while the inner log waits: the inner log stops, the outer one stops at its door line, nothing
+  drawn elsewhere); no row.
+- The rows run with the settings as shipped at 1920x1080; the user's start form and settings were
+  driven by the readers' probes only.
+- The mutants of the first build that the second change did not run again were run by the closing
+  read on the final code: each turns rows red, one stands the suite to its timeout.
+- The short line of a stop is cut in a narrow main window (it needs 651 pixels of the status line by
+  the second reader's measure); the sentence in the Command window's pane is whole.
+- No whole regression was run by this item; of the registered suites that name
+  `replay_action_log` only the family lists of the three changes ran.
 
 ## Join
 
@@ -272,7 +337,7 @@ main window's close during a wait, a form of a replayed line that closes over a 
 - `src/xschem.tcl`: one block (a comment, the `set` lines of the globals, the procs) above the comment
   `## Issue 2363: THE REPLAY KEEPS THE SESSION'S NAME`; in `replay_action_log` one line after
   `lappend ::replay_files_under_way`, and after the `catch` of the `source` the lines that name
-  `held_`.
+  `held_`; in `replay_stop_line` the lines that name `over_`, before its first `set line`.
 - `tests/run_regression.tcl`: one line after
   `"headless/test_a_replay_goes_on_at_a_window_whose_name_is_shifted_2363"` in each list.
   `doc/claude/issues/NUMBERING.md`: one line after the line of 2379; the pointer line untouched.

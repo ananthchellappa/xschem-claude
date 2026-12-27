@@ -3656,6 +3656,18 @@ on the socket was empty too.
   command the new one is carried out in. The row for it renames the first procedure the
   engine calls after the change (`restore_ctx`) to one that waits for a timer whose script
   is a command of the dispatcher, and reads where the log's next wires land.
+* **A row that reads the window right after the hand's event is itself the command that
+  sees the change.** `lappend ::hand [cur]` in the timer of a door row is a command of the
+  dispatcher inside the wait: with it every door row is green on a build that notes a
+  change only at the NEXT command. The row of "the pointer comes to rest and nothing
+  follows" ends the log's wait in the timer's own script (the log waits in `vwait ::go`,
+  the timer ends with `set ::go 1`) and reads the window only after the replay.
+* **Before a row is written for a mutant, count what the engine runs after the change.**
+  The command `xschem` wrapped by a Tcl proc for one call (`rename xschem real`; the proc
+  notes its arguments and calls `real`) shows every command of the dispatcher that Tcl
+  runs inside one command: a switch of window runs several after the change, so a sample
+  at the next command's start always comes before the sample at the changing command's
+  end, and no row can tell a build without the second from one with it.
 * **A row that calls a procedure of the event loop from its own level measures another
   road.** `replay_hold_taken` called by the suite has no waiting command above it and
   answers as for a line of the log. The suite's `byhand` runs the call from a timer under

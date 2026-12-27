@@ -116,6 +116,15 @@ each later line raises
 and where a `catch` of the log swallowed every one of them the door still answers 0, with
 the first sentence. What the designer does in another window meanwhile is carried out.
 
+That long text is what a script gets. In the Command window's pane the door shows the
+stop's own sentence, as at any stop, and under it one short line:
+
+    # replay over: it stopped at line 5 (the stop above)
+
+The line the replay ended at (`::replay_ended_at`, and the word the door's line in the
+session log carries) is the line that was stopped, also where a later line raised: the
+stopped line was never carried out, and a script that goes on starts there.
+
 The note is of a window's own number (`xctx->window_number`, never given twice), so a window
 that was closed and another one made at its place is not taken for it.
 
@@ -127,7 +136,8 @@ the end of every command, which tells `replay_hold_taken` (`src/xschem.tcl`) thr
 (`src/xinit.c`) tell the sheet of what goes (`replay_window_closing()`); before a command
 `xschem()` asks `replay_window_hold()`, which asks `replay_hold_line` and raises with
 `replay_hold_stop`'s sentence; the two branches that switch ask `replay_window_named()`;
-`replay_action_log` names the file whose lines are held and ends a stopped replay.
+`replay_action_log` names the file whose lines are held and ends a stopped replay;
+`replay_stop_line` writes the pane's two lines of a line after a stop.
 
 ## Limits
 
@@ -140,8 +150,13 @@ the end of every command, which tells `replay_hold_taken` (`src/xschem.tcl`) thr
   place they act in the window the hand chose, until the next `xschem` line of the log.
   See Open 1.
 - **The rest of the very line during whose wait the window moved** acts where the hand
-  left it: a line that waits and then draws in one command draws on the other sheet. No
-  line a session writes was found to do so.
+  left it: a line that waits and then goes on in one command goes on in the other window.
+  One line a session writes does so: a line that makes a new window for a sheet that
+  cannot be opened. Its notice (`Unable to open file`) holds no grab; where the pointer
+  crosses another window's sheet while the notice stands, that window is the current one
+  when the notice is closed, and the load goes on there: that window's drawing is cleared,
+  with no word (nothing on disk changes until that window is saved). The lines of the log
+  after it are carried out in the new window. With tabs alone the crossing changes nothing.
 - **A change is taken for a hand's by the wait alone.** A timer of the program itself that
   leaves another window current while a line of the log waits is noted like a hand's, and
   the next line goes back to the log's window. A change made with no `vwait`, `tkwait` or
@@ -163,6 +178,10 @@ the end of every command, which tells `replay_hold_taken` (`src/xschem.tcl`) thr
 - **The short line of a stop is cut in a narrow window.** It needs about 650 pixels of the
   status line, which a main window narrower than about 1085 pixels does not have; the
   whole sentence is in the Command window.
+- **The cost with no replay.** Every command of the editor pays two comparisons and one
+  lookup of a Tcl variable more. Measured on 26 December 2026 with 200000 calls of
+  `xschem get schname` and no display: 41 to 45 ms before, 51 to 63 ms after, so 0.04 to
+  0.09 microseconds a command; 2000 motion steps of a move under way showed no difference.
 - Without a display there are no events, and nothing is noted.
 
 ## Open
@@ -193,14 +212,19 @@ display run with a second tab behind the first in the main window.
   that comes onto the other sheet while a line waits; a click there. **X** two windows
   crossed in one wait.
 - **K** while the line waits the window the hand went to is the current one; a key typed
-  in the other window with the pointer on no sheet.
+  in the other window with the pointer on no sheet; the hand's change as the last thing
+  inside the wait, with nothing that reads the window after it; a crossing carried out by
+  a typed `update` line of the log.
 - **T, M, B** a click on another tab, the key that turns the tab, the keyboard given to
   the other window with `mouse_follows_focus` off, what a menu of the other window's bar
   runs as it is posted, the rule a button of its toolbar asks first.
 - **C** a line of the log that names a window, and a procedure of the log that makes
   another window current, go where they say after the pointer moved; a line that names a
-  window and waits inside its own switch is still the log's own; after a stop that a
-  `catch` of the log swallowed no later line and no procedure of the log is carried out.
+  window and waits inside its own switch is still the log's own, and so is a line that
+  names a window in a log whose door was pressed under an older wait; after a stop that a
+  `catch` of the log swallowed no later line and no procedure of the log is carried out;
+  the pane then has the stop's sentence and one short line under it, a script gets the
+  whole text, and the line the replay ended at is the stopped one.
 - **N** the same lines given to `source` with no replay under way are not held; after the
   log's window was closed, a line that names a window which is there is carried out and
   the lines after it act there. **E** the note ends with the replay.
