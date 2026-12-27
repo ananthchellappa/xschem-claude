@@ -74,7 +74,10 @@ The window keeps the file it stands for. The three buttons read it when they are
   exists. Overwrite?`, a box over the stimuli window with OK and Cancel. Cancel writes
   nothing: that file is byte for byte as it was and the window stands for its file. The
   window's own file is written with no question, as before, also the file a `Save` just
-  made the window's own.
+  made the window's own. The question is asked for a file only: the name of a FOLDER that
+  is there goes straight to the write, which writes nothing and says its one sentence,
+  `NOT saved: the stimuli file '<the name>' could not be written (illegal operation on a
+  directory). ...` (a question before it had no good answer).
 - **A bare name** (any name that is not a whole path) is taken beside the file the window
   stands for, the folder the question's own line shows, by `Save` and by `Reload`; the
   window then stands for the file by its whole path, which the title and the next question
@@ -96,6 +99,9 @@ too, and before this change a failed write could only have come as Tk's error bo
 - **`Reload`'s question left by Cancel, by Escape or by its corner reads nothing** and what
   was typed stays. Before, its corner read the window's file again and what was typed
   went. Open 2.
+- **The name of a folder that is there** gets the sentence of a file that could not be
+  written, in the system's words (`illegal operation on a directory`), and no question
+  (row S18).
 - **The question before a file is written over asks about the file that is there when OK
   is pressed.** By the code, not driven: a file made between the question and the write is
   written over.
@@ -137,7 +143,8 @@ another name left by Return and by OK; the same name left by Return and by OK; a
 no stimuli file yet; another name typed and the question left by its Cancel, by the key
 Escape, by its corner, and by its corner after the slot it shows its name from was written
 by script (nothing is written; a row whose question had no Cancel or took no Escape is
-red); the name of a file that is there (the question; its OK, its Cancel); a name in a
+red); the name of a file that is there (the question; its OK, its Cancel); the name of a
+folder that is there (one box, no question); a name in a
 folder that takes no new file, in a folder that is not there, no name; a bare name. Each
 row reads the files that hold the typed word, the first
 file's bytes, the name the next `Save` shows, the file that next `Save` writes, and the file
@@ -145,6 +152,7 @@ file's bytes, the name the next `Save` shows, the file that next `Save` writes, 
 The sentence is read in the box and in the Command window. The titles at the opening and
 after the `Save`. The window opened again. The window closed under its question. `Reload`:
 another file's name, the same name, a file that is not there, the question left by its
-Cancel and by its corner (nothing is read, what was typed stays), a bare name. On every arm: where no
+Cancel, by its corner and by the key Escape (nothing is read, what was typed stays), a
+bare name. On every arm: where no
 display is the window cannot be made; nothing is left behind; the test home and the pointer
 as the suite found them.

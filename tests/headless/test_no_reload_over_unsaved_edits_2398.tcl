@@ -19,7 +19,8 @@
 ##    its sentence; with the autosave on; the wire drawn while the editor stands; one level down
 ## L  the Cellview window's `Update` with a block's line changed, on such a sheet; with the
 ##    lines of two blocks changed (one box, both lines as typed)
-## U  the Hierarchy window's `Upd` with a block's line changed, on such a sheet
+## U  the Hierarchy window's `Upd` with a block's line changed, on such a sheet; in the row
+##    of a device that is no block, its line empty (the sentence names no typed line)
 ## T  `traversal 0` (every device a row): no box and no write for a device that is no
 ##    block, also for one that carries a schematic of its own
 ## C  the cure each sentence names, followed by hand: the sheet saved, the button again;
@@ -438,10 +439,10 @@ set ::road {@ROAD@} ; set ::edit {@EDIT@} ; set ::autosave_backup @AUTO@ ; set :
 @PRE@
 xschem zoom_full ; update
 set ::stage 0 ; set ::fin 0 ; set ::pressed 0 ; set ::box {} ; set ::is {} ; set ::typed {} ; set ::view {} ; set ::line0 {} ; set ::standing {}
-set ::win [expr {$::road in {upd updempty} ? {.trav} : {.cv}}]
+set ::win [expr {$::road in {upd updempty updrow} ? {.trav} : {.cv}}]
 if {$::edit eq {before}} { xschem wire 0 150 100 150 ; update }
 set steps {}
-lappend steps {1} { ciw_type [expr {$::road in {upd updempty} ? {traversal} : {cellview}}] }
+lappend steps {1} { ciw_type [expr {$::road eq {updrow} ? {traversal 0} : $::road in {upd updempty} ? {traversal} : {cellview}}] }
 lappend steps {[winfo exists $::win] && [row_button $::win sd Sch] ne {} && [winfo ismapped [row_button $::win sd Sch]]} {
   wm geometry $::win +10+10 ; update
   if {$::edit eq {wire}} { xschem wire 0 150 100 150 ; update }
@@ -452,6 +453,7 @@ lappend steps {[winfo exists $::win] && [row_button $::win sd Sch] ne {} && [win
     update2 { set ::line0 [list [line_typed [row_entry .cv sd]]] ; pointer_off .cv ; lappend ::line0 [line_typed [row_entry .cv sh]] ; pointer_off .cv ; press .cv.bottom.update }
     upd { set ::line0 [line_typed [row_entry .trav sd]] ; press [row_button .trav sd Upd] }
     updempty { set ::line0 [line_emptied [row_entry .trav sd]] ; press [row_button .trav sd Upd] }
+    updrow { set ::line0 [[row_entry .trav rp] get] ; press [row_button .trav rp Upd] }
   }
   set ::pressed 1
 }
@@ -585,6 +587,10 @@ seq $steps
   set U2 [road u2 upd before 1 {}]
   check "U2-2398 THE SAME WITH THE AUTOSAVE ON AND THE WIRE DRAWN BEFORE THE WINDOW WAS ASKED FOR ($WHAT)" \
     [got $U2] [list 0 [list {} {} {} [list {box over .trav} $SAYU] [list 1 $LINE2 $LINE2] {2 2 1} {1 1} $KEPT {tf.sch 0} {{} tf~.sch {0 0 0} 1} 0 [list $SAYU] {}]]
+  set SAYU0 {NOT changed: the sheet tq.sch has unsaved edits; save it, then press Upd again.}
+  set U4 [road u4 updrow wire 0 {xschem load [file join $::fx tq.sch]}]
+  check "U4-2398 `Upd` IN THE ROW OF A DEVICE THAT IS NO BLOCK AND CARRIES A SCHEMATIC OF ITS OWN (`traversal 0`; its line is empty, as the window made it), ON A SHEET WITH A WIRE THAT IS NOT SAVED: nothing is changed or written, and the sentence does not speak of a line that was typed (it ended `(the line of R1 is left as typed)`, in a row nobody typed in) ($WHAT)" \
+    [got $U4] [list 0 [list {} {} {} [list {box over .trav} $SAYU0] [list 1 {} $LINE] {2 2 1} {1 1} {? {} {}} {tq.sch 0} {{} {} {0 0 0} 1} 0 [list $SAYU0] {}]]
   set U3 [road u3 upd none 1 {xschem load [file join $::fx tg.sch] ; xschem wire 0 150 100 150 ; xschem select instance x8 ; xschem descend ; update}]
   check "U3-2398 ONE LEVEL DOWN, THE SHEET IN THE WINDOW SAVED AND THE SHEET ABOVE IT NOT (a wire drawn on tg.sch, then the way down into its block; the autosave on): the Hierarchy window's `Upd` after a line was changed changes nothing, the window is still one level down, and the way up shows the sheet above with its wire (`Upd` made the sheet in the window the top sheet and left the sheet above) ({$WHAT; the sheet above after the way up: {its name; its wires; its unsaved mark}})" \
     [list [got $U3] [lindex [line_of $U3 up] 1]] [list [list 0 [list {} {} {} [list {box over .trav} $SAYA] [list 1 $LINE2 $LINE2] {1 1 1} {0 0} $KEPT {tf.sch 1} {{} tg~.sch {0 0 0} 1} 0 [list $SAYA] {}]] {tg.sch 2 1}]
@@ -663,7 +669,7 @@ seq $steps
   set K5 [road k5 upd none 0 {} empty]
   check "K5-2398 A CONTROL, A SAVED SHEET: `Upd` AFTER A BLOCK'S LINE WAS CHANGED TO ANOTHER SCHEMATIC, THEN THE SAME LINE EMPTIED AND `Upd` AGAIN: the instance names no schematic of its own any more, the line reads the symbol's schematic, the sheet's file no longer names the other schematic, saved once ({status; {the line as emptied; as it reads after; the schematic the instance names; on the disk: {the letters in sa.sym; the other schematic in sd.sym; in tf.sch}; times anything was saved by the second press; the Hierarchy window stands}})" \
     [list [lindex $K5 0] [lrange [line_of $K5 emptied] 1 end]] [list 0 [list {} $LINE {} {0 0 0} 1 1]]
-  set ALL [list e1 $E1 e2 $E2 e3 $E3 e4 $E4 l1 $L1 l2 $L2 l3 $L3 u1 $U1 u2 $U2 u3 $U3 t1 $T1 t2 $T2 t3 $T3 c1 $C1 c2 $C2 c3 $C3 k1 $K1 k2 $K2 k3 $K3 k4 $K4 k5 $K5]
+  set ALL [list e1 $E1 e2 $E2 e3 $E3 e4 $E4 l1 $L1 l2 $L2 l3 $L3 u1 $U1 u2 $U2 u3 $U3 u4 $U4 t1 $T1 t2 $T2 t3 $T3 c1 $C1 c2 $C2 c3 $C3 k1 $K1 k2 $K2 k3 $K3 k4 $K4 k5 $K5]
   if {[lindex [line_of $E1 real] 1] ne {1}} { puts "note: this display takes no real clicks and keys (tests/headless/real_keys.py): the buttons were pressed and the letters offered by Tk's own events" }
   foreach {tag r} $ALL {
     if {[llength [lindex [line_of $r real] 2]]} { puts "note: $tag: [lindex [line_of $r real] 2] (made by Tk's own events there)" }

@@ -204,7 +204,7 @@ proc inutile_named {what} {
   if {[file pathtype $f] eq {relative}} { set f [file join [file dirname $::inutile_file] $f] }
   # ONE QUESTION BEFORE ANOTHER FILE THAT IS THERE IS WRITTEN OVER (the words of the file
   # chooser's own question). Cancel writes nothing; the window stands for its file.
-  if {$what eq {save} && [file exists $f] && [file normalize $f] ne [file normalize $::inutile_file]} {
+  if {$what eq {save} && [file isfile $f] && [file normalize $f] ne [file normalize $::inutile_file]} {
     set over_ cancel
     catch {set over_ [tk_messageBox -parent .inutile -type okcancel -icon warning -message "Warning: file $f already exists. Overwrite?"]}
     if {$over_ ne {ok}} { return }
@@ -5736,12 +5736,15 @@ proc traversal_setlabels {w parent_sch instname inst_sch sym_sch default_sch
       # reads the window's sheet again from its file. On a sheet with unsaved edits nothing
       # is changed or written, the line is left as typed, and the answer 0 tells the `Upd`
       # button to leave the Hierarchy window as it stands.
+      # (the words about the line only where the line holds something: an empty line is one
+      #  the window made, in the row of a device that is no block, or one that was emptied)
+      set typed_ [expr {[$w get] ne {} ? " (the line of $instname is left as typed)" : {}}]
       if {[sheet_unsaved_edits]} {
-        unsaved_sheet_say .trav "NOT changed: the sheet [file tail $current] has unsaved edits; save it, then press Upd again (the line of $instname is left as typed)."
+        unsaved_sheet_say .trav "NOT changed: the sheet [file tail $current] has unsaved edits; save it, then press Upd again$typed_."
         return 0
       }
       if {[sheets_above_unsaved]} {
-        unsaved_sheet_say .trav "NOT changed: a sheet above [file tail $current] has unsaved edits, and Upd leaves the sheets above; go up and save, then press Upd again (the line of $instname is left as typed)."
+        unsaved_sheet_say .trav "NOT changed: a sheet above [file tail $current] has unsaved edits, and Upd leaves the sheets above; go up and save, then press Upd again$typed_."
         return 0
       }
       xschem load -undoreset -nodraw $parent_sch

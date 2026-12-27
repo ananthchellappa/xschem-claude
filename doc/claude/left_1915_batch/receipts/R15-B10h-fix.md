@@ -8,6 +8,7 @@ Three issues, one commit each. Procs changed or added, by full name:
 - issue 2383: in the second part of this file.
 - issue 2398 (a third commit): in the third part of this file.
 - a fourth commit for the three issues, after a second reading: in the fourth part.
+- a fifth, small commit after a third reading: in the fifth part.
 
 # Part 1: issue 2382
 
@@ -656,3 +657,54 @@ proof quotes the new words).
 The stimuli editor's question has two buttons now. `Reload` with the question closed by
 its corner no longer reads the file again. `traversal 0` on a large bench comes up without
 writing the sheet's file for every device.
+
+# Part 5: a fifth, small commit after a third reading
+
+A third reading, of the fourth commit, found it to hold, with three small things. Procs
+changed, by full name (`src/xschem.tcl`): `inutile_named` (one word), `traversal_setlabels`
+(the words of its two refusals).
+
+- **A folder's name given to `Save`** (issue 2382) got the question `Overwrite?` first and
+  then, after its OK, the sentence of a file that could not be written: two boxes, the
+  first a question with no good answer. The question is now asked for a file only; a
+  folder's name gets the one sentence. Row S18, red on the fourth commit (two boxes).
+- **`Upd` on a sheet with unsaved edits in the row of a device that is no block** (issue
+  2398; its line is empty, as the window made it) was refused with `... (the line of R1 is
+  left as typed).`, in a row nobody typed in. The words about the line are now said only
+  where the line holds something. Row U4, red on the fourth commit; the other side is
+  held by U1, U2 and U3, word for word.
+- **Two rows that were missing**, green before and after: R4 of issue 2383 (the symbol's
+  sentence followed with the editor for reading left standing: `Sym`, the click, `q`,
+  letters, OK, Ctrl-s; the symbol's file is written and the editor stands as it came) and
+  L8 of issue 2382 (`Reload`'s question left by the key Escape: nothing read, what was
+  typed stays).
+- Papers: issue 2398's Limits line for `Upd` in the row of a device that is no block says
+  what was measured; its line on what the code before did with `traversal 0` says that
+  the outcome differs with the settings; issue 2382 says what a folder's name gets.
+
+## Faults put in, each seen red
+
+| fault | rows red |
+|---|---|
+| i1: the overwrite question is asked for anything that is there, a folder too | 2382: S18 |
+| e1: the key Escape leaves the question as its OK does | 2382: S16 L8 |
+| s1: the button `Sym` of a row does nothing while an editor stands | 2383: R4 |
+| t1: the refusal never speaks of the line | 2398: U1 U2 U3 |
+| t2: the refusal always speaks of the line | 2398: U4 |
+
+## The suites, on three arms
+
+Checks passed, no display / display / `--logdir` (26 December 2026, a private display at
+1920x1080 under Openbox): `test_stimuli_save_named_file_2382` 3/34/34,
+`test_hierarchy_editor_reads_only_2383` 4/20/20, `test_no_reload_over_unsaved_edits_2398`
+3/25/25, `test_form_opened_again_2368` 4/22/22, `test_form_own_answer_2369` 4/48/48,
+`test_walk_keeps_unsaved_edit_1936` 110/160/160, `test_traversal_flag_leak` skips
+itself/11/11. No display: `test_startup_quiz`, `test_issue_stamp`,
+`test_selflog_grep_guard` green. Not run: the whole regression, the 1366x768 screen (the
+new sentence is shorter than the one it replaces; no window changed its size).
+
+## Decisions that are the user's
+
+1. After a block's line was EMPTIED by hand on a sheet with unsaved edits, the refusal of
+   `Upd` no longer says `(the line of x4 is left as typed)` either: an emptied line cannot
+   be told from the empty line the window makes for a device that is no block.

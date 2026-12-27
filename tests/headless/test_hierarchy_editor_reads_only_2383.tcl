@@ -19,8 +19,9 @@
 ##    editor left by its button, by the key Escape, by its corner; an unsaved edit on the
 ##    sheet; the editor asked for another text while it stands; the window dragged short;
 ##    `Copy to clipboard`; a block that carries both texts; a block one level down
-## R  the roads the sentences name, followed by hand: the symbol's own form, the instance's
-##    (also with the editor standing first: the sheet takes no key under it; then Close)
+## R  the roads the sentences name, followed by hand: the symbol's own form (also with the
+##    editor left standing: the symbol's tab takes keys under it), the instance's (also
+##    with the editor standing first: the sheet takes no key under it; then Close)
 ## C  (controls) the Cellview window's editor and the editor of a typed line take an edit
 ## N  (every arm) where no display is the editor cannot be made, as before, also when it is
 ##    asked for reading only; (a control) which text the netlist holds of a block that
@@ -496,11 +497,19 @@ proc form_line {name} {
 }
 if {$::how in {instance standing}} { xschem load [file join $::fx tc.sch] }
 xschem zoom_full ; update
-set ::stage 0 ; set ::o {} ; set ::fin 0
+set ::stage 0 ; set ::o {} ; set ::fin 0 ; set ::edstands 0
 set steps {}
-if {$::how eq {symbol}} {
+if {$::how in {symbol symstanding}} {
   lappend steps {1} { ciw_type traversal }
-  lappend steps {[winfo exists .trav] && [row_button .trav sa Sym] ne {} && [winfo ismapped [row_button .trav sa Sym]]} { wm geometry .trav +10+600 ; update ; set ::symup 0 ; press [row_button .trav sa Sym] ; set ::symup 1 }
+  if {$::how eq {symstanding}} {
+    # THE EDITOR STANDING FIRST, AND LEFT STANDING: the Hierarchy window's `Sch` of the block
+    # whose symbol carries the text; the sentence in it names the road that follows
+    lappend steps {[winfo exists .trav] && [row_button .trav sa Sch] ne {} && [winfo ismapped [row_button .trav sa Sch]]} { wm geometry .trav +10+600 ; update ; press [row_button .trav sa Sch] }
+    lappend steps {[winfo exists .editdata.buttons.cancel] && [winfo ismapped .editdata.buttons.cancel]} {
+      wm geometry .editdata +[expr {max(0, min(830, [winfo screenwidth .] - [winfo width .editdata] - 30))}]+20 ; update ; set ::edstands 1
+    }
+  }
+  lappend steps {($::how ne {symstanding} || $::edstands) && [winfo exists .trav] && [row_button .trav sa Sym] ne {} && [winfo ismapped [row_button .trav sa Sym]]} { wm geometry .trav +10+600 ; update ; set ::symup 0 ; press [row_button .trav sa Sym] ; set ::symup 1 }
   # (the symbol's tab is there when the press is over and the engine is at rest: a step is
   #  started before the body of the step before it runs, so one taken as soon as the tab's
   #  name reads sa.sym can come while the press of `Sym` is still under way)
@@ -523,7 +532,16 @@ if {$::how eq {symbol}} {
     sheet_empty_click
     set ::stage 3 ; if {$::REAL} { rk k:Control_L+s w:300 } else { xschem save } ; update
   }
-  lappend steps {$::stage == 3 && ([regexp XYZ [rbin [file join $::fx sa.sym]]] || [asked sv 30])} { lappend ::o [regexp {\.endsXYZ"} [rbin [file join $::fx sa.sym]]] [xschem get modified] ; set ::fin 1 }
+  lappend steps {$::stage == 3 && ([regexp XYZ [rbin [file join $::fx sa.sym]]] || [asked sv 30])} {
+    lappend ::o [regexp {\.endsXYZ"} [rbin [file join $::fx sa.sym]]] [xschem get modified]
+    if {$::how eq {symstanding}} {
+      # (the editor for reading still stands, as it came: {it is there; it has an OK; its text's state}; then its Close)
+      set st ? ; catch {set st [.editdata.text cget -state]}
+      lappend ::o [list [winfo exists .editdata] [winfo exists .editdata.buttons.ok] $st]
+      set ::stage 4 ; catch {press .editdata.buttons.cancel}
+    } else { set ::fin 1 }
+  }
+  if {$::how eq {symstanding}} { lappend steps {$::stage == 4 && ![winfo exists .editdata]} { set ::fin 1 } }
 } else {
   if {$::how eq {standing}} {
     # THE EDITOR STANDING FIRST: the Hierarchy window's `Sch` of the block, and under the
@@ -568,6 +586,9 @@ seq $steps
   set R1 [child r1 gui [string map [list @HOW@ symbol] $rbody]]
   check "R1-2383 THE ROAD THE SYMBOL'S SENTENCE NAMES, FOLLOWED BY HAND (`Sym` in the block's row; a click on an empty place of the symbol's sheet and the key q; letters typed into the form's `spice_sym_def`; OK; Ctrl-s): the form comes and holds the text, the edit is in the symbol after OK and in its file after the save ({status; {{objects selected after the click; the form's title; it holds spice_sym_def; the letters are in the form; in the symbol after OK; the unsaved mark then; the file holds them before the save; the file holds them after Ctrl-s; the unsaved mark then}; what the steps met}})" \
     [list [lindex $R1 0] [lrange [line_of $R1 road] 1 end]] [list 0 [list {0 {Text input} 1 1 1 1 0 1 0} {}]]
+  set R4 [child r4 gui [string map [list @HOW@ symstanding] $rbody]]
+  check "R4-2383 THE SYMBOL'S SENTENCE FOLLOWED WITH THE EDITOR STANDING (the Hierarchy window's `Sch` of the block: the editor for reading comes and is left standing; then `Sym` in the block's row, a click on an empty place of the symbol's sheet and the key q, letters, OK, Ctrl-s): every step works under the standing editor (the symbol's tab is not busy), the symbol's file is written, and the editor still stands as it came ({status; {{objects selected after the click; the form's title; it holds spice_sym_def; the letters are in the form; in the symbol after OK; the unsaved mark then; the file holds them before the save; the file holds them after Ctrl-s; the unsaved mark then; the editor: {it is there; it has an OK; whether its text takes typing}}; what the steps met}})" \
+    [list [lindex $R4 0] [lrange [line_of $R4 road] 1 end]] [list 0 [list {0 {Text input} 1 1 1 1 0 1 0 {1 0 disabled}} {}]]
   set R3 [child r3 gui [string map [list @HOW@ standing] $rbody]]
   check "R3-2383 THE INSTANCE'S SENTENCE FOLLOWED WITH THE EDITOR STANDING FIRST (the Hierarchy window's `Sch` of the block; under the editor a click on the instance and the key q: nothing is selected and no form comes, the sheet's window is busy, a control; then Close, the first step the sentence names; the click and q again): the form comes with the line `spice_sym_def`, and the edit is in the instance ({status; {{objects selected and a form there, with the editor standing; objects selected after Close and the click; the form's title; its line holds the text; the letters are in the line; in the instance after OK; the unsaved mark; the files that differ on the disk}; what the steps met}})" \
     [list [lindex $R3 0] [lrange [line_of $R3 road] 1 end]] [list 0 [list {0 0 1 {Edit Properties} 1 1 1 1 {}} {}]]
@@ -627,7 +648,7 @@ foreach tag $::children {
   foreach p [glob -nocomplain -directory [file join $S $tag tmp] *] { lappend left $p }
   foreach p [glob -nocomplain -directory [file join $S $tag fx] *.autosave* .*.autosave* *~.sch *~.sym] { lappend left $p }
   foreach f $FXFILES {
-    if {$tag in {c1 r1} && $f eq {sa.sym}} continue   ;# a control's own edit, saved by its OK or by its Save (the row reads the file)
+    if {$tag in {c1 r1 r4} && $f eq {sa.sym}} continue   ;# a control's own edit, saved by its OK or by its Save (the row reads the file)
     if {[rbin [file join $S $tag fx $f]] ne [rbin [file join $FX $f]]} { lappend left "$tag: $f is not what this suite wrote" }
   }
 }

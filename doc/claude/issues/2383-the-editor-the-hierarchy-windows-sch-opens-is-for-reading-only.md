@@ -48,7 +48,9 @@ The editor opened from the Hierarchy window is for reading only:
   on the sheet tc.sch select the instance x7 and press q (Properties > Edit); change
   spice_sym_def there and save the sheet.`
   (Close comes first there because the sheet's window takes no key while the editor
-  stands: the editor holds the window's busy mark, as every editor of this kind does.)
+  stands: the editor holds the window's busy mark, as every editor of this kind does.
+  The symbol's road needs no Close: `Sym` opens a tab of its own, which takes keys while
+  the editor stands; row R4 follows it that way and the symbol's file is written.)
 - the sentence wraps with the window and stays whole when the window is dragged short (the
   text gives way).
 
