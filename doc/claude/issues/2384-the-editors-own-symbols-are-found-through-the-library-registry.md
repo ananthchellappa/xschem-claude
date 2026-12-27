@@ -72,7 +72,7 @@ so the Space key fell through to its pan.
 
   `<command>: nothing was placed. The symbol file 'lab_pin.sym' was not found: no library.defs file defines a library 'devices', and no folder of the library path holds it. Add the folder that holds lab_pin.sym to XSCHEM_LIBRARY_PATH, or define the library 'devices' in a library.defs file that XSCHEM_LIBRARY_DEFS names, then do it again.`
 
-  Status line: `Not done: add the folder of 'lab_pin.sym' to XSCHEM_LIBRARY_PATH, or the cell to the library devices (Add pin stubs + labels)`; where no `library.defs` file defines `devices`: `... or DEFINE devices in library.defs (<command>)`.
+  Status line: `Not done (Add pin stubs + labels): add the folder of 'lab_pin.sym' to XSCHEM_LIBRARY_PATH, or the cell to the library devices`; where no `library.defs` file defines `devices`: `Not done (<command>): ... or DEFINE devices in library.defs`. The command that was not done comes first and the way out after it: the status line cuts a line that is too long at its end (the Limits say what stands at which width).
 
   The way out that takes nothing away is named first: the folder added to the library
   path. A registry that has a library `devices` is not told to point it elsewhere (that
@@ -148,12 +148,20 @@ so the Space key fell through to its pan.
   in it, as before.
 - The Add Wire Label and Add Pin forms stay open where their symbol is found nowhere; the
   sentence is in the Command window and on the main window's status line, not in the form.
-- At a main window 1366 pixels wide the status line cuts the END of the short form for the
-  long command names: the way out is whole, the command's name in brackets is cut. Measured
-  for `Attach net labels to component instance` and `Add waveform reload launcher`; the
-  sentence also carries `Show labels on unconnected instance pins` and `Create labels from
-  highlight nets with 'i' prefix`, which are longer than the first and so are cut too (by
-  their length, not measured). At 1920 it is whole.
+- The status line cuts the END of a short form that is longer than its field. The command's
+  name comes first, so what is cut is the end of the way out; the whole sentence is in the
+  Command window. Measured on 26 December 2026 (the stock font, a private screen 1920 wide
+  and one 5120 wide, both forms) for `Reroute`, `Add pin stubs + labels`, `Attach net labels
+  to component instance` and `Create labels from highlight nets with 'i' prefix`:
+  at the main window's stock size (1110 pixels wide on either screen, a status field of 677)
+  the name is whole for all four, the second way out is cut for all four (`... or the cell
+  to th` for the shortest name) and, for the two longer names, the first too (`... to XSCHEM`,
+  `... to XS`); at a main window 1366 wide the line is whole for the two shorter names and
+  loses the end of the second way for the two longer; at 1920 and wider it is whole; at 700
+  wide the two longer names themselves are cut. With the way out first, as the line was
+  written before, the stock window lost the name in brackets whole for every command and
+  showed the way out up to `... the library d` (`... devices in libra` where no file defines
+  the library).
 - A library `devices` of cell folders whose DEFINE line is written so that the registry
   cannot name its files (an absolute path with a doubled slash: the folder is compared as
   the line writes it) counts as a library whose files have no name: where the walk finds

@@ -229,6 +229,42 @@ The closing reading found the cure and the walk's stop to hold, and three things
   reads the longer rest of before), under the second 1 FAILED on each arm (`D5`). After them the
   source is the committed one and `make -q -C src` answers 0. No whole regression.
 
+## The fourth commit: the short line of a symbol found nowhere names the command first; the second door is named
+
+Not this item's own fault: a small change to the sentence of issue 2384, and two sentences for the
+door of the third commit. No behaviour changes but the order of one status line.
+
+- `own_symbol_missing_say` (`src/xschem.tcl`, issue 2384): the short form on the status line reads
+  `Not done (<command>): add the folder of '<file>' to XSCHEM_LIBRARY_PATH, or the cell to the
+  library devices` (`... or DEFINE devices in library.defs` where no file defines the library). It
+  read `Not done: <way out> (<command>)`. The sentence of the Command window is as it was.
+- MEASURED before and after, one probe, both forms, four command names of 7 to 49 characters
+  (`Reroute`, `Add pin stubs + labels`, `Attach net labels to component instance`, `Create labels
+  from highlight nets with 'i' prefix`), on a private screen 1920 wide and on one 5120 wide. The
+  status line cuts its text on the right. At the main window's stock size (1110 pixels wide on
+  either screen: it does not grow with the screen; the status field is 677 pixels and holds 91 to
+  100 characters of a line of 109 to 152) the old order lost the command's name WHOLE, for every
+  command, and showed the way out up to `... the library d`. The new order shows the name whole
+  and loses the END OF THE WAY OUT instead: the second way for every command, and for the two
+  longer names the end of the first (`... to XSCHEM`, `... to XS`). At a main window 1366 wide the
+  lines of the two shorter names are whole in both orders and the longer ones lose their end (the
+  name before, the second way now); at 1920 and wider nothing is lost in either order. So the
+  name is no longer what a narrow window loses; what it costs there is the end of the way out,
+  which the Command window carries whole.
+- Rows moved in `test_own_symbols_through_the_registry_2384`: `C2-2384` (the whole line),
+  `C5-2384` and `E2-2384` (its head, which now carries the command's name). Seen red with the old
+  order put back in the proc: these three rows on each of the three arms (3 FAILED each); with
+  the change ALL PASS (51, 57, 76 checks).
+- Issue 2384's file: the sentence that quotes the status line, and its Limits line on the cut
+  (it said that the command's name is what is cut), by the measure above.
+- The comment over `label_ride_start_end_stays_at()` (`src/move.c`) and the paragraph of issue
+  2397's file name the second door (the drawn wire picked whole, the device taken that wire's own
+  length along it and a step aside). A comment and a sentence: no code.
+- Runs (each start alone, through the guard and the copy's lock, on the three arms): the suites of
+  issues 2384, 2386 (26, 30, 31 checks) and 2397 (29, 30, 30), `test_startup_quiz` (866, 951,
+  951), `test_issue_stamp` (102 each), `test_selflog_grep_guard` (394, 394, 398): ALL PASS. No
+  whole regression.
+
 ## Join
 
 - `tests/run_regression.tcl`: one line in each list, directly after
@@ -251,3 +287,7 @@ The closing reading found the cure and the walk's stop to hold, and three things
 - Third commit: the suite (rows `D4`, `D5` at the end of its group D, `K5` at the end of group K),
   the issue file, `doc/claude/WIRING.md` section 11 entry 23 directly after entry 22,
   `doc/claude/TEST_LESSONS.md` one bullet at the end of the section of issue 2386.
+- Fourth commit: `src/xschem.tcl` only in `own_symbol_missing_say` and its comment; the suite of
+  issue 2384 in three rows' quoted line; issue 2384's file in two places; `src/move.c` only in the
+  comment over `label_ride_start_end_stays_at()`; issue 2397's file in the paragraph before its
+  `## Limits`.

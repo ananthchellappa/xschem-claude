@@ -21499,8 +21499,10 @@ proc own_symbol_helper_declined {name} {
   door_did_nothing_note
 }
 ## The one sentence of a command that found its symbol nowhere: whole in the Command window
-## (on stderr where there is none), short, the way out first, in the status line of the
-## current window. It names the file, says that nothing was done, and names two ways to make
+## (on stderr where there is none), short in the status line of the current window: there
+## the command that was not done comes first and the way out after it (the status line cuts
+## a line that is too long at its END, and the command's name is not what may be lost).
+## It names the file, says that nothing was done, and names two ways to make
 ## the file found, the one that takes nothing away first: the folder that holds the file
 ## added to the library path. `lib` is the folder of the library `devices` where a
 ## library.defs file defines one: the second way is then the cell put into THAT library
@@ -21524,10 +21526,10 @@ proc own_symbol_missing_say {name what lib {done {nothing was placed}}} {
   set cell [file rootname $name]
   if {$lib ne {}} {
     set long "$what: $done. The symbol file '$name' was not found: the library 'devices' of the library registry ($lib) does not hold it, and neither does a folder of the library path. Add the folder that holds $name to XSCHEM_LIBRARY_PATH, or put the cell '$cell' into that library, then do it again."
-    set short "Not done: add the folder of '$name' to XSCHEM_LIBRARY_PATH, or the cell to the library devices ($what)"
+    set short "Not done ($what): add the folder of '$name' to XSCHEM_LIBRARY_PATH, or the cell to the library devices"
   } else {
     set long "$what: $done. The symbol file '$name' was not found: no library.defs file defines a library 'devices', and no folder of the library path holds it. Add the folder that holds $name to XSCHEM_LIBRARY_PATH, or define the library 'devices' in a library.defs file that XSCHEM_LIBRARY_DEFS names, then do it again."
-    set short "Not done: add the folder of '$name' to XSCHEM_LIBRARY_PATH, or DEFINE devices in library.defs ($what)"
+    set short "Not done ($what): add the folder of '$name' to XSCHEM_LIBRARY_PATH, or DEFINE devices in library.defs"
   }
   set shown 0
   catch {

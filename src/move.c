@@ -12567,7 +12567,10 @@ static int label_ride_users_end_at(double x, double y)
 
 /* issue 2386: did a wire of the START END at (x,y) with that end NOT held by the move: the wire not
  * selected whole, that end not taken along (an end on a moving pin is)? Such an end is where it was.
- * An end the move held went with its pin, and nothing of the START is left at its place. */
+ * An end the move held went with its pin, and nothing of the START is left at its place. A wire
+ * selected whole went with both its ends: where the device is taken that wire's own length along
+ * it and a step aside, the bend of the short wire falls on the place the wire's far end stood on,
+ * and that place is no place to stop at either. */
 static int label_ride_start_end_stays_at(double x, double y)
 {
   int k, e;

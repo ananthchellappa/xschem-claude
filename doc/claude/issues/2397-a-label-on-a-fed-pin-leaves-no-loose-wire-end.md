@@ -117,7 +117,7 @@ run (Limits).
 short wire from its place to the pin, which is no free end; the move back gives the loaded
 sheet. Unchanged.
 
-**One door stayed open here and issue 2386 closed it**: where the short wire was laid as a corner with its bend on the place another fed pin of the moving device stood on (the labelled pin moved down into that pin's row), its second piece was left with a free end; the walk's stop at a place where a wire of the loaded sheet ended now holds only where that end stayed (`label_ride_start_end_stays_at()`).
+**One door stayed open here and issue 2386 closed it**: where the short wire was laid as a corner with its bend on the place another fed pin of the moving device stood on (the labelled pin moved down into that pin's row), its second piece was left with a free end; the walk's stop at a place where a wire of the loaded sheet ended now holds only where that end stayed (`label_ride_start_end_stays_at()`). A second door went through the same stop and is closed with it: the wire drawn from the labelled pin picked whole with the device, and the device taken that wire's own length along it and a step aside, so that the bend fell on the place the wire's far end stood on (rows `D4` and, for the first door mirrored, where the end the move held is the feed's second end, `D5` of `test_no_hook_left_after_a_drag_2386`).
 
 ## Limits
 

@@ -345,7 +345,7 @@ check "C2-2384 THE SENTENCE IS SAID, ONCE, in the Command window (on stderr wher
   [list [expr {[said_count {The symbol file 'lab_pin.sym' was not found}] - $n0}] \
         [said_count "Add pin stubs + labels: nothing was placed. The symbol file 'lab_pin.sym' was not found: the library 'devices' of the library registry ([file join $O libs devices]) does not hold it, and neither does a folder of the library path. Add the folder that holds lab_pin.sym to XSCHEM_LIBRARY_PATH, or put the cell 'lab_pin' into that library, then do it again."] \
         [said_count {Make the line DEFINE devices}] \
-        [status_says {Not done: add the folder of 'lab_pin.sym' to XSCHEM_LIBRARY_PATH, or the cell to the library devices (Add pin stubs + labels)}]] \
+        [status_says {Not done (Add pin stubs + labels): add the folder of 'lab_pin.sym' to XSCHEM_LIBRARY_PATH, or the cell to the library devices}]] \
   {1 1 0 1}
 if {$LOG ne {}} {
   set gained [string range [rfile $LOG] [string length $l0] end]
@@ -364,7 +364,7 @@ set l0 [expr {$LOG ne {} ? [rfile $LOG] : {}}]
 catch {ciw_echo {a line of something else}} ; catch {xschem statusmsg { }}
 set rc [catch {xschem add_pin_stubs} res]
 check "C5-2384 xschem add_pin_stubs BY A SCRIPT, THE SYMBOL IN NO LIBRARY: its answer is what it was (no error, an empty result), nothing is changed, the sentence is said again, in both places" \
-  [list $rc $res [expr {[state] eq $s0}] [expr {[said_count {The symbol file 'lab_pin.sym' was not found}] - $n0}] [status_says {Not done: add the folder of 'lab_pin.sym'}]] {0 {} 1 1 1}
+  [list $rc $res [expr {[state] eq $s0}] [expr {[said_count {The symbol file 'lab_pin.sym' was not found}] - $n0}] [status_says {Not done (Add pin stubs + labels): add the folder of 'lab_pin.sym'}]] {0 {} 1 1 1}
 if {$LOG ne {}} {
   set gained [string range [rfile $LOG] [string length $l0] end]
   set live {} ; foreach l [split $gained \n] { if {$l ne {} && [string index $l 0] ne {#}} { lappend live $l } }
@@ -757,7 +757,7 @@ check "E1-2384 Symbol > Place net wire label WITH AN INSTANCE SELECTED, THE LABE
   [lrange $e 1 end] {1 0 2 R2}
 check "E2-2384 THE SENTENCE of that entry is said once and names the file lab_wire.sym; the status line carries its short form" \
   [list [expr {[said_count {The symbol file 'lab_wire.sym' was not found}] - $n0}] [expr {[said_count {Place net wire label: nothing was placed.}] - $n1}] \
-        [status_says {Not done: add the folder of 'lab_wire.sym'}]] {1 1 1}
+        [status_says {Not done (Place net wire label): add the folder of 'lab_wire.sym'}]] {1 1 1}
 if {$LOG ne {}} {
   set gained [string range [rfile $LOG] [string length $::road_log0] end]
   set live {} ; set comments {}
