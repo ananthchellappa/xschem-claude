@@ -8964,3 +8964,217 @@ the live page of decisions, for the user to overrule.
   builder's own lists were clean, and the reach the reader named was a wire the user drew.
 - **The session that keeps the simulator is told before a whole run and after it.** The trial ran without
   that word and the simulator was replaced under it; no row went red, and the gate was announced.
+
+## The batch of eight: what a Simulate, a form, a replay or a load began goes on in its own window, a typed line's echo names its sheet, no sheet is read again over its unsaved edits, and with the crosshair a wire answers one snap step away (27 December)
+
+Thirty-seven commits on the head `5c4b0a0c4`, twelve issues (2377 to 2383, 2385, 2386, 2398, 2399, 2400),
+joined in the copy `/home/analog/g15p0` at `32b7afd13`. The user's words (26 December, 09:00): "Do a batch to
+nail these that you mentioned above", eight cards named one by one, and: "If you know code for some of the
+issues is orthogonal, you may run some of the tasks in parallel rather than go through the whole thing
+serially. Send me an alert when you're ready to do "full regression" test. We'll do that on AWS when you're
+ready". So the eight items ran in four lanes of two, each lane in a work copy of its own
+(`/home/analog/g15pa` to `/home/analog/g15pd`) beside one built copy of the landed code for every
+before-and-after measure. Issue 2398 grew out of item h and issue 2399 out of item d (an older fault each,
+met by the builder and built in the lane before the second reader); a ninth item, issue 2400, was found by
+the closing read of issue 2380 and built in a copy of its own. The driver briefs, rules on the readings,
+joins and lands; the whole regression is the user's own run on AWS; every choice made on the way is a card
+of the live page of decisions, for the user to overrule.
+
+### Windows
+
+- **What follows a Simulate runs in the window that asked, or is not run and says so** (`0301f7444`,
+  `9adc7dd47`, `4eeefd612`; issue 2377). Commands handed to Simulate to follow it ran in whatever window was
+  current when the simulator ended: the results went into the other sheet, a netlist under that sheet's
+  name, with no word. `simulate_callback_own` runs them in the window of the press, found again by its own
+  number (`simulate_callback_window`), or `simulate_callback_not_run` says why not; commands that raise no
+  longer leave the run on record (`execute_fileevent`). Limits: a way down in that window counts as its
+  sheet; closed stays closed; with tabs alone a line they write to the log replays in the tab in front.
+- **With a second window open, the echo of a typed line ends with the sheet the line started on, and a line
+  that moved the place is followed by the sheet it ended on** (`88c630fb9`, `660917be1`, `8662f55db`; issue
+  2379). A typed line acts on the window the pointer went into last; with two windows a typed netlist or
+  save went to the other sheet under the same echo. `ciw_exec` asks `ciw_line_target` before the line and
+  `ciw_line_place` before and after it: `> xschem get schname   [sheetA.sch]`, then `   [-> sheetC.sch]`.
+  Limits: the tags do not change where a line acts; a line that goes away and comes back gets no tag of
+  the end; work a line delays is not followed; a replayed log, a script and the command port carry none.
+- **While a session log is given again, its next line acts in the window the log's own lines left current**
+  (`23a668b0d`, `8b503246e`, `e73a2065a`; issue 2380). A line that reads events (`delay`, `update`) let a
+  pointer at rest over another window's sheet make that window current, and every later line was drawn
+  there. `xschem()` now asks `replay_window_sample()` at the start and the end of every command; before the
+  next line `replay_window_hold()` has the log's window made current again, or the replay stops with one
+  sentence and carries out no later line. Limits: a procedure of the log that draws and a `source` of a
+  file are not held; with no replay under way a command costs 0.04 to 0.09 microseconds more.
+- **In a busy window the tab menu's `Close tab` on a tab that is not in front closes nothing and says why**
+  (`4f6dc9724`, `0cf775f76`, `b74f9a745`; issue 2381). With a form up in the tab in front it asked about the
+  tab IN FRONT and closed it with its unsaved wire, with the form up in a second window it closed that
+  window, and `Edit netlist` showed the wrong netlist: `tab_ctx_cmd` did not notice that its look at the
+  tab was not made. Now `tab_busy_say` says one sentence, and `tab_other_window_say` where another window
+  is the busy place; the short forms name what was refused first (`bar_press_refused_say`; issue 2384's
+  too, `a592760cf`). Limits: under a form that does not mark its window busy (Create Instance, Add Wire
+  Label, the options form of F3) the asked tab is closed, as before.
+- **A load that shows its notice goes on in the window it began in, and that window is not closed from under
+  it** (`253fcf64a`, `b5c4133b6`, `f3e455605`; issue 2400). The box `Unable to open file` has no grab: the
+  pointer over the other window's sheet on its way to OK made that window current, and after OK the load
+  cleared ITS drawing and took its unsaved mark off, no word. `load_schematic()` now marks its window busy
+  until the notice has closed and goes on only there; `alert_wait` marks the window of every waited box.
+  Meanwhile `new_schematic()` makes no tab or window, and a key or a press brings the box up and says
+  `Answer the notice first`. Limits: the new window's own sheet says nothing; a box with a grab was not
+  measured; a notice in a window that is busy already gets no mark of its own.
+
+### Forms and files
+
+- **The Create Instance, Add Wire Label and Add Pin forms put their thing in hand in the window they were
+  opened from** (`6217fb2e3`, `b72a4a267`; issues 2378, 2399). Each armed in whatever window was current:
+  the pointer crossed another window's sheet on its way to the form and the symbol, label or pin was in
+  hand THERE. One shared piece, the namespace `formplace`, notes the tab or window that asks by its number
+  (`formplace::note`) and arms there (`formplace::visit`); where that place is closed, has another tab in
+  front or cannot be reached, nothing is put in hand and the form's line says the way out.
+- **What a form had in hand before such a sentence is not left behind, and the press that pays puts nothing
+  down** (`37bfe7347`, `14b388676`, `1a94b5057`, `2659e9c75`, `32b7afd13`; the same issues). The give-up
+  that could not be carried out is owed, and `formplace::back` pays it when the pointer truly comes into the
+  form's sheet (`formplace::enter`), at a hand's change of tab, at a press on that window's bars, at the
+  first press in the sheet (`formplace::press`: used up whole, any button) and at a key typed there
+  (`formplace::key`: not used up). Limits: a designer who closes the tab before the form's and clicks at
+  once clicks twice; a hand that comes in, stops at once and clicks loses that click; with the right button
+  paying and still held, a left click and then that release put a second copy down.
+- **The stimuli editor's `Save` writes the file that was named, and the window then stands for that file;
+  `Reload` the same** (`147c65b43`, `5decced03`, `dea435de2`; issue 2382). Whatever name was given, the file
+  the window was opened with was written. The window now keeps the file it stands for
+  (`inutile_stands_for`, `inutile_named`); the question has a Cancel that writes nothing, another file is
+  written over only after one question, a bare name goes beside the window's file. Limits: a folder's name
+  gets one sentence and no question; `Reload`'s question left with no answer reads nothing.
+- **The editor that the Hierarchy window's `Sch` opens is for reading only and says where the text is
+  edited** (`687b7b03c`; issue 2383). An edit typed into it and confirmed by OK was dropped with no word.
+  It now takes no typing and has `Close` and no OK (`traversal_editor_reads`). Limits: the text is that of
+  the walk that made the window; where symbol and instance both carry a text the symbol's is shown.
+- **No road of the Cellview window or of the Hierarchy window reads a sheet again from its file over its
+  unsaved edits** (`d044e239b`, `5decced03`, `dea435de2`; issue 2398). Three buttons lost them with no word
+  (the Cellview window's `Sch` with an edit and OK, its `Update`, the Hierarchy window's `Upd`):
+  `cellview_edit_item`, `cellview_setlabels` and `traversal_setlabels` load another file, save it and load
+  the sheet again. Each now asks first (`sheet_unsaved_edits`): on such a sheet nothing is loaded or
+  written and one sentence names the cure. A line is applied only by a press of `Upd`, so `traversal 0`
+  writes nothing (the older issue 0610). Limits: `Upd` one level down still leaves the place in the
+  hierarchy; the text typed in the editor is not kept when the sheet got an edit meanwhile.
+
+### Wires
+
+- **Where a crosshair stands for the pointer, a wire answers no further than a pin does: on it and one snap
+  step beside it; zoomed far out, from a third of the screen's pick distance** (`78573d85c`, `81faf96cf`,
+  `c7403f58d`; issue 2385). A click on a transistor's bar selected the wire on its base: a wire answered
+  from the whole pick distance, at 954 of 7128 places over the devices of one bench. The bound is now one
+  statement (`view_wire_pick_dist()`): 518 of those places change, 184 to the device, 334 to nothing; the
+  click's line in the session log carries the bound used (` -wire <d>`). Limits: only a wire; a drag two or
+  three steps beside a wire no longer moves it; zoomed far out a click on a device's bar takes the wire.
+- **No hook of wire with a free end is left after a block is dragged together with a wire drawn from a pin
+  that carries a net label** (`ac7567b90`, `d28906793`, `f969880cb`; issue 2386). Measured first: issue
+  2397 had cured it, so the first commit is rows that hold that cure. One door was left (the labelled pin
+  comes down into the row of another fed pin of the block): `label_ride_drop_tails()` stopped its walk at a
+  wire's old end without asking whether that end went with the move; `label_ride_start_end_stays_at()` asks
+  it. Limits: with the refusal of net-breaking moves off the hook is left; with one leg of a drawn corner
+  picked a rest stays; 40 down and 40 back leaves a short wire with a free end, older than issue 2352.
+
+### The readings
+
+Each item had a builder, a second reader, a repair pass by the builder, a closing read by the second reader
+and a last small pass whose diff the driver read. What the readings found:
+
+- **Simulate's commands (issue 2377)**: the second reader: one high, repaired (the first tab or window
+  closed during the run of the second: not run, and the sentence said "is closed" of a window on screen),
+  one medium, three low; the repair pass also took in an older fault on that road (commands that raise).
+  The closing read: one high by the frame's letter (a save under another name and the first tab closed in
+  one run), two low; the last small pass cured it at its root (a press's notes kept by the window's number).
+- **The typed line's echo (issue 2379)**: the second reader: one high by its own rule (a line that moves
+  the place and then acts was echoed with the sheet it did not act on), four low; the repair pass added
+  the tag of the end. The closing read: sound, nothing high or medium, three low.
+- **The replay (issue 2380)**: the second reader: one high, older, repaired (the log's window closed by the
+  window manager: the rest of the log was drawn on the other sheet), two medium, three low. The repair
+  pass took ONE sample at the start and the end of every command in place of a call at each door, and
+  corrected a silent wrong window in its own first state. The closing read hunted that class in both
+  trees and found none: nothing high or medium, four low, and one OLDER defect with lost data: issue 2400.
+- **The tab menu (issue 2381)**: the second reader: one high by the frame's rule of a refusal that is not
+  seen (with a second window busy the refusal stood in the other window's status line and named the wrong
+  window), two low; repaired with its family. The closing read: sound, nothing high or medium, two low.
+- **The stimuli editor and the two windows (issues 2382, 2383, 2398)**: the builder's own finding, high and
+  older (the Cellview window's `Sch`, an edit and OK lose a sheet's unsaved edits), became issue 2398, its
+  third commit, before the second reader. The second reader: no unsaved edit lost on any road; two medium
+  (the cure in the read-only sentence could not be followed while the editor stood; `traversal 0` on an
+  unsaved sheet put up a box for every device that is no block), two low. The repair pass measured first
+  and departed from one ruling's letter, accepted. The closing read: nothing high or medium, three low.
+- **The wire's reach (issue 2385)**: the second reader: one high by the brief's test (zoomed far out a wire
+  answered from 1 to 3 pixels only), five low; repaired by the floor of a third of the pick distance. The
+  closing read: the repair holds, nothing high or medium, three low; at no place it tried is a wire taken
+  that the landed code does not take (0 of 3960 pixels, 0 of 130 clicks).
+- **The hook (issue 2386)**: the builder measured first with a real pointer and the user's settings and met
+  a loose wire end after a drag there and back. The second reader dated it in two copies of older code
+  (older than issue 2352: the top of the next batch) and found one high by the brief's rule (one leg of the
+  hook left in one narrow door, 2 of 1134 drags), four low. The repair pass: one new function, one changed
+  line; exactly those two drags differ. The closing read (6982 drags of its own): nothing high, one medium
+  and narrow (8 of them: a row, a Limit, a card), two low. Then the batch's one small pass (`a592760cf`).
+- **The load's notice (issue 2400)**: built by the reader who found it; a second reader (the reader of
+  issue 2381): one high (a new tab or window made while the notice stands, and after OK the load clears
+  whatever window is current), one medium (keys and clicks dropped with no word), two low; both repaired
+  at the bound of 60 added lines. The closing read: nothing high, one medium, three low; then a last
+  small pass for the medium.
+- **The three forms (issues 2378, 2399)**: the builder's own finding, medium and older (Add Wire Label and
+  Add Pin have the same fault), became issue 2399, a second commit on one shared piece. The second reader:
+  with one window byte for byte the landed code; one high by the letter (a thing armed before a refusal
+  stays in hand, is put down by the next click and outlives the form), one medium, four low. The repair
+  pass built the debt. The closing read: two high by the letter, each reached by a hand alone (a symbol of
+  the designer's own given up at the pointer's return after a toolbar press; the tab in front closed by
+  its key with the pointer at rest, and the next click puts the old thing down), three low. A second repair
+  pass; a closing look: all repaired by a real hand, two medium new at the release side of the press that
+  pays, two low. The last small pass uses that press up whole; a confirming look: nothing high or medium.
+- **The same forms, after the join**: the rehearsal of the look cards typed its steps on the join with a
+  real pointer at both sizes: the form by `i` in the first tab, the ` + `, one click in the new tab,
+  `Ctrl-W`, and the first press in the first tab PUT A DEVICE DOWN, where the issue file said nothing is
+  put down; the suite's row clicked by generated events. The builder measured both trees: each puts one
+  device down there, but before the symbol was in hand and seen, so the join was worse to the eye and the
+  batch waited. The repair (`2659e9c75`): an `Enter` that a grab sends just before a real press pays
+  nothing; the press pays and is used up. The reader's look with a real hand (11 starts, both sizes, three
+  forms, three buttons): repaired, one low. The guard (`32b7afd13`) is for a display that sends a normal
+  `Enter` just before a press: the designer's own X server was never driven. The reader's short look at
+  the final join (7 starts): nothing high or medium, two low, both known.
+
+### The join, the whole regression and the landing
+
+- The join of the eight at `a592760cf` (26 December, 21:04): the four lanes' commits picked into the copy
+  `/home/analog/g15p0`, 29 commits, the lanes' sum; five joins of the lists by hand, no conflict in code;
+  the numbering commit `fc1193830` on it. Its check in the join copy, 26 suites on the arm with no display,
+  on a private display and with a log folder: 78 of 78 pass; the lists have no stray entry; the stamps are ok.
+- Issue 2400's three commits on it and the numbering again (`e31414b25`). The check, now 32 suites on the
+  three arms: 93 of 96. The three reds were ONE row, A8 of `test_startup_quiz`, on its three arms: seven
+  questions stood under one topic where six are allowed, and each lane's question had fitted alone. Cured in
+  the join (`2094103fc`: issue 2400's question under a topic of its own); the quiz passes on the three arms.
+- The forms' repair and its guard on it (`2659e9c75`, `32b7afd13`), each read by the driver line by line.
+  The final check (23:29 to 00:04): 96 of 96 pass, the stamps ok, the lists with no stray entry.
+- The whole regression of `32b7afd13`, on the AWS host in EIGHT PARTS, started by the user's own hand (the
+  join went there as a bundle; 27 December, 00:09 to 00:24): `GREEN cases=1319 counted_failures=0
+  skips=1309`, 14.1 minutes, eight of eight parts ended clean. The cases are the last landing's 1294 and 25
+  registrations (twelve new suites on two arms, `test_create_instance` on one more). Of the skip lines 26
+  are the twelve new suites', all on the arm with no display. The other 1283 equal BY COUNT the 1269 of the
+  last run on that host (`d7a61429b`) and the fourteen rows of the last landing's two suites; they were not
+  compared by name. That host counts 120 more skips than this machine at one commit (1269 against 1149):
+  rows that need what it lacks did not run in this gate. No whole run was made on this machine.
+- The landing (27 December, 00:26): `fluid-editing` fast-forwarded from `5c4b0a0c4` to `32b7afd13`, 37
+  commits; then `make`, rc 0, `make -q -C src` 0, no `./configure` (no build file changed, no new file under
+  `src`). The program has the size of the gated copy's and holds the commit's name. Two of the new suites
+  pass there on a private display (51 and 26 checks). No xschem ran from that tree before the build.
+
+### What the driver learned
+
+- **A row that clicks by generated events does not see what a real press sends.** At a real press the window
+  manager's grab sends the sheet a `Leave` and an `Enter` one millisecond before the press; the suite's row
+  was green and the first click put a device down. The rehearsal of the look cards with a real pointer found
+  it, after the join. A cure that hangs on the order of pointer events gets a real pointer BEFORE the join.
+- **A list's rule can be broken by the join alone.** Each lane's tip question fitted its topic; the seventh
+  came with the join. The suites that guard a list run in the join copy, and there the row caught it.
+- **A look card is typed again on the head that lands.** Twelve of the thirteen cards were typed before the
+  join's last commits; every card was typed again whole at both screen sizes on the final head.
+- **The alert goes out for the join that lands.** The first alert named the join of the eight while a ninth
+  item was in its closing read; an hour later the rehearsal's finding held the landing, and that bundle
+  needed no run.
+- **A line handed over to be typed holds no placeholder.** `tail -3 <out>/t1.out` was the how-to's notation,
+  not a command; the user typed it and the shell refused it.
+- **Ask for the permission, not for the work.** The whole run's steps on the host were handed to the user,
+  because no word of theirs let this session run there. Asked, they allowed it at once: the session copies,
+  starts, watches and reads by itself, after their OK before each launch; with no answer in five minutes
+  the run is made on this machine at low priority.
