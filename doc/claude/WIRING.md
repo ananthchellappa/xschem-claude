@@ -2672,6 +2672,15 @@ declaring any wiring feature done, convert to xfail tests when touching the area
     back before the button is let go leaves nothing. With a label on a pin of the other side
     and no wire drawn from it (the label stays there on three pieces, §7 item 24) a second such
     step is left at the label. Row `H2386-C4b` holds the first as it is.
+23. **With one leg of a drawn corner picked, a rest of a label's short wire stays with a free
+    end** (issue 2386, its Limits and Open 4; OPEN, not cured there). A wire drawn from the
+    labelled pin up and then sideways to a free end, the first leg picked with the device, the
+    pin taken into the row of the other leg beyond its free end. `label_ride_drop_tails()`
+    goes on over the corner (both ends there were held) and its search for "a free end the
+    user drew and the move did not hold" reads the START record only: it cuts the piece back
+    to the unpicked leg's free end, which the move slid away with the picked leg. The search
+    would have to ask whether a wire still ends on that place now. Row `H2386-K5` holds the
+    rest as it is; with both legs picked nothing is left.
 
 Below-cut (quality, keep on radar): elbow legs through pin-less stationary bodies (no
 body class in `fluid_ml_hazards`); two moved devices sharing a channel (NULL node treated

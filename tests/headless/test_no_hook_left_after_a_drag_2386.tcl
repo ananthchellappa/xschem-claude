@@ -22,9 +22,11 @@
 #      the netlist and the saved sheet before the drag, after it and after `u`
 #   R  the road by the same presses handed to the engine, and by the lines the session log writes
 #   D  the door: by a real pointer (display arm) and by the engine, a pin label and a wire label,
-#      three ways sideways with the pins' pitch down; and the drags beside it
+#      three ways sideways with the pins' pitch down; the drags beside it; a second door (the bend
+#      on the place the picked wire's own far end stood on); the door mirrored
 #   K  where that walk must still stop: a corner the designer drew, a free end the designer drew,
-#      the door's wire not picked; and the door with the refusal switched off, as it is
+#      the door's wire not picked; the door with the refusal switched off, as it is; and the rest
+#      that stays with one leg of a drawn corner picked, as it is
 #   S  the neighbours: other distances and ways, a wire label, nothing on the block's other pins,
 #      a second block that is not picked, the label on a pin of a block that is not picked, a turn
 #      and a flip in the middle of the drag
@@ -491,6 +493,27 @@ group D {
     }
     check "H2386-D3 BESIDE THE DOOR, AS IT WAS: the same block, label and drawn wire, both picked: 80 sideways with 40 down, 40 sideways with 20 and with 60 down, 40 straight down, and with nothing on the lower pin 40 and 20 sideways with 40 down. After each the label is on its pin, the one free end is the drawn wire's own, the nets, the netlist and the sheet after `u` are those of before (how many drags; the ones that are not so)" \
         [list $n $bad] {6 {}}
+    set bad {} ; set n 0
+    foreach qfeed {0 1} {
+        foreach dx {40 -40 20} {
+            set got [doordrag [door lab_pin $qfeed] $dx -80]
+            if {$got ne [doorexp $dx -80]} { lappend bad [list $qfeed $dx $got] }
+            incr n
+        }
+    }
+    check "H2386-D4 A SECOND DOOR: THE BEND ON THE PLACE THE PICKED WIRE'S OWN FAR END STOOD ON. The same block, the label on its upper pin, the wire drawn 80 up from that pin picked with the block; the block taken 80 UP, the wire's own length, and 40, 40 the other way or 20 sideways; with nothing on the lower pin and with its feed. The short wire's bend falls on the place the drawn wire's free end stood on; that wire was picked whole and went with the block. After each of the six drags no wire runs from the pin sideways to that place: the label is on its pin, the one free end is the drawn wire's own, the nets, the netlist and the sheet after `u` are those of before (how many drags; the ones that are not so, each: the lower pin fed or not, the way sideways, then what `doordrag` reads)" \
+        [list $n $bad] {6 {}}
+    # the door mirrored: the block flipped, its two pins on its left side (880,280 and 880,320); the
+    # lower pin's feed comes from the left, so the end on the pin is that wire's SECOND end
+    set bad {} ; set n 0
+    foreach {kind dx} {lab_pin 40  lab_pin -40  lab_pin 20  lab_pin -20  lab_wire 40  lab_wire -40} {
+        set got [doordrag "C {$BLKD} 1000 300 0 1 {name=b9}\n[L $kind 880 280 lz XY]\nN 880 200 880 280 {}\nN 820 320 880 320 {}\n[L lab_pin 820 320 lq XQ]" $dx 40 {880 230}]
+        set exp [list {instance wire} b9@[expr {1000 + $dx}],340,0,1 lz@[expr {880 + $dx}],320,0,0 [expr {880 + $dx}],240 1 1 1 1 1]
+        if {$got ne $exp} { lappend bad [list $kind $dx $got] }
+        incr n
+    }
+    check "H2386-D5 THE DOOR MIRRORED: the block flipped, its two pins on its left side; the label on the upper one, the lower one fed from the left (the end of that feed on the pin is the wire's second end, where the door's is its first), the wire drawn 80 up from the upper pin picked with the block; 40 down and 40 or 20 sideways, either way; a pin label and a wire label. After each of the six drags no wire is left from the place the lower pin stood on: the label is on its pin, the one free end is the drawn wire's own, the nets, the netlist and the sheet after `u` are those of before (how many drags; the ones that are not so, each: the label's kind, the way sideways, then what `doordrag` reads)" \
+        [list $n $bad] {6 {}}
 }
 
 # ── where the walk that takes the leftover out must still stop ───────────────────────────
@@ -511,6 +534,19 @@ group K {
         [doordrag [door lab_pin] 40 40 {}] {instance b9@1040,340,0,0 lz@1160,320,2,0 1120,200 1 1 1 1 1}
     check "H2386-K4 A LIMIT, HELD AS IT IS: THE DOOR WITH THE REFUSAL SWITCHED OFF (`fluid_enforce_invariants` 0): nothing is taken out with that setting (row C6 says why), so both pieces of the short wire are left, from the place the label stood on down to the place the lower pin stood on and on to the pin, and the end on the label's old place is free beside the drawn wire's own (what was picked, the block, the label, every free end, the nets as before, the netlist after the drag, the sheet after `u`, the netlist after `u`, the saved sheet's bytes)" \
         [doordrag [door lab_pin] 40 40 {1120 230} 0] {{instance wire} b9@1040,340,0,0 lz@1160,320,2,0 {1120,280 1160,240} 1 1 1 1 1}
+    # a wire with a corner drawn from the labelled pin: 40 up, then 40 to the right to a free end
+    set CORNER "C {$BLKD} 1000 300 0 0 {name=b9}\n[L lab_pin 1120 280 lz XY 2]\nN 1120 240 1120 280 {}\nN 1120 240 1160 240 {}"
+    set a {}
+    foreach also {{1120 260} {1120 260 1140 240}} {
+        sheet $CORNER ; set s0 [state]
+        picks $also ; set p [seln]
+        dragby 1000 300 60 -40 ; xschem unselect_all
+        set r [list $p [at b9] [at lz] [wires] [free_ends] [expr {[nets] eq [lindex $s0 2]}]]
+        key 117 ; lappend r [expr {[state] eq $s0}]
+        lappend a $r
+    }
+    check "H2386-K5 A LIMIT, HELD AS IT IS: WITH ONE LEG OF A DRAWN CORNER PICKED A REST OF THE SHORT WIRE STAYS, ONE END FREE. A wire drawn from the labelled pin 40 up and then 40 to the right to a free end; the block clicked, the FIRST leg Shift-clicked, the block dragged 60 to the right and 40 up, so that the pin comes to stand in the row of the leg that was not picked, 20 beyond the place its free end stood on. The picked leg is carried, the other leg slides up with it and keeps its free end's column; and from the pin a wire of 20 nobody drew runs back to the place that free end stood on, where it ends free. The walk cuts the short wire back to a free end of the loaded sheet that is no longer there. Not cured here; this row says when it changes. The nets are those of before, `u` gives the loaded sheet. With BOTH legs picked nothing is left (the first leg picked, then both; each: what was picked, the block, the label, the wires, every free end, the nets as before, the sheet after `u`)" \
+        $a {{{instance wire} b9@1060,260,0,0 lz@1180,240,2,0 {1160,200-1180,200 1160,240-1180,240 1180,200-1180,240} {1160,200 1160,240} 1 1} {{instance wire wire} b9@1060,260,0,0 lz@1180,240,2,0 {1180,200-1180,240 1180,200-1220,200} 1220,200 1 1}}
 }
 
 # ── the neighbours ───────────────────────────────────────────────────────────────────────

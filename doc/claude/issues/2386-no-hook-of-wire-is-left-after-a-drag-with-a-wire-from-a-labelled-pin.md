@@ -1,6 +1,6 @@
 # 2386 — No hook of wire with a free end is left after a block is dragged together with a wire drawn from a pin that carries a net label
 
-**STAMP:** `v1 claim=fixed tree=5c4b0a0c4 stamped=2026-12-26 fix=taken open=3 super=2397 scope=refusal-off`
+**STAMP:** `v1 claim=fixed tree=5c4b0a0c4 stamped=2026-12-26 fix=taken open=4 super=2397 scope=refusal-off`
 
 A block dragged together with a wire drawn from one of its pins, a net label directly on that
 pin, left a hook of three short wires with a free end where the label had stood. Measured again
@@ -93,6 +93,14 @@ designer drew from the labelled pin and a free end the designer drew are kept wi
 copper to the pin (rows `H2386-K1`, `H2386-K2`, and issue 2397's `F2397-D5`; each is red when
 the stop never holds).
 
+The same question closes a second door: the drawn wire picked with the block, and the block
+taken that wire's own length along it and a step sideways (a wire 80 up, the block 80 up and
+20 or 40 sideways). The bend then falls on the place the picked wire's far end stood on; that
+wire was picked whole and went with the block, so the walk goes on, and the piece from the
+pin sideways to that place, which was left with a free end before, is taken out (row
+`H2386-D4`). Row `H2386-D5` is the first door mirrored, where the end the move held is the
+feed's second end.
+
 ## What it does now, as measured
 
 A real pointer and real keys on a display of its own, the settings above, a block with five
@@ -156,6 +164,17 @@ on the tree of the stamp and on this one.
 - **A turn or a flip of the block and its wire in place** (the key, nothing in hand) takes no
   wire along: issue 2352's own open point. **A drag of one pin pitch and back** leaves no free
   end and not the loaded sheet either: one feed keeps a jog.
+- **With ONE leg of a drawn corner picked, a rest of the short wire stays, one end free.** A
+  wire drawn from the labelled pin 40 up and then 40 to the right to a free end; the first leg
+  picked with the block; the block 60 to the right and 40 up, so that the pin comes to stand
+  in the row of the leg that was not picked, beyond the place its free end stood on. From the
+  pin a wire of 20 nobody drew runs back to that place and ends free there (before this issue
+  it ran 60, back to the place of the corner). The walk now goes on over the corner, where
+  both ends were held, and its search for a free end that the designer drew and the move did
+  not hold reads the loaded sheet's record: it cuts the piece back to the unpicked leg's free
+  end, but that leg slid along with the picked one and its end is no longer there. The nets
+  are kept and `u` is whole; with both legs picked nothing is left. Not cured here (Open 4);
+  row `H2386-K5` holds it as it is.
 - **The last statements of `label_ride_drop_tails()` bring the selection's list in step with
   the wires after some were taken out** (`rebuild_selected_array()`, `movelastsel`): the
   repaint of a step with the button still down walks that list by index, and a wire picked
@@ -187,6 +206,10 @@ on the tree of the stamp and on this one.
 3. With the label on the pin and no drawn wire, the same drag there and back also leaves a
    wire of one snap step at the label, its far end free: the second drag starts from the
    three pieces of the second Limit. Not looked into.
+4. The rest that stays with one leg of a drawn corner picked (Limits). The walk's search for
+   a free end the designer drew would have to ask whether a wire still ends on that place
+   after the move. Not built: it is another search of the walk than the one this issue
+   changed.
 
 ## Rows
 
@@ -202,9 +225,10 @@ every free end, the nets against those of before, and the sheet after `u`.
   second block that is not picked, the label on a pin of a block that is not picked, a turn
   and a flip in the middle of the drag.
 - `H2386-D1` (display), `D2`, `D3` (every arm): the door by a real pointer and by the engine's
-  presses; the drags beside it.
-- `H2386-K1` to `K4`: where the walk must still stop: a corner the designer drew, a free end
-  the designer drew, the door's wire not picked; the door with the refusal off, as it is.
+  presses; the drags beside it. `D4`: the second door. `D5`: the door mirrored.
+- `H2386-K1` to `K5`: where the walk must still stop: a corner the designer drew, a free end
+  the designer drew, the door's wire not picked; the door with the refusal off, as it is; the
+  rest that stays with one leg of a drawn corner picked, as it is.
 - `H2386-C1` to `C6`: what is as it was: no drawn wire, the wire not picked, a picked wire
   whose own free end comes to stand where the label stood, there and back (`C4`; `C4b` reads
   the whole sheet after it and holds the wire of Open 2 as it is), a refused drag, the refusal
@@ -226,7 +250,8 @@ then refused).
 The door's rows `D1` and `D2` were red on the program before the cure and are red again when
 the new question answers "not held" for every end. `K1` and `K2` are red when it answers
 "held" for every end: the designer's wire with its corner is then gone whole, and the free
-end the designer drew has moved.
+end the designer drew has moved. `D4` is red when the question does not read that a wire was
+picked whole, `D5` when it does not read a wire's second end as taken along.
 
 ## Related
 

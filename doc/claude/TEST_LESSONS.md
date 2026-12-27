@@ -4486,6 +4486,14 @@ on the socket was empty too.
   is green and the list read by a script while the device is in hand is the same, because
   each command that reads it brings it in step itself. Say so in the issue's Limits rather
   than write a row that cannot fail.
+- **A question with two flags and two ends needs a row for each.** The walk's new question
+  reads "picked whole" and "this end taken along", for a wire's first end and its second. The
+  rows of the door held one of the four: the feed ran to the right of its pin (the held end
+  its first), and the wire picked whole stood nowhere on the short wire's way. With either
+  other flag not read every row was green, while a second door (the bend on the place the
+  picked wire's far end stood on) and the door mirrored were open again. Mirror the fixture,
+  and move the device by the picked wire's own length, before saying a condition is held
+  (`H2386-D4`, `H2386-D5`).
 
 ## 5. Registration, gates and flakes
 

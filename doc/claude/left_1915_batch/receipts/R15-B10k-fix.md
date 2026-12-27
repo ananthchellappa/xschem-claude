@@ -204,6 +204,31 @@ of its own; none waited, none timed out):
   `test_issue_stamp`. Only the suites of issues 2397 and 2386 name `label_ride_drop_tails`.
 - No whole regression was run.
 
+## The third commit: three rows and their sentences, after a closing reading (no change in `src/`)
+
+The closing reading found the cure and the walk's stop to hold, and three things without a row.
+
+- `H2386-D4`: a SECOND door that the same question closes. The drawn wire picked with the block,
+  the block taken that wire's own length along it (80 up) and 40, -40 or 20 sideways, the lower pin
+  bare and fed: the bend falls on the place the picked wire's far end stood on. The tree before
+  leaves a wire from the pin sideways to that place, its end free; now nothing. Seen red with the
+  flag "picked whole" not read in `label_ride_start_end_stays_at()` (that reading's mutant, built
+  and taken back): `D4` on the three arms.
+- `H2386-D5`: the door MIRRORED (the block flipped, the lower pin fed from the left: the end the
+  move held is the feed's second end), a pin label and a wire label, six drags. Seen red with a
+  wire's second end never read as taken along (that reading's mutant, built and taken back).
+- `H2386-K5`: a limit HELD AS IT IS. One leg of a drawn corner picked (up 40, then 40 to the right
+  to a free end; the first leg picked; the block 60 right and 40 up): a rest of the short wire, 20
+  long, stays with its end free on the place the unpicked leg's free end stood on (the tree before
+  left 60). Not cured: the issue's Limits and Open 4, `WIRING.md` section 11 entry 23.
+- Papers: the issue file (one paragraph for the second door; one Limits line; Open 4; the rows; the
+  stamp's `open=4`), `WIRING.md` (entry 23), `TEST_LESSONS.md` (one bullet).
+- Runs (each start alone, through the guard and the copy's lock): the suite `--nogui` ALL PASS
+  (26 checks), display 30, `--logdir` 31; issue 2397's suite green on the three arms;
+  `test_issue_stamp` 102 on each arm. Under the first mutant 2 FAILED on each arm (`D4`, and `K5`
+  reads the longer rest of before), under the second 1 FAILED on each arm (`D5`). After them the
+  source is the committed one and `make -q -C src` answers 0. No whole regression.
+
 ## Join
 
 - `tests/run_regression.tcl`: one line in each list, directly after
@@ -223,3 +248,6 @@ of its own; none waited, none timed out):
   `doc/claude/WIRING.md` section 7 item 24 (two places) and section 11 entry 22;
   `doc/claude/TEST_LESSONS.md` five bullets at the end of the section of issue 2386; the line of
   2386 in `NUMBERING.md` reworded in place.
+- Third commit: the suite (rows `D4`, `D5` at the end of its group D, `K5` at the end of group K),
+  the issue file, `doc/claude/WIRING.md` section 11 entry 23 directly after entry 22,
+  `doc/claude/TEST_LESSONS.md` one bullet at the end of the section of issue 2386.
