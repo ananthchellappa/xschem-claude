@@ -35,6 +35,10 @@
 ##    closed by its key; a typed switch): the first press puts nothing down, the next click
 ##    puts down what the fields say.
 ## E  Escape typed in the form's field leaves a move that rides in another window in hand.
+## K  a KEY typed in the sheet while the form owes there (its tab in front again, the pointer
+##    at rest): the Insert key and a symbol of the designer's own; Escape; the form's own key;
+##    a key that is only a modifier.
+## G  the press that pays is used up whole: the right button as that press.
 ## T  tabs in one window: opened in a tab and used in that tab, as before.
 ## L  with the session log on: the lines of a placement are the same whether the pointer
 ##    crossed another window or not.
@@ -822,8 +826,8 @@ set p1 [list [cur] [hand $WA] [names $WA] [says]]
 back_into $WA
 set p2 [list [hand $WA] [names $WA]]
 click_here
-check "P1-2378 A PRESS ON THE WINDOW'S TOOLBAR WHILE THE FORM OWES THERE (the form's symbol of before still in hand in the window of the key, the pointer on the form; the toolbar's `Insert Symbol` of that window, a symbol of the designer's own chosen): the form's symbol of before is given up before the command begins, nothing of the form's is armed under it and the form's line says that the placing is paused and how to go on; the designer's symbol is alone in hand, stays in hand when the pointer comes into the sheet, and one click puts it down (a debt before; after the press: current, in hand, devices, the line; the pointer in the sheet: in hand, devices; after a click: the first two devices)" \
-  [list $o0 $p1 $p2 [lrange [names $WA] 0 1]] [list 1 [list $WA 1 {RA Z1} $PAUSED] [list 1 {RA Z1}] {RA Z1}]
+check "P1-2378 A PRESS ON THE WINDOW'S TOOLBAR WHILE THE FORM OWES THERE (the form's symbol of before still in hand in the window of the key, the pointer on the form; the toolbar's `Insert Symbol` of that window, a symbol of the designer's own chosen): the form's symbol of before is given up before the command begins, nothing of the form's is armed under it and the form's line says that the placing is paused and how to go on; the designer's symbol is alone in hand, stays in hand when the pointer comes into the sheet, and one click puts it down; the form, whose line says that its placing is paused, arms nothing at that click (a debt before; after the press: current, in hand, devices, the line; the pointer in the sheet: in hand, devices; after a click: devices, in hand)" \
+  [list $o0 $p1 $p2 [list [names $WA] [hand $WA]]] [list 1 [list $WA 1 {RA Z1} $PAUSED] [list 1 {RA Z1}] [list {RA Z1} 0]]
 
 t_armed_then_move
 to_form direct
@@ -887,6 +891,97 @@ xschem abort_operation
 back_into $WA
 check "E1-2378 ESCAPE TYPED IN THE FORM'S FIELD while a move of the designer's own rides in the window in front: the form closes and the move is still in hand there; the form's symbol is given up when the pointer is back in the window of the key (the form, current, the move in hand; in hand in the window of the key after the pointer's return)" \
   [list $e1 [hand $WA]] [list [list 0 $WB 1] 0]
+
+# ── K: a key typed in the sheet while the form owes there ──
+## THE STATE: the form owes in its tab (its symbol of before still in hand there, the Cell
+## changed meanwhile), that tab is in front again by a typed switch, the pointer at rest in
+## the sheet. 0 where the tabs are off.
+proc t_debt_at_rest {} {
+  t_reset 0
+  go $::WA
+  xschem new_schematic create {} $::FC ; update
+  set ::WC [cur]
+  if {$::WC eq $::WA || ![is_tab $::WC]} { return 0 }
+  go $::WA ; update
+  into .drw
+  key_i
+  to_form direct
+  type_fields
+  go $::WC ; update
+  xschem select_all ; xschem move_objects start 100 -70
+  type_fields tlib dev2 symbol
+  xschem abort_operation ; xschem unselect_all ; xschem set_modify 0
+  into .drw
+  xschem new_schematic switch $::WA ; update ; after 200 ; update
+  return 1
+}
+## a key typed in the drawing area under the pointer (its release only where the area is still there)
+proc t_key {k} {
+  set cv [under] ; focus -force $cv ; update
+  event generate $cv <KeyPress-$k> -x 300 -y 200 ; update
+  catch {event generate $cv <KeyRelease-$k> -x 300 -y 200} ; update ; after 100 ; update
+}
+## a button pressed, released, and the pointer moved with button 1 down, in the drawing area
+## under the pointer (the motion carries the button's state and moves the real pointer)
+proc t_press {b} {
+  set cv [under] ; set x [expr {[winfo pointerx .] - [winfo rootx $cv]}] ; set y [expr {[winfo pointery .] - [winfo rooty $cv]}]
+  incr ::t_clock 2000
+  event generate $cv <ButtonPress-$b> -x $x -y $y -time $::t_clock ; update ; after 60 ; update
+}
+proc t_release {b} {
+  set cv [under] ; set x [expr {[winfo pointerx .] - [winfo rootx $cv]}] ; set y [expr {[winfo pointery .] - [winfo rooty $cv]}]
+  event generate $cv <ButtonRelease-$b> -x $x -y $y -state [expr {128 << $b}] -time [expr {$::t_clock + 300}] ; update ; after 100 ; update
+}
+proc t_drag {dx dy} {
+  set cv [under]
+  for {set i 1} {$i <= 6} {incr i} {
+    set X [expr {[winfo pointerx .] + $dx / 6}] ; set Y [expr {[winfo pointery .] + $dy / 6}]
+    event generate $cv <Motion> -x [expr {$X - [winfo rootx $cv]}] -y [expr {$Y - [winfo rooty $cv]}] -state 256 -warp 1 ; update
+  }
+  after 60 ; update
+}
+set OTHERS "not placing: press i in the sheet you mean (the window this form was opened from shows another sheet now)"
+if {![t_debt_at_rest]} {
+  puts "skip: K1-2378 to K4-2378 G1-2378 a key typed in the sheet, and the right button as the press that pays, while the form owes there (the tabs are off here)"
+} else {
+  rename ::load_file_dialog ::t_load_file_dialog_2378
+  proc ::load_file_dialog {args} { return $::SYM3 }
+  set k0 [list [dict size $::formplace::owed] [hand $WA] [names $WA]]
+  t_key Insert
+  set k1 [list [names $WA] [says] [dict size $::formplace::owed]]
+  click_here
+  rename ::load_file_dialog {} ; rename ::t_load_file_dialog_2378 ::load_file_dialog
+  check "K1-2378 THE INSERT KEY TYPED IN THE SHEET WHILE THE FORM OWES THERE (the pointer at rest; a symbol of the designer's own chosen): the key pays: the form's symbol of before is given up, nothing of the form's is armed and its line says that the placing is paused; the key goes on, the designer's symbol is alone in hand, and the next click puts IT down and arms nothing (before: a debt, in hand, devices; after the key: devices, the line, debts; after a click: devices, in hand)" \
+    [list $k0 $k1 [list [names $WA] [hand $WA]]] [list [list 1 1 {RA X1}] [list {RA Z1} $PAUSED 0] [list {RA Z1} 0]]
+
+  t_debt_at_rest
+  t_key Escape
+  check "K2-2378 ESCAPE TYPED IN THE SHEET WHILE THE FORM OWES THERE: the form closes, nothing is in hand, and nothing is owed any more (the form, in hand, devices, debts)" \
+    [list [winfo exists .ciform] [hand $WA] [names $WA] [dict size $::formplace::owed]] {0 0 RA 0}
+
+  t_debt_at_rest
+  key_i
+  set k1 [list [says] [hand $WA] [names $WA] [dict size $::formplace::owed]]
+  click_here
+  check "K3-2378 THE FORM'S OWN KEY TYPED IN THE SHEET WHILE THE FORM OWES THERE: the key pays and goes on: the form arms the cell its fields name now, nothing is owed any more, and one click puts down a device of that cell (after the key: the line, in hand, devices, debts; after a click: devices)" \
+    [list $k1 [names $WA]] [list [list $PLACING2 1 {RA Y1} 0] {RA Y1 Y2}]
+
+  t_debt_at_rest
+  t_key Shift_L
+  check "K4-2378 A KEY THAT IS ONLY A MODIFIER (Shift) pays nothing: the debt stands, the form's symbol of before is still in hand and the sentence stands (debts, in hand, devices, the line)" \
+    [list [dict size $::formplace::owed] [hand $WA] [names $WA] [says]] [list 1 1 {RA X1} $OTHERS]
+  catch {destroy .ciform} ; update
+
+  # ── G: the press that pays is used up whole ──
+  t_debt_at_rest
+  after 600 {catch {destroy .ctxmenu}}
+  t_press 3 ; set g0 [winfo exists .ctxmenu] ; t_release 3 ; update ; after 700 ; update
+  set g1 [list [names $WA] [hand $WA] [says] $g0]
+  click_here
+  check "G1-2378 THE RIGHT BUTTON AS THE PRESS THAT PAYS (the form owes in its tab, that tab in front again, the pointer at rest): the click is used up whole: no menu comes and its release puts nothing down; the cell the fields name now is in hand, and the next click puts it down (after the right click: devices, in hand, the line, a menu; after a click: devices)" \
+    [list $g1 [names $WA]] [list [list {RA Y1} 1 $PLACING2 0] {RA Y1 Y2}]
+  catch {destroy .ciform} ; update
+}
 
 # ── L: the session log ──
 t_reset

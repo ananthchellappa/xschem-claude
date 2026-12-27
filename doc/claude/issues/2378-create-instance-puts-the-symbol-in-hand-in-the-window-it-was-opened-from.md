@@ -86,9 +86,9 @@ took its symbol away.
   front again), the symbol is in hand there, with no key and no click, and the status line
   says `placing ...`. Until then the sentence stands. The Add Wire Label and the Add Pin
   form do the same. Where neither the pointer's coming in nor a press paid (a sentence about
-  a window that is closed; a placing that is paused, below), the next click in the form's
-  sheet arms the symbol again as well: this form's older second road, which the two other
-  forms do not have.
+  a window that is closed), the next click in the form's sheet arms the symbol again as
+  well: this form's older second road, which the two other forms do not have. Where the
+  line says that the placing is paused that road is off (below).
 - **A symbol the form had in hand before such a sentence is not left behind.** The Cell is
   changed, or the form is closed, while the window in front holds a move or is in the middle
   of a command: the form's own window cannot be gone to at that moment, so the symbol of
@@ -99,7 +99,9 @@ took its symbol away.
   hand, and nothing is armed over it.
 - **The form's tab in front again with the pointer at rest in the sheet** (the tab in front
   closed by its key, Ctrl-w; a typed line that changes the tab): no pointer comes in, so the
-  FIRST PRESS in the sheet pays. That press puts nothing down and selects nothing: the
+  FIRST PRESS in the sheet pays. That click is used up whole, with any button: it puts
+  nothing down, selects nothing, drags nothing and begins nothing, also when the pointer
+  moves while the button is down, and the right button brings no menu at that click. The
   symbol of before is given up, the cell the fields name now is in hand and is seen there,
   and the next click puts it down. With nothing owed a press is what it always was.
 - **A press on that window's toolbar or menu bar** while the form owes there: the form's
@@ -112,6 +114,17 @@ took its symbol away.
 
   and it reads the same where a move or a copy of the designer's own rides in the form's
   window at the pointer's return (the sentence of before would no longer be so).
+- **A key typed in the form's sheet** while the form owes there (its tab in front again,
+  the pointer at rest) pays as a press on the bars does, before the key's own command: the
+  form's symbol of before is given up, the form arms nothing and its line reads `placement
+  paused ...`. The key is not used up. The Insert key and a symbol of the designer's own
+  chosen: that symbol is alone in hand and the next click puts it down. Escape closes the
+  form with nothing left in hand. The form's own key arms the cell the fields name now. A
+  key that is only a modifier (Shift, Control, Alt, Meta, Super, a Lock key) pays nothing.
+  With nothing owed a key is what it always was.
+- **Where the line says `placement paused` the form arms nothing at a click**: the click
+  that puts a symbol of the designer's own down leaves nothing of the form's in hand. The
+  form goes on when the cell is edited, its key is typed or it is asked again.
 - **Escape typed in the form's own field** gives up the form's symbol in the form's window
   and ends nothing in another window: a move that rides in the window in front stays in
   hand. With the form's own window current it ends what is under way there, as before.
@@ -174,21 +187,34 @@ set to the `placement paused` words. `formplace::escape` is the form's own `<Key
 for the three forms: the form's `escape`, then the engine's Escape only where the window
 that is current is the form's place.
 
+What the last pass added. `formplace::press`, which the drawing area's `<ButtonPress>` asks
+in the place of `formplace::back`, notes the button of a press that paid;
+`formplace::under`, asked first by the area's `<ButtonRelease>` and `<Motion>`
+(`set_bindings`), ends the event there for that button's release, once, and for a motion
+that comes while that button is down. The engine and the forms' own release hooks see
+nothing of that click. `formplace::key`, called from the one binding of the key tag every
+drawing area carries ahead of its own bindings (`key_window_attach`), after that binding
+has made the key's window current: `formplace::back 0`, unless nothing is owed or the key
+is only a modifier. The binding does not end there, so the key goes on to the area's own
+bindings and to the engine. In `formplace::back`, where the `placement paused` line is set,
+the form's mark of a refusal is cleared (Create Instance alone has one): it is what
+`ciform::after_drop`, the second road, asks before it arms.
+
 ## Limits
 
-- **What is owed is paid at four doors**: the pointer coming into the form's sheet, a hand's
-  change of tab, a press on that window's toolbar or menu bar, and the first press in its
-  sheet. A designer who brings the form's tab in front by closing the tab before it and
+- **What is owed is paid at these doors**: the pointer coming into the form's sheet, a hand's
+  change of tab, a press on that window's toolbar or menu bar, the first press in its sheet,
+  and a key typed in its sheet (a modifier alone excepted). A designer who brings the form's tab in front by closing the tab before it and
   clicks at once therefore clicks twice: the first click arms, the second puts down. A
   window that is in the middle of a command pays at the next of these doors.
-- **A KEY typed in the sheet pays nothing.** With the form's tab in front again and the
-  pointer at rest (the tab before it closed by its key), a key that puts a symbol of the
-  designer's own in hand there (Insert) comes before any of the four doors: the first press
-  then takes that symbol for the form's, by its kind, and gives it up for the cell of the
-  fields. The press puts nothing down.
-- **After `placement paused` this form arms again at the next click in its sheet** (its
-  second road): the click that puts a symbol of the designer's own down leaves the form's
-  symbol in hand after it. Escape gives it up.
+- **One notch of the wheel as the first press** is used up as any press that pays: the view
+  does not move at that notch, the cell of the fields is in hand, and the next notch moves
+  the view. A double click as the first press: its second press is the engine's, as a
+  double click on the sheet always was.
+- **A key that pays leaves the form paused, whatever the key's own command is**: the form
+  arms nothing by itself after it, also when the pointer then comes into the sheet (the
+  debt is paid). It goes on at its own key, at a cell edited, or asked again. A key the
+  waveform viewer takes for itself never reaches a sheet and pays nothing.
 - **A move or a copy still in hand in another window** when the pointer comes back into the
   form's sheet is not looked for, there or in a third window: the symbol is armed all the
   same, as the form's key typed there always armed it. The engine keeps one record of a
@@ -234,7 +260,10 @@ sentence), X (a tab made a window of its own, the sheet closed, a visit that rai
 pointer's return in the rows R, seen red before their change:
 `doc/claude/left_1915_batch/receipts/R15-B10d-repair.md`. The rows P (a press on the
 toolbar), Q (the first press with the pointer at rest) and E (Escape in the form's field):
-`doc/claude/left_1915_batch/receipts/R15-B10d-last.md`.
+`doc/claude/left_1915_batch/receipts/R15-B10d-last.md`. The rows K (a key typed in the
+sheet while the form owes there), G (the right button as the press that pays) and the end
+of row P1 (nothing armed at the click after
+`placement paused`): the part `The last small pass` of the same receipt.
 `tests/headless/test_create_instance.tcl` (the form's older suite) prints the gate's
 `OVERALL:` line since then and is registered for the display arm; without a display it
 prints a `skip:` line and its banner.

@@ -18211,7 +18211,7 @@ proc addpin::cycle_type {} {
 ## still there) it does in that place, through formplace::visit: the ONE way there and back of
 ## the three forms. A sheet loaded into that same tab or window, and a way down or up in it, is
 ## still that place: a form goes on in what its window shows, as it always did with one window.
-namespace eval formplace { variable owed {} }
+namespace eval formplace { variable owed {} ; variable eaten 0 }
 ## the number of the tab or window that is current ({} where the engine gives none)
 proc formplace::number {} {
   set num {} ; catch {set num [xschem get window_number]}
@@ -18380,9 +18380,30 @@ proc formplace::back {{arm 1}} {
     if {$had && [formplace::own $ns]} { ${ns}::abort_if_placing ; incr paid } elseif {[xschem get ui_state] & 96} { set go 0 }
     if {$up && $go} { catch {${ns}::arm} ; incr paid } elseif {$up} {
       ${ns}::status "placement paused (another action took over) -- edit the [expr {$ns eq {ciform} ? {cell} : {name}}] or reopen to resume"
+      ## Create Instance's second road (ciform::after_drop) is for a refusal's sentence, not for this line
+      if {[info exists ::${ns}::refused]} { set ::${ns}::refused 0 }
     }
   }
   return $paid
+}
+## A KEY typed in a drawing area (the key tag, key_window_attach), once its window is current:
+## what is owed there is paid as at a bar's press: the form's old thing is given up and nothing
+## is armed under the command the key starts. The key is not used up: it goes on to the
+## bindings and to the engine. A key that is only a modifier pays nothing.
+proc formplace::key {sym} {
+  variable owed
+  if {![dict size $owed] || [regexp {^(Shift|Control|Alt|Meta|Super|Hyper)_[LR]$|_Lock$|^ISO_Level|^Mode_switch$} $sym]} return
+  formplace::back 0
+}
+## A press that pays is used up WHOLE (set_bindings): the engine sees neither that press, nor
+## a motion while its button is down, nor its release, so that click puts nothing down and
+## drags, selects and begins nothing, with any button. `eaten` is that button; `b` 0: a motion.
+proc formplace::press {b} { variable eaten ; return [set eaten [expr {[formplace::back] ? $b : 0}]] }
+proc formplace::under {b state} {
+  variable eaten
+  if {!$eaten || ($b && $b != $eaten)} { return 0 }
+  if {!$b} { return [expr {($state & (128 << $eaten) & 0x1f00) != 0}] }
+  set eaten 0 ; return 1
 }
 ## Escape typed in a form's own field: the form's escape (its thing given up in its place),
 ## then the engine's Escape only where the window that is current is the form's place, as it
@@ -27227,7 +27248,8 @@ proc key_window_attach {cv} {
   set tag [key_window_tag]
   # issue 2304: the keysym and the state ride along: a key in the middle of a held drag gives
   # the drag up first, also where the canvas binds the key itself (held_drag_key(), callback.c)
-  if {[bind $tag <KeyPress>] eq {}} { bind $tag <KeyPress> {catch {xschem callback_key_window %W %N %s}} }
+  # issue 2378: then what a form owes in that window is paid (formplace::key); the key goes on
+  if {[bind $tag <KeyPress>] eq {}} { bind $tag <KeyPress> {catch {xschem callback_key_window %W %N %s} ; catch {formplace::key %K}} }
   set tags [bindtags $cv]
   if {[lsearch -exact $tags $tag] < 0} {
     set i 0
@@ -27298,13 +27320,13 @@ global env has_x OS autofocus_mainwindow hi_descend_key
     bind $topwin <Double-Button-2> "xschem callback %W -3 %x %y 0 %b 0 %s"
     bind $topwin <Double-Button-3> "xschem callback %W -3 %x %y 0 %b 0 %s"
     bind $topwin <Configure> "xschem callback %W %T %x %y 0 %w %h 0"
-    # (issues 2378, 2399: a press that pays what a form owes here is used up, formplace::back)
+    # (issues 2378, 2399: a press that pays what a form owes here is used up whole, formplace::press)
     if {$autofocus_mainwindow} {
-      bind $topwin <ButtonPress> "focus $topwin; if {\[formplace::back\]} break; xschem callback %W %T %x %y 0 %b 0 %s"
+      bind $topwin <ButtonPress> "focus $topwin; if {\[formplace::press %b\]} break; xschem callback %W %T %x %y 0 %b 0 %s"
     } else {
-      bind $topwin <ButtonPress> "focus $topwin; if {\[formplace::back\]} break; xschem callback %W %T %x %y 0 %b 0 %s"
+      bind $topwin <ButtonPress> "focus $topwin; if {\[formplace::press %b\]} break; xschem callback %W %T %x %y 0 %b 0 %s"
     }
-    bind $topwin <ButtonRelease> "xschem callback %W %T %x %y 0 %b 0 %s"
+    bind $topwin <ButtonRelease> "if {\[formplace::under %b %s\]} break; xschem callback %W %T %x %y 0 %b 0 %s"
 
     #### test: show keybindings
     bind $topwin <KeyPress> "
@@ -27333,9 +27355,9 @@ global env has_x OS autofocus_mainwindow hi_descend_key
     # a key acts on the window it is typed in, canvas-level bindings included (issue 1720)
     key_window_attach $topwin
     if {$autofocus_mainwindow} {
-      bind $topwin <Motion> "focus $topwin; xschem callback %W %T %x %y 0 0 0 %s"
+      bind $topwin <Motion> "focus $topwin; if {\[formplace::under 0 %s\]} break; xschem callback %W %T %x %y 0 0 0 %s"
     } else {
-      bind $topwin <Motion> "xschem callback %W %T %x %y 0 0 0 %s"
+      bind $topwin <Motion> "if {\[formplace::under 0 %s\]} break; xschem callback %W %T %x %y 0 0 0 %s"
     }
     bind $topwin <Enter> "
       if {{%W} eq {$topwin}} {

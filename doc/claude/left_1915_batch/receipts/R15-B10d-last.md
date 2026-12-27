@@ -109,7 +109,114 @@ regression was run.
 - A KEY typed in the sheet pays nothing: with the form's tab in front again and the pointer
   at rest, a key that puts a symbol of the designer's own in hand (Insert) comes before any
   door that pays, and the first press then takes that symbol for the Create Instance form's.
+  (No longer so: the part `The last small pass`, below.)
 - After `placement paused` the Create Instance form arms again at the next click in its
   sheet (its older second road, kept as it is): the click that puts the designer's own
-  symbol down leaves the form's symbol in hand.
+  symbol down leaves the form's symbol in hand. (No longer so: the same part.)
 - A move still riding in another window at the pointer's return: as before.
+
+## The last small pass (fifth commit, on `14b388676`): a key typed in the sheet pays; the second road is off where the line says paused; the press that pays is used up whole
+
+Tcl only; no C. **Procs added** (`src/xschem.tcl`): `formplace::key`, `formplace::press`,
+`formplace::under`. **Changed**: the one binding of the key tag in `key_window_attach` (a
+second call after the first); `formplace::back` (where the `placement paused` line is set,
+Create Instance's mark of a refusal is cleared); in `set_bindings` the drawing area's
+`<ButtonPress>` (it asks `formplace::press`), `<ButtonRelease>` and `<Motion>` (each asks
+`formplace::under` first). `git diff --numstat -- src/` of this commit: 30 lines added and
+8 taken out in `src/xschem.tcl`: the key and the second road 13 and 1 (6 of comment), the
+whole click 17 and 7 (4 of comment).
+
+### What a designer got, seen again on `14b388676` before anything was changed
+
+The rows were written first and started against the unchanged product (display arm): the
+Create Instance suite 4 red of 45, the label and pin suite 6 red of 78.
+
+| what a hand does | got | row |
+|---|---|---|
+| a form armed in tab A; tab C in front, a move taken there, the field changed (a debt in A), the move given up; tab A in front again by a typed line, the pointer at rest; the Insert key, a symbol of the designer's own chosen; one click | Create Instance: the click gives the designer's symbol up and leaves the form's cell in hand. The three forms: the sentence of before stands over the designer's command | K1 |
+| the same state; Escape typed in the sheet | the form closes; its debt is left standing | K2 |
+| the same state; the form's own key typed in the sheet | the form arms; its debt is left standing | K3 |
+| a press on the toolbar's `Insert Symbol` while the form owes (row P1), then the click that puts the designer's symbol down | Create Instance arms its own cell at that click (the second road), under a line that says `placement paused` | P1 (its end) |
+
+The whole click (rows G) was written after the cure of the key was in the copy and was not
+started against `14b388676` itself: what a designer got there is the measure of the closing
+look, by a real pointer (the right button as the press that pays: no menu, and at its
+release the thing the fields say is put down; button 1 with the pointer moved while it is
+down: the label's name is left in the sheet and a rectangle begins). The rows are seen red
+with the press used up alone, as that commit had it (the third mutant of the second table).
+
+### What it does now
+
+A key typed in a drawing area, once its window is current, pays what a form owes there as a
+press on the bars does: the old thing is given up, nothing is armed, the line reads
+`placement paused ...`. The key is not used up: the Insert key puts the designer's symbol in
+hand and the next click puts it down; Escape closes the form; the form's own key arms what
+its fields say now. A key that is only a modifier pays nothing. Where the line reads
+`placement paused` the Create Instance form arms nothing at a click.
+
+The press that pays is used up whole: the engine and the forms' release hooks see neither
+that press, nor a motion while its button is down, nor its release. With any button nothing
+is put down, picked, dragged or begun by that click, and the right button brings no menu.
+
+With nothing owed the key's test is one call and one `dict size`: 0.20 microseconds a key
+(tclsh, 200000 turns).
+
+### Rows and mutants
+
+Rows K1 to K4 in `test_create_instance_in_the_window_it_was_opened_from_2378.tcl` and, for
+each of the two forms, in `test_label_and_pin_forms_in_the_window_they_were_opened_from_2399.tcl`;
+row P1's end (`devices, in hand` after the click). K4 (a modifier alone) is a control: it is
+green before and after. Row G1 (the right button as the press that pays) in both suites,
+for the three forms; row G2 (button 1, the pointer moved while it is down) for the label and
+the pin form.
+
+| mutant (one change of the product in the running program) | red in the Create Instance suite | red in the label and pin suite |
+|---|---|---|
+| a key pays nothing (the tag's binding as it was) | K1 K2 K3 | K1w K2w K3w K1p K2p K3p |
+| a key that pays arms the form's thing (`formplace::back` with no `0`) | K1 | K1w K1p |
+| a modifier pays as any key | K4 | K4w K4p |
+| a key that pays is used up (`break`) | K1 K2 K3 | K1w K2w K3w K1p K2p K3p |
+| the mark of a refusal is not cleared where the line says paused | K1 P1 | not run there: these two forms have no such road |
+
+| mutant of the whole click | red in the Create Instance suite | red in the label and pin suite |
+|---|---|---|
+| the release of the press that pays goes on to the engine | G1 | G1w G1p |
+| a motion while that button is down goes on to the engine | not run there: no row moves the pointer there | G2w G2p (and N4p, the first row of the group after it: the rectangle the mutant leaves begun) |
+| the press is used up alone, as in `14b388676` | G1 | G1w G2w G1p G2p |
+
+### Figures (each suite alone; `--nogui` / the display / `--logdir`)
+
+| suite | `--nogui` | the display | `--logdir` |
+|---|---|---|---|
+| `test_create_instance_in_the_window_it_was_opened_from_2378` | 1, its rows a named `skip:` | 46 | 47 |
+| `test_label_and_pin_forms_in_the_window_they_were_opened_from_2399` | 1, its rows a named `skip:` | 82 | 84 |
+| `test_create_instance` | 0 and a `skip:` line | 75 | 75 |
+| `test_simulate_callback_in_its_own_window_2377` | 16 | 53 | 55 |
+| `test_toolbar_own_window_2375` | 2 | 28 | 30 |
+| `test_tab_menu_save_names_its_tab_2344` | 0 | 34 | 34 |
+
+On the display arm, each alone, green: `test_add_wire_label` (224), `test_sch_add_pin` (25),
+`test_form_given_up_is_no_live_line_2329` (57), `test_put_down_selects_2303` (127),
+`test_placement_preview_doors` (212), `test_left_form_and_thing_in_hand_2373` (54),
+`test_f3_command_options_2390` (80), `test_close_other_window_1720` (137),
+`test_mid_drag_other_button_turn_or_key_2304` (60), `test_wave_second_form_steps_2307` (15),
+`test_startup_quiz` (953), `test_sympin_drop_log`, `test_pin_type_edit`,
+`test_add_pin_lib_symbol_view`, `test_own_deselect_line_2278` (9), `test_overbar_2389` (113),
+`test_hash_label_crash_0156` (23), `test_pin_names_stay_on_a_symbol_sheet_2046` (147),
+`test_push_schematic_menu_asks_already_open_2350` (11), `test_raw_read_dispatch` (139);
+`test_issue_stamp` (102) and `test_selflog_grep_guard` (394) with no display.
+`test_action_log_libmgr` gives no result when started this way, the same on `5c4b0a0c4`: it
+asks for a variable of its own harness and is not a registered case. No whole regression
+was run.
+
+### Left as it is
+
+- The wheel and a double click as the click that pays were measured by the closing look on
+  `14b388676` and not again after this change: a notch's release is now used up with its
+  press; a double click's second press was and is the engine's.
+- Two buttons at once: a second button pressed while the button that paid is down clears
+  the mark; the first button's release then goes on to the engine.
+- The whole click's rows drive a generated motion that carries the button's state and moves
+  the real pointer; the pointer's own motion events, which carry no button, go on to the
+  engine.
+

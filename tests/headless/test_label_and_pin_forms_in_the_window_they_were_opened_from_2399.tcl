@@ -37,6 +37,11 @@
 ##    puts down the name the field says.
 ## E  Escape typed in the form's field leaves a move that rides in another window in hand.
 ## M  the label form's debt and a PIN's preview in hand in its window: the pin stays in hand.
+## K  a KEY typed in the sheet while a form owes there (its tab in front again, the pointer at
+##    rest): the Insert key and a symbol of the designer's own; Escape; the form's own key; a
+##    key that is only a modifier.
+## G  the press that pays is used up whole: the right button as that press; button 1 with the
+##    pointer moved while it is down.
 ## T  tabs in one window: opened in a tab and used in that tab, as before; tabs and a window.
 ## V  the Add Pin form asked in a symbol sheet while the other window shows a schematic.
 ## L  with the session log on: the lines of a placement are the same whether the pointer
@@ -88,6 +93,8 @@ set head "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {}\nV {}\nS {}\nF
 set FX [file join $S fx]
 # (a library of one cell, for the row where a Create Instance form is up beside the label form)
 wfile [file join $FX tlib dev symbol dev.sym] "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {type=subcircuit\nformat=\"@name @pinlist @symname\"\ntemplate=\"name=X1\"}\nV {}\nS {}\nF {}\nE {}\nL 4 -20 0 20 0 {}\nB 5 -22.5 -2.5 -17.5 2.5 {name=P dir=inout}"
+wfile [file join $FX tlib dev3 symbol dev3.sym] "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {type=subcircuit\nformat=\"@name @pinlist @symname\"\ntemplate=\"name=Z1\"}\nV {}\nS {}\nF {}\nE {}\nL 4 -20 0 20 0 {}\nB 5 -22.5 -2.5 -17.5 2.5 {name=P dir=inout}"
+set SYM3 [file join $FX tlib dev3 symbol dev3.sym]
 wfile [file join $FX library.defs] "DEFINE tlib [file join $FX tlib]"
 set ::XSCHEM_LIBRARY_DEFS [file join $FX library.defs]
 proc t_sheets {} {
@@ -305,6 +312,55 @@ proc menu_key {label {to {}}} {
     }
   }
   return $was
+}
+
+## THE STATE of the rows K: the form owes in its tab (its first name still in hand there, the
+## name changed meanwhile), that tab is in front again by a typed switch, the pointer at rest
+## on the wire. 0 where the tabs are off.
+proc t_debt_at_rest {} {
+  t_reset 0
+  go $::WA
+  xschem new_schematic create {} $::FC ; update
+  set ::WC [cur]
+  if {$::WC eq $::WA || ![is_tab $::WC]} { return 0 }
+  xschem zoom_full ; update
+  go $::WA ; update
+  into .drw
+  key_form
+  to_form direct
+  typed "n1 n2"
+  go $::WC ; update
+  xschem select_all ; xschem move_objects start 100 -70
+  typed "zz n2"
+  xschem abort_operation ; xschem unselect_all ; xschem set_modify 0
+  onto $::WC .drw 150 -100
+  xschem new_schematic switch $::WA ; update ; after 200 ; update
+  return 1
+}
+## a key typed in the drawing area under the pointer (its release only where the area is still there)
+proc t_key {k} {
+  set cv [under] ; focus -force $cv ; update
+  event generate $cv <KeyPress-$k> -x 300 -y 200 ; update
+  catch {event generate $cv <KeyRelease-$k> -x 300 -y 200} ; update ; after 100 ; update
+}
+## a button pressed, released, and the pointer moved with button 1 down, in the drawing area
+## under the pointer (the motion carries the button's state and moves the real pointer)
+proc t_press {b} {
+  set cv [under] ; set x [expr {[winfo pointerx .] - [winfo rootx $cv]}] ; set y [expr {[winfo pointery .] - [winfo rooty $cv]}]
+  incr ::t_clock 2000
+  event generate $cv <ButtonPress-$b> -x $x -y $y -time $::t_clock ; update ; after 60 ; update
+}
+proc t_release {b} {
+  set cv [under] ; set x [expr {[winfo pointerx .] - [winfo rootx $cv]}] ; set y [expr {[winfo pointery .] - [winfo rooty $cv]}]
+  event generate $cv <ButtonRelease-$b> -x $x -y $y -state [expr {128 << $b}] -time [expr {$::t_clock + 300}] ; update ; after 100 ; update
+}
+proc t_drag {dx dy} {
+  set cv [under]
+  for {set i 1} {$i <= 6} {incr i} {
+    set X [expr {[winfo pointerx .] + $dx / 6}] ; set Y [expr {[winfo pointery .] + $dy / 6}]
+    event generate $cv <Motion> -x [expr {$X - [winfo rootx $cv]}] -y [expr {$Y - [winfo rooty $cv]}] -state 256 -warp 1 ; update
+  }
+  after 60 ; update
 }
 
 foreach {T K FORM NS DEV AGAIN MENU WHAT} {
@@ -853,6 +909,57 @@ foreach {T K FORM NS DEV AGAIN MENU WHAT} {
   back_into $WA
   check "E1$T-2399 $WHAT, ESCAPE TYPED IN THE FORM'S FIELD while a move of the designer's own rides in the window in front: the form closes and the move is still in hand there; the form's name is given up when the pointer is back in the window of the key (the form, current, the move in hand; in hand in the window of the key after the pointer's return)" \
     [list $e1 [hand $WA]] [list [list 0 $WB 1] 0]
+
+  # ── K: a key typed in the sheet while the form owes there ──
+  if {![t_debt_at_rest]} {
+    puts "skip: K1$T-2399 to K4$T-2399 G1$T-2399 G2$T-2399 a key typed in the sheet, and the press that pays used up whole, while the form owes there (the tabs are off here)"
+  } else {
+    rename ::load_file_dialog ::t_load_file_dialog_2399
+    proc ::load_file_dialog {args} { return $::SYM3 }
+    set k0 [list [dict size $::formplace::owed] [hand $WA] [labs $WA]]
+    t_key Insert
+    set k1 [list [names $WA] [labs $WA] [says] [dict size $::formplace::owed]]
+    click_here
+    rename ::load_file_dialog {} ; rename ::t_load_file_dialog_2399 ::load_file_dialog
+    check "K1$T-2399 $WHAT, THE INSERT KEY TYPED IN THE SHEET WHILE THE FORM OWES THERE (the pointer at rest; a symbol of the designer's own chosen): the key pays: the form's name of before is given up, nothing of the form's is armed and its line says that the placing is paused; the key goes on, the designer's symbol is alone in hand, and the next click puts IT down; the list is whole (before: a debt, in hand, the names on the sheet; after the key: devices, the names on the sheet, the line, debts; after a click: devices, the names on the sheet, the list, a name in hand)" \
+      [list $k0 $k1 [list [names $WA] [labs $WA] [field] [hand $WA]]] [list [list 1 1 n1] [list {RA Z1} {} $PAUSED 0] [list {RA Z1} {} {zz n2} 0]]
+
+    t_debt_at_rest
+    t_key Escape
+    check "K2$T-2399 $WHAT, ESCAPE TYPED IN THE SHEET WHILE THE FORM OWES THERE: the form closes, nothing is in hand, and nothing is owed any more (the form, in hand, the names on the sheet, debts)" \
+      [list [winfo exists $FORM] [hand $WA] [labs $WA] [dict size $::formplace::owed]] {0 0 {} 0}
+
+    t_debt_at_rest
+    key_form
+    set k1 [list [says] [hand $WA] [labs $WA] [field] [dict size $::formplace::owed]]
+    click_here
+    check "K3$T-2399 $WHAT, THE FORM'S OWN KEY TYPED IN THE SHEET WHILE THE FORM OWES THERE: the key pays and goes on: the form arms the name its field says now, nothing is owed any more, and one click on the wire puts that name down (after the key: the line, in hand, the names on the sheet, the list, debts; after a click: the names on the sheet, the list)" \
+      [list $k1 [list [labs $WA] [field]]] [list [list [line zz $Q] 1 zz {zz n2} 0] [list {zz n2} n2]]
+
+    t_debt_at_rest
+    t_key Shift_L
+    check "K4$T-2399 $WHAT, A KEY THAT IS ONLY A MODIFIER (Shift) pays nothing: the debt stands, the form's name of before is still in hand and the sentence stands (debts, in hand, the names on the sheet, the line)" \
+      [list [dict size $::formplace::owed] [hand $WA] [labs $WA] [says]] [list 1 1 n1 $OTHER]
+    catch {destroy $FORM} ; update
+
+    # ── G: the press that pays is used up whole ──
+    t_debt_at_rest
+    after 600 {catch {destroy .ctxmenu}}
+    t_press 3 ; set g0 [winfo exists .ctxmenu] ; t_release 3 ; update ; after 700 ; update
+    set g1 [list [hand $WA] [labs $WA] [says] [field] $g0]
+    click_here
+    check "G1$T-2399 $WHAT, THE RIGHT BUTTON AS THE PRESS THAT PAYS (the form owes in its tab, that tab in front again, the pointer at rest): the click is used up whole: no menu comes and its release puts nothing down; the name the field says now is in hand, and the next click puts it down (after the right click: in hand, the names on the sheet, the line, the list, a menu; after a click: the names on the sheet, the list)" \
+      [list $g1 [list [labs $WA] [field]]] [list [list 1 zz [line zz $Q] {zz n2} 0] [list {zz n2} n2]]
+    catch {destroy $FORM} ; update
+
+    t_debt_at_rest
+    t_press 1 ; t_drag 80 60 ; t_release 1
+    set g1 [list [hand $WA] [labs $WA] [says] [field]]
+    onto $WA .drw 150 -100 ; click_here
+    check "G2$T-2399 $WHAT, BUTTON 1 AS THE PRESS THAT PAYS, THE POINTER MOVED WHILE IT IS DOWN: the click is used up whole: nothing is left in the sheet, nothing is dragged and no rectangle begins; the name the field says now is in hand after the release, and the next click puts it down (after the release: in hand, the names on the sheet, the line, the list; after a click: the names on the sheet, the list)" \
+      [list $g1 [list [labs $WA] [field]]] [list [list 1 zz [line zz $Q] {zz n2}] [list {zz n2} n2]]
+    catch {destroy $FORM} ; update
+  }
 
   # ── L: the session log ──
   t_reset
