@@ -20230,10 +20230,39 @@ proc text_line_legacy {txtlabel clear {preserve_disabled disabled} } {
 ## wait raises. A box that is not waited for (`nowait`) is marked only until it is in view.
 ## A window that is busy already (a notice inside a netlist, inside a key's command) is not
 ## left as it is: it gets no second mark, and its count is what it was.
-proc alert_wait {what w} {
+## WHILE A NOTICE STANDS (::notice_stands counts the waits of alert_wait and a load's notice
+## from before its `update`, load_schematic() of save.c; ::notice_text is its first line):
+## no new tab or window is made (notice_refuses_new, asked by new_schematic() of xinit.c: made,
+## it came in front free and the caller's next lines were done in whatever window was current
+## then), and a key, a press or a click on a tab that finds its window busy brings the box up
+## and says in that window's status line what to do (notice_answer_first; callback.c).
+proc notice_stand {d {txt {}}} {
+  if {![info exists ::notice_stands]} { set ::notice_stands 0 }
+  set ::notice_stands [expr {max(0, $::notice_stands + $d)}]
+  if {$d > 0} { set ::notice_text [string map [list \{ ( \} ) \\ /] [lindex [split [string trim $txt] \n] 0]] }
+}
+proc notice_answer_first {win} {
+  if {![info exists ::notice_stands] || $::notice_stands <= 0} { return 0 }
+  catch {raise .alert}
+  if {$win eq {.drw} || ![winfo exists $win]} { catch {set win [xschem get drw_front_win]} } ;# a tab: the one in view says it
+  catch {xschem statusmsg -hold -refusal other -win $win "Answer the notice first: $::notice_text"}
+  return 1
+}
+proc notice_refuses_new {} {
+  if {![notice_answer_first [xschem get current_win_path]]} { return 0 }
+  catch {ciw_echo "New tab or window: nothing was opened. A notice is waiting for its answer ($::notice_text). Answer the notice first, then ask again." error}
+  return 1
+}
+proc notice_load_gone {f} {
+  set s "Open: nothing was loaded from $f. Its window was closed, or could not be made the current one again, while its notice stood. No other window's drawing was changed."
+  catch {puts stderr $s} ; catch {ciw_echo $s error}
+}
+proc alert_wait {what w {txt {}}} {
   set mark_ 0
   catch { if {[xschem get semaphore] == 0} { set mark_ [xschem wait_mark] } }
+  notice_stand 1 $txt
   set rc_ [catch {tkwait $what $w} res_]
+  notice_stand -1
   catch {xschem wait_unmark $mark_}
   if {$rc_} { error $res_ }
 }
@@ -20288,7 +20317,7 @@ proc alert_ {txtlabel {position +200+300} {nowait {0}} {yesno 0}} {
   catch {box_text_scrolls .alert .alert.l1} ;# issue 2269: a text taller than the screen scrolls
   catch {place_inside_screen .alert} ;# issue 1955: a form by the pointer near an edge
   catch {dialog_minsize_floor .alert} ;# issue 2203: dragged short, the box stops with its buttons whole
-  alert_wait visibility .alert
+  alert_wait visibility .alert $txtlabel
   # grab set .alert
   focus .alert.b1
   bind .alert <Return> { destroy .alert }
@@ -20309,7 +20338,7 @@ proc alert_ {txtlabel {position +200+300} {nowait {0}} {yesno 0}} {
 
     }
   }
-  if {!$nowait} {alert_wait window .alert}
+  if {!$nowait} {alert_wait window .alert $txtlabel}
   if {$yesno} {
     set r_ 0 ; catch {set r_ [set $ans_]}
     if {!$nowait} { unset -nocomplain $ans_ }
@@ -24222,6 +24251,7 @@ proc tab_by_hand {args} {
   ## that came in front, as a click on that tab's button writes it
   if {[lindex $args end] eq {previous} && $after ne {}} { set args [lreplace $args end end $after] }
   if {$after ne $before && $after eq [lindex $args end]} { tab_line_log }
+  if {$after eq $before} { catch {notice_answer_first $before} } ;# issue 2400: a tab that did not come in front
   ## issues 2378, 2399: what a form owes in the tab that came in front is paid (the pointer
   ## may rest in the sheet, and then no <Enter> comes); after the key's own command is over
   after idle {catch formplace::back}

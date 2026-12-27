@@ -8,10 +8,8 @@ above `window_walk_begin()` (who raises the mark). Suite
 `tests/run_regression.tcl`). Papers: `doc/claude/issues/2400-…md`, one line of
 `doc/claude/issues/NUMBERING.md`, one lesson in `doc/claude/TEST_LESSONS.md`.
 
-No tip-of-the-day question: a designer sees nothing new in the ordinary course. The box is the
-same box, and what follows it now happens where it was asked. The one sentence a designer can
-newly meet (the close button of the window whose notice stands is refused) is the sentence of
-issue 1924, word for word.
+The first commit carried no tip-of-the-day question (nothing new in the ordinary course); the
+second adds one (below).
 
 ## What was asked
 
@@ -78,6 +76,35 @@ not touched.
 | 10 | the engine's forms (Place text and the like) | a form | none | the text is made | left: marked by their callers since issue 2078 |
 | 11 | `launcher()`'s `update`; the three `update` of the start | no box | - | the selection is read; one window | left (issue file, Open 1) |
 
+## What the first commit did not hold, measured on it before the change (the second commit)
+
+Functions and procs changed or added by the second commit. `src/save.c`: `load_schematic()`.
+`src/xinit.c`: `new_schematic()`. `src/callback.c`: `callback()`. `src/xschem.tcl`:
+`notice_stand`, `notice_answer_first`, `notice_refuses_new`, `notice_load_gone` (new),
+`alert_wait`, `alert_` (its two calls of `alert_wait` pass the notice's text), `tab_by_hand`.
+`src/startup_quiz_bank.tcl`: the question `load-notice-keeps-its-window`.
+
+Each of these was red on the first commit's code before anything was changed (the suite's new
+rows run on it; `P1b` and `G1` after a repair of the rows, on that code built again):
+
+| what a hand or a script does while the notice stands | the first commit | now | row |
+|---|---|---|---|
+| the tab row's ` + `, then the pointer onto the other window's sheet, OK | a new tab comes in front free; after OK the other window is cleared, its unsaved mark off; the next wire and save write one wire over its file | no tab is made, one sentence names the notice; every window whole | `P1`, `P1b` |
+| tabs alone: the ` + `, a click on the first tab, OK | the first tab's sheet is cleared | no tab is made; the first tab does not come in front | `P2` |
+| a script's `create_window` | the window just made is cleared | no window is made | `P3` |
+| a window that is current by any door when the notice closes (the refusal taken out for the row) | that window is cleared | the load goes back to its own window | `L1` |
+| a script closes the load's window (`xschem new_schematic destroy_all 1`) | the main window is cleared | the load does nothing more and says so | `G1` |
+| a press or a key on a sheet; the other window over the box | nothing is said; the box stays under the window | the box comes up; that window's status line reads `Answer the notice first: ...` | `K1` |
+| a notice from a timer while a move rides the pointer; a press | nothing is said | the move stays in hand; the line says why | `K2` |
+| tabs alone: one click on the first tab | refused, nothing said (on the code before the first commit: the tab came in front and was cleared) | refused, and the line says why | `P4` |
+
+The line is written at the END of the event's handling: written at its start, the press's own
+readout (a move in hand writes one) stood in its place. The whole sentence of a refused new tab
+goes to the Command window, the short line to the status line of the tab or window in view.
+
+A tip-of-the-day question now, because a designer meets something new: the line `Answer the
+notice first: ...` and a ` + ` that makes no tab while a notice stands.
+
 ## Every choice built that the request does not spell out
 
 * The busy mark, of the three cures named (the issue file says why not a grab and why not a
@@ -143,3 +170,12 @@ window).
   .alert` becomes `alert_wait window .alert`.
 - `src/xinit.c`: three comment lines above `window_walk_begin()`.
 - `tests/run_regression.tcl`: the suite's line after issue 2380's line, in both lists.
+- The second commit. `src/save.c`, `load_schematic()`, the same block: `Xschem_ctx *own = xctx;`
+  first; `tcl_call("notice_stand", "1", msg, NULL);` before the `update`; `tcleval("notice_stand
+  -1");` after the call of `alert_`; after `window_walk_end();` the switch back and the block
+  that returns 0 where the load's window is not the current one. `src/xinit.c`,
+  `new_schematic()`: one test before the chain of `what`. `src/callback.c`, `callback()`: one
+  call before `window_mark_lower(marked);` at the end. `src/xschem.tcl`: four procs directly
+  above `proc alert_wait`, two lines in `alert_wait`, the text passed at its two calls in
+  `alert_`, one line at the end of `tab_by_hand`. `src/startup_quiz_bank.tcl`: one entry after
+  issue 2380's.

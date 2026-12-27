@@ -4256,6 +4256,10 @@ int new_schematic(const char *what, const char *win_path, const char *fname, int
   int tabbed_interface;
   tabbed_interface = tclgetboolvar("tabbed_interface");
   dbg(1, "new_schematic(): current_win_path=%s, what=%s, win_path=%s\n", xctx->current_win_path, what, win_path);
+  /* issue 2400: WHILE A NOTICE HOLDS A WINDOW NO NEW TAB OR WINDOW IS MADE, whoever asks
+   * (notice_refuses_new, xschem.tcl, says why and the one sentence) */
+  if((!strcmp(what, "create") || !strcmp(what, "create_window")) && has_x &&
+     tcleval("notice_refuses_new")[0] == '1') return window_count;
   if(!strcmp(what, "ntabs")) {
     return window_count;
   } else if(!strcmp(what, "create")) {

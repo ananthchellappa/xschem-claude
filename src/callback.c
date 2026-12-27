@@ -13866,6 +13866,10 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
     draw_hover(0);
   }
 
+  /* issue 2400: a key or a press that found its window busy WHILE A NOTICE STANDS brings the box up and
+   * says what to do, after the event's own readout (notice_answer_first, xschem.tcl); no motion does */
+  if(has_x && xctx->semaphore >= 2 && (event == KeyPress || event == ButtonPress || event == ButtonRelease))
+    tclvareval("notice_answer_first ", win_path, NULL);
   window_mark_lower(marked); /* issue 2078: on the window that was marked, not the one in front */
   if(redraw_only) {
     window_mark_lower(marked); /* decrement articially incremented semaphore (see above) */

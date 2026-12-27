@@ -10348,6 +10348,26 @@ startup_quiz::add replay-line-stays-in-its-window {
          && [P_has src/scheduler.c {replay_window_taken(was, depth > 0 && depth < REPLAY_FRAMES ? replay_frame_level[depth] : 0);}]
          && [P_has src/xinit.c {replay_window_closing(); /* issue 2380: the sheet of a tab that goes}]}
 }
+# Issue 2400, under {Separate windows}: a notice holds the window it is for until it is
+# answered; a key or a press on a sheet meanwhile says so and brings the box up.
+startup_quiz::add load-notice-keeps-its-window {
+  type tf  kind myth  topic {Separate windows}
+  q   {You ask for a new window for a file that is not there, and the box "Unable to open
+       file" comes up. On the way to its OK your pointer crosses another window's sheet,
+       so that other sheet is the one that is cleared when you press OK.}
+  ok  false
+  why {The window the notice is for stays the current one until you answer it: a pointer
+       over another sheet only visits, no new tab or window is made meanwhile, and that
+       window's close button is refused. A key or a click on any sheet brings the box up,
+       and the status line there reads "Answer the notice first: ..." (issue 2400).}
+  proof {[P_proc ::alert_wait] && [P_proc ::notice_answer_first] && [P_proc ::notice_refuses_new]
+         && [P_body ::alert_wait {notice_stand 1 $txt}]
+         && [P_body ::notice_answer_first {Answer the notice first: $::notice_text}]
+         && [P_has src/save.c {mark = xctx->semaphore ? 0 : window_wait_mark();}]
+         && [P_has src/save.c {if(xctx != own && window_ctx_alive(own)) new_schematic("switch", own->current_win_path, "", 1);}]
+         && [P_has src/xinit.c {tcleval("notice_refuses_new")[0] == '1') return window_count;}]
+         && [P_has src/callback.c {tclvareval("notice_answer_first ", win_path, NULL);}]}
+}
 # issue 2327: the setting of a ticked or radio entry of a menu bar is a line of the log; a
 # pick in a menu of Tk's own file chooser is none.
 startup_quiz::add log-menu-tick-holds-value {

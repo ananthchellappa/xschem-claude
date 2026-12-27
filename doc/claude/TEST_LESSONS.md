@@ -1289,6 +1289,10 @@ it stops being true. Where it differs from `CLAUDE.md`, `CLAUDE.md` wins.
   `XSCHEM_SUITE_WATCHDOG_MS`: the deadman names the last line printed. A point of its own
   for every click cures it as a later `-time` does (`into` in
   `test_load_notice_keeps_its_window_2400`).
+- **A row that is relative to what it finds takes its "before" from before the fault's own
+  step.** Row `P1b` of that suite (the next wire and save write what they should) read the
+  window's wires AFTER the step that could wipe it, and was green on the wiped window: one
+  wire more than nothing. It reads the count taken before the notice now.
 - **A Tk sequence matches a key that carries MORE modifiers than it names.** `<Alt-Key-D>`
   takes Ctrl-Alt-Shift-D, and `<Control-Shift-Key-D>` takes it too. A new chord with three
   modifiers is checked against every two-modifier line on the same letter, on the canvas

@@ -1,6 +1,6 @@
 # 2400 — A load that shows its notice goes on in the window it began in, not in the one the pointer went over while the notice stood
 
-**STAMP:** `v1 claim=fixed tree=5c4b0a0c4 stamped=2026-12-26 fix=taken open=4`
+**STAMP:** `v1 claim=fixed tree=5c4b0a0c4 stamped=2026-12-26 fix=taken open=6`
 
 The box `Unable to open file` has no grab, and the load reads the events that wait just
 before it shows the box. With two schematic windows, the pointer over the other window's
@@ -8,8 +8,10 @@ sheet on its way to OK (or a key or a click there) made that window the current 
 when the box closed the load went on THERE: it cleared that window's drawing and took its
 unsaved mark off, with no word. Now the window a load's notice is for is busy from before
 the load reads events until the notice has closed, and every box of `alert_` (a notice, a
-Yes/No question) marks the window it is waited for in: a busy window is not left, so what
-follows the box is done in the window that asked. Suite:
+Yes/No question) marks the window it is waited for in. While a notice stands no new tab
+or window is made, the load goes on in its own window only (or does nothing more where
+that window is gone), and a key or a press on a sheet brings the box up and says in that
+window's status line `Answer the notice first: <the notice's first line>`. Suite:
 `tests/headless/test_load_notice_keeps_its_window_2400.tcl` (registered, both lists).
 
 ## What a designer did and saw
@@ -49,8 +51,16 @@ with the user's key file:
   after OK the load went on in the window that came in front. In the suite's row `W5` on
   the code before that is the main window, and its drawing was cleared.
 
-A typed `xschem load <no such file>` shows no box (measured; see issue
-2030), and tabs alone are not touched: a tab is not changed by the pointer.
+A typed `xschem load <no such file>` shows no box (measured; see issue 2030).
+
+With tabs alone the pointer changes nothing, but ONE click does: a new tab for a file that
+is not there, the box up, a click on the first tab's button, OK: the first tab came in
+front and ITS sheet was cleared (measured by hand on the code before; row `P4`).
+
+And where the first cure stood (the busy mark alone), one click more reached the same
+loss: the tab row's ` + ` while the notice stood made a new tab, which came in front free;
+from there the pointer or a click on a tab made any window current, and after OK the load
+cleared that one (rows `P1`, `P2`, `P3`).
 
 The same held for every other box of `alert_` that is waited for: what its caller did after
 the answer was done in the window the pointer had gone to (rows `A1`, `A2`).
@@ -60,12 +70,38 @@ the answer was done in the window the pointer had gone to (rows `A1`, `A2`).
 * **A load's notice.** `load_schematic()` (`src/save.c`) marks the current window busy
   (`window_wait_mark()`, `src/xinit.c`) before its `update` and takes the mark off after the
   box has closed (`window_wait_unmark()`, which works on the window the mark was put on,
-  whatever is current then). A busy window is not left: a crossing into another drawing
+  whatever is current then). What a busy window holds: a crossing into another drawing
   area is a visit that only redraws (`handle_window_switching()`, `src/callback.c`), and a
-  switch is refused (`switch_window()`, `switch_tab()`, `src/xinit.c`). So the lines after
-  the notice, which clear the drawing and take the unsaved mark off, work on the window the
-  load is for. Every road of a load comes through here: File > Open, a new window or tab,
-  a descent, the way back up, a reload, the netlisters' sub-sheets.
+  switch, a click on a tab's button included, is refused (`switch_window()`,
+  `switch_tab()`, `src/xinit.c`). What it does NOT hold by itself: a NEW tab or window
+  comes in front free, and a close takes the window away. The next three points are for
+  those. Every road of a load comes through here: File > Open, a new window or tab, a
+  descent, the way back up, a reload, the netlisters' sub-sheets.
+* **No new tab or window while a notice stands.** `::notice_stands` counts the notices that
+  hold a window: every wait of `alert_wait`, and a load's notice from before its `update`
+  (`notice_stand`, `src/xschem.tcl`). While it is up, `new_schematic()` (`src/xinit.c`)
+  makes nothing for `create` and `create_window`, whoever asks (the tab row's ` + `, a
+  typed line, a script, the command port): `notice_refuses_new` says `New tab or window:
+  nothing was opened. A notice is waiting for its answer (<its first line>). Answer the
+  notice first, then ask again.` in the Command window and the short line in the status
+  line. Only while a notice stands: the other busy states do what they did.
+* **The load goes on in its own window only.** `load_schematic()` notes its window before
+  its `update`. Where another one is current when the notice has closed, its own is made
+  current again the way a walk's is (`new_schematic("switch", ...)`, as `window_release()`
+  of `src/scheduler.c`). Where its own window is gone, or cannot be made current again,
+  the load does nothing more in any window: no drawing is cleared, no unsaved mark is
+  taken off, and `notice_load_gone` says `Open: nothing was loaded from <file>. Its window
+  was closed, or could not be made the current one again, while its notice stood. No other
+  window's drawing was changed.` (the Command window and stderr).
+* **A key or a press while a notice stands says what to do.** A key, a press or a release
+  that finds its window busy while a notice stands (`callback()`, `src/callback.c`, at the
+  end of the event's handling), and a click on a tab's button that does not bring its tab
+  in front (`tab_by_hand`), call `notice_answer_first`: the box is raised over whatever
+  covers it, and the status line of the window the key or the press was made in reads
+  `Answer the notice first: <the notice's first line>` (for a tab of the main window: the
+  tab in view says it). The line is a refusal's whose cause ends (issue 2375's kind): it
+  comes down when no window is busy any more. A motion says nothing. A move that rides the
+  pointer stays in hand.
 * **Every box of `alert_`.** `alert_wait` (`src/xschem.tcl`) is the one place `alert_` waits
   (for the box to be in view, and for its answer): it puts the mark on the current window
   (`xschem wait_mark`), waits, and takes the mark off (`xschem wait_unmark`), also where
@@ -97,9 +133,19 @@ Why the busy mark, and not the two other cures that were weighed:
 
 ## Limits
 
-* **While a notice stands, a key or a click in the other schematic window acts on the
-  window the notice is for**, as with every busy window of issues 1963 and 2078 (the busy
-  window's own guards decide what a key may do there). Close the notice first.
+* **While a notice stands, a key or a press on any sheet is not carried out** (the few
+  keys a busy window still carries out, the view keys, are: they act on the window the
+  notice is for). Each brings the box up and writes the one line; the line is written for
+  the carried-out keys too, because the place that writes it does not know which were
+  dropped.
+* **A notice asked in a window that is busy ALREADY** (inside a netlist, inside a key's
+  command, under a form of that window) gets no mark of its own: it holds its window only
+  as long as that other mark lasts. A form of that window closed while a timer's notice
+  still stands frees the window under the notice. Read, not driven.
+* **Where there is no Command window** the whole sentence of a refused new tab is said
+  nowhere; the short line in the status line is.
+* **The box is raised, not moved.** Where it came up on another monitor it stays there;
+  the line in the status line says what to look for.
 * **A box with a grab was not changed and not measured here**: `ask_save` (`grab set
   .dialog`) and Tk's own message box (`ask_drop_unsaved()`, the netlister's questions)
   take a grab, and Tk gives no pointer or key event to a window outside a grab's tree.
@@ -107,8 +153,9 @@ Why the busy mark, and not the two other cures that were weighed:
 * **The engine's forms** (Place text, the property forms) are marked by their callers
   since issue 2078; nothing of them is changed here.
 * **Quit while a load's notice stands is refused** until the notice is answered, as under
-  a netlist's notice (issue 1924). A script's forced end of the process is not. This is
-  read (`quit_xschem` asks the same mark); no row of this suite asks Quit.
+  a netlist's notice (issue 1924). A script's forced end of the process is not. Measured
+  by hand (File > Quit and `xschem exit`, each with its sentence); no row of this suite
+  asks Quit.
 
 ## Open
 
@@ -121,11 +168,20 @@ Why the busy mark, and not the two other cures that were weighed:
    `graph_edit_wave`, `text_line_slick`, the two context menus) were not read caller by
    caller: where the caller is the engine, issue 2078's mark is around them (seen for
    Place text); the rest is not known.
-3. No row moves the pointer with a box that has a grab (the second Limit): a control
-   with a real pointer is missing.
+3. No row moves the pointer with a box that has a grab (the second Limit). By hand, with
+   `ask_save` up, the pointer across another window's sheet and a click there leave the
+   current window as it was.
 4. A window closed by its close button while a notice of `alert_` OTHER than a load's
-   stands in it (and outside the walks of issue 1924): what the notice's caller then does
-   was not looked at.
+   stands in it (and outside the walks of issue 1924): the close goes through, and what
+   the notice's caller does next is done in the window that came in front (by hand, a
+   script's caller: its wire landed in the main window). No caller that clears a drawing
+   was found; the callers of `src/xschem.tcl` were not all read.
+5. Another sheet loaded INTO the notice's own window while the notice stands (that
+   window's own Open button, a script): after OK the window keeps the other sheet's name
+   and shows an empty drawing with no unsaved mark. As on the code before; the load does
+   not ask whether its window's sheet was changed under its notice.
+6. A second `alert_` while one box stands fails on the box's name; where the engine asked
+   it (a second load of a file that is not there) nothing is said. As on the code before.
 
 ## Tests
 
@@ -149,7 +205,16 @@ the box works from a timer inside the box's own wait.
 | `C1` | a sheet that CAN be opened, the pointer on the other window's sheet meanwhile | green (a control) |
 | `C3` | tabs alone: the pointer onto the sheet while the notice stands | green (a control) |
 | `W5` | the close button of the window a load's notice is for, pressed while the notice stands: the window is not closed from under its load, the other windows are as they were | red |
-| `C4` | no window is left busy after all of it | green (a control) |
+| `P1` | the tab row's ` + ` pressed while a load's notice stands, the pointer onto the other window's sheet, OK: no tab is made, the sentence is said, every window whole, none busy, none inside a walk | red on the first cure |
+| `P1b` | the designer's next wire and save there write what they should; with no notice the ` + ` makes its tab | red on the first cure |
+| `P2` | tabs alone: the ` + `, then a click on the first tab, while the notice of a new tab stands | red on the first cure |
+| `P3` | a script's `create_window` while a load's notice stands: no window is made | red on the first cure |
+| `P4` | tabs alone: ONE click on the first tab while the notice stands: it does not come in front, the status line says why, its sheet is whole | the line: red on the first cure |
+| `L1` | another window is current when a load's notice closes (the refusal of a new tab taken out for the row): the load goes on in its own window | red on the first cure |
+| `K1` | the other window lies over the notice's box; a press and a key on its sheet: the box comes up, the line is there, motions add nothing, the line comes down with the notice | red on the first cure |
+| `K2` | a notice from a timer while a move rides the pointer; a press there: the move stays in hand, the line says why | red on the first cure |
+| `C4` | no window is left busy or inside a walk after all of it | green (a control) |
+| `G1` | the load's own window is gone when its notice closes (a script closed it): nothing more is done, one sentence, the window that is left is whole | red on the first cure (the main window cleared) |
 
 Mutants, each alone: the mark of `alert_wait` taken out reddens `A1` and `A2`; the mark of
 `load_schematic()` taken out reddens `W4`; the unmark of either taken out reddens `U1`,
@@ -160,3 +225,13 @@ as on the code before.
 The load's own mark on a window that is busy already is read by the rows of
 `tests/headless/test_netlist_holds_window_1924.tcl` (the window's count under a netlist's
 notice): they were red while both marks were put on a busy window.
+
+Mutants of the second commit, each alone: the switch back to the load's own window taken
+out reddens `L1`; the block that does nothing more where that window is gone, `G1`; the
+mark taken off the CURRENT window in place of the load's, `L1` (its window is left busy);
+the walk's mark never taken off, `W1` (it reads the walks when the notice has closed) and
+rows after it; the load's count of standing notices never taken down ends the suite with
+no result (the next window it asks for is refused; `U1` and `C4` read the count); the refusal
+of a new tab or window, `P1`, `P2`, `P3`; the call at the end of an event's handling,
+`K1`, `K2`; the count of `alert_wait`, `K2` and the `P` rows; the raise of the box, `K1`;
+the tab in view for the line, `P2`; the call at a tab's click, `P4`.

@@ -28,8 +28,21 @@
 ##    window that is busy already is not marked a second time.
 ## W5 the close button of the window a load's notice is for, pressed while the notice
 ##    stands: the window is not closed from under its load.
+## P1 the tab row's ` + ` pressed while a load's notice stands, then the pointer onto the other
+##    sheet, then OK: no tab is made, one sentence names the notice, every window is whole;
+##    P1b the next wire and save there, and the ` + ` with no notice; P2 the same with tabs
+##    alone and a click on the first tab; P4 that click alone: the tab does not come in
+##    front and the status line says why; P3 a script's `create_window` under the notice.
+## L1 the load goes on in its own window when another one is current at the notice's end
+##    (the refusal of a new tab taken out for the row).
+## K1 a press and a key in a window that lies over the notice's box: the box comes up and
+##    the status line says to answer the notice; motions add nothing. K2 a notice from a
+##    timer while a move rides the pointer: the move stays in hand, the line says why.
 ## C1 a sheet that CAN be opened, the pointer on the other sheet meanwhile; C3 tabs alone,
-##    the pointer onto the sheet while the notice stands; C4 no window is left busy (controls).
+##    the pointer onto the sheet while the notice stands; C4 no window is left busy or
+##    inside a walk (controls).
+## G1 the load's own window is gone when its notice closes: nothing more is done, one
+##    sentence says so, the window that is left is whole.
 source [file join [file dirname [info script]] scratch.tcl]
 
 set fail 0; set npass 0
@@ -65,6 +78,8 @@ set head "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {}\nV {}\nS {}\nF
 set FX [file join $S fx] ; file mkdir $FX ; file mkdir [file join $S logs]
 foreach n {A B C} { set F$n [file join $FX sheet$n.sch] ; wfile [set F$n] "$head\nN 100 -100 200 -100 {lab=keep}" }
 proc nof {k} { return [file join $::FX no_such_$k.sch] }
+# how many notices stand (none before this issue's count was there)
+proc standing {} { return [expr {[info exists ::notice_stands] ? $::notice_stands : 0}] }
 
 proc cur {} { return [xschem get current_win_path] }
 proc go {w} { if {[cur] ne $w} { xschem new_schematic switch $w } }
@@ -112,12 +127,12 @@ xschem wire 0 -200 100 -200 ; xschem wire 0 -210 100 -210
 box_ok
 set b [ctxs] ; catch { xschem new_schematic create {} [nof u1] } ; catch {update}
 set WT [newest $b]
-check "U1-2400 ONE WINDOW, NO POINTER: a new tab for a sheet that cannot be opened is empty and named after it, and the first sheet is as it was (the first sheet's wires, mark and name; the new tab's; no window is left busy)" \
-  [list [held $WA] [held $WT] [counts]] [list {3 1 sheetA.sch} {0 0 no_such_u1.sch} {0 0}]
+check "U1-2400 ONE WINDOW, NO POINTER: a new tab for a sheet that cannot be opened is empty and named after it, and the first sheet is as it was (the first sheet's wires, mark and name; the new tab's; no window is left busy; no notice is left standing)" \
+  [list [held $WA] [held $WT] [counts] [standing]] [list {3 1 sheetA.sch} {0 0 no_such_u1.sch} {0 0} 0]
 closew $WT ; go $WA
 
 if {!$GUI} {
-  puts "skip: W1-2400 W1b-2400 W2-2400 W4-2400 A1-2400 A2-2400 A3-2400 A4-2400 C1-2400 C3-2400 W5-2400 C4-2400 two schematic windows, a real pointer and a box that is waited for: there is no display"
+  puts "skip: W1-2400 W1b-2400 W2-2400 W4-2400 A1-2400 A2-2400 A3-2400 A4-2400 C1-2400 C3-2400 W5-2400 P1-2400 P1b-2400 P2-2400 P4-2400 P3-2400 L1-2400 K1-2400 K2-2400 C4-2400 G1-2400 two schematic windows, a real pointer and a box that is waited for: there is no display"
   t_finish
 }
 
@@ -176,6 +191,8 @@ proc hand_box {cv {btn .alert.b1} {n 0}} {
 }
 proc hand {args} { array unset ::h ; array set ::h {cur0 {} sem {} cur1 {} under {} cur2 {}} ; after 200 [list hand_box {*}$args] }
 proc is {a b} { return [expr {$a ne {} && $a eq $b}] }
+# how many windows are inside a walk (a load's notice makes its window one while it stands)
+proc walks {} { set r ? ; catch {set r [xschem get walk_hold]} ; return $r }
 
 # W1: the first window B holds three wires that are not saved; from B a new window is made for
 # a sheet that cannot be opened; the pointer onto B's sheet and a click there while the notice stands
@@ -184,8 +201,8 @@ corner
 hand $WB
 set b [ctxs] ; catch { xschem new_schematic create_window {} [nof w1] } ; update
 set WN [newest $b]
-check "W1-2400 A NEW WINDOW FOR A SHEET THAT CANNOT BE OPENED, THE POINTER ONTO THE FIRST WINDOW'S SHEET AND A CLICK THERE WHILE THE NOTICE STANDS: the new window stays the current one, and the first window keeps every wire and its unsaved mark (the pointer was on the first window's sheet; the new window current with the pointer there; after the click; the window's count was up; the first window's wires, mark, name; the new window's)" \
-  [list [is $::h(under) $WB] [is $::h(cur1) $WN] [is $::h(cur2) $WN] [expr {$::h(sem) >= 1}] [held $WB] [held $WN]] [list 1 1 1 1 {4 1 sheetB.sch} {0 0 no_such_w1.sch}]
+check "W1-2400 A NEW WINDOW FOR A SHEET THAT CANNOT BE OPENED, THE POINTER ONTO THE FIRST WINDOW'S SHEET AND A CLICK THERE WHILE THE NOTICE STANDS: the new window stays the current one, and the first window keeps every wire and its unsaved mark (the pointer was on the first window's sheet; the new window current with the pointer there; after the click; the window's count was up; the first window's wires, mark, name; the new window's; no window is inside a walk when the notice has closed)" \
+  [list [is $::h(under) $WB] [is $::h(cur1) $WN] [is $::h(cur2) $WN] [expr {$::h(sem) >= 1}] [held $WB] [held $WN] [walks]] [list 1 1 1 1 {4 1 sheetB.sch} {0 0 no_such_w1.sch} 0]
 # the designer's next action in the first window: a click, one more wire, a save
 corner ; into $WB ; click_here $WB
 set c1 [cur]
@@ -297,6 +314,127 @@ check "W5-2400 THE CLOSE BUTTON OF THE WINDOW A LOAD'S NOTICE IS FOR, PRESSED WH
   [list $::h(there) [held $WN] [expr {[lrange [held $WB] 0 1] eq $preB}] [expr {[lrange [held $WA] 0 1] eq $preA}]] [list 1 {0 0 no_such_w5.sch} 1 1]
 closew $WN ; go $WA
 
-check "C4-2400 NO WINDOW IS LEFT BUSY AFTER ALL OF IT (every window's count)" [counts] [list 0 0]
+# ── while a notice stands: no new tab or window, and a key or a press says what to do ──
+proc said {words} { set t {} ; catch {set t [.ciw.l.t get 1.0 end]} ; return [expr {[string first $words $t] >= 0}] }
+proc line_of {w} { set top [winfo toplevel $w] ; set r {} ; catch {set r [[expr {$top eq {.} ? {} : $top}].statusbar.1 cget -text]} ; return [string trim $r] }
+# the hand at a notice: a script carried out from a timer inside the notice's wait, then OK
+proc hand_do {script {n 0}} {
+  if {[winfo exists .alert.b1] && [winfo viewable .alert.b1]} {
+    set ::h(rc) [catch {uplevel #0 $script} ::h(res)]
+    after 100 [list catch [list .alert.b1 invoke]]
+    return
+  }
+  if {$n < 100} { after 100 [list hand_do $script [expr {$n + 1}]] } else { set ::h(res) {no box came} ; catch {destroy .alert} }
+}
+proc hand2 {script} { array unset ::h ; array set ::h {rc {} res {} n0 {} n1 {} said {} line {} top {} ui {} ends {}} ; after 200 [list hand_do $script] }
+set NOTE {Answer the notice first}
+# the Command window, where a refusal's whole sentence is said; out of the way of the pointer
+if {![winfo exists .ciw]} { catch {ciw_create} ; update }
+catch { wm geometry .ciw +1000+760 ; lower .ciw } ; update
+
+# P1: the tab row's ` + ` pressed while the load's notice stands, then the pointer onto the
+# other window's sheet, then OK
+go $WB ; xschem wire 0 -600 100 -600 ; update
+set preB [lrange [held $WB] 0 1] ; set preA [lrange [held $WA] 0 1]
+go $WB ; corner
+hand2 { set ::h(n0) [llength [ctxs]] ; .tabs.add invoke ; update ; set ::h(n1) [llength [ctxs]] ; set ::h(said) [said $::NOTE] ; into $::WB }
+set b [ctxs] ; catch { xschem new_schematic create_window {} [nof p1] } ; update
+set WN {} ; foreach e [ctxs] { if {[lsearch -exact $b $e] < 0 && [lindex [held $e] 2] eq {no_such_p1.sch}} { set WN $e } }
+check "P1-2400 THE TAB ROW'S + PRESSED WHILE A LOAD'S NOTICE STANDS, THEN THE POINTER ONTO THE OTHER WINDOW'S SHEET, THEN OK: no tab is made and one sentence names the notice; every window is whole, none is busy, none is inside a walk (no tab came of the press; the sentence was said; the other window's wires and mark as before; the main window's; the load's window; every window's count; the walks)" \
+  [list [expr {$::h(n1) == $::h(n0)}] $::h(said) [expr {[lrange [held $WB] 0 1] eq $preB}] [expr {[lrange [held $WA] 0 1] eq $preA}] [held $WN] [lsort -unique [counts]] [walks]] [list 1 1 1 1 {0 0 no_such_p1.sch} 0 0]
+# the designer's next action in the other window, and the ` + ` when no notice stands
+corner ; into $WB ; click_here $WB
+catch { xschem wire 0 -610 100 -610 } ; catch { xschem save } ; update
+set nb [llength [ctxs]] ; go $WA ; .tabs.add invoke ; update ; set na [llength [ctxs]]
+check "P1b-2400 THE DESIGNER'S NEXT WIRE AND SAVE THERE WRITE WHAT THEY SHOULD, AND WITH NO NOTICE THE + MAKES ITS TAB AS BEFORE (the wires of the other window's file, one more than the window held before the notice; a tab came of the press)" \
+  [list [expr {[onfile $FB] == [lindex $preB 0] + 1}] [expr {$na == $nb + 1}]] [list 1 1]
+foreach e [ctxs] { if {$e ni [list $WA $WB]} { closew $e } } ; go $WA
+
+# P2: tabs alone: a new tab for a sheet that cannot be opened; the ` + `, then a click on the
+# first tab, then OK
+set preA [lrange [held $WA] 0 1]
+go $WA ; corner
+hand2 { set ::h(n0) [llength [ctxs]] ; .tabs.add invoke ; update ; set ::h(n1) [llength [ctxs]] ; .tabs.x0 invoke ; update ; set ::h(line) [line_of .drw] }
+catch { xschem new_schematic create {} [nof p2] } ; update
+check "P2-2400 TABS ALONE: THE + AND THEN A CLICK ON THE FIRST TAB WHILE THE NOTICE OF A NEW TAB STANDS, THEN OK: no tab is made, the first tab does not come in front and its sheet is whole (no tab came of the press; the status line names the notice; the first tab's wires and mark as before; every count; the walks)" \
+  [list [expr {$::h(n1) == $::h(n0)}] [string match "$NOTE*" $::h(line)] [expr {[lrange [held $WA] 0 1] eq $preA}] [lsort -unique [counts]] [walks]] [list 1 1 1 0 0]
+foreach e [ctxs] { if {$e ni [list $WA $WB]} { closew $e } } ; go $WA
+
+# P4: tabs alone: ONE click on the first tab's button while the notice of a new tab stands
+set preA [lrange [held $WA] 0 1]
+go $WA ; corner
+hand2 { set ::h(top) [cur] ; .tabs.x0 invoke ; update ; set ::h(n1) [cur] ; set ::h(line) [line_of .drw] }
+catch { xschem new_schematic create {} [nof p4] } ; update
+check "P4-2400 TABS ALONE: ONE CLICK ON THE FIRST TAB WHILE THE NOTICE OF A NEW TAB STANDS, THEN OK: the first tab does not come in front, the status line says to answer the notice, and its sheet is whole (the new tab still current after the click; the line; the first tab's wires and mark as before; every count; the walks)" \
+  [list [is $::h(n1) $::h(top)] [string match "$NOTE*" $::h(line)] [expr {[lrange [held $WA] 0 1] eq $preA}] [lsort -unique [counts]] [walks]] [list 1 1 1 0 0]
+foreach e [ctxs] { if {$e ni [list $WA $WB]} { closew $e } } ; go $WA
+
+# P3: a script's `create_window` while the load's notice stands
+set preB [lrange [held $WB] 0 1] ; set preA [lrange [held $WA] 0 1]
+go $WB ; corner
+hand2 { set ::h(n0) [llength [ctxs]] ; catch { xschem new_schematic create_window {} $::FC } ; update ; set ::h(n1) [llength [ctxs]] }
+catch { xschem new_schematic create_window {} [nof p3] } ; update
+check "P3-2400 A SCRIPT'S create_window WHILE A LOAD'S NOTICE STANDS: no window is made, and after OK every window is whole (no window came of the line; the other window's wires and mark as before; the main window's; every count)" \
+  [list [expr {$::h(n1) == $::h(n0)}] [expr {[lrange [held $WB] 0 1] eq $preB}] [expr {[lrange [held $WA] 0 1] eq $preA}] [lsort -unique [counts]]] [list 1 1 1 0]
+foreach e [ctxs] { if {$e ni [list $WA $WB]} { closew $e } } ; go $WA
+
+# L1: THE LOAD ITSELF goes on in its own window only. The refusal of a new tab is taken out
+# for this row (a door nobody knows yet): the ` + ` makes its tab under the notice, the
+# pointer goes onto the other window's sheet, then OK
+catch { rename notice_refuses_new notice_refuses_new_kept }
+proc notice_refuses_new {} { return 0 }
+set preB [lrange [held $WB] 0 1] ; set preA [lrange [held $WA] 0 1]
+go $WB ; corner
+hand2 { .tabs.add invoke ; update ; into $::WB }
+set b [ctxs] ; catch { xschem new_schematic create_window {} [nof l1] } ; update
+set c1 [cur] ; set WN {} ; foreach e [ctxs] { if {[lsearch -exact $b $e] < 0 && [lindex [held $e] 2] eq {no_such_l1.sch}} { set WN $e } }
+check "L1-2400 ANOTHER WINDOW IS CURRENT WHEN A LOAD'S NOTICE CLOSES (a tab made under the notice, the pointer onto the other window's sheet): the load goes on in its own window, which is current again and the empty one; every other window is whole, none is busy, none inside a walk (the load's window current after it; its sheet; the other window's wires and mark as before; the main window's; every count; the walks)" \
+  [list [is $c1 $WN] [held $WN] [expr {[lrange [held $WB] 0 1] eq $preB}] [expr {[lrange [held $WA] 0 1] eq $preA}] [lsort -unique [counts]] [walks]] [list 1 {0 0 no_such_l1.sch} 1 1 0 0]
+rename notice_refuses_new {} ; catch { rename notice_refuses_new_kept notice_refuses_new }
+foreach e [ctxs] { if {$e ni [list $WA $WB]} { closew $e } } ; go $WA
+
+# K1: the other window lies over the notice's box; a press and a key on its sheet, then motions
+set preB [lrange [held $WB] 0 1]
+go $WB ; corner
+hand2 {
+  wm geometry $::TB 820x400+100+200 ; raise $::TB ; update ; after 200 ; update
+  set ::h(n0) [wm stackorder .alert isabove $::TB]
+  into $::WB ; click_here $::WB ; update ; after 200 ; update
+  set ::h(n1) [wm stackorder .alert isabove $::TB] ; set ::h(line) [line_of $::WB]
+  xschem callback $::WB 2 [expr {[winfo width $::WB]/2 + 60}] [expr {[winfo height $::WB]/2}] 119 0 0 0 ; update
+  set ::h(ui) [xschem get ui_state]
+  set e0 [.ciw.l.t index end]
+  for {set i 0} {$i < 12} {incr i} { event generate $::WB <Motion> -x [expr {200 + 5 * $i}] -y 120 ; update }
+  set ::h(ends) [list [expr {[.ciw.l.t index end] eq $e0}] [expr {[line_of $::WB] eq $::h(line)}]]
+}
+catch { xschem new_schematic create_window {} [nof k1] } ; update
+check "K1-2400 THE OTHER WINDOW LIES OVER THE BOX OF A LOAD'S NOTICE; A PRESS AND A KEY ON ITS SHEET: the box comes up over it and that window's status line says to answer the notice, with the notice's first line; the key starts nothing; motions add no line anywhere; the line comes down with the notice (the box was under the window; it is above after the press; the line; no wire begun by the key; the Command window and the line as they were after the motions; the line when the notice has closed; the window's wires and mark as before)" \
+  [list $::h(n0) $::h(n1) [string match "$NOTE: Unable to open file:*no_such_k1.sch*" $::h(line)] [expr {$::h(ui) & 1}] $::h(ends) [string match "$NOTE*" [line_of $WB]] [expr {[lrange [held $WB] 0 1] eq $preB}]] [list 0 1 1 0 {1 1} 0 1]
+lay $TB 820x300+20+420
+foreach e [ctxs] { if {$e ni [list $WA $WB]} { closew $e } } ; go $WA
+
+# K2: a notice raised from a timer while a move rides the pointer in a window
+go $WB ; xschem unselect_all ; xschem select_all ; update
+corner ; into $WB
+xschem callback $WB 2 [expr {[winfo width $WB]/2 + 30}] [expr {[winfo height $WB]/2}] 109 0 0 0 ; update
+set u0 [xschem get ui_state]
+hand2 { click_here $::WB ; update ; set ::h(ui) [xschem get ui_state] ; set ::h(line) [line_of $::WB] }
+set ::k2 {} ; after 100 { set ::k2 [catch { alert_ {the run ended} }] }
+vwait ::k2
+check "K2-2400 A NOTICE RAISED FROM A TIMER WHILE A MOVE RIDES THE POINTER IN A WINDOW; A PRESS THERE: the move stays in hand and that window's status line says why nothing answers; the line comes down with the notice (a move was in hand; it is in hand after the press; the line; the line when the notice has closed)" \
+  [list [expr {($u0 & 32) != 0}] [expr {($::h(ui) & 32) != 0}] [string match "$NOTE: the run ended*" $::h(line)] [string match "$NOTE*" [line_of $WB]]] [list 1 1 1 0]
+catch { xschem abort_operation } ; catch { xschem unselect_all } ; update ; go $WA
+
+check "C4-2400 NO WINDOW IS LEFT BUSY OR INSIDE A WALK AND NO NOTICE IS LEFT STANDING AFTER ALL OF IT (every window's count; the walks; the notices)" [list [counts] [walks] [standing]] [list {0 0} 0 0]
+
+# G1: the load's own window is gone when its notice closes: a script closes every window but
+# the main one while the notice stands (the last row: the second window goes with it)
+go $WA ; xschem wire 0 -700 100 -700 ; update
+set preA [lrange [held $WA] 0 1]
+go $WB ; corner
+hand2 { catch { xschem new_schematic destroy_all 1 } ; update ; set ::h(n1) [llength [ctxs]] }
+catch { xschem new_schematic create_window {} [nof g1] } ; update
+check "G1-2400 THE WINDOW A LOAD'S NOTICE IS FOR IS GONE WHEN THE NOTICE CLOSES (a script closed every window but the main one under it): the load does nothing more and says so; the window that is left is whole (one window is left; its wires and mark as before; the sentence names the file and that nothing was loaded; its count; the walks)" \
+  [list $::h(n1) [expr {[lrange [held $WA] 0 1] eq $preA}] [said "nothing was loaded from [nof g1]"] [counts] [walks]] [list 1 1 1 0 0]
 catch { warp_to {*}$ptr0 }
 t_finish

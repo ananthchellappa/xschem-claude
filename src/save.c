@@ -11556,24 +11556,37 @@ int load_schematic(int load_symbols, const char *fname, int reset_undo, int aler
            * has no grab and the `update` before it reads the events that wait: the pointer over
            * another window's sheet on its way to OK, a key or a click there, made that window
            * the current one, and the lines below cleared ITS drawing and took its unsaved mark
-           * off, with no word. A busy window is not left (callback.c: a crossing is a visit
-           * that only redraws; xinit.c: a switch is refused), so what follows the notice works
-           * on the window the load began in. The mark comes off on that window, whatever is
-           * current then (window_wait_mark(), xinit.c). A window that is busy already (a load
-           * inside a netlist, inside a key's command) is not left as it is and gets no second
-           * mark.
+           * off, with no word. A busy window is not left by a crossing (callback.c: a visit
+           * that only redraws) nor by a switch (xinit.c: refused), and no new tab or window is
+           * made while a notice stands (notice_stand, xschem.tcl; new_schematic(), xinit.c).
+           * The mark comes off on that window, whatever is current then (window_wait_mark(),
+           * xinit.c). A window that is busy already (a load inside a netlist, inside a key's
+           * command) gets no second mark: it is held as long as that other mark lasts.
+           * AND THE LOAD GOES ON IN ITS OWN WINDOW ONLY: another one current when the notice has
+           * closed, its own is made current again as a walk's is (window_release(), scheduler.c);
+           * gone, or not to be made current, nothing more is done and one sentence says so.
            * AND THAT WINDOW IS NOT CLOSED FROM UNDER ITS LOAD: its close button, pressed while
            * the notice stood, took the window away, and the lines below then worked on the
            * window that came in front. The close is refused meanwhile with the sentence of a
            * window that a command will come back to (window_walk_begin(), xinit.c). */
+          Xschem_ctx *own = xctx;
           int mark;
           window_walk_begin();
           mark = xctx->semaphore ? 0 : window_wait_mark();
           my_snprintf(msg, S(msg), "Unable to open file: %s", ffname);
+          tcl_call("notice_stand", "1", msg, NULL);
           tcleval("update");
           tcl_call("alert_", msg, NULL, NULL);
+          tcleval("notice_stand -1");
           window_wait_unmark(mark);
           window_walk_end();
+          if(xctx != own && window_ctx_alive(own)) new_schematic("switch", own->current_win_path, "", 1);
+          if(xctx != own) {
+            if(window_ctx_alive(own)) own->no_autosave = save_no_autosave;
+            tcl_call("notice_load_gone", ffname, NULL, NULL);
+            my_free(_ALLOC_ID_, &ffname);
+            return 0;
+          }
         }
       }
       len = strlen(name);
