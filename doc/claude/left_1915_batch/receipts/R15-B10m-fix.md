@@ -105,6 +105,28 @@ goes to the Command window, the short line to the status line of the tab or wind
 A tip-of-the-day question now, because a designer meets something new: the line `Answer the
 notice first: ...` and a ` + ` that makes no tab while a notice stands.
 
+## What the second commit did not hold (the third commit)
+
+Procs changed by the third commit, both in `src/xschem.tcl`: `notice_answer_first` and
+`tab_ctx_cmd` (its arm `open`). `src/startup_quiz_bank.tcl`: the answer of
+`load-notice-keeps-its-window` (not "any sheet": the new window's own sheet takes no key or
+click until its notice is answered).
+
+| state | the second commit | now | row |
+|---|---|---|---|
+| tabs alone, the notice of a load for a NEW tab (the new tab is current, the first tab in view); a press on the sheet, then motions; a key | the line was written for the tab in view, and the current tab's next readout took its place: a press's line went at the first motion, a key's was never seen | the current tab says the line; it stands through motions and keys and comes down with the notice | `T1` (red on the second commit's code) |
+| the tab menu's entry that opens the other view in a new tab, under a notice, the tab in front of type `spice` | no tab came, and the entry's `xschem set netlist_type symbol` was carried out in the tab in front: its type became `symbol` and stayed | the entry asks whether a tab came; the type stays | `M1` (red on the second commit's code) |
+| a wait of a box that raises (the box destroyed before it is in view) | the count of standing notices came down, and no row said so | the same code; a row | `E1` (red with the count taken down only where the wait did not raise) |
+
+A timer's notice in the tab in front reads as before (the line after a press, after motions,
+after a key; measured with one probe on a private display, beside rows `K2`, `P2`, `P4`).
+
+The family of the tab menu's entry: every caller in `src/*.tcl` of `xschem new_schematic
+create` (there is none of `create_window`): `open_sub_schematic` counts the windows and writes
+its line of the log only where a tab came (the model); `tab_add_by_hand` does nothing after its
+line of the log, which is a comment where no tab came; `tab_ctx_cmd` went on with a line for
+the tab it believed it made, and asks now.
+
 ## Every choice built that the request does not spell out
 
 * The busy mark, of the three cures named (the issue file says why not a grab and why not a
@@ -158,6 +180,19 @@ window).
   of issue 1924) was not looked at.
 - While a notice stands, a key or a click in the other schematic window acts on the window the
   notice is for, as with every busy window.
+- The load's early return where its own window is alive but cannot be made current again: read
+  only; no road of a hand to it was found.
+- A load's notice in an EXISTING window (a reload, the way back up) and a timer's notice that
+  stands first: not driven.
+- The NEW window's own sheet while the notice of its load stands: no bindings yet, so no line
+  and no raise there (the issue file's Limit); not repaired, no row.
+- In a narrow window the line is cut inside its first words (the issue file's Limit); no row
+  reads how much of it is seen.
+- The Waveforms window under a notice: its own guard after a refused new window is read, not
+  driven. The doors that ask `xschem load_new_window` or `xschem load -gui` were not read again
+  one by one for this commit; the engine's arm asks whether the current window changed.
+- `P1b` was seen red on the first commit's code built again; among the mutants of the final
+  code none was seen to redden it (the refusal's mutant showed `P1`, `P2`, `P3`).
 
 ## Join
 
@@ -179,3 +214,10 @@ window).
   above `proc alert_wait`, two lines in `alert_wait`, the text passed at its two calls in
   `alert_`, one line at the end of `tab_by_hand`. `src/startup_quiz_bank.tcl`: one entry after
   issue 2380's.
+- The third commit. `src/xschem.tcl`: in `notice_answer_first` the one line that mapped a tab's
+  path to the tab in view becomes a block of a comment and five lines, and the `statusmsg`
+  line takes `{*}$to` in place of `-win $win`; in `tab_ctx_cmd`, the arm `open`: one line
+  before `xschem new_schematic create {1} $counterpart`, and the line `xschem set netlist_type
+  symbol` after it asks the count of windows. Where the join's other side changed `tab_ctx_cmd`
+  (issue 2381's suite is not in this copy), keep both and run that suite.
+  `src/startup_quiz_bank.tcl`: the `why` of the same entry.

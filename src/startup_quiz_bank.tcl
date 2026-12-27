@@ -10358,8 +10358,10 @@ startup_quiz::add load-notice-keeps-its-window {
   ok  false
   why {The window the notice is for stays the current one until you answer it: a pointer
        over another sheet only visits, no new tab or window is made meanwhile, and that
-       window's close button is refused. A key or a click on any sheet brings the box up,
-       and the status line there reads "Answer the notice first: ..." (issue 2400).}
+       window's close button is refused. A key or a click on a sheet that was open before
+       brings the box up, and the status line there reads "Answer the notice first: ...";
+       the new window's own sheet takes no key or click until its notice is answered
+       (issue 2400).}
   proof {[P_proc ::alert_wait] && [P_proc ::notice_answer_first] && [P_proc ::notice_refuses_new]
          && [P_body ::alert_wait {notice_stand 1 $txt}]
          && [P_body ::notice_answer_first {Answer the notice first: $::notice_text}]

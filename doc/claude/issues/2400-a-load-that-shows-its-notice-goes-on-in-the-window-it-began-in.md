@@ -10,8 +10,9 @@ unsaved mark off, with no word. Now the window a load's notice is for is busy fr
 the load reads events until the notice has closed, and every box of `alert_` (a notice, a
 Yes/No question) marks the window it is waited for in. While a notice stands no new tab
 or window is made, the load goes on in its own window only (or does nothing more where
-that window is gone), and a key or a press on a sheet brings the box up and says in that
-window's status line `Answer the notice first: <the notice's first line>`. Suite:
+that window is gone), and a key or a press on a sheet that was open before brings the box
+up and says in that window's status line `Answer the notice first: <the notice's first
+line>`. Suite:
 `tests/headless/test_load_notice_keeps_its_window_2400.tcl` (registered, both lists).
 
 ## What a designer did and saw
@@ -84,7 +85,10 @@ the answer was done in the window the pointer had gone to (rows `A1`, `A2`).
   typed line, a script, the command port): `notice_refuses_new` says `New tab or window:
   nothing was opened. A notice is waiting for its answer (<its first line>). Answer the
   notice first, then ask again.` in the Command window and the short line in the status
-  line. Only while a notice stands: the other busy states do what they did.
+  line. Only while a notice stands: the other busy states do what they did. The tab
+  menu's entry that opens the other view in a new tab (`tab_ctx_cmd`) asks whether a tab
+  came before it sets the new tab's netlist type, as `open_sub_schematic` asks before its
+  line of the log: refused, the tab in front keeps its own type.
 * **The load goes on in its own window only.** `load_schematic()` notes its window before
   its `update`. Where another one is current when the notice has closed, its own is made
   current again the way a walk's is (`new_schematic("switch", ...)`, as `window_release()`
@@ -98,8 +102,11 @@ the answer was done in the window the pointer had gone to (rows `A1`, `A2`).
   end of the event's handling), and a click on a tab's button that does not bring its tab
   in front (`tab_by_hand`), call `notice_answer_first`: the box is raised over whatever
   covers it, and the status line of the window the key or the press was made in reads
-  `Answer the notice first: <the notice's first line>` (for a tab of the main window: the
-  tab in view says it). The line is a refusal's whose cause ends (issue 2375's kind): it
+  `Answer the notice first: <the notice's first line>`. The main window has one status
+  line for all its tabs: where the current window is a tab of it (the new tab of a load's
+  notice is, and it is not the tab in view) the current tab says the line, so that its own
+  next readout does not take the line's place; else the tab in view says it. The line is a
+  refusal's whose cause ends (issue 2375's kind): it
   comes down when no window is busy any more. A motion says nothing. A move that rides the
   pointer stays in hand.
 * **Every box of `alert_`.** `alert_wait` (`src/xschem.tcl`) is the one place `alert_` waits
@@ -133,11 +140,17 @@ Why the busy mark, and not the two other cures that were weighed:
 
 ## Limits
 
-* **While a notice stands, a key or a press on any sheet is not carried out** (the few
-  keys a busy window still carries out, the view keys, are: they act on the window the
-  notice is for). Each brings the box up and writes the one line; the line is written for
-  the carried-out keys too, because the place that writes it does not know which were
-  dropped.
+* **While a notice stands, a key or a press on a sheet that was open before is not
+  carried out** (the few keys a busy window still carries out, the view keys, are: they
+  act on the window the notice is for). Each brings the box up and writes the one line;
+  the line is written for the carried-out keys too, because the place that writes it does
+  not know which were dropped.
+* **The NEW window's own sheet says nothing while the notice of its load stands.** Its
+  drawing area gets its bindings when its load has ended, so a key or a press there is
+  not seen by the program: nothing is raised and no line is written. The box was on top
+  of it when this was measured by hand.
+* **In a narrow window the line is cut inside its first words**: the status line shows
+  what fits its label. The advice comes first in the line, and the box comes up with it.
 * **A notice asked in a window that is busy ALREADY** (inside a netlist, inside a key's
   command, under a form of that window) gets no mark of its own: it holds its window only
   as long as that other mark lasts. A form of that window closed while a timer's notice
@@ -213,7 +226,10 @@ the box works from a timer inside the box's own wait.
 | `L1` | another window is current when a load's notice closes (the refusal of a new tab taken out for the row): the load goes on in its own window | red on the first cure |
 | `K1` | the other window lies over the notice's box; a press and a key on its sheet: the box comes up, the line is there, motions add nothing, the line comes down with the notice | red on the first cure |
 | `K2` | a notice from a timer while a move rides the pointer; a press there: the move stays in hand, the line says why | red on the first cure |
-| `C4` | no window is left busy or inside a walk after all of it | green (a control) |
+| `T1` | tabs alone, the notice of a load for a NEW tab; a press on the sheet, motions, a key, motions: the line is in the status line after each, and comes down with the notice | red while the tab in view said the line |
+| `M1` | the tab menu's entry that opens the other view in a new tab, while a notice stands, the tab in front of type `spice`: no tab is made and the type stays | red while the entry did not ask (the type became `symbol`) |
+| `E1` | a wait of a box that raises (the box goes before it is in view): no notice is left standing, no window busy, the ` + ` makes its tab | green (held by a mutant) |
+| `C4` | no window is left busy or inside a walk and no notice is left standing after all of it | green (a control) |
 | `G1` | the load's own window is gone when its notice closes (a script closed it): nothing more is done, one sentence, the window that is left is whole | red on the first cure (the main window cleared) |
 
 Mutants, each alone: the mark of `alert_wait` taken out reddens `A1` and `A2`; the mark of
@@ -235,3 +251,8 @@ no result (the next window it asks for is refused; `U1` and `C4` read the count)
 of a new tab or window, `P1`, `P2`, `P3`; the call at the end of an event's handling,
 `K1`, `K2`; the count of `alert_wait`, `K2` and the `P` rows; the raise of the box, `K1`;
 the tab in view for the line, `P2`; the call at a tab's click, `P4`.
+
+Mutants of the third commit, each alone: the line written for the tab in view whatever
+the current window is reddens `T1`; the tab menu's entry not asking whether a tab came,
+`M1`; the count of `alert_wait` taken down only where the wait did not raise, `E1` (and
+`C4` and `G1` after it, which find a notice left standing).

@@ -20244,8 +20244,15 @@ proc notice_stand {d {txt {}}} {
 proc notice_answer_first {win} {
   if {![info exists ::notice_stands] || $::notice_stands <= 0} { return 0 }
   catch {raise .alert}
-  if {$win eq {.drw} || ![winfo exists $win]} { catch {set win [xschem get drw_front_win]} } ;# a tab: the one in view says it
-  catch {xschem statusmsg -hold -refusal other -win $win "Answer the notice first: $::notice_text"}
+  ## the main window's one status line: where the CURRENT context is a tab of it, that tab says
+  ## it (a new tab under its load's notice is not the tab in view, and its own next readout
+  ## took the place of a line written for the tab in view); else the tab in view says it
+  set to [list -win $win]
+  if {$win eq {.drw} || ![winfo exists $win]} {
+    set c [xschem get current_win_path]
+    set to [expr {$c eq {.drw} || ![winfo exists $c] ? {} : [list -win [xschem get drw_front_win]]}]
+  }
+  catch {xschem statusmsg -hold -refusal other {*}$to "Answer the notice first: $::notice_text"}
   return 1
 }
 proc notice_refuses_new {} {
@@ -22696,9 +22703,12 @@ proc tab_ctx_cmd {tab_but what} {
         newwin_no_place   ;# issue 2000: no place: said, and this tab keeps its kind
       } else {
         set st_ [tab_door_state]
+        set before_ [llength [xschem windows]]
         xschem new_schematic create {1} $counterpart
         catch {tab_door_log [list xschem new_schematic create 1 $counterpart] $st_}
-        if {$filetype ne {symbol} } { xschem set netlist_type symbol}
+        ## issue 2400: the type is the new tab's: where no tab came (refused while a notice
+        ## stands) the tab in front keeps its own, as open_sub_schematic asks before its line
+        if {$filetype ne {symbol} && [llength [xschem windows]] > $before_} { xschem set netlist_type symbol}
       }
     }
   }

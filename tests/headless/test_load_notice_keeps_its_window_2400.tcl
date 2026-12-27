@@ -38,6 +38,10 @@
 ## K1 a press and a key in a window that lies over the notice's box: the box comes up and
 ##    the status line says to answer the notice; motions add nothing. K2 a notice from a
 ##    timer while a move rides the pointer: the move stays in hand, the line says why.
+## T1 tabs alone, the notice of a load for a NEW tab: the line stands after a press, after
+##    motions and after a key. M1 the tab menu's entry that opens the other view, refused
+##    under a notice, leaves the tab in front its netlist type. E1 a wait that raises
+##    leaves no notice standing: the ` + ` makes its tab.
 ## C1 a sheet that CAN be opened, the pointer on the other sheet meanwhile; C3 tabs alone,
 ##    the pointer onto the sheet while the notice stands; C4 no window is left busy or
 ##    inside a walk (controls).
@@ -132,7 +136,7 @@ check "U1-2400 ONE WINDOW, NO POINTER: a new tab for a sheet that cannot be open
 closew $WT ; go $WA
 
 if {!$GUI} {
-  puts "skip: W1-2400 W1b-2400 W2-2400 W4-2400 A1-2400 A2-2400 A3-2400 A4-2400 C1-2400 C3-2400 W5-2400 P1-2400 P1b-2400 P2-2400 P4-2400 P3-2400 L1-2400 K1-2400 K2-2400 C4-2400 G1-2400 two schematic windows, a real pointer and a box that is waited for: there is no display"
+  puts "skip: W1-2400 W1b-2400 W2-2400 W4-2400 A1-2400 A2-2400 A3-2400 A4-2400 C1-2400 C3-2400 W5-2400 P1-2400 P1b-2400 P2-2400 P4-2400 P3-2400 L1-2400 K1-2400 K2-2400 T1-2400 M1-2400 E1-2400 C4-2400 G1-2400 two schematic windows, a real pointer and a box that is waited for: there is no display"
   t_finish
 }
 
@@ -424,6 +428,47 @@ vwait ::k2
 check "K2-2400 A NOTICE RAISED FROM A TIMER WHILE A MOVE RIDES THE POINTER IN A WINDOW; A PRESS THERE: the move stays in hand and that window's status line says why nothing answers; the line comes down with the notice (a move was in hand; it is in hand after the press; the line; the line when the notice has closed)" \
   [list [expr {($u0 & 32) != 0}] [expr {($::h(ui) & 32) != 0}] [string match "$NOTE: the run ended*" $::h(line)] [string match "$NOTE*" [line_of $WB]]] [list 1 1 1 0]
 catch { xschem abort_operation } ; catch { xschem unselect_all } ; update ; go $WA
+
+# T1: tabs alone, the notice of a load for a NEW tab: a press on the sheet, motions, a key,
+# motions. The tab in view is not the current one there: the line must outlast the readout.
+proc notes {ls} { set o {} ; foreach l $ls { lappend o [string match "$::NOTE*" $l] } ; return $o }
+set preA [lrange [held $WA] 0 1]
+go $WA ; corner
+hand2 {
+  into .drw ; click_here .drw ; update
+  set l0 [line_of .drw]
+  for {set i 0} {$i < 6} {incr i} { event generate .drw <Motion> -x [expr {300 + 9 * $i}] -y 120 ; update }
+  set l1 [line_of .drw]
+  xschem callback .drw 2 330 120 119 0 0 0 ; update
+  set l2 [line_of .drw]
+  for {set i 0} {$i < 6} {incr i} { event generate .drw <Motion> -x [expr {360 + 9 * $i}] -y 130 ; update }
+  set ::h(line) [list $l0 $l1 $l2 [line_of .drw]]
+}
+catch { xschem new_schematic create {} [nof t1] } ; update
+check "T1-2400 TABS ALONE, THE NOTICE OF A LOAD FOR A NEW TAB; A PRESS ON THE SHEET, MOTIONS, A KEY, MOTIONS: the status line says to answer the notice after each, and the line comes down with the notice (the line after the press, after the motions, after the key, after more motions; the line when the notice has closed; the first tab's wires and mark as before)" \
+  [list [notes $::h(line)] [string match "$NOTE*" [line_of .drw]] [expr {[lrange [held $WA] 0 1] eq $preA}]] [list {1 1 1 1} 0 1]
+foreach e [ctxs] { if {$e ni [list $WA $WB]} { closew $e } } ; go $WA
+
+# M1: the tab menu's entry that opens the cell's other view in a new tab, while a notice stands.
+# The sheet in front is given a netlist type of its own first (a sheet with no device reads as a symbol).
+wfile [file join $FX sheetA.sym] "$head\nK {type=subcircuit\nformat=\"@name @pinlist @symname\"\ntemplate=\"name=x1\"}\nL 4 -20 0 20 0 {}"
+go $WA ; catch { xschem set netlist_type spice } ; update
+set t0 [xschem get netlist_type]
+hand2 { set ::h(n0) [llength [ctxs]] ; catch { tab_ctx_cmd .tabs.x0 [list open [file join $::FX sheetA.sym] schematic] } ; update ; set ::h(n1) [llength [ctxs]] ; set ::h(top) [xschem get netlist_type] }
+set ::m1 {} ; after 100 { set ::m1 [catch { alert_ {a notice while the tab menu is used} }] }
+vwait ::m1
+check "M1-2400 THE TAB MENU'S ENTRY THAT OPENS THE OTHER VIEW IN A NEW TAB, WHILE A NOTICE STANDS: no tab is made and the tab in front keeps its own netlist type (the type was not a symbol's before; no tab came of the entry; the type under the notice as before; the type when the notice has closed)" \
+  [list [expr {$t0 ne {symbol}}] [expr {$::h(n1) == $::h(n0)}] [expr {$::h(top) eq $t0}] [expr {[xschem get netlist_type] eq $t0}]] [list 1 1 1 1]
+foreach e [ctxs] { if {$e ni [list $WA $WB]} { closew $e } } ; go $WA
+
+# E1: a wait of a box that raises: the box goes before it is in view
+catch { destroy .alert } ; toplevel .alert ; wm withdraw .alert
+after 60 { catch { destroy .alert } }
+set rc [catch { alert_wait visibility .alert {a box that goes before it is in view} } r]
+set nb [llength [ctxs]] ; go $WA ; .tabs.add invoke ; update ; set na [llength [ctxs]]
+check "E1-2400 A WAIT OF A BOX THAT RAISES (the box goes before it is in view): no notice is left standing, no window is left busy, and the + makes its tab (the wait raised; the notices; every count; a tab came of the press)" \
+  [list $rc [standing] [lsort -unique [counts]] [expr {$na == $nb + 1}]] [list 1 0 0 1]
+foreach e [ctxs] { if {$e ni [list $WA $WB]} { closew $e } } ; go $WA
 
 check "C4-2400 NO WINDOW IS LEFT BUSY OR INSIDE A WALK AND NO NOTICE IS LEFT STANDING AFTER ALL OF IT (every window's count; the walks; the notices)" [list [counts] [walks] [standing]] [list {0 0} 0 0]
 
