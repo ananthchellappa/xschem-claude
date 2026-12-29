@@ -20,13 +20,16 @@
 #             both reasons, at a netlist and at a check (display arm only)
 # Run: tests/headless/run_suites.sh [--nogui|--logdir] test_label_parser_ends_2404
 #
-# EVERY ROW THAT HANDS ONE OF THESE NAMES TO THE PROGRAM RUNS IN A CHILD PROCESS
-# (label_parser_ends_child.tcl) under a memory ceiling and a timeout, see kid: on a program
-# without the cure a red row is a child that died, never this process and never a machine
-# without memory. Keep it so for every name added here.
+# EVERY ROW THAT HANDS A NAME TO THE PARSER RUNS IN A CHILD PROCESS
+# (label_parser_ends_child.tcl) under a memory ceiling and a timeout, see kid: a red row is a
+# child that died, never this process and never a machine without memory. That holds for
+# the matrix too: its names end today, and they are the names that do not end after a slip
+# in one of the loops that make indices. Keep it so for every name added here: this file
+# itself calls `xschem expandlabel` nowhere.
 #
 # The matrix fixture was written by the program before this issue: LPE2404_GOLD_OUT=<file>
-# makes this suite write the answers of the build under test there and run no row.
+# makes this suite write the answers of the build under test there (through the same child)
+# and run no row.
 set ::autosave_backup 0
 source [file join [file dirname [info script]] scratch.tcl]
 
@@ -70,32 +73,9 @@ set matrix {
   {* a,b} {a[1023..0]} {64*a[15:0]}
   {a[3..} {a[} {a,,b} {a[3:0} {a**2} {a[3:0:]} {,a}
 }
-# on a display the parser says its first refusal in a modal box: counted here, never shown
-set ::L2404_boxes 0
-if {$display} {
-  rename tk_messageBox L2404_real_box
-  proc tk_messageBox {args} { incr ::L2404_boxes ; return ok }
-}
-set answers {}
-foreach n $matrix { lappend answers [list $n [xschem expandlabel $n]] }
-if {$display} { rename tk_messageBox {} ; rename L2404_real_box tk_messageBox }
-if {[info exists ::env(LPE2404_GOLD_OUT)]} {
-  put $::env(LPE2404_GOLD_OUT) "[join $answers \n]\n"
-  puts "wrote [llength $answers] answers to $::env(LPE2404_GOLD_OUT); no row was run"
-  exit 0
-}
-set gold [split [string trimright [get $GOLD] \n] \n]
-check {L2404-M1 the matrix holds at least 80 names, no name twice} \
-  [list [expr {[llength $matrix] >= 80}] [expr {[llength [lsort -unique $matrix]] == [llength $matrix]}]] {1 1}
-set differ {}
-foreach a $answers g $gold { if {$a ne $g} { lappend differ [lindex $a 0] } }
-check {L2404-M2 every name of the matrix is answered byte for byte as the program before this issue answered it (the names that differ)} \
-  $differ {}
-set gnames {} ; foreach g $gold { lappend gnames [lindex $g 0] }
-check {L2404-M3 the fixture holds the names of the matrix, in its order, no more and no fewer} \
-  [expr {$gnames eq [lrange $matrix 0 end]}] 1
+# (the rows of the matrix stand behind the child they need, below)
 
-# ---- the child: one bounded process for the names that did not end
+# ---- the child: one bounded process for every name that is handed to the parser
 set xbin [info nameofexecutable]
 set child [file join $here label_parser_ends_child.tcl]
 set kidn 0
@@ -132,17 +112,46 @@ proc refused {names} {
   return [list 0 [concat $f END]]
 }
 
+# ---- M, the rows: the matrix is answered by ONE child, which writes each answer to a file
+put $D/matrix_names.txt $matrix
+set r [kid matrix - $D/matrix_names.txt]
+set answers {}
+if {[file exists $D/kid$kidn/answers.txt]} { set answers [split [string trimright [get $D/kid$kidn/answers.txt] \n] \n] }
+if {[info exists ::env(LPE2404_GOLD_OUT)]} {
+  if {[lindex $r 0] != 0 || [llength $answers] != [llength $matrix]} {
+    puts "the child did not answer the whole matrix ([llength $answers] of [llength $matrix]): nothing written"
+    exit 1
+  }
+  put $::env(LPE2404_GOLD_OUT) "[join $answers \n]\n"
+  puts "wrote [llength $answers] answers to $::env(LPE2404_GOLD_OUT); no row was run"
+  exit 0
+}
+set gold [split [string trimright [get $GOLD] \n] \n]
+check {L2404-M1 the matrix holds at least 80 names, no name twice} \
+  [list [expr {[llength $matrix] >= 80}] [expr {[llength [lsort -unique $matrix]] == [llength $matrix]}]] {1 1}
+set differ {}
+foreach n $matrix a $answers g $gold { if {$a ne $g} { lappend differ $n } }
+check {L2404-M2 the child that answers the matrix ends by itself, and every name is answered byte for byte as the program before this issue answered it (the child's end, its last word, the names that differ or were not answered)} \
+  [list [lindex $r 0] [lindex $r 1 end] $differ] {0 END {}}
+set gnames {} ; foreach g $gold { lappend gnames [lindex $g 0] }
+check {L2404-M3 the fixture holds the names of the matrix, in its order, no more and no fewer} \
+  [expr {$gnames eq [lrange $matrix 0 end]}] 1
+check {L2404-M4 this file hands no name to the parser itself: its text holds no call of the expander (every name goes through the child)} \
+  [string first [string cat {[xschem expand} label] [get [info script]]] -1
+
 # ---- E: the names that did not end
 set z {{a[3..0..0]} {a[3:0:0]} {a[3..3..0]} {a[0:3:0]}}
 check {L2404-E1 a step of zero, two dots and colons, up, down and on one index: the name stands as written, multiplicity -1} \
   [kid list - $z] [refused $z]
 set z {{a[0..3..-1]} {a[3..0..-1]} {a[3:0:-2]} {a[0:3:-2]}}
 check {L2404-E2 a step below zero, in either direction: refused the same way} [kid list - $z] [refused $z]
-set z {{a[400000000..0]} {a[0:400000000]} {a[65536..0]} {a[-2000000000:2000000000]} {a[65535:0:1:2]} {a[0..131072..2]}}
-check {L2404-E3 a range, a repeat and a stepped range of more names than the bound: refused before an index is made} \
+set z {{a[400000000..0]} {a[0:400000000]} {a[65536..0]} {a[-2000000000:2000000000]} {a[65535:0:1:2]} {a[0..131072..2]}
+       {a[-2147483648:2147483647]} {a[2147483647..-2147483648]}}
+check {L2404-E3 a range, a repeat and a stepped range of more names than the bound, and the range over every number there is, up and down: refused before an index is made} \
   [kid list - $z] [refused $z]
-set z {{b[3:0,400000000:0]} {b[1..0,3..0..0]} {b[1,0:3:0]} {b[1..0,65535..0]} {b[1,400000000:0:1:1]}}
-check {L2404-E4 the same in a later piece of an index: the pieces before it are counted in} [kid list - $z] [refused $z]
+set z {{b[3:0,400000000:0]} {b[1..0,3..0..0]} {b[1,0:3:0]} {b[1..0,65535..0]} {b[1,400000000:0:1:1]}
+       {a[1:0,-2147483648:2147483647]} {a[65535:0,7]}}
+check {L2404-E4 the same in a later piece of an index: the pieces before it are counted in, also for the range over every number there is and for ONE index after a range that is full} [kid list - $z] [refused $z]
 set z {{2000000*a} {a*65537} {65*a[1023..0]} {a[1023..0]*65} {(a[w:0],b)*32768*2} {a[65535..0],b} {b,a[65535..0]}}
 check {L2404-E5 a multiplier on either side and a join that would hold more names than the bound, also where an index is a parameter: refused} \
   [kid list - $z] [refused $z]
@@ -183,6 +192,7 @@ check {L2404-R8 a range of four hundred million as a net label: the netlist is w
 proc left_allocated {rounds} {
   global D kidn
   set r [kid leak - $rounds nogui 120 "-d 3 -l $D/alloc_$rounds.log"]
+  set ::leakfacts($rounds) [lindex $r 1]
   if {[lindex $r 0] != 0 || ![file exists $D/alloc_$rounds.log]} { return "ERR:$r" }
   set awk [file normalize [file join $::here .. .. src track_memory.awk]]
   if {[catch {exec awk -f $awk $D/alloc_$rounds.log nosource} rep]} { return "ERR:$rep" }
@@ -192,10 +202,12 @@ proc left_allocated {rounds} {
 set k1 [left_allocated 3] ; set k2 [left_allocated 43]
 check {L2404-K0 both processes gave a total that track_memory.awk could read} \
   [list [string is integer -strict $k1] [string is integer -strict $k2]] {1 1}
-check {L2404-K1 forty rounds more of names the parser refuses (a syntax error, a step of zero, too many names in a range, in a later piece, by a multiplier, by a join) leave not one byte more allocated} \
+check {L2404-K1 forty rounds more of names the parser refuses (a syntax error, a step of zero, too many names in a range, in a later piece, by a multiplier, by the join of two ranges that fit one by one, by one index after a full range) leave not one byte more allocated} \
   [list $k1 $k2] [list $k1 $k1]
 check {L2404-K2 ...and the two processes did not do the same work (their allocation logs differ in size)} \
   [expr {[file exists $D/alloc_3.log] && [file exists $D/alloc_43.log] && [file size $D/alloc_3.log] < [file size $D/alloc_43.log]}] 1
+check {L2404-K3 ...and every name of that list was refused in every round} \
+  [list $::leakfacts(3) $::leakfacts(43)] {{{leak rounds=3 names=12 refused=36 of 36} END} {{leak rounds=43 names=12 refused=516 of 516} END}}
 
 # ---- T: the parser's word on the terminal
 set r [kid netlist name $odd]
@@ -234,7 +246,7 @@ if {$display} {
   puts "skip: L2404-D1, L2404-D2, L2404-D3, L2404-D4, L2404-D5, L2404-D6, L2404-D7 -- 7 rows need a display (File > Check and Save by its menu entry, the parser's box and its text); the armed spelling is: tests/headless/run_suites.sh test_label_parser_ends_2404"
 }
 
-set floor [expr {$display ? 30 : 23}]
+set floor [expr {$display ? 32 : 25}]
 if {$npass + $fail < $floor} {
   puts "FAIL: L2404-FLOOR ran [expr {$npass + $fail}] checks, below the floor of $floor : FAIL"
   incr fail

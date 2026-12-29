@@ -1,6 +1,6 @@
 # 2404 — the label parser ends: a step of zero or below, and a range of very many names, are answered as a name it cannot read
 
-**STAMP:** `v1 claim=fixed tree=a0602394e stamped=2026-12-29 fix=taken open=3`
+**STAMP:** `v1 claim=fixed tree=ec6c1f333 stamped=2026-12-29 fix=taken open=5`
 
 A name with a range whose step is zero or below (`a[3..0..0]`, `a[3:0:0]`, `a[0..3..-1]`),
 or with a range of very many indices (`a[400000000..0]`, a slip of the hand), made the
@@ -81,27 +81,52 @@ that for a matrix of names of every form the grammar knows, over a fixture the p
 before this issue wrote. Those two give the right indices now, and that is meant: before,
 one never ended and the other gave indices nobody wrote. Row E6 holds their answers.
 
+## No tip-of-the-day question
+
+None goes with this issue: it refuses a text nobody writes on purpose, and its two lines
+are read only behind such a slip of the hand, where they already say what to write. The
+question of these checks is the one of issue 2401 (`width-mismatch-on-a-vector-pin` in
+`src/startup_quiz_bank.tcl`).
+
 ## Still open
 
-1. The bound is on the number of names, not on memory or time: the text of an expansion is
-   that many times the length of the name, and what a caller does with a name inside the
-   bound is the caller's (the netlister's step that grows with the square of a net label's
-   names is still there, below the bound).
+1. The bound is on the number of names, not on memory, time or disk: the text of an
+   expansion is that many times the length of the name, and what a caller does with a name
+   inside the bound is the caller's (the netlister's step that grows with the square of a
+   net label's names is still there, below the bound). A netlist of an instance vector of
+   65536 elements on a symbol whose pin is a bus of 65536 bits, both names inside the
+   bound, had not ended after 45 s and writes into the netlist folder as it goes: 256
+   elements by 65536 bits wrote 150 MB in 13 s. A check of that sheet ends in 44 ms.
+   (Measured on 2026-12-29; record `/home/analog/gbs15/R15/B11/a/closeB/out/product_qu.txt`.)
 2. A number with more digits than an `int` holds is read by the lexer's `sscanf()`
    (`src/parselabel.l`) as whatever that gives; the count is worked out on it.
 3. In the form `from:to:offset:repetitions` an offset times the repetitions beyond the
    largest number wraps, as it did; it ends.
+4. A token of more than 8191 characters ends the PROGRAM, not the parse: `xschem
+   expandlabel` of 8200 letters and `[3:0]` says `token too large, exceeds YYLMAX` and the
+   program exits (the lexer's own fatal error). Older than this issue, the same before it,
+   and NOT cured here: it is to be cured as an issue of its own.
+5. Once the text of a list passes 131072 characters, `expandlabel_join_too_many()` counts
+   the names of the whole list again at every comma. Measured on 2026-12-29 (record
+   `/home/analog/gbs15/R15/B11/a/closeB/out/holes_qu.txt` against `holes_qv.txt` there):
+   6553 times `a[9:0]` and `b[5:0]`, joined (65536 names), 28 ms before this issue and
+   251 ms now; 70000 times `a[w:0]`, joined (a text of 490000 characters), 0.39 s before
+   and 3.9 s now. Only a typed list of thousands of pieces pays it; a range or a multiplier
+   does not. A count carried beside the text would cure it.
 
 ## Fenced
 
 `tests/headless/test_label_parser_ends_2404.tcl` (both arms), with its helper
 `tests/headless/label_parser_ends_child.tcl` and the fixture
-`tests/headless/fixtures/label_parser_2404/matrix.txt`: M (nothing else moves), E (the
-names that did not end, family by family, and the bound itself), R (the roads: an
+`tests/headless/fixtures/label_parser_2404/matrix.txt`: M (nothing else moves: the matrix,
+answered by a child too), E (the names that did not end, family by family, the range over
+every number there is among them, and the bound itself), R (the roads: an
 instance name, a net label and a pin name at a check; a pin name, an instance name and a
 net label at a netlist; Check and Save's own run), K (a refused name leaves nothing
-allocated), T (the parser's word on the terminal: the line that says which reason and
+allocated, also where the join of two ranges that fit one by one gives up, and where one
+index follows a range that is full), T (the parser's word on the terminal: the line that says which reason and
 what to write; a plain syntax error keeps its one line), D (File > Check and Save by its
 menu entry saves; the parser's box and its text for both reasons, at a netlist and at a
-check; a plain syntax error's box as it was). Every row that hands such a name to the
-program does it in a child process under a memory ceiling and a timeout.
+check; a plain syntax error's box as it was). Every row that hands a name to the parser
+does it in a child process under a memory ceiling and a timeout, the matrix too: the
+suite's own text calls the expander nowhere (row M4).

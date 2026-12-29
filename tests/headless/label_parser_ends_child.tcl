@@ -12,7 +12,9 @@
 #   LPE_ROLE  name | net | pin: where the name stands (an instance name, a net label, a pin
 #             of a symbol); not read by `expand`
 #   LPE_NAME  the name
-#   LPE_WHAT  expand | list | leak | check | netlist | chksave | menu
+#   LPE_WHAT  expand | list | matrix | leak | check | netlist | chksave | menu
+#             matrix: LPE_NAME is a file that holds a Tcl list of names; the answer to each
+#             is written, as `{name} {answer}`, one a line, to answers.txt under LPE_DIR
 #             list: LPE_NAME is a Tcl list of names, each answered by one line of its
 #             multiplicity, the names its answer holds and its first characters;
 #             leak: LPE_NAME is how many times each name of a list the parser refuses is
@@ -60,13 +62,27 @@ if {$what eq {list}} {
   out END
   exit 0
 }
+if {$what eq {matrix}} {
+  set k 0
+  set fd [open $D/answers.txt w]
+  foreach n [get $o] { puts $fd [list $n [xschem expandlabel $n]] ; flush $fd ; incr k }
+  close $fd
+  out "matrix answered=$k"
+  out END
+  exit 0
+}
 if {$what eq {leak}} {
   # names the parser refuses: a syntax error, a step of zero, too many names in a range, in
-  # a later piece of an index, by a multiplier and by a join
+  # a later piece of an index, by a multiplier, by the JOIN of two ranges that fit one by one
+  # (it frees the two lists it was handed), and by a single index after a range that is full
   set refused {{a[3..} {a,,b} {a[3..0..0]} {a[3:0:-1]} {a[400000000..0]} {b[3:0,400000000:0]}
-               {b[1..0,3..0..0],c} {c,2000000*a} {a*2000000} {a[3..0}}
-  for {set i 0} {$i < $o} {incr i} { foreach n $refused { xschem expandlabel $n } }
-  out "leak rounds=$o names=[llength $refused]"
+               {b[1..0,3..0..0],c} {c,2000000*a} {a*2000000} {a[3..0}
+               {a[40000:0],b[40000:0]} {a[65535:0,7]}}
+  set k 0
+  for {set i 0} {$i < $o} {incr i} {
+    foreach n $refused { if {[lindex [split [xschem expandlabel $n] { }] end] eq {-1}} { incr k } }
+  }
+  out "leak rounds=$o names=[llength $refused] refused=$k of [expr {$o * [llength $refused]}]"
   out END
   exit 0
 }

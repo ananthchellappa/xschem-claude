@@ -4636,8 +4636,14 @@ on the socket was empty too.
   reaches the event loop.
 - **Seen red against the program before the cure, by its binary and this tree's suite
   file** (`<before>/src/xschem --script <this tree>/tests/headless/<suite>.tcl` through
-  the armed launcher): possible only because every dangerous row is in a child. Rows the
-  old program passes (the matrix, the bound itself) need a mutant each.
+  the armed launcher): possible only because every row that hands a name to the parser is
+  in a child, THE MATRIX TOO. Its names end on today's program; after a slip in one of the
+  loops that make indices they are the names that do not, and the process that takes the
+  memory would be the suite itself, under `run_suites.sh` and the regression, which give
+  it a timeout and no ceiling.
+  The mutant whose stepped loop never ends costs row M2 and nothing else, and row M4 holds
+  that the suite's own text calls the expander nowhere. Rows the old program passes (the
+  matrix, the bound itself) need a mutant each.
 - **"Nothing else moves" is a matrix over a fixture the OLD program wrote**, through a
   switch of the suite (`LPE2404_GOLD_OUT`), not a list of expectations typed by the one
   who made the change. Names the old program dies on cannot be in it; say so beside it.
