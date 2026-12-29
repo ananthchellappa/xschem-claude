@@ -4552,6 +4552,28 @@ on the socket was empty too.
   check_schematic`, and a suite without a display would not see it. Hold the flag around
   the reads and give it back.
 
+### A name that is no list, in a row's own name too (issue 2403)
+
+- **A brace with no partner inside a braced row name ends the suite before its first
+  row.** `check {... a name R{5 ...} ...}` makes the whole file an incomplete script:
+  `run_suites.sh` shows `NORESULT`, and the error (`missing close-brace`) names no line of
+  the row. Write the brace in words (`R, the brace, 5`) and build the name in a variable.
+- **Run the suite on the code before and read it row by row.** A new proc that is not
+  there yet ends the script at its first call, and every row after it is unseen, not red.
+  The suites call such procs through a `safe` proc that answers `{ERR <message>}`, so that
+  each row fails on its own.
+- **Drive the command the user runs, on a copy.** `chksave::run` raising no error does not
+  say that `check_and_save` saves: the row calls `check_and_save` on a copy of the sheet
+  in the suite's own folder and reads the file and the status line (`C2403-E1`,
+  `C2403-E2`). The status line is `xschem get statusmsg`.
+- **Drive the menu entry on the sheet the fault was met on, and read every row of the
+  report.** The suite's own fixture put the instance with the failed name script on a net
+  of one, and its rows were green. File > Check and Save on the sheet of the report (the
+  same instance on a net of four) showed a second row about it, a width line with the
+  cure `Make the net 1 wide` for a net that was drawn right. A fixture made for one row
+  does not show what a neighbouring check says of the same object (`C2403-N1`,
+  `C2403-N2`).
+
 ## 5. Registration, gates and flakes
 
 - **An issue number can be taken between the mint check and the commit.** The checks of

@@ -1815,24 +1815,6 @@ static void erc_nth(const char *list, int n, char **dest)
   (*dest)[l] = '\0';
 }
 
-/* an instance name as one of the netlister's messages may carry it: a message is ONE line, and
- * a name script that failed leaves a line end in the name (`?` and a line end), which is
- * written as the two characters \n here, a carriage return as \r */
-static void erc_name(const char *name, char **dest)
-{
-  const char *p;
-  char *q;
-
-  my_realloc(_ALLOC_ID_, dest, 2 * strlen(name) + 1);
-  for(p = name, q = *dest; *p; ++p) {
-    if(*p == '\n' || *p == '\r') {
-      *q++ = '\\';
-      *q++ = (*p == '\n') ? 'n' : 'r';
-    } else *q++ = *p;
-  }
-  *q = '\0';
-}
-
 /* ISSUE 2401: A NET BUNDLE THAT DOES NOT FIT ITS PIN IS SAID.
  * A pin takes T nets: the elements of its instance (`RA[3..0]`: 4) times its own bits (`P`: 1,
  * `D[3..0]`: 4). The bundle on it has W nets. The netlist hands the bundle out net by net and,
@@ -1853,7 +1835,11 @@ static void erc_name(const char *name, char **dest)
  * sheet (its one pin IS the net), an instance the format in use ignores, an instance or a pin
  * that is on no line with the instance's name, the tEDAx netlist (it expands nothing), and
  * every width that is not known here: a name, a pin or a net whose range holds a parameter or
- * does not parse (expandlabel() answers -1), an unnamed net of no known width.
+ * does not parse (expandlabel() answers -1), an unnamed net of no known width, and an instance
+ * whose name holds a line end. That is what a name script that failed leaves (`?` and a line
+ * end): the name the instance was meant to have, and so its width, is not known, and `Make the
+ * net 1 wide` would be the wrong cure for a net drawn for the vector the script should have
+ * named. Check and Save has a line of its own for such an instance (issue 2403).
  *
  * WHAT THE SENTENCE SAYS OF THE NETLIST is said only where the hand-out above was measured to
  * be the one that writes the line (`exact`): SPICE without a spice_sym_def, Spectre, Verilog,
@@ -1879,6 +1865,7 @@ static void erc_width_mismatch(void)
   yyparse_error = -1;
   for(i = 0; i < instances; ++i) {
     if(inst[i].ptr < 0 || !inst[i].node || !inst[i].instname || !inst[i].instname[0]) continue;
+    if(strpbrk(inst[i].instname, "\n\r")) continue; /* issue 2403: no name to go by */
     type = xctx->sym[inst[i].ptr].type;
     if(!type || IS_LABEL_SH_OR_PIN(type)) continue;
     rects = xctx->sym[inst[i].ptr].rects[PINLAYER];
@@ -1937,8 +1924,7 @@ static void erc_width_mismatch(void)
       }
       pinname = get_tok_value(xctx->sym[inst[i].ptr].rect[PINLAYER][j].prop_ptr, "name", 0);
       my_free(_ALLOC_ID_, &msg);
-      erc_name(inst[i].instname, &one);
-      my_mstrcat(_ALLOC_ID_, &msg, "Warning: instance: ", one, ": width mismatch: pin ",
+      my_mstrcat(_ALLOC_ID_, &msg, "Warning: instance: ", inst[i].instname, ": width mismatch: pin ",
         pinname, " takes ", my_itoa(t), t == 1 ? " net (" : " nets (", NULL);
       my_mstrcat(_ALLOC_ID_, &msg, my_itoa(im), im == 1 ? " element of " : " elements of ", NULL);
       my_mstrcat(_ALLOC_ID_, &msg, my_itoa(pm), pm == 1 ? " bit) and " : " bits) and ", NULL);
@@ -2017,7 +2003,8 @@ static void erc_width_mismatch(void)
  * Asked only of an instance whose name is on a netlist line of the format in use
  * (netlist_line_of_instance(), token.c): two labels, two `noconn`, a title and a code block
  * may carry one name, it reaches no netlist. The tEDAx netlist writes a vector name as it
- * stands, so nothing is said there.
+ * stands, so nothing is said there. An instance whose name holds a line end (a name script
+ * that failed) has no name to compare: see erc_width_mismatch().
  * The netlist is not changed, and the answer of the netlister (its error flag, the colour of
  * the Netlist button) is what it was: a sheet that netlisted and ran before does so now. */
 static void erc_duplicate_names(void)
@@ -2029,7 +2016,7 @@ static void erc_duplicate_names(void)
   int i, k, n, m, km, kn, said, nocase;
   int saved_parse_error = yyparse_error;
   char *names = NULL, *up = NULL, *knames = NULL, *kup = NULL;
-  char *mine = NULL, *theirs = NULL, *msg = NULL, *iname = NULL, *kname = NULL;
+  char *mine = NULL, *theirs = NULL, *msg = NULL;
   char *prefix = NULL, *kprefix = NULL, *key = NULL, *kkey = NULL;
   char *ptr, *state, *single, *kptr, *kstate, *ksingle;
 
@@ -2040,6 +2027,7 @@ static void erc_duplicate_names(void)
   int_hash_init(&table, HASHSIZE);
   for(i = 0; i < instances; ++i) {
     if(inst[i].ptr < 0 || !inst[i].instname || !inst[i].instname[0]) continue;
+    if(strpbrk(inst[i].instname, "\n\r")) continue; /* issue 2403: no name to go by */
     if(skip_instance(i, 1, netlist_lvs_ignore)) continue;
     if(!netlist_line_of_instance(i, NULL, &prefix)) continue;
     my_strdup2(_ALLOC_ID_, &names, expandlabel(inst[i].instname, &m));
@@ -2074,9 +2062,8 @@ static void erc_duplicate_names(void)
         }
         erc_nth(knames, kn, &theirs);
         my_free(_ALLOC_ID_, &msg);
-        erc_name(inst[i].instname, &iname);
-        erc_name(inst[k].instname, &kname);
-        my_mstrcat(_ALLOC_ID_, &msg, "Error: instance: ", iname, ": name used twice: the netlist holds ", NULL);
+        my_mstrcat(_ALLOC_ID_, &msg, "Error: instance: ", inst[i].instname,
+          ": name used twice: the netlist holds ", NULL);
         /* the two names as the netlist writes them: the same, or the same but for the case */
         my_free(_ALLOC_ID_, &key);
         my_mstrcat(_ALLOC_ID_, &key, prefix, mine, NULL);
@@ -2093,9 +2080,9 @@ static void erc_duplicate_names(void)
         if(!strcmp(inst[i].instname, inst[k].instname)) {
           my_mstrcat(_ALLOC_ID_, &msg, "another instance of the same name", NULL);
         } else if(strcmp(knames, theirs)) {
-          my_mstrcat(_ALLOC_ID_, &msg, "element ", theirs, " of instance ", kname, NULL);
+          my_mstrcat(_ALLOC_ID_, &msg, "element ", theirs, " of instance ", inst[k].instname, NULL);
         } else {
-          my_mstrcat(_ALLOC_ID_, &msg, "instance ", kname, NULL);
+          my_mstrcat(_ALLOC_ID_, &msg, "instance ", inst[k].instname, NULL);
         }
         my_mstrcat(_ALLOC_ID_, &msg, ". Rename one of the two instances", NULL);
         statusmsg(msg, 2);
@@ -2115,8 +2102,6 @@ static void erc_duplicate_names(void)
   my_free(_ALLOC_ID_, &mine);
   my_free(_ALLOC_ID_, &theirs);
   my_free(_ALLOC_ID_, &msg);
-  my_free(_ALLOC_ID_, &iname);
-  my_free(_ALLOC_ID_, &kname);
   my_free(_ALLOC_ID_, &prefix);
   my_free(_ALLOC_ID_, &kprefix);
   my_free(_ALLOC_ID_, &key);

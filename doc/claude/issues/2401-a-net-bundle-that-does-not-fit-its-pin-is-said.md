@@ -73,7 +73,8 @@ name):
   format string does not name, an instance the format ignores;
 * the tEDAx netlist;
 * a width that is not known when the sheet is netlisted: a range with a parameter
-  (`D[N:0]`), a name that does not parse.
+  (`D[N:0]`), a name that does not parse, and an instance whose name holds a line end
+  (what a name script that failed leaves; issue 2403 has its row).
 
 ## The netlist is what it was
 

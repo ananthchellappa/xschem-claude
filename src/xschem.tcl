@@ -20544,11 +20544,66 @@ proc chksave::sym_pins {f} {
   return $r
 }
 
-# The instances of the current level as {name symbol type} triples.
+# issue 2403: CHECK AND SAVE DOES NOT STOP AT A NAME IT CANNOT READ. `xschem instance_list`
+# writes one `{name} {symbol} {type}` line for every instance, and this proc split its answer
+# at the line ends and asked every piece for its length as a list. An instance name that
+# holds a line end (a name script that failed leaves `?` and a line end) or a brace with no
+# partner (`R{5`) made a piece that is no list, and the Tcl error `unmatched open brace in
+# list` ended chksave::run: nothing was checked and nothing was saved.
+# The answer is read whole, as a list of three words for every instance (the sheet says how
+# many there are); where it is no such list, each instance is asked by its number. A name
+# the checks cannot go by is one that holds a line end or does not stand as one word between
+# braces: every proc below hands the name to `xschem` commands whose answers are read as
+# lists. Such an instance is left out of the checks that go by name, as it was whenever the
+# old reading did not stop, and gets ONE line of its own (chksave::unreadable_findings).
+# Answers {good bad}: `good` the {name symbol type} triples, `bad` {number name symbol}.
+proc chksave::read_instances {} {
+  set n 0
+  catch {set n [xschem get instances]}
+  set rows {}
+  if {[catch {llength [set l [xschem instance_list]]} len] || $len != 3 * $n} {
+    for {set i 0} {$i < $n} {incr i} {
+      set name {} ; set sym {} ; set type {}
+      catch {set name [xschem translate $i @name]}
+      catch {set sym [xschem getprop instance $i cell::name]}
+      catch {set type [xschem getprop instance $i cell::type]}
+      lappend rows $name $sym $type
+    }
+  } else {
+    set rows $l
+  }
+  set good {} ; set bad {} ; set i 0
+  foreach {name sym type} $rows {
+    set line "{$name} {$sym} {$type}"
+    if {[regexp {[\n\r]} $name] || [catch {llength $line} c] || $c != 3 || [lindex $line 0] ne $name} {
+      lappend bad [list $i $name $sym]
+    } else {
+      lappend good [list $name $sym $type]
+    }
+    incr i
+  }
+  return [list $good $bad]
+}
+
+# The instances of the current level as {name symbol type} triples: those whose name the
+# checks can go by (chksave::read_instances).
 proc chksave::instances {} {
+  return [lindex [chksave::read_instances] 0]
+}
+
+# issue 2403: one line for every instance whose name the checks cannot go by. A click on it
+# selects the instance by its number; instances of one symbol with the same name share a line.
+proc chksave::unreadable_findings {} {
+  set by [dict create]
+  foreach b [lindex [chksave::read_instances] 1] {
+    lassign $b i name sym
+    set shown [string map [list \n {\n} \r {\r}] $name]
+    set t "An instance of [file tail $sym] has a name that cannot be read (\"$shown\"): the checks that go by name pass it over. Click this line to select it, then press q and correct its name (no brace without its partner, no line end; a name script must work out)"
+    dict lappend by $t $i
+  }
   set r {}
-  foreach line [split [xschem instance_list] \n] {
-    if {[llength $line] == 3} { lappend r $line }
+  dict for {t nums} $by {
+    lappend r [dict create sev warning inst $nums text $t]
   }
   return $r
 }
@@ -20812,6 +20867,7 @@ proc chksave::run {} {
     $erc \
     [chksave::symbol_findings] \
     [chksave::name_findings $said] \
+    [chksave::unreadable_findings] \
     [chksave::connectivity_findings]]
   set e {} ; set w {} ; set seen [dict create]
   foreach d $all {
