@@ -1,0 +1,33 @@
+module d
+(
+
+);
+wire VSS ;
+wire A ;
+
+tran  R1 ( A ,  VSS );
+tran  R1 ( A ,  VSS );
+tran  RB3 ( A ,  VSS );
+tran  RB2 ( A ,  VSS );
+tran  RB1 ( A ,  VSS );
+tran  RB0 ( A ,  VSS );
+tran  RB2 ( A ,  VSS );
+tran  RC3 ( A ,  VSS );
+tran  RC2 ( A ,  VSS );
+tran  RC1 ( A ,  VSS );
+tran  RC0 ( A ,  VSS );
+tran  RC1 ( A ,  VSS );
+tran  RC0 ( A ,  VSS );
+tran  rd1 ( A ,  VSS );
+tran  RD1 ( A ,  VSS );
+tran  RE2 ( A ,  VSS );
+tran  RE3 ( A ,  VSS );
+tran  RE2 ( A ,  VSS );
+tran  RE1 ( A ,  VSS );
+tran  RE0 ( A ,  VSS );
+tran  RF1 ( A ,  VSS );
+tran  RF0 ( A ,  VSS );
+tran  RF1 ( A ,  VSS );
+tran  RF0 ( A ,  VSS );
+tran  RG ( A ,  VSS );
+endmodule

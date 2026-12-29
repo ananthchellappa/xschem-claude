@@ -2002,6 +2002,127 @@ static void erc_width_mismatch(void)
   my_free(_ALLOC_ID_, &prefix);
 }
 
+/* ISSUE 2402: A NAME USED TWICE ONCE THE VECTOR NAMES ARE EXPANDED IS SAID.
+ * The netlist writes one device for every element of a vector name (`RB[3..0]`: RB3 to RB0),
+ * so a second instance named `RB2`, or `RB[1..0]`, puts a second device of that name into the
+ * netlist, as two instances that are both written `R1` do. Nothing said so: the netlist held
+ * the two devices and the simulator met them.
+ * Names are compared the way check_unique_names() and hash_names() (token.c) compare them,
+ * every element of the expanded name, and without regard to case where the netlist's language
+ * has none (SPICE, VHDL; Verilog and Spectre tell R1 from r1, and nothing is said of such a
+ * pair there). They are compared AS THE NETLIST WRITES THEM: a line made from
+ * `@spiceprefix@name` writes M1 as XM1, which is no second M1 beside a plain transistor of
+ * that name and is a second XM1 beside a device written XM1. ONE sentence for an instance, at
+ * its first element that an instance before it holds, however many elements the two share.
+ * Asked only of an instance whose name is on a netlist line of the format in use
+ * (netlist_line_of_instance(), token.c): two labels, two `noconn`, a title and a code block
+ * may carry one name, it reaches no netlist. The tEDAx netlist writes a vector name as it
+ * stands, so nothing is said there.
+ * The netlist is not changed, and the answer of the netlister (its error flag, the colour of
+ * the Netlist button) is what it was: a sheet that netlisted and ran before does so now. */
+static void erc_duplicate_names(void)
+{
+  xInstance * const inst = xctx->inst;
+  int const instances = xctx->instances;
+  Int_hashtable table = {NULL, 0};
+  Int_hashentry *entry;
+  int i, k, n, m, km, kn, said, nocase;
+  int saved_parse_error = yyparse_error;
+  char *names = NULL, *up = NULL, *knames = NULL, *kup = NULL;
+  char *mine = NULL, *theirs = NULL, *msg = NULL, *iname = NULL, *kname = NULL;
+  char *prefix = NULL, *kprefix = NULL, *key = NULL, *kkey = NULL;
+  char *ptr, *state, *single, *kptr, *kstate, *ksingle;
+
+  if(xctx->netlist_type == CAD_TEDAX_NETLIST) return;
+  /* SPICE and VHDL take R1 and r1 for one name; Verilog and Spectre tell them apart */
+  nocase = (xctx->netlist_type == CAD_SPICE_NETLIST || xctx->netlist_type == CAD_VHDL_NETLIST);
+  yyparse_error = -1; /* no box for a name that does not parse: see erc_width_mismatch() */
+  int_hash_init(&table, HASHSIZE);
+  for(i = 0; i < instances; ++i) {
+    if(inst[i].ptr < 0 || !inst[i].instname || !inst[i].instname[0]) continue;
+    if(skip_instance(i, 1, netlist_lvs_ignore)) continue;
+    if(!netlist_line_of_instance(i, NULL, &prefix)) continue;
+    my_strdup2(_ALLOC_ID_, &names, expandlabel(inst[i].instname, &m));
+    my_strdup2(_ALLOC_ID_, &up, names);
+    ptr = up;
+    n = 0;
+    said = 0;
+    while((single = my_strtok_r(ptr, ",", "", 0, &state)) != NULL) {
+      ptr = NULL;
+      /* the name as the netlist writes it: what the line puts in front of it, and the element */
+      my_free(_ALLOC_ID_, &key);
+      my_mstrcat(_ALLOC_ID_, &key, prefix, single, NULL);
+      if(nocase) strtoupper(key);
+      entry = int_hash_lookup(&table, key, i, XINSERT_NOREPLACE);
+      if(entry && entry->value != i && !said) {
+        said = 1;
+        k = entry->value;
+        erc_nth(names, n, &mine);
+        /* the element of the earlier instance that is this name, as that instance writes it */
+        netlist_line_of_instance(k, NULL, &kprefix);
+        my_strdup2(_ALLOC_ID_, &knames, expandlabel(inst[k].instname, &km));
+        my_strdup2(_ALLOC_ID_, &kup, knames);
+        kptr = kup;
+        kn = 0;
+        while((ksingle = my_strtok_r(kptr, ",", "", 0, &kstate)) != NULL) {
+          kptr = NULL;
+          my_free(_ALLOC_ID_, &kkey);
+          my_mstrcat(_ALLOC_ID_, &kkey, kprefix, ksingle, NULL);
+          if(nocase) strtoupper(kkey);
+          if(!strcmp(kkey, key)) break;
+          ++kn;
+        }
+        erc_nth(knames, kn, &theirs);
+        my_free(_ALLOC_ID_, &msg);
+        erc_name(inst[i].instname, &iname);
+        erc_name(inst[k].instname, &kname);
+        my_mstrcat(_ALLOC_ID_, &msg, "Error: instance: ", iname, ": name used twice: the netlist holds ", NULL);
+        /* the two names as the netlist writes them: the same, or the same but for the case */
+        my_free(_ALLOC_ID_, &key);
+        my_mstrcat(_ALLOC_ID_, &key, prefix, mine, NULL);
+        my_free(_ALLOC_ID_, &kkey);
+        my_mstrcat(_ALLOC_ID_, &kkey, kprefix, theirs, NULL);
+        if(strcmp(key, kkey)) {
+          my_mstrcat(_ALLOC_ID_, &msg, key, " and ", kkey, ", which ",
+            xctx->netlist_type == CAD_VHDL_NETLIST ? "VHDL" : "SPICE", " takes for one name: ", NULL);
+        } else {
+          my_mstrcat(_ALLOC_ID_, &msg, "two devices named ", key, ": ", NULL);
+        }
+        if(strcmp(names, mine)) my_mstrcat(_ALLOC_ID_, &msg, "element ", mine, " of this instance and ", NULL);
+        else my_mstrcat(_ALLOC_ID_, &msg, "this instance and ", NULL);
+        if(!strcmp(inst[i].instname, inst[k].instname)) {
+          my_mstrcat(_ALLOC_ID_, &msg, "another instance of the same name", NULL);
+        } else if(strcmp(knames, theirs)) {
+          my_mstrcat(_ALLOC_ID_, &msg, "element ", theirs, " of instance ", kname, NULL);
+        } else {
+          my_mstrcat(_ALLOC_ID_, &msg, "instance ", kname, NULL);
+        }
+        my_mstrcat(_ALLOC_ID_, &msg, ". Rename one of the two instances", NULL);
+        statusmsg(msg, 2);
+        inst[i].color = -PINLAYER;
+        inst[k].color = -PINLAYER;
+        xctx->hilight_nets = 1;
+      }
+      ++n;
+    }
+  }
+  int_hash_free(&table);
+  yyparse_error = saved_parse_error;
+  my_free(_ALLOC_ID_, &names);
+  my_free(_ALLOC_ID_, &up);
+  my_free(_ALLOC_ID_, &knames);
+  my_free(_ALLOC_ID_, &kup);
+  my_free(_ALLOC_ID_, &mine);
+  my_free(_ALLOC_ID_, &theirs);
+  my_free(_ALLOC_ID_, &msg);
+  my_free(_ALLOC_ID_, &iname);
+  my_free(_ALLOC_ID_, &kname);
+  my_free(_ALLOC_ID_, &prefix);
+  my_free(_ALLOC_ID_, &kprefix);
+  my_free(_ALLOC_ID_, &key);
+  my_free(_ALLOC_ID_, &kkey);
+}
+
 static int reset_node_data_and_rehash()
 {
   int err = 0;
@@ -2149,6 +2270,7 @@ int prepare_netlist_structs(int for_netl)
   name_generics();
   if(print_erc) {
     erc_width_mismatch();   /* issue 2401: every pin has its net now */
+    erc_duplicate_names();  /* issue 2402 */
   }
   /* name_non_label_inst_pins(); */
 

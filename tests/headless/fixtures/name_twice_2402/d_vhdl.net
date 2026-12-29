@@ -1,0 +1,249 @@
+entity d is
+end d ;
+
+architecture arch_d of d is
+
+
+signal VSS : std_logic ;
+signal A : std_logic ;
+begin
+R1 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => A ,
+   M => VSS
+);
+
+R1 : res
+generic map (
+   value => 2000 ,
+   m => 1
+)
+port map (
+   P => A ,
+   M => VSS
+);
+
+RB3 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => A ,
+   M => VSS
+);
+RB2 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => A ,
+   M => VSS
+);
+RB1 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => A ,
+   M => VSS
+);
+RB0 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => A ,
+   M => VSS
+);
+
+RB2 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => A ,
+   M => VSS
+);
+
+RC3 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => A ,
+   M => VSS
+);
+RC2 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => A ,
+   M => VSS
+);
+RC1 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => A ,
+   M => VSS
+);
+RC0 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => A ,
+   M => VSS
+);
+
+RC1 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => A ,
+   M => VSS
+);
+RC0 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => A ,
+   M => VSS
+);
+
+rd1 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => A ,
+   M => VSS
+);
+
+RD1 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => A ,
+   M => VSS
+);
+
+RE2 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => A ,
+   M => VSS
+);
+
+RE3 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => A ,
+   M => VSS
+);
+RE2 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => A ,
+   M => VSS
+);
+RE1 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => A ,
+   M => VSS
+);
+RE0 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => A ,
+   M => VSS
+);
+
+RF1 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => A ,
+   M => VSS
+);
+RF0 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => A ,
+   M => VSS
+);
+
+RF1 : res
+generic map (
+   value => 2000 ,
+   m => 1
+)
+port map (
+   P => A ,
+   M => VSS
+);
+RF0 : res
+generic map (
+   value => 2000 ,
+   m => 1
+)
+port map (
+   P => A ,
+   M => VSS
+);
+
+RG : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => A ,
+   M => VSS
+);
+
+end arch_d ;
+

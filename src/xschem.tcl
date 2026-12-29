@@ -20679,12 +20679,16 @@ proc chksave::label_touches {name pinat} {
   return 0
 }
 
-proc chksave::name_findings {} {
+# issue 2402: a name the netlister has said is used twice (`said`: the instance names of its
+# `name used twice` lines, which know the elements of a vector name and what reaches a
+# netlist) is not said a second time here. What is left is a written name that several
+# instances carry and that reaches no netlist line: labels, a title, a code block.
+proc chksave::name_findings {{said {}}} {
   set seen [dict create]
   foreach i [chksave::instances] { dict incr seen [lindex $i 0] }
   set r {}
   dict for {n c} $seen {
-    if {$c > 1 && $n ne {}} {
+    if {$c > 1 && $n ne {} && $n ni $said} {
       lappend r [dict create sev error inst [list $n] text "Instance name $n is used $c times"]
     }
   }
@@ -20725,7 +20729,8 @@ proc chksave::name_at {s at names ends} {
 # parenthesis, so a line about `x1[3:0]` pointed at `x1[3`, which is no instance, and a click
 # on it selected nothing. A name is now looked up among the names of the sheet ($names): the
 # longest one that stands whole behind `instance: `, `instance ` or `overlapped instance
-# found: `. {} where no name of the sheet stands there.
+# found: `. A line that says a name is used twice (issue 2402) names a second instance, the
+# one that holds the name already. {} where no name of the sheet stands there.
 proc chksave::erc_instances {body names} {
   set r {}
   set lead {overlapped instance found: }
@@ -20744,6 +20749,12 @@ proc chksave::erc_instances {body names} {
     if {$a eq {}} continue
     lappend r $a
     break
+  }
+  if {[llength $r] && [string first {: name used twice: } $body] >= 0} {
+    foreach n $names {
+      if {$n in $r} continue
+      if {[string first " instance $n. Rename one of the two instances" $body] >= 0} { lappend r $n }
+    }
   }
   return $r
 }
@@ -20788,11 +20799,19 @@ proc chksave::erc_findings {text} {
 # Every finding for the current level, errors first.
 proc chksave::run {} {
   set sch [xschem get schname]
+  set erc [chksave::erc_findings [xschem check_schematic]]
+  ## issue 2402: the names the netlister says are used twice are said by its lines alone
+  set said {}
+  foreach d $erc {
+    if {[string first {: name used twice: } [dict get $d text]] >= 0 && [dict exists $d inst]} {
+      lappend said {*}[dict get $d inst]
+    }
+  }
   set all [concat \
     [chksave::own_symbol_findings $sch] \
-    [chksave::erc_findings [xschem check_schematic]] \
+    $erc \
     [chksave::symbol_findings] \
-    [chksave::name_findings] \
+    [chksave::name_findings $said] \
     [chksave::connectivity_findings]]
   set e {} ; set w {} ; set seen [dict create]
   foreach d $all {

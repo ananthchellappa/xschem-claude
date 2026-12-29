@@ -1,0 +1,31 @@
+//subckt d ( )
+R1 ( A VSS ) resistor r=1k $mfactor=1 
+R1 ( A VSS ) resistor r=2k $mfactor=1 
+RB3 ( A VSS ) resistor r=1k $mfactor=1 
+RB2 ( A VSS ) resistor r=1k $mfactor=1 
+RB1 ( A VSS ) resistor r=1k $mfactor=1 
+RB0 ( A VSS ) resistor r=1k $mfactor=1 
+RB2 ( A VSS ) resistor r=1k $mfactor=1 
+RC3 ( A VSS ) resistor r=1k $mfactor=1 
+RC2 ( A VSS ) resistor r=1k $mfactor=1 
+RC1 ( A VSS ) resistor r=1k $mfactor=1 
+RC0 ( A VSS ) resistor r=1k $mfactor=1 
+RC1 ( A VSS ) resistor r=1k $mfactor=1 
+RC0 ( A VSS ) resistor r=1k $mfactor=1 
+rd1 ( A VSS ) resistor r=1k $mfactor=1 
+RD1 ( A VSS ) resistor r=1k $mfactor=1 
+RE2 ( A VSS ) resistor r=1k $mfactor=1 
+RE3 ( A VSS ) resistor r=1k $mfactor=1 
+RE2 ( A VSS ) resistor r=1k $mfactor=1 
+RE1 ( A VSS ) resistor r=1k $mfactor=1 
+RE0 ( A VSS ) resistor r=1k $mfactor=1 
+RF1 ( A VSS ) resistor r=1k $mfactor=1 
+RF0 ( A VSS ) resistor r=1k $mfactor=1 
+RF1 ( A VSS ) resistor r=2k $mfactor=1 
+RF0 ( A VSS ) resistor r=2k $mfactor=1 
+RG ( A VSS ) resistor r=1k $mfactor=1 
+//ends
+//// begin user architecture code
+load "resistor.osdi"
+model resistor resistor
+//// end user architecture code

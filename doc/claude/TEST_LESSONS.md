@@ -4519,6 +4519,39 @@ on the socket was empty too.
   and move the device by the picked wire's own length, before saying a condition is held
   (`H2386-D4`, `H2386-D5`).
 
+### A new line of the netlister, and a check of every sheet of the tree (issues 2401, 2402)
+
+- **Write `XSCHEM_LIBRARY_PATH` as a script's own global, not as `::XSCHEM_LIBRARY_PATH`.**
+  A script that loads sheets from other folders adds them to the search path. With the
+  name written `::XSCHEM_LIBRARY_PATH` the path the program searches did not follow, and
+  more than a third of the tree's sheets loaded with symbols missing; with the plain name
+  at the script's top level it did. A scan that reports nothing on a sheet whose symbols
+  are missing has checked nothing there: count the missing symbols and say the number.
+- **What is highlighted can be read without a picture.** `xschem unhilight_all`, `xschem
+  unselect_all`, the command under test, then `xschem select_hilight_net` and `xschem
+  selected_set` give the names of the instances a message highlighted (`W2401-C4`,
+  `N2402-C5`). There is no `xschem get` for them.
+- **"No netlist byte changed" needs a netlist this change did not write.** The suites hold
+  the netlists the program wrote before the line existed, written through a switch of the
+  suite itself (`W2401_GOLD_OUT=<folder>` started on that program), so the fixture and the
+  row cannot drift apart. Keep the row over EVERY format: a mutant that changed an
+  instance's name while the messages were written reached the VHDL netlist and not the
+  SPICE one, and one of the five byte rows was red.
+- **Two builds' netlists differ in their paths before they differ in anything else.** A
+  comparison of every sheet's netlist by md5 between two copies of the tree said every
+  file differed; the differences were the tree's path, the throwaway home and the netlist
+  folder. Make those three the same text first.
+- **A row that says "nothing is said here" is green on the code before by nature.** It is
+  seen red only with the guard taken out, and a class may be held by two guards: with the
+  tEDAx return of `erc_width_mismatch()` taken out the tEDAx row stayed green, because
+  `netlist_line_of_instance()` answers 0 there as well. The mutant has to take the class
+  out, not one line.
+- **A check that reads names must not raise the parser's box.** `expandlabel()` shows a
+  modal box at the first name of a run that does not parse, once (`yyparse_error`). A check
+  that reads pin and net names nothing read before would raise it in `xschem
+  check_schematic`, and a suite without a display would not see it. Hold the flag around
+  the reads and give it back.
+
 ## 5. Registration, gates and flakes
 
 - **An issue number can be taken between the mint check and the commit.** The checks of
