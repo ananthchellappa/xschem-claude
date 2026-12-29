@@ -1879,6 +1879,9 @@ int global_spice_netlist(int global, int alert)  /* netlister driver */
  if(lvs_netlist) my_strdup(_ALLOC_ID_, &xctx->format, "lvs_format");
  else  my_strdup(_ALLOC_ID_, &xctx->format, xctx->custom_format);
  exit_code = 0; /* reset exit code */
+ /* issue 2405: the sentences of the cells whose Verilog-A view was refused in THIS netlist
+  * (veriloga_block_ask() adds them; ase::netlist_in_place reads them) */
+ tclsetvar("veriloga_refused", "");
  drc_check_netlist_begin();
  split_f = tclgetboolvar("split_files");
  dbg(1, "global_spice_netlist(): invoking push_undo()\n");
@@ -2261,6 +2264,71 @@ int global_spice_netlist(int global, int alert)  /* netlister driver */
  return err;
 }
 
+/* ISSUE 2405: A CELL WITH A SYMBOL AND A VERILOG-A VIEW AND NO SCHEMATIC NETLISTS FROM THAT
+ * VIEW. spice_block_netlist() wrote the `.subckt` line of such a cell, loaded a schematic that
+ * is not there (an empty sheet) and wrote `.ends`: a box with nothing in it, and the simulator
+ * ran. Asked where the file get_sch_from_sym() names is not there (a file; a generator and a
+ * sheet of the web are not asked about), and never for a netlist made for LVS (lvs_netlist:
+ * that one holds no simulator command and no compiled device, the box is written as it was).
+ * The answer is Tcl's (veriloga_block_netlist, src/library_defs.tcl: the view, its module's
+ * ports and parameters, the compile):
+ *   0  the cell has no Verilog-A view: the block is written as before
+ *   1  ::veriloga_block(body) holds the lines between `.subckt` and `.ends` (one device, one
+ *      model) and ::veriloga_block(load) the line that loads the compiled file
+ *   2  the view cannot be used: its `Error:` line and what follows it are said here, as the
+ *      netlister's other errors are (the ERC text), and the caller writes no subcircuit
+ * A share directory older than this binary has no such proc: 0. */
+static int veriloga_block_ask(int i, const char *filename)
+{
+  Tcl_DString ds;
+  struct stat buf;
+  int j, mult, r = 0;
+  char *nodes = NULL, *extra = NULL, *say = NULL, *line, *next;
+  const char *answer;
+
+  if(!interp || !filename || !filename[0] || tclgetboolvar("lvs_netlist")) return 0;
+  if(is_generator(filename) || is_from_web(filename) || !stat(filename, &buf)) return 0;
+  if(tcleval("info procs veriloga_block_netlist")[0] == '\0') return 0;
+  Tcl_DStringInit(&ds);
+  for(j = 0; j < xctx->sym[i].rects[PINLAYER]; ++j) {
+    const char *prop = xctx->sym[i].rect[PINLAYER][j].prop_ptr;
+    if(!strboolcmp(get_tok_value(prop, "spice_ignore", 0), "true")) continue;
+    Tcl_DStringStartSublist(&ds);
+    Tcl_DStringAppendElement(&ds, get_tok_value(prop, "name", 0));
+    Tcl_DStringAppendElement(&ds, expandlabel(get_tok_value(prop, "name", 0), &mult));
+    Tcl_DStringAppendElement(&ds, get_tok_value(prop, "dir", 0));
+    Tcl_DStringEndSublist(&ds);
+  }
+  tclsetvar("veriloga_block(pins)", Tcl_DStringValue(&ds));
+  Tcl_DStringFree(&ds);
+  nodes = spice_subckt_nodes(i);
+  tclsetvar("veriloga_block(nodes)", nodes ? nodes : "");
+  if(nodes) my_free(_ALLOC_ID_, &nodes);
+  my_strdup(_ALLOC_ID_, &extra, get_tok_value(xctx->sym[i].prop_ptr, "extra", 0));
+  tclsetvar("veriloga_block(params)", get_sym_template(xctx->sym[i].templ, extra));
+  my_free(_ALLOC_ID_, &extra);
+  tclsetvar("veriloga_block(symbol)", xctx->sym[i].name ? xctx->sym[i].name : "");
+  tclsetvar("veriloga_block(dir)", tclgetvar("netlist_dir"));
+  answer = tcleval("if {[catch {veriloga_block_netlist} veriloga_block(answer)]} {"
+                   "set veriloga_block(say) [list \"Error: Symbol $veriloga_block(symbol): its Verilog-A "
+                   "view could not be worked out: $veriloga_block(answer). No subcircuit is written for it.\"]; "
+                   "set veriloga_block(answer) error}; "
+                   /* a caller that must not go on to a simulator (ase::netlist_in_place) reads this list */
+                   "if {$veriloga_block(answer) eq {error}} {lappend ::veriloga_refused "
+                   "[join $veriloga_block(say) \\n]}; set veriloga_block(answer)");
+  if(!strcmp(answer, "ok")) r = 1;
+  else if(!strcmp(answer, "error")) r = 2;
+  /* what is to be said: one line each, a line of the list at a time */
+  my_strdup2(_ALLOC_ID_, &say, tcleval("join $veriloga_block(say) \\n"));
+  for(line = say; line && *line; line = next) {
+    next = strchr(line, '\n');
+    if(next) *next++ = '\0';
+    if(*line) statusmsg(line, 2);
+  }
+  my_free(_ALLOC_ID_, &say);
+  return r;
+}
+
 /* alert: if set show alert if file missing */
 int spice_block_netlist(FILE *fd, int i, int alert)
 {
@@ -2277,6 +2345,7 @@ int spice_block_netlist(FILE *fd, int i, int alert)
   char *name = NULL;
   const char *default_schematic;
   int uppercase_subckt = tclgetboolvar("uppercase_subckt");
+  int va = 0; /* issue 2405: 1 the body is the cell's Verilog-A view, 2 that view cannot be used */
 
   split_f = tclgetboolvar("split_files");
 
@@ -2321,6 +2390,15 @@ int spice_block_netlist(FILE *fd, int i, int alert)
     my_free(_ALLOC_ID_, &symname_attr);
     fprintf(fd, "%s\n", translated_sym_def);
     my_free(_ALLOC_ID_, &sym_def);
+  } else if((va = veriloga_block_ask(i, filename)) == 2) {
+    /* issue 2405: the cell's Verilog-A view cannot be used. No subcircuit is written (an
+     * empty one would be simulated without a word); a comment stands where it would, and the
+     * netlist counts as failed. The `Error:` line is said already (veriloga_block_ask()). */
+    const char *s = get_tok_value(xctx->sym[i].templ, "model",0);
+    if(!s[0]) s = get_cell(sanitize(name), 0);
+    fprintf(fd, "* the subcircuit %s is NOT written: the Verilog-A view of its cell cannot be used\n", s);
+    fprintf(fd, "* (the netlister's messages say why)\n\n");
+    err |= 1;
   } else {
     const char *s = get_tok_value(xctx->sym[i].templ, "model",0);
     if(!s[0]) s = get_cell(sanitize(name), 0);
@@ -2342,19 +2420,34 @@ int spice_block_netlist(FILE *fd, int i, int alert)
     my_free(_ALLOC_ID_, &extra);
     fprintf(fd, "\n");
 
-    spice_stop ? load_schematic(0,filename, 0, alert) : load_schematic(1,filename, 0, alert);
-    get_additional_symbols(1);
-    err |= spice_netlist(fd, spice_stop);  /* 20111113 added spice_stop */
-    err |= warning_overlapped_symbols(0);
-    if(xctx->schprop && xctx->schprop[0]) {
-      fprintf(fd,"**** begin user architecture code\n");
-      fprintf(fd, "%s\n", xctx->schprop);
-      fprintf(fd,"**** end user architecture code\n");
+    if(va == 1) {
+      /* issue 2405: the body is the cell's Verilog-A module: one device, one model. No sheet
+       * is loaded for this block: there is none */
+      fprintf(fd, "%s\n", tclgetvar("veriloga_block(body)"));
+    } else {
+      spice_stop ? load_schematic(0,filename, 0, alert) : load_schematic(1,filename, 0, alert);
+      get_additional_symbols(1);
+      err |= spice_netlist(fd, spice_stop);  /* 20111113 added spice_stop */
+      err |= warning_overlapped_symbols(0);
+      if(xctx->schprop && xctx->schprop[0]) {
+        fprintf(fd,"**** begin user architecture code\n");
+        fprintf(fd, "%s\n", xctx->schprop);
+        fprintf(fd,"**** end user architecture code\n");
+      }
     }
     if(uppercase_subckt)
       fprintf(fd, ".ENDS\n\n");
     else
       fprintf(fd, ".ends\n\n");
+    if(va == 1) {
+      /* issue 2405: the netlist loads the compiled module itself, so that a Simulate and an
+       * ASE-L run need no setup. ngspice runs a `pre_` command of any block of commands
+       * before it reads the circuit; between these two marker lines no awk script of the
+       * netlist's way to its file changes or breaks a line. */
+      fprintf(fd, "**** begin user architecture code\n");
+      fprintf(fd, ".control\n%s\n.endc\n", tclgetvar("veriloga_block(load)"));
+      fprintf(fd, "**** end user architecture code\n\n");
+    }
   }
   if(split_f) {
     int save;

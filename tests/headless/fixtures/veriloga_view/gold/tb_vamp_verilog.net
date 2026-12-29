@@ -1,0 +1,51 @@
+// sch_path: <F>/vlib/tb_vamp/schematic/tb_vamp.sch
+module tb_vamp
+(
+
+);
+wire in ;
+wire o1 ;
+wire o2 ;
+wire 0 ;
+
+vsource
+#(
+.value ( 1.5 )
+)
+V1 ( 
+ .p( in ),
+ .m( 0 )
+);
+
+
+vamp
+#(
+.gain ( 3 )
+)
+x1 ( 
+ .in( in ),
+ .out( o1 )
+);
+
+
+vamp
+x2 ( 
+ .in( in ),
+ .out( o2 )
+);
+
+endmodule
+
+// expanding   symbol:  vlib/vamp.sym # of pins=2
+// sym_path: <F>/vlib/vamp/symbol/vamp.sym
+// sch_path: <F>/vlib/vamp/symbol/vamp.sch
+module vamp
+#(
+  parameter gain = 2,
+  parameter offset = 0
+)
+(
+  input wire in,
+  output wire out
+);
+endmodule

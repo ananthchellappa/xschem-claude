@@ -4814,6 +4814,37 @@ binding ran under the box and freed what the netlister had just allocated.
 - **A cure in a sentence is followed to the letter, by hand, before it ships.** `give this
   pin a label of its own` put a second name on the wire. Rehearse the cure as a reader
   would who knows nothing else (the fixture that passes was drawn by someone who did).
+### A netlister that starts a compiler, and golden netlists from the code before (issue 2405)
+
+- **A mutant that changes WHERE the product writes can write into the tree.** The mutant
+  that compiled beside the view instead of into the netlist folder left compiled files in
+  `tests/headless/fixtures/veriloga_view/`. The row that holds the fixture folder
+  (`V2405-K8`) went red in that run, and the files stayed: the next green run would have
+  been of a tree with litter, and the cell's view folder then held two files. Count the
+  fixture folder's files after every mutant batch, and delete by the literal paths.
+- **`xschem netlist` forgets `netlist_name` after a clean netlist.** A suite that netlists
+  one sheet twice into a file of its own name sets `netlist_name` before EACH call: the
+  second file otherwise takes the sheet's name and a row reads the first file again.
+- **`sim` is an array of the program at the top level.** `foreach sim {...}` in a suite
+  ends with `can't set "sim": variable is array`. A suite's loop over simulators takes
+  another name (`ngs`).
+- **A folder of the search path must be there when the path is set.** `set
+  XSCHEM_LIBRARY_PATH $D/flat:...` before `file mkdir $D/flat` leaves the folder out:
+  the symbol is not found and every later row reads a missing symbol.
+- **Golden files written by the code before need a suite that runs on it.** The suite has
+  a switch (`V2405_GOLD_OUT`) that writes the netlists of the build under test and
+  compares nothing; the code before lacks the procs of the issue, so every row that reads
+  an answer of such a proc goes through `safe` or `try_`, and helpers that read a file or
+  its time answer empty or 0 for a file that is not there. Otherwise the first missing
+  proc ends the suite and every later row is not seen red.
+- **A row for "the answer depends on the order" proves the order row.** Bit order on a
+  compiled module's bus port is read from a simulation (`V2405-S2`, `V2405-S3`); a second
+  deck with the bits the other way round gives another figure (`V2405-S4`), so a module
+  whose outputs did not tell the bits apart could not pass the first two.
+- **A stand-in compiler makes the refusal rows run everywhere.** A script that prints
+  nine lines and exits 1, and one that sleeps, stand for a compile error and a compile
+  that does not end (`V2405-R9`, `V2405-R10`); only the rows that need a real compiled
+  file skip where the compiler is missing.
 
 ## 5. Registration, gates and flakes
 

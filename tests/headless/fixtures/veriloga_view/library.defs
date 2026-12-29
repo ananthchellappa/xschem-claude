@@ -1,0 +1,4 @@
+# The library of the fixtures of issue 2405: DEFINE <name> <directory>, relative to this file.
+# vamp and vcode have a symbol and a Verilog-A view and no schematic; vwrap has a schematic
+# that holds vamp twice; tb_vamp, tb_vcode and tb_vwrap are the benches.
+DEFINE vlib vlib

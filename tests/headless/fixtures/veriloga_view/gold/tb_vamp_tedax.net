@@ -1,0 +1,9 @@
+tEDAx v1
+begin netlist v1 tb_vamp
+#subcircuit vamp x1
+#map in -> in
+#map out -> o1
+#subcircuit vamp x2
+#map in -> in
+#map out -> o2
+end netlist

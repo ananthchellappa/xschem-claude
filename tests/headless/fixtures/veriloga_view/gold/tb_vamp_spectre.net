@@ -1,0 +1,15 @@
+// sch_path: <F>/vlib/tb_vamp/schematic/tb_vamp.sch
+//subckt tb_vamp ( )
+V1 ( in 0 ) vsource '1.5' 
+//ends
+
+// expanding   symbol:  vlib/vamp.sym # of pins=2
+// sym_path: <F>/vlib/vamp/symbol/vamp.sym
+// sch_path: <F>/vlib/vamp/symbol/vamp.sch
+subckt vamp ( )
+parameters gain=2 offset=0 
+ends 
+
+//// begin user architecture code
+model vsource vsource
+//// end user architecture code

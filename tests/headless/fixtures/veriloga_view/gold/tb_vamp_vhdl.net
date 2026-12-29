@@ -1,0 +1,69 @@
+-- sch_path: <F>/vlib/tb_vamp/schematic/tb_vamp.sch
+entity tb_vamp is
+end tb_vamp ;
+
+architecture arch_tb_vamp of tb_vamp is
+
+component vamp 
+generic (
+gain : integer := 2 ;
+offset : integer := 0
+);
+port (
+  in : in std_logic ;
+  out : out std_logic
+);
+end component ;
+
+
+signal in : std_logic ;
+signal o1 : std_logic ;
+signal o2 : std_logic ;
+signal 0 : std_logic ;
+begin
+V1 : vsource
+generic map (
+   value => 1.5
+)
+port map (
+   p => in ,
+   m => 0
+);
+
+x1 : vamp
+generic map (
+   gain => 3
+)
+port map (
+   in => in ,
+   out => o1
+);
+
+x2 : vamp
+port map (
+   in => in ,
+   out => o2
+);
+
+end arch_tb_vamp ;
+
+
+-- expanding   symbol:  vlib/vamp.sym # of pins=2
+-- sym_path: <F>/vlib/vamp/symbol/vamp.sym
+-- sch_path: <F>/vlib/vamp/symbol/vamp.sch
+entity vamp is
+generic (
+gain : integer := 2 ;
+offset : integer := 0
+);
+port (
+  in : in std_logic ;
+  out : out std_logic
+);
+end vamp ;
+
+architecture arch_vamp of vamp is
+
+begin
+end arch_vamp ;
+

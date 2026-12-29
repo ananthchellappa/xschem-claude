@@ -28375,9 +28375,15 @@ proc ase::netlist_in_place {state cell} {
     ## entry's line is the record. Every other caller writes it as before.
     set nlq [expr {$::ase::netlist_line_off > 0}]
     if {$nlq} { catch {xschem log_action -suppress push} }
+    set ::veriloga_refused {}   ;# issue 2405: this netlist's refused Verilog-A views, or none
     set nlrc [catch {xschem netlist -noalert $nl} nlres nlopts]
     if {$nlq} { catch {xschem log_action -suppress pop} }
     if {$nlrc} { return -options $nlopts $nlres }   ;# the engine's error whole: its code and its trace
+    ## issue 2405: a cell with a Verilog-A view and no schematic whose view could not be
+    ## used (no compiler, a compile error, a port that is no pin) has NO subcircuit in the
+    ## netlist: a simulator would only say `unknown subckt`. The netlister's sentence names
+    ## the cell and the cure, so the step ends here with it and no simulator is started.
+    if {[llength $::veriloga_refused]} { error [join $::veriloga_refused \n] }
     if {![file isfile $nl]} { error [ase::rundir_write_why $state "ase: netlist not produced: $nl"] }
     incr ::ase::netlist_made   ;# issue 2194: a netlist was written (ase::ui::do_run reads the count)
     catch {ase::op_cards_capture $state $nl}

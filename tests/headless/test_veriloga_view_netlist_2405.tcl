@@ -1,0 +1,524 @@
+# issue 2405: a cell that has a symbol and a Verilog-A view and no schematic netlists from
+# that view (veriloga_block_ask() and spice_block_netlist() in src/spice_netlist.c;
+# veriloga_block_netlist and its helpers in src/library_defs.tcl).
+#
+# Such a cell was written into a SPICE netlist as its `.subckt` line followed at once by
+# `.ends`, with no word, and the simulator ran the empty box.
+#   V2405-P*  the view's text is read: the module, its ports with ranges and directions, its
+#             parameters; comments, strings and attributes are no code
+#   V2405-L*  the view is found: a nested library of a registry file, a flat folder of the
+#             search path, a `.vams` file, a view folder that holds another file too
+#   V2405-N*  the netlist: the `.subckt` line as before, one device, one model, the load line
+#             once for a compiled cell; the compiled file is in the netlist folder and is made
+#             again only when it must be                              (needs the compiler)
+#   V2405-S*  simulations whose answer depends on it: a value set on an instance reaches the
+#             module; every bit of a bus pin is on the right bit of its port
+#                                                       (need the compiler and a simulator)
+#   V2405-D*  the doors with no setup: the editor's Simulate, an ASE-L run of a fresh state
+#   V2405-R*  the refusals: one `Error:` line that names the cell and the cure, no subcircuit
+#             in the file, the netlist counted as failed
+#   V2405-K*  what does not move: a cell that has a schematic, the four other formats, a
+#             netlist made for LVS (byte for byte what the code before wrote); the tree's
+#             fixture folder holds no new file
+# Run: tests/headless/run_suites.sh [--nogui|--logdir] test_veriloga_view_netlist_2405
+#
+# The golden netlists were written by the code before this issue: V2405_GOLD_OUT=<folder>
+# makes this suite write the netlists of the build under test there and compare nothing.
+set ::autosave_backup 0
+source [file join [file dirname [info script]] scratch.tcl]
+catch {test_sim_registry_isolate}
+
+set fail 0 ; set npass 0 ; set nskip 0
+proc check {name got want} {
+  global fail npass
+  if {$got eq $want} { puts "ok:   $name" ; incr npass } \
+  else { puts "FAIL: $name -> {$got} (exp {$want}) : FAIL" ; incr fail }
+}
+proc skip {names why} { global nskip ; incr nskip ; puts "skip: $names -- $why" }
+# a call of a proc that the code before does not have answers {ERR <message>}: each row fails on its own
+proc safe {args} { if {[catch {uplevel 1 $args} r]} { return [list ERR $r] } ; return $r }
+# the same for a whole script: what it reads from an answer of such a proc fails with it
+proc try_ {script} { if {[catch {uplevel 1 $script} r]} { return [list ERR $r] } ; return $r }
+proc put {f text} { file mkdir [file dirname $f] ; set fd [open $f w] ; puts -nonewline $fd $text ; close $fd }
+# a file's text ({} for a file that is not there), its time (0), and a time given to it
+proc get {f} { if {[catch {set fd [open $f] ; set t [read $fd] ; close $fd}]} { return {} } ; return $t }
+proc mt {f} { if {[catch {file mtime $f} t]} { return 0 } ; return $t }
+proc setmt {f t} { catch {file mtime $f $t} }
+# every file under a folder, sorted, for "nothing new is in this folder"
+proc tree_of {dir} {
+  set r {}
+  foreach f [glob -nocomplain -directory $dir *] {
+    if {[file isdirectory $f]} { set r [concat $r [tree_of $f]] } else { lappend r $f }
+  }
+  return [lsort $r]
+}
+
+set D [test_scratch vaview2405]
+set F [file normalize [file join [file dirname [info script]] fixtures veriloga_view]]
+set GOLD [file join $F gold]
+set gold_out {}
+if {[info exists ::env(V2405_GOLD_OUT)] && $::env(V2405_GOLD_OUT) ne {}} { set gold_out $::env(V2405_GOLD_OUT) }
+set tree_before [tree_of $F]
+
+# ---- the libraries: the tree's (vlib) and one made here (slib), both by registry; a flat
+# folder on the search path
+set HEAD "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {}\nV {}\nS {}\nF {}\nE {}\n"
+# a symbol of type subcircuit: pins {name dir} down the left side
+proc symbol_text {pins params} {
+  set fmt "@name @pinlist @symname" ; set tpl "name=x1"
+  foreach p $params { lassign $p n v ; append fmt " $n=@$n" ; append tpl " $n=$v" }
+  set t "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {type=subcircuit\nformat=\"$fmt\"\ntemplate=\"$tpl\"\n}\nV {}\nS {}\nF {}\nE {}\n"
+  set y 0
+  foreach p $pins {
+    lassign $p n d
+    append t [format "B 5 %g %g %g %g {name=%s dir=%s}\n" -82.5 [expr {$y - 2.5}] -77.5 [expr {$y + 2.5}] $n $d]
+    incr y 20
+  }
+  return $t
+}
+# a bench for a cell of slib: a source of 1.5 V on `in`, the cell's pins on nets of their own name
+proc bench_text {cell pins inst} {
+  set t $::HEAD
+  append t "C {devices/vsource.sym} -300 0 0 0 {name=V1 value=1.5}\n"
+  append t "C {devices/gnd.sym} -300 30 0 0 {name=l0 lab=0}\n"
+  append t "C {devices/lab_pin.sym} -300 -30 0 0 {name=l1 lab=in}\n"
+  append t "C {slib/$cell.sym} 0 0 0 0 {name=x1 $inst}\n"
+  set y 0 ; set k 1
+  foreach p $pins {
+    lassign $p n d
+    append t "C {devices/lab_pin.sym} -80 $y 0 0 {name=l[incr k] lab=$n}\n"
+    incr y 20
+  }
+  return $t
+}
+# a cell of slib: symbol, Verilog-A view (or none: {}), a bench tb_<cell>
+proc mkcell {cell pins params va {inst {}}} {
+  global D
+  put $D/slib/$cell/symbol/$cell.sym [symbol_text $pins $params]
+  if {$va ne {}} { put $D/slib/$cell/veriloga/$cell.va $va }
+  put $D/slib/tb_$cell/schematic/tb_$cell.sch [bench_text $cell $pins $inst]
+}
+put $D/library.defs "DEFINE slib slib\n"
+file mkdir $D/flat   ;# a folder of the search path is one that is there when the path is set
+set XSCHEM_LIBRARY_DEFS $F/library.defs:$D/library.defs
+set XSCHEM_LIBRARY_PATH $XSCHEM_LIBRARY_PATH:$D/flat
+
+# the netlist of a bench: {text answer messages}; text with the tree's and the suite's own
+# folders written as <F> and <D>, so that two copies of the tree write the same bytes
+proc plain {t} { return [string map [list $::F <F> $::D <D>] $t] }
+proc netlist_of {sch type {dir {}} {name {}}} {
+  global D
+  if {$dir eq {}} { set dir $D/net }
+  if {$name eq {}} { set name [file rootname [file tail $sch]]_$type.net }
+  file mkdir $dir
+  if {[catch {xschem load $sch} e]} { return [list {} "LOAD: $e" {}] }
+  set ::netlist_dir $dir
+  xschem set netlist_type $type
+  xschem set netlist_name $name
+  catch {file delete $dir/$name}
+  set msg [safe xschem netlist -noalert -messages]
+  xschem set netlist_name $name   ;# (a netlist takes the name off again)
+  set ans [safe xschem netlist -noalert]
+  xschem set netlist_type spice
+  set t {}
+  catch {set t [get $dir/$name]}
+  return [list $t $ans $msg]
+}
+proc lines_of {text pat} { return [lsearch -all -inline -glob [split $text \n] $pat] }
+proc bench {cell} { return $::F/vlib/tb_$cell/schematic/tb_$cell.sch }
+proc sbench {cell} { return $::D/slib/tb_$cell/schematic/tb_$cell.sch }
+
+set VAMP [get $F/vlib/vamp/veriloga/vamp.va]
+set cc {} ; catch {set cc [auto_execok [expr {[info exists ::veriloga_compiler] && $::veriloga_compiler ne {} ? $::veriloga_compiler : {openvaf-r}}]]}
+set have_cc [expr {$cc ne {}}]
+# the simulators of this machine: `ngspice` of PATH, and /usr/bin/ngspice where that is another program
+set sims {}
+set p [auto_execok ngspice]
+if {$p ne {}} { lappend sims [lindex $p 0] }
+if {[file executable /usr/bin/ngspice]} {
+  set same 0
+  foreach s $sims { catch { if {[exec readlink -f $s] eq [exec readlink -f /usr/bin/ngspice]} { set same 1 } } }
+  if {!$same} { lappend sims /usr/bin/ngspice }
+}
+set have_to [expr {[auto_execok timeout] ne {}}]
+# an operating point of a netlist: the netlist as it is, an `op` and `print all` behind it, as
+# ASE-L puts its block of commands behind a netlist; {name value ...} of what was printed
+proc op_of {sim netlist tag} {
+  global D have_to
+  file mkdir $D/sim
+  put $D/sim/.spiceinit "set num_threads=2\n"
+  regsub {\n\.end\s*$} $netlist "\n" t
+  append t ".control\nop\nprint all\n.endc\n.end\n"
+  put $D/sim/$tag.cir $t
+  set cmd [list $sim -b $D/sim/$tag.cir]
+  if {$have_to} { set cmd [concat [list timeout 120] $cmd] }
+  set here [pwd]
+  cd $D/sim
+  set rc [catch {exec {*}$cmd < /dev/null 2>@1} out]
+  cd $here
+  set r [dict create]
+  foreach l [split $out \n] {
+    if {[regexp {^(\S+) = (\S+)\s*$} $l -> n v] && [string is double -strict $v]} { dict set r $n [format %.6g $v] }
+  }
+  dict set r :out $out
+  return $r
+}
+proc vals {d names} {
+  set r {}
+  foreach n $names { lappend r [expr {[dict exists $d $n] ? [dict get $d $n] : {-}}] }
+  return $r
+}
+
+# ================================================================================ P: the text
+set m [safe veriloga_modules $VAMP]
+check {V2405-P1 the module of vamp.va: its name, its ports in the header's order with their directions, its parameters} \
+  [try_ {list [dict get [lindex $m 0] name] [dict get [lindex $m 0] ports] [dict get [lindex $m 0] params]}] \
+  {vamp {{in input {} {}} {out output {} {}}} {gain offset inside}}
+set m [safe veriloga_modules [get $F/vlib/vcode/veriloga/vcode.va]]
+check {V2405-P2 the module of vcode.va: a bus port has its range as written, [3:0] and [0:2]} \
+  [try_ {dict get [lindex $m 0] ports}] {{in input {} {}} {D output 3 0} {E output 0 2}}
+set t "module ansi #(parameter real g = 1.0, parameter integer n = 2) (input a, output \[1:0\] b, c, inout electrical d);\n analog begin end\nendmodule\n"
+set m [safe veriloga_modules $t]
+check {V2405-P3 a header that declares its ports and parameters itself} \
+  [try_ {list [dict get [lindex $m 0] ports] [dict get [lindex $m 0] params]}] \
+  {{{a input {} {}} {b output 1 0} {c output 1 0} {d inout {} {}}} {g n}}
+set t "// module ghost(x); endmodule\n/* module ghost2(y);\n endmodule */\nmodule real1(p, q);\n  inout p, q; // inout zz;\n  electrical p, q;\n"
+append t "  (* desc=\"see http://x.y/z; parameter real fake = 1;\" *) parameter real r1 = 1.0 from (0:inf), r2 = 2.0;\n"
+append t "  localparam real lp = 3.0;\n  parameter integer k = (r1 == 1) ? 2 : 3;\n  analog begin \$strobe(\"// parameter real s = 1;\"); end\nendmodule\n"
+set m [safe veriloga_modules $t]
+check {V2405-P4 comments, strings and attributes are no code: one module, two ports, the parameters r1, r2 and k} \
+  [try_ {list [llength $m] [dict get [lindex $m 0] name] [dict get [lindex $m 0] ports] [dict get [lindex $m 0] params]}] \
+  {1 real1 {{p inout {} {}} {q inout {} {}}} {r1 r2 k}}
+set t "module one(a); inout a; electrical a; endmodule\nmodule two(b, c); input \[N-1:0\] b; output c; endmodule\n"
+set m [safe veriloga_modules $t]
+check {V2405-P5 two modules in one text, and a range that is no two numbers is marked} \
+  [try_ {list [dict get [lindex $m 0] name] [dict get [lindex $m 1] name] [dict get [lindex $m 1] ports]}] \
+  {one two {{b input ? ?} {c output {} {}}}}
+
+# ================================================================================ L: the view
+check {V2405-L1 a nested library of a registry file: the view of the symbol vlib/vamp.sym} \
+  [safe cellview_sibling_path vlib/vamp.sym veriloga] $F/vlib/vamp/veriloga/vamp.va
+put $D/flat/famp.sym [symbol_text {{in in} {out out}} {{gain 2} {offset 0}}]
+put $D/flat/famp.va [string map {vamp famp} $VAMP]
+set t $HEAD
+append t "C {devices/vsource.sym} -300 0 0 0 {name=V1 value=1.5}\nC {devices/gnd.sym} -300 30 0 0 {name=l0 lab=0}\n"
+append t "C {devices/lab_pin.sym} -300 -30 0 0 {name=l1 lab=in}\nC {famp.sym} 0 0 0 0 {name=x1 gain=5}\n"
+append t "C {devices/lab_pin.sym} -80 0 0 0 {name=l2 lab=in}\nC {devices/lab_pin.sym} -80 20 0 0 {name=l3 lab=out}\n"
+put $D/flat/tb_famp.sch $t
+check {V2405-L2 a flat folder of the search path: the file beside the symbol} \
+  [safe cellview_sibling_path famp.sym veriloga] $D/flat/famp.va
+mkcell vext {{in in} {out out}} {{gain 2}} {}
+put $D/slib/vext/veriloga/vext.vams [string map {vamp vext} $VAMP]
+check {V2405-L3 a view written as a .vams file is the cell's Verilog-A view} \
+  [safe cellview_sibling_path slib/vext.sym veriloga] $D/slib/vext/veriloga/vext.vams
+mkcell vtwo {{in in} {out out}} {{gain 2}} [string map {vamp vtwo} $VAMP]
+put $D/slib/vtwo/veriloga/vtwo.osdi "a file of another kind beside the view's own\n"
+check {V2405-L4 a view folder that holds another file beside <cell>.va still gives the .va} \
+  [safe cellview_sibling_path slib/vtwo.sym veriloga] $D/slib/vtwo/veriloga/vtwo.va
+check {V2405-L5 the compiled file is named after library and cell, in the netlist folder} \
+  [safe veriloga_compiled_file $F/vlib/vamp/veriloga/vamp.va $D/net] $D/net/vlib__vamp.osdi
+
+# ================================================================================ K: what does not move
+# written by the code before (V2405_GOLD_OUT), compared here
+mkcell vboth {{in in} {out out}} {{gain 2} {offset 0}} [string map {vamp vboth} $VAMP] gain=3
+set t $HEAD
+append t "C {devices/ipin.sym} -100 0 0 0 {name=p1 lab=in}\nC {devices/opin.sym} 200 0 0 0 {name=p2 lab=out}\n"
+append t "C {devices/res.sym} 0 0 0 0 {name=R1 value=1k}\nC {devices/lab_pin.sym} 0 -30 0 0 {name=l1 lab=in}\n"
+append t "C {devices/lab_pin.sym} 0 30 0 0 {name=l2 lab=out}\n"
+put $D/slib/vboth/schematic/vboth.sch $t
+set golds {}
+foreach type {verilog vhdl spectre tedax} { lappend golds [list tb_vamp_$type [bench vamp] $type 0] }
+lappend golds [list tb_vamp_lvs [bench vamp] spice 1]
+lappend golds [list tb_vboth_spice [sbench vboth] spice 0]
+set kn 0
+foreach g $golds {
+  lassign $g gname sch type lvs
+  incr kn
+  if {$lvs} { set ::lvs_netlist 1 }
+  set r [netlist_of $sch $type $D/gold $gname.net]
+  set ::lvs_netlist 0
+  set txt [plain [lindex $r 0]]
+  if {$gold_out ne {}} { put $gold_out/$gname.net $txt ; continue }
+  set want {}
+  catch {set want [get $GOLD/$gname.net]}
+  check "V2405-K$kn the netlist $gname is byte for byte what the code before wrote ([string length $want] bytes)" \
+    [expr {$want ne {} && $txt eq $want}] 1
+}
+if {$gold_out ne {}} {
+  puts "V2405_GOLD_OUT: the netlists of this build are in $gold_out ; nothing was compared"
+  exit 0
+}
+check {V2405-K7 the cell that has a schematic too is netlisted from it: no compiled device, no load line, nothing compiled} \
+  [list [llength [lines_of [get $D/gold/tb_vboth_spice.net] {N1 *}]] [llength [lines_of [get $D/gold/tb_vboth_spice.net] {pre_osdi*}]] \
+        [llength [lines_of [get $D/gold/tb_vboth_spice.net] {R1 in out 1k*}]] [llength [glob -nocomplain $D/gold/*.osdi]]] {0 0 1 0}
+
+# ================================================================================ R: refusals that need no compiler
+# each: the Error line, how many Error lines, the `.subckt` lines of the cell in the file, the answer
+proc refusal {sch cell {dir {}}} {
+  set r [netlist_of $sch spice $dir]
+  lassign $r text ans msg
+  set errs [lines_of $msg {Error: *}]
+  return [list [lindex $errs 0] [llength $errs] [llength [lines_of $text ".subckt $cell *"]] $ans \
+            [llength [lines_of $text "* the subcircuit $cell is NOT written*"]]]
+}
+set PRE "Error: Symbol slib/%s.sym: cell '%s' has no schematic and a Verilog-A view ($D/slib/%s/veriloga/%s.va)"
+proc pre {cell} { return [format $::PRE $cell $cell $cell $cell] }
+set END {No subcircuit is written for '%s'.}
+
+mkcell rport {{in in} {out out}} {{gain 2}} [string map {{module rport(in, out)} {module rport(in, out, ref)} {electrical in, out;} {electrical in, out, ref; inout ref;}} [string map {vamp rport} $VAMP]]
+check {V2405-R1 a port that is no pin: one Error line that names the cell, the port and the cure; no subcircuit; the netlist answers 1} \
+  [refusal [sbench rport] rport] \
+  [list "[pre rport], and port 'ref' of module 'rport' is no pin of the symbol. Give the symbol a pin of that name and width, or take the port out of the view, then netlist again. [format $END rport]" 1 0 1 1]
+mkcell rpin {{in in} {out out} {extra inout}} {{gain 2}} [string map {vamp rpin} $VAMP]
+check {V2405-R2 a pin that is no port: one Error line that names the cell, the pin and the cure; no subcircuit} \
+  [refusal [sbench rpin] rpin] \
+  [list "[pre rpin], and the symbol's pin 'extra' is no port of module 'rpin'. Give the module a port of that name and width, or take the pin off the symbol, then netlist again. [format $END rpin]" 1 0 1 1]
+mkcell rname {{in in} {out out}} {{gain 2}} [string map {vamp other} $VAMP]
+check {V2405-R3 no module of the cell's name: one Error line that names the cell, what the view holds and the cure; no subcircuit} \
+  [refusal [sbench rname] rname] \
+  [list "[pre rname] that holds no module named 'rname' (it holds: other). Name the module as the cell, then netlist again. [format $END rname]" 1 0 1 1]
+mkcell rwide {{in in} {{D[3:0]} out}} {} "module rwide(in, D);\n input in;\n output \[7:0\] D;\n electrical in;\n electrical \[7:0\] D;\n analog begin end\nendmodule\n"
+check {V2405-R4 a bus port wider than its pin: one Error line that names the port's bit that is no pin} \
+  [refusal [sbench rwide] rwide] \
+  [list "[pre rwide], and port 'D\[7:0\]' of module 'rwide' (its bit 4) is no pin of the symbol. Give the symbol a pin of that name and width, or take the port out of the view, then netlist again. [format $END rwide]" 1 0 1 1]
+mkcell rrange {{in in} {{D[3:0]} out}} {} "module rrange(in, D);\n parameter integer N = 4;\n input in;\n output \[N-1:0\] D;\n electrical in;\n electrical \[N-1:0\] D;\n analog begin end\nendmodule\n"
+check {V2405-R5 a range that is not two plain numbers: one Error line that names the port and the cure} \
+  [refusal [sbench rrange] rrange] \
+  [list "[pre rrange], and the range of port 'D' of module 'rrange' is not written as two plain numbers: its bits cannot be put on the symbol's pins. Write the range in numbers (\[3:0\]), then netlist again. [format $END rrange]" 1 0 1 1]
+# a flat netlist
+set ::flat_netlist 1
+check {V2405-R16 a flat netlist cannot hold the cell: one Error line that names the cell and the entry to untick; no subcircuit} \
+  [lrange [refusal [bench vamp] vamp $D/flatnl] 0 3] \
+  [list "Error: Symbol vlib/vamp.sym: cell 'vamp' has no schematic and a Verilog-A view ($F/vlib/vamp/veriloga/vamp.va), and a flat netlist cannot hold it: the device and the model of a compiled module are not flattened. Untick Options > Netlist format / Symbol mode > Flat netlist, then netlist again. [format $END vamp]" 1 0 1]
+set ::flat_netlist 0
+# the compiler is not there
+set keep_cc {} ; catch {set keep_cc $::veriloga_compiler}
+set ::veriloga_compiler no_such_compiler_2405
+set VPRE "Error: Symbol vlib/vamp.sym: cell 'vamp' has no schematic and a Verilog-A view ($F/vlib/vamp/veriloga/vamp.va)"
+check {V2405-R6 the compiler is not found: one Error line that names the cell, the compiler and the variable that names it; no subcircuit} \
+  [refusal [bench vamp] vamp $D/nocc] \
+  [list "$VPRE, and the compiler 'no_such_compiler_2405' was not found on PATH. Install it, or name the compiler in the Tcl variable veriloga_compiler (in your xschemrc), then netlist again. [format $END vamp]" 1 0 1 1]
+check {V2405-R7 a refusal leaves no compiled file and no part of one in the netlist folder} \
+  [lsort [glob -nocomplain -tails -directory $D/nocc *]] {tb_vamp_spice.net}
+check {V2405-R8 the refusal is in the text of the ERC window, as the netlister's other errors are} \
+  [llength [lines_of [safe xschem get infowindow_text] "$VPRE, and the compiler*"]] 1
+# ASE-L: ase::run's netlist step (ase::netlist_in_place) ends with the netlister's sentence
+xschem load [bench vamp]
+set st [safe ase::state_default]
+catch {
+  dict set st design {lib vlib cell tb_vamp view schematic}
+  dict set st rundir $D/aseno
+}
+set arc [catch {ase::run $st} amsg]
+check {V2405-R17 an ASE-L run of the bench ends at the netlist with the netlister's sentence: no simulator is started, no log of a run is written} \
+  [list $arc [string match "$VPRE, and the compiler 'no_such_compiler_2405' was not found on PATH. Install it,*" $amsg] \
+        [glob -nocomplain -tails -directory $D/aseno *_ase.log *_ase.spice]] {1 1 {}}
+# a compiler that fails, and one that does not end: stand-ins, so that the rows run on every machine
+put $D/bin/failcc "#!/bin/sh\nfor k in 1 2 3 4 5 6 7 8 9; do echo \"stand-in error line \$k\" >&2; done\nexit 1\n"
+put $D/bin/slowcc "#!/bin/sh\nsleep 20\n"
+catch {file attributes $D/bin/failcc -permissions 0755 ; file attributes $D/bin/slowcc -permissions 0755}
+set ::veriloga_compiler $D/bin/failcc
+set r [netlist_of [bench vamp] spice $D/failcc]
+set msg [split [lindex $r 2] \n]
+set k [lsearch -glob $msg "Error: *"]
+check {V2405-R9 a compile that fails: one Error line that names the cell and the cure, then the compiler's first six lines of nine, indented} \
+  [list [lindex $msg $k] [lrange $msg [expr {$k + 1}] [expr {$k + 6}]] [llength [lsearch -all -glob $msg {*stand-in error line*}]] \
+        [llength [lines_of [lindex $r 0] {.subckt vamp *}]] [lindex $r 1]] \
+  [list "$VPRE that does not compile. Correct the view, then netlist again. [format $END vamp] The compiler ($D/bin/failcc) said:" \
+     [list {    stand-in error line 1} {    stand-in error line 2} {    stand-in error line 3} {    stand-in error line 4} {    stand-in error line 5} {    stand-in error line 6}] 6 0 1]
+if {$have_to} {
+  set ::veriloga_compiler $D/bin/slowcc
+  set ::veriloga_compile_timeout 1
+  set t0 [clock milliseconds]
+  check {V2405-R10 a compile that does not end is stopped: one Error line that names the time and its variable} \
+    [lrange [refusal [bench vamp] vamp $D/slowcc] 0 3] \
+    [list "$VPRE, and the compiler '$D/bin/slowcc' did not end in time (the Tcl variable veriloga_compile_timeout: 1 s). Correct the view or set a longer time, then netlist again. [format $END vamp]" 1 0 1]
+  check {V2405-R11 and the netlist came back within ten seconds of a compiler that sleeps twenty} \
+    [expr {[clock milliseconds] - $t0 < 10000}] 1
+  set ::veriloga_compile_timeout 120
+} else {
+  skip {V2405-R10, V2405-R11} {2 rows need the program `timeout`, which bounds the compile}
+}
+if {$keep_cc eq {}} { unset -nocomplain ::veriloga_compiler } else { set ::veriloga_compiler $keep_cc }
+
+# ================================================================================ N, S, D: with the compiler
+if {!$have_cc} {
+  skip {V2405-N1 to V2405-N15, V2405-S1 to V2405-S7, V2405-D1, V2405-D2, V2405-R12 to V2405-R15} \
+    "the rows that compile a view need the compiler openvaf-r on PATH (or the one ::veriloga_compiler names)"
+} else {
+  set r [netlist_of [bench vamp] spice]
+  lassign $r text ans msg
+  set body [lrange [split $text \n] [lsearch -glob [split $text \n] {.subckt vamp *}] end]
+  check {V2405-N1 the bench of vamp: the .subckt line as before, the view's comment, ONE device, ONE model with the symbol's parameters that the module has, .ends} \
+    [lrange $body 0 4] \
+    [list {.subckt vamp in out  gain=2 offset=0} "* the Verilog-A view of cell vamp: $F/vlib/vamp/veriloga/vamp.va" \
+       {N1 in out vamp_va} {.model vamp_va vamp gain={gain} offset={offset}} {.ends}]
+  check {V2405-N2 the load line stands once, between the marker lines, with the whole path of the compiled file in the netlist folder} \
+    [list [lines_of $text {pre_osdi*}] [string first "**** begin user architecture code\n.control\npre_osdi $D/net/vlib__vamp.osdi\n.endc\n**** end user architecture code\n" $text] ] \
+    [list [list "pre_osdi $D/net/vlib__vamp.osdi"] [expr {[string first {**** begin user architecture code} $text]}]]
+  check {V2405-N3 the netlist answers 0 and no Error line is said} [list $ans [llength [lines_of $msg {Error:*}]]] {0 0}
+  check {V2405-N4 the instance lines are what they were: a value set on an instance, and the symbol's own} \
+    [lines_of $text {x? in o? vamp *}] {{x1 in o1 vamp gain=3 offset=0} {x2 in o2 vamp gain=2 offset=0}}
+  check {V2405-N5 the compiled file and the note of its view are in the netlist folder} \
+    [list [file isfile $D/net/vlib__vamp.osdi] [string trim [get $D/net/vlib__vamp.osdi.from]]] [list 1 $F/vlib/vamp/veriloga/vamp.va]
+  # made again only when it must be
+  setmt $D/net/vlib__vamp.osdi [expr {[mt $F/vlib/vamp/veriloga/vamp.va] + 10}]
+  set t1 [mt $D/net/vlib__vamp.osdi]
+  netlist_of [bench vamp] spice
+  check {V2405-N6 a compiled file newer than its view is not made again} [expr {$t1 > 0 && [mt $D/net/vlib__vamp.osdi] == $t1}] 1
+  setmt $D/net/vlib__vamp.osdi [expr {[mt $F/vlib/vamp/veriloga/vamp.va] - 10}]
+  set t1 [mt $D/net/vlib__vamp.osdi]
+  netlist_of [bench vamp] spice
+  check {V2405-N7 a compiled file older than its view is made again} [expr {[mt $D/net/vlib__vamp.osdi] > $t1}] 1
+  put $D/net/vlib__vamp.osdi.from "/another/folder/vamp.va\n"
+  setmt $D/net/vlib__vamp.osdi [expr {[mt $F/vlib/vamp/veriloga/vamp.va] + 10}]
+  set t1 [mt $D/net/vlib__vamp.osdi]
+  netlist_of [bench vamp] spice
+  check {V2405-N8 a compiled file made from another file of that name is made again} \
+    [list [expr {[mt $D/net/vlib__vamp.osdi] != $t1}] [string trim [get $D/net/vlib__vamp.osdi.from]]] [list 1 $F/vlib/vamp/veriloga/vamp.va]
+  set r [netlist_of [bench vcode] spice]
+  check {V2405-N9 the bench of vcode: every bus port lowest index first on the device line, whichever way pin and range are written} \
+    [list [lines_of [lindex $r 0] {.subckt vcode *}] [lines_of [lindex $r 0] {N1 *}]] \
+    {{{.subckt vcode in D[3] D[2] D[1] D[0] E[0] E[1] E[2]  step=1}} {{N1 in D[0] D[1] D[2] D[3] E[0] E[1] E[2] vcode_va}}}
+  set vcode_net [lindex $r 0]
+  set ::bus_replacement_char {<>}
+  set r [netlist_of [bench vcode] spice $D/busrep]
+  set ::bus_replacement_char {}
+  check {V2405-N14 with other characters for the brackets of a bus the device line names the nodes of the .subckt line} \
+    [list [lines_of [lindex $r 0] {.subckt vcode *}] [lines_of [lindex $r 0] {N1 *}]] \
+    {{{.subckt vcode in D<3> D<2> D<1> D<0> E<0> E<1> E<2>  step=1}} {{N1 in D<0> D<1> D<2> D<3> E<0> E<1> E<2> vcode_va}}}
+  set r [netlist_of [bench vwrap] spice]
+  check {V2405-N10 the cell inside another subcircuit that is used twice: one subcircuit of it and ONE load line} \
+    [list [llength [lines_of [lindex $r 0] {.subckt vamp *}]] [llength [lines_of [lindex $r 0] {pre_osdi *}]] [lindex $r 1]] {1 1 0}
+  set vwrap_net [lindex $r 0]
+  set ::split_files 1
+  netlist_of [bench vwrap] spice $D/split
+  set ::split_files 0
+  check {V2405-N15 with a file for each block the cell's own file holds its subcircuit and its load line} \
+    [list [llength [lines_of [get $D/split/vamp.spice] {N1 in out vamp_va}]] [lines_of [get $D/split/vamp.spice] {pre_osdi *}]] \
+    [list 1 [list "pre_osdi $D/split/vlib__vamp.osdi"]]
+  mkcell vmore {{in in} {out out}} {{gain 2} {offset 0} {color 7} {m 1}} [string map {vamp vmore} $VAMP]
+  set r [netlist_of [sbench vmore] spice]
+  check {V2405-N11 a parameter of the symbol that the module does not have: on the .subckt line, not on the model line, and one Warning says it reaches nothing; `m` is the simulator's own} \
+    [list [lines_of [lindex $r 0] {.model *}] [lines_of [lindex $r 2] {Warning: Symbol*}] [lindex $r 1]] \
+    [list {{.model vmore_va vmore gain={gain} offset={offset}}} \
+       [list "Warning: Symbol slib/vmore.sym: color is a parameter of the symbol and no parameter of module 'vmore' ($D/slib/vmore/veriloga/vmore.va): a value set for it on an instance reaches nothing."] 0]
+  set r [netlist_of $D/flat/tb_famp.sch spice]
+  check {V2405-N12 a flat folder of the search path: the same body, the compiled file named after the folder and the cell} \
+    [list [lines_of [lindex $r 0] {N1 *}] [lines_of [lindex $r 0] {pre_osdi *}] [lindex $r 1]] \
+    [list {{N1 in out famp_va}} [list "pre_osdi $D/net/flat__famp.osdi"] 0]
+  set famp_net [lindex $r 0]
+  set r [netlist_of [sbench vext] spice]
+  set vext_ok [list [llength [lines_of [lindex $r 0] {N1 in out vext_va}]] [lindex $r 1]]
+  set r [netlist_of [sbench vtwo] spice]
+  check {V2405-N13 a .vams view and a view folder with another file in it netlist the same way} \
+    [list $vext_ok [llength [lines_of [lindex $r 0] {N1 in out vtwo_va}]] [lindex $r 1]] {{1 0} 1 0}
+  # a compile error of the compiler itself, and the cure followed
+  mkcell rsyn {{in in} {out out}} {{gain 2}} [string map {vamp rsyn {V(out) <+} {V(out) <+ <+}} $VAMP]
+  set r [netlist_of [sbench rsyn] spice $D/rsyn]
+  set msg [split [lindex $r 2] \n]
+  set k [lsearch -glob $msg "Error: *"]
+  check {V2405-R12 a view that does not compile: one Error line that names the cell and the cure, the compiler's own lines after it, no subcircuit, the answer 1} \
+    [list [lindex $msg $k] [regexp {^    \S} [lindex $msg [expr {$k + 1}]]] [llength [lines_of [lindex $r 2] {Error: *}]] \
+          [llength [lines_of [lindex $r 0] {.subckt rsyn *}]] [lindex $r 1]] \
+    [list "[pre rsyn] that does not compile. Correct the view, then netlist again. [format $END rsyn] The compiler ([expr {[info exists ::veriloga_compiler] && $::veriloga_compiler ne {} ? $::veriloga_compiler : {openvaf-r}}]) said:" 1 1 0 1]
+  check {V2405-R13 and it leaves no compiled file and no part of one} [lsort [glob -nocomplain -tails -directory $D/rsyn *]] {tb_rsyn_spice.net}
+  put $D/slib/rsyn/veriloga/rsyn.va [string map {vamp rsyn} $VAMP]
+  set r [netlist_of [sbench rsyn] spice $D/rsyn]
+  check {V2405-R14 the cure followed (the view corrected, the netlist made again): the subcircuit is written and the answer is 0} \
+    [list [llength [lines_of [lindex $r 0] {.subckt rsyn *}]] [llength [lines_of [lindex $r 0] {N1 in out rsyn_va}]] [lindex $r 1]] {1 1 0}
+  # the compiled file cannot be written
+  file mkdir $D/nowrite/vlib__vamp.osdi
+  check {V2405-R15 the compiled file cannot be written into the netlist folder: one Error line that names the file and the cure} \
+    [lrange [refusal [bench vamp] vamp $D/nowrite] 0 3] \
+    [list "$VPRE, and its compiled file cannot be written into the netlist folder ($D/nowrite/vlib__vamp.osdi). Set a netlist folder that can be written (Simulation > Set netlist Dir), then netlist again. [format $END vamp]" 1 0 1]
+  set refused_net [get $D/nowrite/tb_vamp_spice.net]
+
+  # ------------------------------------------------------------------------------ S
+  if {![llength $sims]} {
+    skip {V2405-S1 to V2405-S7} {the rows that simulate need ngspice (on PATH or /usr/bin/ngspice)}
+  }
+  set sn 0
+  foreach ngs $sims {
+    incr sn
+    set d [op_of $ngs [get $D/net/tb_vamp_spice.net] vamp$sn]
+    check "V2405-S1 ($ngs) a value set on an instance reaches the module: 1.5 V in, gain=3 on x1 and the symbol's 2 on x2" \
+      [vals $d {o1 o2}] {4.5 3}
+    set d [op_of $ngs $vcode_net vcode$sn]
+    check "V2405-S2 ($ngs) every bit of the bus D\[3:0\] is on its own bit of the port: bit k holds (k+1) * 0.5 V" \
+      [vals $d {q[0] q[1] q[2] q[3]}] {0.5 1 1.5 2}
+    check "V2405-S3 ($ngs) and of the bus E\[0:2\], written the other way round: bit k holds (k+1) * 5 V" \
+      [vals $d {r[0] r[1] r[2]}] {5 10 15}
+    set d [op_of $ngs [string map [list {N1 in D[0] D[1] D[2] D[3] } {N1 in D[3] D[2] D[1] D[0] }] $vcode_net] vcodex$sn]
+    check "V2405-S4 ($ngs) the answer depends on the order: with the bits of D the other way round on the device line bit 0 holds 2 V" \
+      [vals $d {q[0] q[3]}] {2 0.5}
+    set d [op_of $ngs $vwrap_net vwrap$sn]
+    check "V2405-S5 ($ngs) the cell inside another subcircuit that is used twice: gains 3 and 4 with an offset of 0.25, inputs 1 V and 2 V" \
+      [vals $d {a1 a2 b1 b2}] {3 4.25 6 8.25}
+    set d [op_of $ngs $famp_net famp$sn]
+    check "V2405-S6 ($ngs) the cell of a flat folder: gain=5 at 1.5 V" [vals $d {out}] {7.5}
+    set d [op_of $ngs $refused_net refused$sn]
+    check "V2405-S7 ($ngs) a netlist whose view was refused is not simulated as an empty box: the simulator stops at the instance" \
+      [list [vals $d {o1 o2}] [regexp -nocase {unknown subckt|could not find a valid modelname|no such subcircuit|unknown subcircuit} [dict get $d :out]]] {{- -} 1}
+  }
+
+  # ------------------------------------------------------------------------------ D
+  if {[auto_execok ngspice] eq {}} {
+    skip {V2405-D1, V2405-D2} {2 rows need ngspice on PATH (the editor's Simulate and ASE-L start it by that name)}
+  } else {
+    # the editor's Simulate: a copy of the bench with an analysis of its own, the batch entry
+    put $D/door/tb_vamp_sim.sch "[get [bench vamp]]C {devices/code_shown.sym} 400 -100 0 0 {name=s1 only_toplevel=false value=\".op\n\"}\n"
+    xschem load $D/door/tb_vamp_sim.sch
+    set ::netlist_dir $D/door
+    xschem set netlist_type spice
+    xschem set netlist_name {}
+    set ans [xschem netlist -noalert]
+    set_sim_defaults
+    set keep_def $sim(spice,default) ; set keep_fg $sim(spice,2,fg)
+    set sim(spice,default) 2 ; set sim(spice,2,fg) 1
+    catch {file delete $D/door/tb_vamp_sim.raw}
+    set got [try_ {
+      simulate
+      xschem raw read $D/door/tb_vamp_sim.raw op
+      list [format %.6g [xschem raw value o1 0]] [format %.6g [xschem raw value o2 0]]
+    }]
+    catch {xschem raw clear}
+    set sim(spice,default) $keep_def ; set sim(spice,2,fg) $keep_fg
+    check {V2405-D1 the editor's Simulate of the bench, nothing set up: the result file holds 4.5 V and 3 V} [list $ans $got] {0 {4.5 3}}
+    # ASE-L: a state made fresh for the bench, the bench on the sheet as a designer has it
+    # (with a window ase::netlist asks for that; with none it loads the sheet itself)
+    xschem load [bench vamp]
+    set st [ase::state_default]
+    dict set st design {lib vlib cell tb_vamp view schematic}
+    dict set st rundir $D/run
+    dict set st analyses {{type op enabled 1} {type dc enabled 0} {type ac enabled 0} {type tran enabled 0}}
+    dict set st outputs {{name o1 expr v(o1) save 1 plot 0} {name o2 expr v(o2) save 1 plot 0}}
+    set got {}
+    if {[catch {
+      ase::netlist $st
+      set ec [ase::wait [ase::run $st]]
+      set res [ase::last_result]
+      set got [list $ec [format %.6g [dict get $res o1]] [format %.6g [dict get $res o2]]]
+    } e]} { set got "ERR $e" }
+    check {V2405-D2 an ASE-L run of a state made fresh for the bench, with no pre-command: 4.5 V and 3 V, the compiled file in the run directory} \
+      [list [ase::state_get $st pre_commands] $got [file isfile $D/run/vlib__vamp.osdi]] {{} {0 4.5 3} 1}
+  }
+}
+
+check {V2405-K8 the fixture folder of the tree holds what it held: no compiled file, no simulator output} \
+  [expr {[tree_of $F] eq $tree_before}] 1
+
+set floor 29
+if {$have_to} { incr floor 2 }
+if {$have_cc} { incr floor 19 ; incr floor [expr {7 * [llength $sims]}] ; if {[auto_execok ngspice] ne {}} { incr floor 2 } }
+if {$npass + $fail < $floor} {
+  puts "FAIL: V2405-FLOOR ran [expr {$npass + $fail}] checks, below the floor of $floor : FAIL"
+  incr fail
+}
+if {$fail == 0} {
+  puts "OVERALL: ok ($npass checks)"
+  puts "RESULT: ALL PASS ($npass checks, $nskip skipped)"
+  exit 0
+}
+puts "RESULT: $fail FAILED ($npass passed)"
+exit 1

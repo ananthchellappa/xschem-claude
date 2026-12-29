@@ -11572,3 +11572,26 @@ startup_quiz::add floating-bits-of-a-bus {
          && [P_body ::chksave::lonely_finding { is not driven}]
          && [P_body ::chksave::connectivity_findings {chksave::bits $net}]}
 }
+
+# issue 2405: a cell with a symbol and a Verilog-A view and no schematic netlists from the view.
+startup_quiz::add veriloga-view-is-the-cells-body {
+  type mc  kind howto  topic {Verilog-A views}
+  q   {A cell has a symbol and a Verilog-A view (vamp.va) and no schematic. What does a bench
+       that uses it need before its SPICE netlist runs in ngspice?}
+  a   {{Nothing more: the netlister compiles the view and writes its device, its model and
+        the line that loads it}
+       {A compile of the view by hand, and a pre_osdi line in the bench's own commands}
+       {A schematic of the cell that holds one instance of the compiled module}
+       {The symbol's type set to primitive, and its format written as a model line}}
+  ok  0
+  why {With no schematic, the cell's Verilog-A view is its body. The ports of the module take the
+       symbol's pins by name, its parameters the symbol's by name. The view is compiled with the
+       compiler the Tcl variable veriloga_compiler names (openvaf-r) into the netlist folder,
+       again only after it changed. A view that cannot be used is refused with one Error line
+       that names the cell and the cure (issue 2405).}
+  proof {[P_proc ::veriloga_block_netlist]
+         && [P_has src/spice_netlist.c {veriloga_block_ask(i, filename)}]
+         && [P_body ::veriloga_compile {set veriloga_compiler openvaf-r}]
+         && [P_body ::veriloga_block_netlist {".model $model $cell"}]
+         && [P_body ::veriloga_block_netlist {"pre_osdi $osdi"}]}
+}

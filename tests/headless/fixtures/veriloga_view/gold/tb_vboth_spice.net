@@ -1,0 +1,16 @@
+** sch_path: <D>/slib/tb_vboth/schematic/tb_vboth.sch
+**.subckt tb_vboth
+V1 in 0 1.5
+x1 in out vboth gain=3 offset=0
+**.ends
+
+* expanding   symbol:  slib/vboth.sym # of pins=2
+** sym_path: <D>/slib/vboth/symbol/vboth.sym
+** sch_path: <D>/slib/vboth/schematic/vboth.sch
+.subckt vboth in out  gain=2 offset=0
+*.ipin in
+*.opin out
+R1 in out 1k
+.ends
+
+.end

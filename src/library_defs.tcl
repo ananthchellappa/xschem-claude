@@ -329,6 +329,12 @@ proc cellview_resolve_typed {libname cell view} {
   }
   set lpath [library_resolve $libname]
   if {$lpath eq {}} { return {} }
+  ## issue 2405: a view folder that holds other files beside its datafile (a compiled module
+  ## beside <cell>.va): cellview_resolve answers the first file of the folder by name
+  foreach e $exts {
+    set nested [file join $lpath $cell $view $cell$e]
+    if {[file isfile $nested]} { return $nested }
+  }
   foreach e $exts {
     set flat [file join $lpath $cell$e]
     if {[file isfile $flat]} { return $flat }
@@ -1174,4 +1180,449 @@ proc library_new_view {lib cell view {type schematic}} {
     }
   }
   return ""
+}
+
+# --- issue 2405: A CELL NETLISTS FROM ITS VERILOG-A VIEW WHEN IT HAS NO SCHEMATIC ----------
+# A cell with a symbol of type subcircuit and a Verilog-A view and no schematic was written
+# into a SPICE netlist as its `.subckt` line followed at once by `.ends`: a box with nothing
+# in it, which the simulator takes without a word. spice_block_netlist() (src/spice_netlist.c)
+# now asks veriloga_block_netlist, below, where the schematic it would load is not there:
+#   the view      cellview_sibling_path's answer for the symbol (the cell's `veriloga` view in
+#                 a nested library, the file <cell>.va or <cell>.vams beside the symbol in a
+#                 flat one)
+#   the module    the one named as the cell, read from the view's text: its ports in the
+#                 header's order with their ranges and directions, and its parameters
+#   the compile   with the compiler ::veriloga_compiler names (looked up on PATH), into the
+#                 NETLIST FOLDER, never into a library, when the compiled file is missing, is
+#                 not newer than the view, or was made from another file
+#   the body      ONE device line and ONE model line: the symbol's pins on the module's ports
+#                 BY NAME, the bits of a bus port LOWEST INDEX FIRST whichever way the range
+#                 is written (rows V2405-S2 and V2405-S3 of
+#                 tests/headless/test_veriloga_view_netlist_2405.tcl read it from a simulation
+#                 on each ngspice of the machine), the symbol's parameters on the module's BY
+#                 NAME, on the model line (an instance line takes none: row V2405-S1 reads
+#                 from a simulation that a value set on an instance reaches the module)
+#   the load      `pre_osdi <the compiled file>`, which ngspice runs before it reads the
+#                 circuit, in a block of commands of the netlist's own, behind the `.ends`
+# A view that cannot be used is REFUSED with one `Error:` line that names the cell and the
+# cure; the compiler's own first lines follow it, indented. doc/claude/issues/2405-*.md
+
+# The first lines of what the compiler said, as the lines that follow a refusal.
+proc veriloga_said_lines {text {max 6}} {
+  regsub -all {\x1b\[[0-9;]*[A-Za-z]} $text {} text
+  set r {}
+  foreach l [split $text \n] {
+    set l [string trimright $l]
+    if {[string trim $l] eq {}} continue
+    lappend r "    $l"
+    if {[llength $r] >= $max} break
+  }
+  return $r
+}
+
+# The text of a Verilog-A file as code: comments out (a `//` inside a string is none), a
+# string kept as its two quotes, an attribute `(* ... *)` out.
+proc veriloga_code {text} {
+  set out {}
+  set i 0
+  set n [string length $text]
+  while {$i < $n} {
+    if {![regexp -indices -start $i {"|//|/\*} $text m]} {
+      append out [string range $text $i end]
+      break
+    }
+    lassign $m a b
+    append out [string range $text $i [expr {$a - 1}]]
+    set tok [string range $text $a $b]
+    if {$tok eq "\""} {
+      set j [expr {$a + 1}]
+      while {$j < $n} {
+        set c [string index $text $j]
+        if {$c eq "\\"} { incr j 2 ; continue }
+        if {$c eq "\"" || $c eq "\n"} break
+        incr j
+      }
+      append out "\"\""
+      set i [expr {$j + 1}]
+    } elseif {$tok eq {//}} {
+      set j [string first "\n" $text $a]
+      set i [expr {$j < 0 ? $n : $j}]
+    } else {
+      set j [string first {*/} $text [expr {$a + 2}]]
+      set i [expr {$j < 0 ? $n : $j + 2}]
+      append out { }
+    }
+  }
+  regsub -all {\(\*(?!\)).*?\*\)} $out { } out
+  return $out
+}
+
+# The parenthesised groups that stand side by side in $text, each without its parentheses.
+proc veriloga_groups {text} {
+  set r {}
+  set depth 0 ; set start -1
+  set n [string length $text]
+  for {set i 0} {$i < $n} {incr i} {
+    set c [string index $text $i]
+    if {$c eq "("} {
+      if {$depth == 0} { set start [expr {$i + 1}] }
+      incr depth
+    } elseif {$c eq ")"} {
+      incr depth -1
+      if {$depth == 0 && $start >= 0} {
+        lappend r [string range $text $start [expr {$i - 1}]]
+        set start -1
+      }
+      if {$depth < 0} { set depth 0 }
+    }
+  }
+  return $r
+}
+
+# A range as written between brackets: {msb lsb}, or {? ?} where it is not two plain numbers
+# (a range worked out from a parameter cannot be read from the text).
+proc veriloga_range {text} {
+  if {[regexp {^\s*(-?[0-9]+)\s*:\s*(-?[0-9]+)\s*$} $text -> a b]} { return [list $a $b] }
+  return [list ? ?]
+}
+
+# The names of the parameters one `parameter` statement declares (the text behind the word,
+# without the `;`): each name that stands at the start or behind a comma, before a `=`.
+proc veriloga_param_names {stmt} {
+  regsub {^\s*(real|integer|string|realtime|time)\M} $stmt {} stmt
+  set r {}
+  foreach {all n} [regexp -all -inline \
+      {(?:^|,)\s*([A-Za-z_][A-Za-z0-9_$]*)\s*(?:\[[^\]]*\]\s*)?=(?!=)} $stmt] {
+    lappend r $n
+  }
+  return $r
+}
+
+# The modules of a Verilog-A text, as a list of dicts:
+#   name     the module's name
+#   ports    {name dir msb lsb} in the header's order; dir is input, output, inout or {} where
+#            the text gives none; msb and lsb are {} for a port of one node
+#   params   the names of its parameters (`localparam` is none)
+proc veriloga_modules {text} {
+  set code [veriloga_code $text]
+  set r {}
+  set i 0
+  while {[regexp -indices -start $i {\m(?:macromodule|module)\s+([A-Za-z_][A-Za-z0-9_$]*)} $code m nm]} {
+    set name [string range $code [lindex $nm 0] [lindex $nm 1]]
+    set j [expr {[lindex $m 1] + 1}]
+    if {[regexp -indices -start $j {\mendmodule\M} $code em]} {
+      set rest [string range $code $j [expr {[lindex $em 0] - 1}]]
+      set i [expr {[lindex $em 1] + 1}]
+    } else {
+      set rest [string range $code $j end]
+      set i [string length $code]
+    }
+    set k [string first {;} $rest]
+    if {$k < 0} { set head $rest ; set body {} } else {
+      set head [string range $rest 0 [expr {$k - 1}]]
+      set body [string range $rest [expr {$k + 1}] end]
+    }
+    set groups [veriloga_groups $head]
+    set params {}
+    ## a `#( parameter ... )` list before the ports
+    if {[regexp {^\s*#} $head] && [llength $groups] > 1} {
+      regsub -all {\mparameter\M} [lindex $groups 0] "\x01" plist
+      foreach piece [lrange [split $plist "\x01"] 1 end] {
+        foreach p [veriloga_param_names $piece] { lappend params $p }
+      }
+    }
+    ## the ports of the header: a name alone, or a direction, a range and names
+    set ports {} ; set known [dict create]
+    set dir {} ; set rng [list {} {}]
+    foreach item [split [lindex $groups end] ,] {
+      if {[regexp {^\s*(input|output|inout)\M(.*)$} $item -> d more]} {
+        set dir $d ; set rng [list {} {}] ; set item $more
+      }
+      if {[regexp {\[([^\]]*)\]} $item -> rr]} {
+        set rng [veriloga_range $rr]
+        regsub {\[[^\]]*\]} $item { } item
+      }
+      set words [regexp -all -inline {[A-Za-z_][A-Za-z0-9_$]*} $item]
+      if {![llength $words]} continue
+      set pn [lindex $words end]
+      lappend ports $pn
+      if {$dir ne {}} { dict set known $pn [list $dir {*}$rng] }
+    }
+    ## the declarations of the body: `input [3:0] a, b;`
+    foreach {all d decl} [regexp -all -inline {\m(input|output|inout)\M([^;]*);} $body] {
+      set rng [list {} {}]
+      if {[regexp {\[([^\]]*)\]} $decl -> rr]} {
+        set rng [veriloga_range $rr]
+        regsub {\[[^\]]*\]} $decl { } decl
+      }
+      foreach piece [split $decl ,] {
+        set words [regexp -all -inline {[A-Za-z_][A-Za-z0-9_$]*} $piece]
+        if {[llength $words]} { dict set known [lindex $words end] [list $d {*}$rng] }
+      }
+    }
+    foreach {all stmt} [regexp -all -inline {\mparameter\M([^;]*);} $body] {
+      foreach p [veriloga_param_names $stmt] { lappend params $p }
+    }
+    set plist {}
+    foreach pn $ports {
+      if {[dict exists $known $pn]} { lappend plist [list $pn {*}[dict get $known $pn]] } else {
+        lappend plist [list $pn {} {} {}]
+      }
+    }
+    lappend r [dict create name $name ports $plist params $params]
+  }
+  return $r
+}
+
+# The compiled file of the view $view, in the netlist folder $dir: one name for each library
+# and cell (two libraries may each hold a cell of one name), the cell's name alone for a view
+# that no library holds.
+proc veriloga_compiled_file {view dir} {
+  set cell [file rootname [file tail $view]]
+  set cv {}
+  catch {set cv [schematic_cellview $view]}
+  set base $cell
+  if {[llength $cv]} { set base [lindex $cv 0]__$cell }
+  regsub -all {[^A-Za-z0-9_.+-]} $base _ base
+  return [file join $dir $base.osdi]
+}
+
+# Compile $view into $osdi when $osdi is missing, is not newer than the view, or was made
+# from another file (the line of $osdi.from). Answers {} when the compiled file is there and
+# good, else a list: a word (nocompiler, unwritable, timeout, failed) and what the compiler
+# said. The compiler writes a file of another name that takes $osdi's name when it is whole.
+proc veriloga_compile {view osdi} {
+  global veriloga_compiler veriloga_compile_timeout OS
+  if {![info exists veriloga_compiler] || $veriloga_compiler eq {}} { set veriloga_compiler openvaf-r }
+  if {![info exists veriloga_compile_timeout] || ![string is integer -strict $veriloga_compile_timeout]} {
+    set veriloga_compile_timeout 120
+  }
+  set from {}
+  catch {set fd [open $osdi.from r] ; set from [string trim [read $fd]] ; close $fd}
+  if {[file isfile $osdi] && $from eq $view && [file mtime $osdi] > [file mtime $view]} { return {} }
+  set cc [auto_execok $veriloga_compiler]
+  if {$cc eq {}} { return [list nocompiler {}] }
+  set dir [file dirname $osdi]
+  if {![file isdirectory $dir] || ![file writable $dir]
+      || ([file exists $osdi] && (![file isfile $osdi] || ![file writable $osdi]))} {
+    return [list unwritable {}]
+  }
+  set tmp $osdi.[pid].tmp
+  set cmd [concat $cc [list $view -o $tmp]]
+  set to [auto_execok timeout]
+  if {$to ne {} && $veriloga_compile_timeout > 0} { set cmd [concat $to [list $veriloga_compile_timeout] $cmd] }
+  set null [expr {[info exists OS] && $OS eq {Windows} ? {NUL} : {/dev/null}}]
+  set rc [catch {exec {*}$cmd < $null 2>@1} said]
+  if {$rc && [lindex $::errorCode 0] eq {CHILDSTATUS} && [lindex $::errorCode 2] == 124 && $to ne {}} {
+    catch {file delete -- $tmp}
+    return [list timeout $said]
+  }
+  if {$rc || ![file isfile $tmp]} {
+    catch {file delete -- $tmp}
+    return [list failed $said]
+  }
+  if {[catch {
+    file rename -force -- $tmp $osdi
+    set fd [open $osdi.from w] ; puts $fd $view ; close $fd
+  } e]} {
+    catch {file delete -- $tmp}
+    return [list unwritable $e]
+  }
+  return {}
+}
+
+# What spice_block_netlist() asks for a symbol whose schematic is not there. It reads
+#   ::veriloga_block(symbol)   the symbol's reference, as the sheet writes it
+#   ::veriloga_block(pins)     the symbol's pins that reach a SPICE netlist: {name nodes dir},
+#                              nodes the pin's nets as the netlister names them, with commas
+#   ::veriloga_block(nodes)    the nodes of the `.subckt` line, in its order
+#   ::veriloga_block(params)   the parameters of the `.subckt` line (`gain=2 offset=0`)
+#   ::veriloga_block(dir)      the netlist folder
+# and answers none (the cell has no Verilog-A view: the block is written as before), ok or
+# error, with
+#   ::veriloga_block(body)     ok: the lines between the `.subckt` line and `.ends`
+#   ::veriloga_block(load)     ok: the line that loads the compiled file
+#   ::veriloga_block(say)      the lines to say: one `Error:` line and what follows it
+#                              (error), `Warning:` lines (ok)
+proc veriloga_block_netlist {} {
+  global veriloga_block veriloga_compiler
+  set veriloga_block(body) {}
+  set veriloga_block(load) {}
+  set veriloga_block(say) {}
+  set sym $veriloga_block(symbol)
+  set view {}
+  catch {set view [cellview_sibling_path $sym veriloga]}
+  if {$view eq {} || ![file isfile $view]} { return none }
+  set view [file normalize $view]
+  set cell [file rootname [file tail $view]]
+  set who "Symbol $sym: cell '$cell' has no schematic and a Verilog-A view ($view)"
+  set end "No subcircuit is written for '$cell'."
+  ## a flat netlist: src/flatten.awk takes a compiled device's line and its model's line as
+  ## they stand (the nets of the block, one device name for every copy): a wrong circuit
+  if {[info exists ::flat_netlist] && [string is true -strict $::flat_netlist]} {
+    set veriloga_block(say) [list "Error: $who, and a flat netlist cannot hold it: the device and\
+ the model of a compiled module are not flattened. Untick Options > Netlist format / Symbol\
+ mode > Flat netlist, then netlist again. $end"]
+    return error
+  }
+  if {[catch {set fd [open $view r] ; set text [read $fd] ; close $fd} e]} {
+    set veriloga_block(say) [list "Error: $who that cannot be read: $e. Make the file readable,\
+ then netlist again. $end"]
+    return error
+  }
+  set mod {} ; set names {}
+  foreach m [veriloga_modules $text] {
+    lappend names [dict get $m name]
+    if {[dict get $m name] eq $cell && $mod eq {}} { set mod $m }
+  }
+  if {$mod eq {}} {
+    set has [expr {[llength $names] ? "it holds: [join $names {, }]" : {it holds no module}}]
+    set veriloga_block(say) [list "Error: $who that holds no module named '$cell' ($has).\
+ Name the module as the cell, then netlist again. $end"]
+    return error
+  }
+  ## the nodes the symbol has, by name: a pin `a`, a pin `a[3]`, a pin `a[3:0]` (or `a[3..0]`)
+  set have [dict create] ; set order {} ; set pdir [dict create]
+  set onsub {}
+  foreach n [split [string map [list , { }] $veriloga_block(nodes)]] { if {$n ne {}} { lappend onsub $n } }
+  foreach p $veriloga_block(pins) {
+    lassign $p pname pnodes dirn
+    set nodes [split $pnodes ,]
+    set bits {}
+    if {[regexp {^([A-Za-z_][A-Za-z0-9_$]*)$} $pname -> base] && [llength $nodes] == 1} {
+      lappend bits [list $base {} [lindex $nodes 0]]
+    } elseif {[regexp {^([A-Za-z_][A-Za-z0-9_$]*)\[([0-9]+)\]$} $pname -> base k] && [llength $nodes] == 1} {
+      lappend bits [list $base [scan $k %d] [lindex $nodes 0]]
+    } elseif {[regexp {^([A-Za-z_][A-Za-z0-9_$]*)\[([0-9]+)(?::|\.\.)([0-9]+)\]$} $pname -> base a b]
+              && [llength $nodes] == abs([scan $a %d] - [scan $b %d]) + 1} {
+      set a [scan $a %d] ; set b [scan $b %d]
+      set step [expr {$a <= $b ? 1 : -1}]
+      set k $a
+      foreach nd $nodes { lappend bits [list $base $k $nd] ; incr k $step }
+    } else {
+      set veriloga_block(say) [list "Error: $who, and the symbol's pin '$pname' is no port of\
+ module '$cell': a port is one name, or one name with one range. Name the pin as the port\
+ it stands for, then netlist again. $end"]
+      return error
+    }
+    foreach bit $bits {
+      lassign $bit base k nd
+      if {$nd ni $onsub} {
+        set veriloga_block(say) [list "Error: $who, and the symbol's pin '$pname' is not on the\
+ subcircuit line (the symbol's 'format' leaves it out). Put the pin into the symbol's\
+ 'format' (@pinlist holds every pin), then netlist again. $end"]
+        return error
+      }
+      dict set have [list $base $k] $nd
+      dict set pdir [list $base $k] [list $pname $dirn]
+      lappend order [list $base $k]
+    }
+  }
+  ## a node of the subcircuit line that is no pin (a node the symbol's format adds) is one name
+  foreach nd $onsub {
+    set is 0
+    dict for {key v} $have { if {$v eq $nd} { set is 1 ; break } }
+    if {!$is} { dict set have [list $nd {}] $nd ; lappend order [list $nd {}] }
+  }
+  ## the module's ports, in the header's order; a bus port lowest index first
+  set dnodes {} ; set used [dict create] ; set wrongdir {}
+  foreach port [dict get $mod ports] {
+    lassign $port pn dirn msb lsb
+    if {$msb eq {?}} {
+      set veriloga_block(say) [list "Error: $who, and the range of port '$pn' of module '$cell'\
+ is not written as two plain numbers: its bits cannot be put on the symbol's pins. Write the\
+ range in numbers (\[3:0\]), then netlist again. $end"]
+      return error
+    }
+    if {$msb eq {}} { set keys [list [list $pn {}]] ; set shown $pn } else {
+      set keys {} ; set shown "$pn\[$msb:$lsb\]"
+      for {set k [expr {min($msb, $lsb)}]} {$k <= max($msb, $lsb)} {incr k} { lappend keys [list $pn $k] }
+    }
+    foreach key $keys {
+      if {![dict exists $have $key]} {
+        set bit [expr {[lindex $key 1] eq {} ? {} : " (its bit [lindex $key 1])"}]
+        set veriloga_block(say) [list "Error: $who, and port '$shown' of module '$cell'$bit is no\
+ pin of the symbol. Give the symbol a pin of that name and width, or take the port out of the\
+ view, then netlist again. $end"]
+        return error
+      }
+      if {[dict exists $used $key]} {
+        set veriloga_block(say) [list "Error: $who, and port '$pn' stands twice in the header of\
+ module '$cell'. Correct the view, then netlist again. $end"]
+        return error
+      }
+      dict set used $key 1
+      lappend dnodes [dict get $have $key]
+      if {[dict exists $pdir $key]} {
+        lassign [dict get $pdir $key] pname pd
+        set want [string map {input in output out} $dirn]
+        if {$dirn ne {} && $pd ne {} && $pd ne $want && "$pname/$pn" ni $wrongdir} { lappend wrongdir "$pname/$pn" ; lappend wrongsaid "pin '$pname' is '$pd' and port '$pn' is '$dirn'" }
+      }
+    }
+  }
+  foreach key $order {
+    if {![dict exists $used $key]} {
+      set pname [lindex $key 0]
+      if {[dict exists $pdir $key]} { set pname [lindex [dict get $pdir $key] 0] }
+      set bit [expr {[lindex $key 1] eq {} || $pname eq "[lindex $key 0]\[[lindex $key 1]\]" ? {} : " (its bit [lindex $key 1])"}]
+      set veriloga_block(say) [list "Error: $who, and the symbol's pin '$pname'$bit is no port of\
+ module '$cell'. Give the module a port of that name and width, or take the pin off the\
+ symbol, then netlist again. $end"]
+      return error
+    }
+  }
+  ## the compiled file
+  set osdi [veriloga_compiled_file $view [file normalize $veriloga_block(dir)]]
+  set bad [veriloga_compile $view $osdi]
+  if {[llength $bad]} {
+    lassign $bad why said
+    switch -- $why {
+      nocompiler {
+        set l "Error: $who, and the compiler '$veriloga_compiler' was not found on PATH. Install\
+ it, or name the compiler in the Tcl variable veriloga_compiler (in your xschemrc), then\
+ netlist again. $end"
+      }
+      unwritable {
+        set l "Error: $who, and its compiled file cannot be written into the netlist folder\
+ ($osdi). Set a netlist folder that can be written (Simulation > Set netlist Dir), then\
+ netlist again. $end"
+      }
+      timeout {
+        set l "Error: $who, and the compiler '$veriloga_compiler' did not end in time (the Tcl\
+ variable veriloga_compile_timeout: $::veriloga_compile_timeout s). Correct the view or set a\
+ longer time, then netlist again. $end"
+      }
+      default {
+        set l "Error: $who that does not compile. Correct the view, then netlist again. $end\
+ The compiler ($veriloga_compiler) said:"
+      }
+    }
+    set veriloga_block(say) [concat [list $l] [veriloga_said_lines $said]]
+    return error
+  }
+  ## the parameters: each one of the `.subckt` line that the module has, by name
+  set has {} ; set lost {}
+  foreach {all pn} [regexp -all -inline {(?:^|\s)([A-Za-z_][A-Za-z0-9_$]*)\s*=} $veriloga_block(params)] {
+    if {$pn eq {m} || $pn eq {M}} continue
+    if {$pn in [dict get $mod params]} { if {$pn ni $has} { lappend has $pn } } elseif {$pn ni $lost} { lappend lost $pn }
+  }
+  set model ${cell}_va
+  set body "* the Verilog-A view of cell $cell: $view\n"
+  append body "N1 [join $dnodes { }] $model\n"
+  append body ".model $model $cell"
+  foreach pn $has { append body " $pn={$pn}" }
+  set veriloga_block(body) $body
+  set veriloga_block(load) [expr {[regexp {\s} $osdi] ? "pre_osdi '$osdi'" : "pre_osdi $osdi"}]
+  set say {}
+  if {[llength $lost]} {
+    lappend say "Warning: Symbol $sym: [join $lost {, }]\
+ [expr {[llength $lost] == 1 ? {is a parameter of the symbol and no parameter} : {are parameters of the symbol and no parameters}}]\
+ of module '$cell' ($view): a value set for [expr {[llength $lost] == 1 ? {it} : {them}}] on an instance reaches nothing."
+  }
+  if {[info exists wrongsaid] && [llength $wrongsaid]} {
+    lappend say "Warning: Symbol $sym: [join $wrongsaid {; }] ($view). The netlist is written;\
+ make the two agree."
+  }
+  set veriloga_block(say) $say
+  return ok
 }

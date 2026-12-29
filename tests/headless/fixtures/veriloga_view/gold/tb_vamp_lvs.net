@@ -1,0 +1,15 @@
+** sch_path: <F>/vlib/tb_vamp/schematic/tb_vamp.sch
+.subckt tb_vamp
+
+V1 in 0 1.5
+x1 in o1 vamp gain=3 offset=0
+x2 in o2 vamp gain=2 offset=0
+.ends
+
+* expanding   symbol:  vlib/vamp.sym # of pins=2
+** sym_path: <F>/vlib/vamp/symbol/vamp.sym
+** sch_path: <F>/vlib/vamp/symbol/vamp.sch
+.subckt vamp in out  gain=2 offset=0
+
+.ends
+

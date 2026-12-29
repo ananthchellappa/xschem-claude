@@ -1,0 +1,18 @@
+// vamp: an amplifier of one input and one output, both against the simulator's ground:
+// out = gain * in + offset. A fixture of issue 2405: the cell has this view and a symbol,
+// and no schematic.
+`include "disciplines.vams"
+
+module vamp(in, out);
+  input in;
+  output out;
+  electrical in, out;
+
+  parameter real gain = 2.0;      // the voltage gain
+  parameter real offset = 0.0;    // added to the output, V
+  parameter real inside = 1.0;    // a parameter the symbol does not have: it keeps this value
+
+  analog begin
+    V(out) <+ inside * gain * V(in) + offset;
+  end
+endmodule

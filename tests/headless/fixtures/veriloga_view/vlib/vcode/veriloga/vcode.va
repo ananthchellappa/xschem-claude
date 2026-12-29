@@ -1,0 +1,27 @@
+// vcode: every bit of the two buses holds a voltage that says WHICH bit it is, so that a
+// simulation shows whether each bit of a pin reached the right bit of its port:
+//   V(D[k]) = (k + 1) * step * V(in)        D is declared [3:0]
+//   V(E[k]) = 10 * (k + 1) * step * V(in)   E is declared the other way round, [0:2]
+// A fixture of issue 2405: the cell has this view and a symbol, and no schematic.
+`include "disciplines.vams"
+
+module vcode(in, D, E);
+  input in;
+  output [3:0] D;
+  output [0:2] E;
+  electrical in;
+  electrical [3:0] D;
+  electrical [0:2] E;
+
+  parameter real step = 1.0 from (0:inf);   // the voltage of one step, per volt at the input
+
+  analog begin
+    V(D[0]) <+ 1.0 * step * V(in);
+    V(D[1]) <+ 2.0 * step * V(in);
+    V(D[2]) <+ 3.0 * step * V(in);
+    V(D[3]) <+ 4.0 * step * V(in);
+    V(E[0]) <+ 10.0 * step * V(in);
+    V(E[1]) <+ 20.0 * step * V(in);
+    V(E[2]) <+ 30.0 * step * V(in);
+  end
+endmodule

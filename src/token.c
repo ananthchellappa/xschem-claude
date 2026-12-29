@@ -3159,7 +3159,10 @@ static int has_included_subcircuit(int inst, int symbol, char **result)
   return ret;
 }
 
-void print_spice_subckt_nodes(FILE *fd, int symbol)
+/* The nodes of a symbol's `.subckt` line as print_spice_subckt_nodes() writes them, in a
+ * string the caller frees (NULL where the symbol has no format): issue 2405 reads them to
+ * put the pins of a cell on the ports of its Verilog-A module. */
+char *spice_subckt_nodes(int symbol)
 {
  int i=0, multip;
  const char *str_ptr=NULL;
@@ -3196,7 +3199,7 @@ void print_spice_subckt_nodes(FILE *fd, int symbol)
  if(format1) my_free(_ALLOC_ID_, &format1);
  dbg(1, "print_spice_subckt(): format=%s\n", format);
  if( format==NULL ) {
-   return; /* no format */
+   return NULL; /* no format */
  }
  no_of_pins= xctx->sym[symbol].rects[PINLAYER];
  s=format;
@@ -3310,13 +3313,20 @@ void print_spice_subckt_nodes(FILE *fd, int symbol)
    break ;
   }
  }
+ my_free(_ALLOC_ID_, &format1);
+ my_free(_ALLOC_ID_, &format);
+ my_free(_ALLOC_ID_, &token);
+ return result;
+}
+
+void print_spice_subckt_nodes(FILE *fd, int symbol)
+{
+ char *result = spice_subckt_nodes(symbol);
+
  if(result) {
    fprintf(fd, "%s", result);
    my_free(_ALLOC_ID_, &result);
  }
- my_free(_ALLOC_ID_, &format1);
- my_free(_ALLOC_ID_, &format);
- my_free(_ALLOC_ID_, &token);
 }
 
 
