@@ -20693,10 +20693,149 @@ proc chksave::global_net {n inst_globals} {
   return [expr {[lsearch -exact $inst_globals $n] >= 0}]
 }
 
+# issue 2407: THE NAMES A NET, A PIN OR AN INSTANCE NAME STANDS FOR, one for every bit, in the
+# order the netlist hands them out (`T[7:0]`: T[7] to T[0]; `5*LO`: LO five times). A plain
+# name is itself, as it always was here; an unnamed net (`#net3`) is a plain name. {} for a
+# name that cannot be expanded (it does not parse, or an index is a parameter): such a name
+# is not counted, as no bus-like name was before this issue.
+# Asked with `-nobox`: a check that reads names must not raise the parser's box, and leaves
+# the parser's flag as a netlist run will find it.
+proc chksave::bits {n} {
+  variable bitcache
+  if {$n eq {}} { return {} }
+  if {[chksave::plain_net $n]} { return [list $n] }
+  ## the netlist expands no name that begins with `#`; one that is not plain (`#net1[4:0]`,
+  ## the tapped end of a bus tap on an unnamed net) stays uncounted, as it was
+  if {[string index $n 0] eq {#}} { return {} }
+  if {[info exists bitcache] && [dict exists $bitcache $n]} { return [dict get $bitcache $n] }
+  set r {}
+  if {![catch {xschem expandlabel -nobox $n} a]} {
+    set k [string last { } $a]
+    set mult [string range $a [expr {$k + 1}] end]
+    set l [split [string range $a 0 [expr {$k - 1}]] ,]
+    if {[string is integer -strict $mult] && $mult >= 1 && [llength $l] == $mult && {} ni $l} { set r $l }
+  }
+  dict set bitcache $n $r
+  return $r
+}
+
+# issue 2407: A LIST OF BIT NAMES WRITTEN AS RANGES. {T[7] T[6] T[5] LO} is `T[7:5],LO`. Names
+# that came from a `..` range of $written (`a[3..0]`: a3 to a0) go back into that spelling
+# (`a[3..2]`), the base taken from $written where it holds one (`d1[3..0]`: d13 is bit 3 of d1).
+# What comes out expands to exactly the names that went in, in their order.
+proc chksave::ranges {names {written {}}} {
+  set bases {}
+  if {[string first .. $written] >= 0} {
+    foreach {- b} [regexp -all -inline {([^,\[\]*()\s]+)\[} $written] { lappend bases $b }
+    set bases [lsort -unique $bases]
+  }
+  ## each name as {base index kind}, kind `:` for T[7], `..` for a3, {} for a name with no index
+  set parts {}
+  foreach n $names {
+    set p [list $n {} {}]
+    if {[regexp {^(.*)\[(\d+)\]$} $n -> b i]} {
+      set p [list $b $i :]
+    } else {
+      set best {}
+      foreach b $bases {
+        if {[string length $b] > [string length $best] && [string first $b $n] == 0
+            && [string is digit -strict [string range $n [string length $b] end]]} { set best $b }
+      }
+      if {$best ne {}} { set p [list $best [string range $n [string length $best] end] ..] }
+    }
+    lappend parts $p
+  }
+  set out {}
+  set k 0 ; set np [llength $parts]
+  while {$k < $np} {
+    lassign [lindex $parts $k] b i kind
+    set e $k
+    if {$kind ne {} && [string length $i] <= 9 && ([string index $i 0] ne {0} || $i eq {0})} {
+      set step 0
+      while {$e + 1 < $np} {
+        lassign [lindex $parts [expr {$e + 1}]] b2 i2 kind2
+        if {$b2 ne $b || $kind2 ne $kind || [string length $i2] > 9 || ([string index $i2 0] eq {0} && $i2 ne {0})} break
+        set d [expr {$i2 - [lindex $parts $e 1]}]
+        if {abs($d) != 1 || ($step != 0 && $d != $step)} break
+        set step $d
+        incr e
+      }
+    }
+    if {$e == $k} {
+      lappend out [lindex $names $k]
+    } elseif {$kind eq {:}} {
+      lappend out "$b\[$i:[lindex $parts $e 1]\]"
+    } else {
+      lappend out "$b\[$i..[lindex $parts $e 1]\]"
+    }
+    set k [expr {$e + 1}]
+  }
+  return [join $out ,]
+}
+
+# issue 2407: THE LINE FOR ONE PIN WHOSE BITS ARE LEFT ALONE. $lonely are the names of the nets
+# on which pin $pin of instance $inst is the only connection, out of the net $net as the sheet
+# writes it. ONE line for the pin, its bits written as ranges, worded by what the pin is:
+#   an OUTPUT of a bundle  `Output D[7:5] of xadc drives nothing (net T[7:5])`, a warning;
+#   an INPUT of a bundle   `Input T[4:0] of xload is not driven`, an ERROR: the netlist hands
+#                          the simulator an input that nothing sets;
+#   every other pin, and every pin of ONE bit on ONE net: the two sentences this check always
+#   said (`Net X has one connection (R1 P)`, `Pin P of R1 is unconnected`), a warning.
+# The direction is the one the symbol's pin carries (`dir=in`, `dir=out`). An analog device's
+# pins are all `dir=inout` (a resistor's ends, a transistor's terminals, a supply): nothing
+# says which way a current flows, so such a pin is never said to drive or to be driven.
+# The bits named are the pin's own where ONE instance stands on a net as wide as its pin
+# (bit for bit), the elements of a vector instance where its pin of one bit stands on a net
+# as wide as the vector; in every other case the pin and the instance are named whole and
+# the net's bits say which.
+proc chksave::lonely_finding {inst pin net lonely} {
+  set unnamed [expr {[string index $net 0] eq {#}}]
+  ## the widths decide, not the spelling: `S[5]` is one net, `U5:3` (a slot of U5) one instance
+  set all [chksave::bits $net]
+  set pb [chksave::bits $pin] ; set ib [chksave::bits $inst]
+  set bundle [expr {!$unnamed && [llength $all] > 1}]
+  set wide [expr {[llength $pb] > 1 || [llength $ib] > 1}]
+  set dir {}
+  if {$bundle || $wide} { catch {set dir [xschem getprop instance_pin $inst $pin dir]} }
+  set pinpart $pin ; set instpart $inst
+  if {$bundle} {
+    set at {}
+    set j 0
+    foreach b $all { if {$b in $lonely} { lappend at $j } ; incr j }
+    if {[llength $ib] == 1 && [llength $pb] == [llength $all] && [llength $pb] > 1} {
+      set pinpart [chksave::ranges [lmap j $at {lindex $pb $j}] $pin]
+    } elseif {[llength $pb] == 1 && [llength $ib] == [llength $all] && [llength $ib] > 1} {
+      set instpart [chksave::ranges [lmap j $at {lindex $ib $j}] $inst]
+    }
+  }
+  set nets [chksave::ranges $lonely $net]
+  set d [dict create sev warning inst [list $inst]]
+  if {!$unnamed} { dict set d net $nets }
+  if {$dir eq {out}} {
+    dict set d text "Output $pinpart of $instpart drives nothing[expr {$unnamed ? {} : " (net $nets)"}]"
+  } elseif {$dir eq {in}} {
+    dict set d sev error
+    dict set d text "Input $pinpart of $instpart is not driven[expr {$unnamed ? {} : " (net $nets)"}]"
+  } elseif {$unnamed} {
+    dict set d text "Pin $pinpart of $instpart is unconnected"
+  } else {
+    dict set d text "Net $nets has one connection ($instpart $pinpart)"
+  }
+  return $d
+}
+
+# issue 2407: CONNECTIONS ARE COUNTED FOR EVERY BIT. Each pin is one connection on every net
+# its net name stands for (chksave::bits): a pin on `T[7:0]` is on T[7] to T[0], a vector
+# `RA[3..0]` on `a[3..0]` is on a3 to a0. Before, a name was counted under its own spelling
+# and a bus-like name not at all: three output bits that drive nothing were not said, and a
+# net `a2` beside a vector whose element is on a2 too was said to have one connection.
+# A bit with ONE connection is a finding, one line for its pin (chksave::lonely_finding); a
+# net the sheet's own pin is on, and a global net, are passed over bit for bit as they were.
 proc chksave::connectivity_findings {} {
+  variable bitcache [dict create]
   set count [dict create]
   set where [dict create]
-  set ports {}
+  set ports [dict create]
   set globals {}
   set labels {}
   foreach i [chksave::instances] {
@@ -20704,35 +20843,45 @@ proc chksave::connectivity_findings {} {
     if {$type eq {label}} {
       set lab [xschem getprop instance $name lab]
       lappend labels [list $name $lab]
-      if {[xschem getprop instance $name cell::global] in {true 1}} { lappend globals $lab }
+      if {[xschem getprop instance $name cell::global] in {true 1}} { lappend globals {*}[chksave::bits $lab] }
       continue
     }
     set map [lrange [xschem instance_nodemap $name] 1 end]
     foreach {pin net} $map {
       if {$net eq {}} continue
-      dict incr count $net
-      dict lappend where $net [list $name $pin]
-      if {$type in {ipin opin iopin}} { lappend ports $net }
+      set seen {}
+      foreach bit [chksave::bits $net] {
+        if {$bit in $seen} continue
+        lappend seen $bit
+        dict incr count $bit
+        dict lappend where $bit [list $name $pin $net]
+        if {$type in {ipin opin iopin}} { dict set ports $bit 1 }
+      }
     }
   }
+  ## the bits with one connection, gathered for their pin in the order they were met
+  set alone [dict create]
+  dict for {bit n} $count {
+    if {$n != 1 || [dict exists $ports $bit]} continue
+    if {[chksave::global_net $bit $globals]} continue
+    dict lappend alone [lindex [dict get $where $bit] 0] $bit
+  }
   set r {}
-  dict for {net n} $count {
-    if {$n != 1 || $net in $ports || ![chksave::plain_net $net]} continue
-    if {[chksave::global_net $net $globals]} continue
-    lassign [lindex [dict get $where $net] 0] inst pin
-    if {[string index $net 0] eq {#}} {
-      lappend r [dict create sev warning inst [list $inst] \
-        text "Pin $pin of $inst is unconnected"]
-    } else {
-      lappend r [dict create sev warning inst [list $inst] net $net \
-        text "Net $net has one connection ($inst $pin)"]
-    }
+  dict for {who lonely} $alone {
+    lassign $who inst pin net
+    lappend r [chksave::lonely_finding $inst $pin $net $lonely]
   }
   set pinat [chksave::pin_coords]
   foreach l $labels {
     lassign $l name lab
-    if {![chksave::plain_net $lab] || [dict exists $count $lab]} continue
-    if {[chksave::global_net $lab $globals]} continue
+    set lb [chksave::bits $lab]
+    if {![llength $lb]} continue
+    set used 0 ; set glob 1
+    foreach b $lb {
+      if {[dict exists $count $b]} { set used 1 ; break }
+      if {![chksave::global_net $b $globals]} { set glob 0 }
+    }
+    if {$used || $glob} continue
     if {[chksave::label_touches $name $pinat]} continue
     lappend r [dict create sev warning inst [list $name] \
       text "Label $lab connects to nothing"]

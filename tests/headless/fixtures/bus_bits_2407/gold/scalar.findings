@@ -1,0 +1,9 @@
+ERROR: instance: R4: name used twice: the netlist holds two devices named R4: this instance and another instance of the same name. Rename one of the two instances
+WARNING: Net n1 has one connection (R1 P)
+WARNING: Pin A[3:0] of x1 is unconnected
+WARNING: Net q has one connection (x1 Q)
+WARNING: Net n7 has one connection (R7 M)
+WARNING: Pin A[3:0] of U5:3 is unconnected
+WARNING: Net u_q has one connection (U5:3 Q)
+WARNING: Pin E of U5:3 is unconnected
+WARNING: Label foo connects to nothing

@@ -5558,11 +5558,15 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
       Tcl_SetResult(interp, my_itoa(get_window_count()), TCL_VOLATILE);
     }
 
-    /* expandlabel lab
+    /* expandlabel [-nobox] lab
      *   Expand vectored labels/instance names:
      *   xschem expandlabel {2*A[3:0]} --> A[3],A[2],A[1],A[0],A[3],A[2],A[1],A[0] 8
      *   last field is the number of bits
-     *   since [ and ] are TCL special characters argument must be quoted with { and } */
+     *   since [ and ] are TCL special characters argument must be quoted with { and }
+     *   -nobox (issue 2407; only as the first of two words, so a name written `-nobox` is
+     *   still a name): a name that does not parse raises no box, and the parser's flag
+     *   (yyparse_error) is left as it was found. Check and Save reads pin and net names
+     *   for its count per bit; the netlist run that reads them again says what it says. */
     else if(!strcmp(argv[1], "expandlabel"))
     {
       int tmp;
@@ -5571,7 +5575,11 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
       const char *l;
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       if(argc > 2) {
-        l = expandlabel(argv[2], &tmp);
+        int nobox = (argc > 3 && !strcmp(argv[2], "-nobox"));
+        int saved_parse_error = yyparse_error;
+        if(nobox) yyparse_error = -1;
+        l = expandlabel(argv[nobox ? 3 : 2], &tmp);
+        if(nobox) yyparse_error = saved_parse_error;
         llen = strlen(l);
         dbg(1, "l=%s\n", l ? l : "<NULL>");
         result = my_malloc(_ALLOC_ID_, llen + 30);

@@ -11483,3 +11483,24 @@ startup_quiz::add width-mismatch-on-a-vector-pin {
          && [P_proc ::chksave::erc_instances]
          && [P_body ::chksave::erc_findings {chksave::erc_instances $body $names}]}
 }
+
+# issue 2407: the bits of a bus that are left alone.
+startup_quiz::add floating-bits-of-a-bus {
+  type mc  kind howto  topic {Check and Save}
+  q   {A converter drives a bus T[7:0] and a load takes T[4:0]. What does File > Check and
+       Save say about the three bits that go nowhere?}
+  a   {{One warning: Output D[7:5] of the converter drives nothing (net T[7:5])}
+       {Nothing: a bus counts as connected when one of its bits is}
+       {An error, and the sheet is not saved until the bits are wired}
+       {Three warnings, one for each bit}}
+  ok  0
+  why {Check and Save counts the connections of every bit. A bit with one connection is one
+       line for its pin, the bits written as ranges: an output of a bus that drives nothing
+       is a warning, an input that nothing drives an error, a pin of an analog device (its
+       direction is inout) a net with one connection. A click on the line selects the
+       instance and highlights those bits. The sheet is saved all the same (issue 2407).}
+  proof {[P_proc ::chksave::lonely_finding]
+         && [P_body ::chksave::lonely_finding { drives nothing}]
+         && [P_body ::chksave::lonely_finding { is not driven}]
+         && [P_body ::chksave::connectivity_findings {chksave::bits $net}]}
+}

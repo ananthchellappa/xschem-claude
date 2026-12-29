@@ -4686,6 +4686,31 @@ binding ran under the box and freed what the netlister had just allocated.
   (`src/track_memory.awk` over `-d 3 -l <log>`, rows K): the mutant with no
   `%destructor` and the mutant whose rule frees nothing of its own are both red there.
 
+### A count for every bit, and rows that say a line is as it was (issue 2407)
+
+- **A fixture sheet finds its own symbols only through the search path.** A sheet under
+  `tests/headless/fixtures/` that names `bb_adc8.sym` is not looked up beside the sheet:
+  the suite puts the fixture folder in front of `XSCHEM_LIBRARY_PATH` (the plain name, at
+  the script's top level). Without it every row runs over a sheet of missing symbols and
+  says so only as `Symbol ... not found` among the findings.
+- **"As it was" is a file the code before wrote, and a mutant for each way it can break.**
+  The rows that say one-bit nets, the sheet's own pins and global nets read as before are
+  green on the code before by nature. The sheet `scalar.sch` is compared line for line
+  with what that code wrote (`F2407_GOLD_OUT`, row `F2407-S1`), and three mutants were
+  seen red there: the direction read for a one-bit pin, the sheet's pins counted, the
+  global nets counted.
+- **A list of names with brackets is not `eq` to the same names written between braces.**
+  `split` gives `{T[7]} {T[6]}`; the row's `{T[7] T[6]}` is another string. Compare
+  `[list {*}$got]` with `[list {*}$want]` (row `F2407-R3`).
+- **The parser's box is counted from the first row that hands it a name it cannot read,
+  not from the row about the box.** The mutant that asks the expander without `-nobox`
+  stood at the real box in a row before the stand-in was installed, and the run ended at
+  the launcher's timeout: a TIMEOUT where a red row was wanted. The stand-in is installed
+  before the first such row (`F2407-R4`), and row `F2407-D3` is then red by the mutant.
+- **A name for a round trip comes from the expander.** `y[09]` alone expands to itself; in
+  a list it is `y[9]`. A row that writes names as ranges and expands them again takes
+  names the expander gave (`x[0:2],y[09:10]`), never one typed with a leading zero.
+
 ## 5. Registration, gates and flakes
 
 - **An issue number can be taken between the mint check and the commit.** The checks of
