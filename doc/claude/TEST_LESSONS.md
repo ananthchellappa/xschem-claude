@@ -4604,6 +4604,27 @@ on the socket was empty too.
   and on `xschem` (filtered by its subcommand) writes down who was asked first, without
   renaming anything (`C2403-O1`).
 
+### A highlight is three things, and a row reads only one (issues 2401, 2402)
+
+- **The mark, the pixels and the road are three questions.** `xschem select_hilight_net`
+  after `xschem check_schematic` reads the MARK on a road no designer takes. On the roads
+  they take the answers differ: a netlist run (the button) draws the instance in the
+  highlight colour and keeps no mark, so the next redraw undoes it; Check and Save keeps
+  the mark and draws nothing until the next redraw. Before a paper says "highlighted",
+  measure the mark AND a picture of a private display, right after the action and again
+  after a redraw, on the button and on the menu entry (rows C4 and C5 of
+  `test_width_mismatch_2401.tcl` hold the marks; a probe held the pixels).
+- **A picture of the display must be taken before the marks are read**: reading them by
+  selection draws, and a window moved over the sheet exposes it and draws it too.
+- **A rule that is true for the format it was measured in is not a rule for all four**:
+  "a bundle of one net is passed over" held where the netlist hands the bundle out net by
+  net, and not where a Verilog line writes it whole. Tie a pass-over to the condition that
+  was measured (`exact` in `erc_width_mismatch()`), and give its row one format where the
+  other answer is right.
+- **A row placed after a `xschem load` of another sheet reads that sheet.** A row added
+  under a section must load its own fixture (the Spectre row of `only_toplevel` first read
+  the block as the top, and was red for a reason of its own).
+
 ### A row about input that does not end runs in a bounded child (issue 2404)
 
 - **A row that hands the program a name it may never finish (or may take all memory for)

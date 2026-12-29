@@ -10,7 +10,8 @@
 #   W2401-N*  the netlist holds what each sentence says, and is the netlist of the code before
 #             this issue byte for byte, in every format (fixtures/width_2401/*.net)
 #   W2401-C*  where it is said: `xschem netlist -messages`, `xschem check_schematic`, the ERC
-#             window's text; the instance is highlighted
+#             window's text; what a check, a netlist run and Check and Save leave marked
+#             for the highlight
 #   W2401-P*  what is passed over: a label, a pin of the sheet, a probe, a noconn, an ignored
 #             instance, an ignored pin, a pin that is on no netlist line, a symbol with no
 #             format string, a pin whose width holds a parameter, the tEDAx netlist
@@ -22,7 +23,8 @@
 #   W2401-V*  a pin of several bits where the netlist does not hand the bundle out bit by bit
 #             (a line made from verilog_format, VHDL): the sentence gives the widths and the
 #             cure and names no element; where it does (SPICE, the Verilog port list) it stays
-#   W2401-O*  a bundle whose nets are all one net (3*VCC) is passed over
+#   W2401-O*  a bundle whose nets are all one net (3*VCC) is passed over where the netlist
+#             hands it out net by net, and said where a line writes it whole
 #   W2401-T*  a device with only_toplevel=true below the top is on no line there: passed over
 #   W2401-X*  a name that does not parse on a pin, a net and an instance: the check answers
 #   W2401-D*  the report window and the ERC window (display arm only)
@@ -161,10 +163,24 @@ xschem unhilight_all
 xschem unselect_all
 xschem check_schematic
 xschem select_hilight_net
-check {W2401-C4 the instances of the sentences are highlighted, as the netlister's other warnings do, and no other (what is highlighted is selected and read)} \
+check {W2401-C4 after `xschem check_schematic` the instances of the sentences are marked for the highlight, as the netlister's other warnings mark theirs, and no other (what is marked is selected and read)} \
   [lsort [xschem selected_set]] {{RA[3..0]} {RE[1..0]} RG {RH[5..0]}}
 xschem unselect_all
 xschem unhilight_all
+# What IS, not what is wanted: the mark does not outlive a netlist run, so the first redraw
+# after the button Netlist draws the instance in its own colour again.
+xschem netlist
+xschem select_hilight_net
+set mn [list {*}[xschem selected_set]]
+xschem unselect_all
+xschem unhilight_all
+catch {chksave::run}
+xschem select_hilight_net
+set mc [list {*}[xschem selected_set]]
+xschem unselect_all
+xschem unhilight_all
+check {W2401-C5 a netlist run leaves none of those four instances marked; the run of Check and Save leaves all four marked} \
+  [list [lmap n {{RA[3..0]} {RE[1..0]} RG {RH[5..0]}} {expr {$n in $mn}}] [lmap n {{RA[3..0]} {RE[1..0]} RG {RH[5..0]}} {expr {$n in $mc}}]] {{0 0 0 0} {1 1 1 1}}
 
 # ---- B: a bus pin
 xschem load $D/b.sch
@@ -344,10 +360,26 @@ res_sheet $D/o.sch {{RA[3..0] 3*VCC} {RG 2*VSS} {RC[3..0] VCC,VCC,VDD}}
 xschem load $D/o.sch
 set o {}
 foreach t {spice verilog vhdl spectre} { lappend o [lmap l [checked $t] {regexp -inline {instance: [^:]*} $l}] }
-check {W2401-O1 three times VCC on four elements and twice VSS on one: no element gets a net drawn for another, nothing is said; VCC,VCC,VDD on four is said (four formats)} \
-  $o {{{{instance: RC[3..0]}}} {{{instance: RC[3..0]}}} {{{instance: RC[3..0]}}} {{{instance: RC[3..0]}}}}
+check {W2401-O1 three times VCC on four elements: nothing is said in four formats (no element gets a net drawn for another). Twice VSS on one: nothing in SPICE, VHDL and Spectre, where its one bit is on VSS; in Verilog, where the line writes both nets on that one bit, the sentence of the two widths. VCC,VCC,VDD on four is said in all four} \
+  [list $o [lsearch -glob [checked verilog] {*instance: RG: width mismatch: pin P takes 1 net (1 element of 1 bit) and its net 2\*VSS has 2; the netlist does not connect the two bit for bit. Make the net 1 wide}]] \
+  [list [list {{{instance: RC[3..0]}}} {{{instance: RG}} {{instance: RC[3..0]}}} {{{instance: RC[3..0]}}} {{{instance: RC[3..0]}}}] 0]
 check {W2401-O2 the netlist of that sheet: every RA is on VCC, RG on VSS} \
   [lsort [regexp -all -inline -line {^R[AG]\S* \S+} [lindex [netlist_of o spice] 0]]] {{RA0 VCC} {RA1 VCC} {RA2 VCC} {RA3 VCC} {RG VSS}}
+set NOV [lindex [netlist_of o verilog] 0]
+check {W2401-O3 the Verilog netlist of that sheet: each RA of the vector is on VCC alone, and RG's line holds the bundle whole, two nets on one bit} \
+  [list [llength [regexp -all -inline -line {^\s*tran +RA\d \(\s*VCC\s*,} $NOV]] [regexp {tran +RG \(\s*\{ ?VSS,VSS\}\s*,} $NOV]] {4 1}
+blk_sheet $D/ob.sch [list [list $D/vfblk.sym x1 {3*VCC} q1] [list $D/vfblk.sym x2 {5*VCC} q2] [list $D/busblk.sym x3 {3*VCC} q3]]
+xschem load $D/ob.sch
+set o {} ; set caut {}
+foreach t {spice spectre verilog vhdl} {
+  set l [checked $t]
+  lappend o [lmap x $l {lindex [regexp -inline {instance: ([^:]*)} $x] 1}]
+  lappend caut [llength [lsearch -all -not -glob $l $CAUT]]
+}
+set NOB [lindex [netlist_of ob verilog] 0]
+check {W2401-O4 a pin of four bits on three and on five times VCC: SPICE and Spectre hand the nets out one by one and say nothing; a Verilog line made from verilog_format writes the bundle whole ({ VCC,VCC,VCC} on four bits) and is said with the sentence of the two widths, the port list ({VCC,VCC,VCC,VCC}) is not; VHDL says that sentence for every such pin} \
+  [list $o $caut [regexp {vfblk +x1 \(\s*\{ ?VCC,VCC,VCC\}\s*,} $NOB] [regexp {\.D\( \{VCC,VCC,VCC,VCC\} \)} $NOB]] \
+  [list [list {} {} {x1 x2} {x1 x2 x3}] {0 0 0 0} 1 1]
 
 # ---- T: only_toplevel below the top
 put $D/osub.sym "v {xschem version=3.4.8RC file_version=1.2}\nG {}\nK {type=subcircuit\nformat=\"@name @pinlist @symname\"\ntemplate=\"name=x1\"}\nV {}\nS {}\nE {}\nL 4 -40 0 40 0 {}\nB 5 -42.5 -2.5 -37.5 2.5 {name=A dir=in}\nB 5 37.5 -2.5 42.5 2.5 {name=B dir=out}\n"
@@ -370,6 +402,10 @@ lassign [netlist_of otop verilog] NTV MTV
 check {W2401-T3 the Verilog writer writes that device below the top too (four `tran RO` lines), and it is said there} \
   [list [llength [regexp -all -inline -line {^\s*tran +RO\d } $NTV]] \
         [lsort [lmap l [width_lines $MTV] {regexp -inline {instance: [^:]*} $l}]]] {4 {{{instance: RO[3..0]}} {{instance: RP[3..0]}}}}
+lassign [netlist_of otop spectre] NTS MTS
+check {W2401-T4 Spectre, one level down: no line for the device with only_toplevel=true and four for the one beside it, and the block's messages say RP and not RO} \
+  [list [llength [regexp -all -inline -line {^RO\d } $NTS]] [llength [regexp -all -inline -line {^RP\d } $NTS]] \
+        [lmap l [width_lines $MTS] {regexp -inline {instance: [^:]*} $l}]] {0 4 {{{instance: RP[3..0]}}}}
 
 # ---- X: a name that does not parse on a pin, on a net, as an instance name
 # The parser's box (`Syntax error in identifier expansion`) comes once, at the first name of a
@@ -417,6 +453,24 @@ check {W2401-S7 an older line about U1:2 on a sheet that holds U1 too points at 
   [lmap d [safe {chksave::erc_findings "Warning: instance: U1:2: net name '#x' starts with '#', which is reserved for auto-named nets"}] {if {[dict exists $d inst]} {dict get $d inst} else {string cat -}}] {U1:2}
 check {W2401-S8 an older line that ends the name with a blank (`instance: x2[3:0] (devices/res.sym): no name attribute set`) points at the whole name} \
   [lmap d [safe {chksave::erc_findings "Warning: instance: x2\[3:0\] (devices/res.sym): no name attribute set"}] {if {[dict exists $d inst]} {dict get $d inst} else {string cat -}}] {{{x2[3:0]}}}
+res_sheet $D/s3.sch {{{"Q: name used twice: z"} q[2..0]} {Q r[2..0]}}
+xschem load $D/s3.sch
+set fs [safe {chksave::run}]
+set sel {}
+foreach want {{Q: name used twice: z} Q} {
+  set got NOROW
+  catch {
+    foreach d $fs {
+      if {[string first "instance: $want: width mismatch: " [dict get $d text]] == 0} {
+        xschem unselect_all ; chksave::show $d ; set got [list {*}[xschem selected_set]]
+      }
+    }
+  }
+  lappend sel $got
+}
+xschem unselect_all
+check {W2401-S9 a width row about an instance whose name holds the words `: name used twice: ` selects that instance, and the row of Q beside it selects Q: the line is known by its own end} \
+  $sel {{{Q: name used twice: z}} Q}
 
 # ---- D: on a display
 if {$display} {
@@ -465,7 +519,7 @@ if {$display} {
   puts "skip: W2401-D1, W2401-D2, W2401-D3, W2401-D4, W2401-D5 -- 5 rows need a display (the report of Check and Save, the ERC window, the parser's box); the armed spelling is: tests/headless/run_suites.sh test_width_mismatch_2401"
 }
 
-set floor [expr {$display ? 64 : 59}]
+set floor [expr {$display ? 69 : 64}]
 if {$npass + $fail < $floor} {
   puts "FAIL: W2401-FLOOR ran [expr {$npass + $fail}] checks, below the floor of $floor : FAIL"
   incr fail

@@ -1849,8 +1849,9 @@ static int erc_one_net(const char *list)
  * the list of the instances and pins that are on no netlist line): a label and a pin of the
  * sheet (its one pin IS the net), an instance the format in use ignores, an instance or a pin
  * that is on no line with the instance's name, the tEDAx netlist (it expands nothing), a bundle
- * whose nets are all ONE net (`3*VCC` on four elements: every element is on VCC whichever way
- * the bundle is handed out, no element gets a net drawn for another), and
+ * whose nets are all ONE net where the hand-out above is the one that writes the line (`3*VCC`
+ * on four elements: every element is on VCC, no element gets a net drawn for another; not
+ * where `exact` below is 0: a Verilog line that writes the bundle whole is said), and
  * every width that is not known here: a name, a pin or a net whose range holds a parameter or
  * does not parse (expandlabel() answers -1), an unnamed net of no known width, and an instance
  * whose name holds a line end. That is what a name script that failed leaves (`?` and a line
@@ -1931,7 +1932,6 @@ static void erc_width_mismatch(void)
         if(w < 1) continue;
       }
       if(w <= t && t % w == 0) continue;
-      if(erc_one_net(nets)) continue;
       left = (w > t);
       exact = 1;
       if(xctx->netlist_type == CAD_SPICE_NETLIST) {
@@ -1943,6 +1943,10 @@ static void erc_width_mismatch(void)
         if((pm > 1 || (left && im == 1)) && (get_tok_value(inst[i].prop_ptr, "verilog_format", 0)[0] ||
            get_tok_value(xctx->sym[inst[i].ptr].prop_ptr, "verilog_format", 0)[0])) exact = 0;
       }
+      /* a bundle of ONE net is passed over only where the hand-out above writes the line: every
+       * element is then on that net. Where a printer writes the bundle whole (`{ VSS,VSS}` on a
+       * pin of one bit) the line holds what was drawn, and it is said as any bundle is */
+      if(exact && erc_one_net(nets)) continue;
       pinname = get_tok_value(xctx->sym[inst[i].ptr].rect[PINLAYER][j].prop_ptr, "name", 0);
       my_free(_ALLOC_ID_, &msg);
       my_mstrcat(_ALLOC_ID_, &msg, "Warning: instance: ", inst[i].instname, ": width mismatch: pin ",
@@ -1992,6 +1996,8 @@ static void erc_width_mismatch(void)
         }
       }
       statusmsg(msg, 2);
+      /* marked for the highlight, as the warnings of this file mark theirs. The mark is drawn
+       * at the next redraw, and a netlist run does not keep it (issue 2401, Still open) */
       inst[i].color = -PINLAYER;
       xctx->hilight_nets = 1;
     }

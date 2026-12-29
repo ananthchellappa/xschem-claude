@@ -1,6 +1,6 @@
 # 2401 — A net bundle that does not fit the pin it is on is said, by the netlister and by Check and Save
 
-**STAMP:** `v1 claim=fixed tree=ad94cece4 stamped=2026-12-29 fix=taken open=5`
+**STAMP:** `v1 claim=fixed tree=f99509eb3 stamped=2026-12-29 fix=taken open=8`
 
 An instance named `RA[3..0]` is four resistors, and a pin `D[3..0]` is four pins. Put a
 label of three nets, `a[4..2]`, on a pin of `RA[3..0]` and the netlist is written all the
@@ -12,7 +12,7 @@ not File > Check and Save. Now one line says it for every such pin.
 
 In the netlister's messages (the ERC window, `xschem netlist -messages`, `xschem
 check_schematic`, `xschem get infowindow_text`) and as a WARNING row of File > Check and
-Save, with the instance highlighted as the neighbouring warnings highlight theirs:
+Save (what the sheet itself shows is under `On the sheet`, below):
 
     Warning: instance: RA[3..0]: width mismatch: pin P takes 4 nets (4 elements of 1 bit) and its net a[4..2] has 3; the nets repeat from the first, so RA0 gets a4. Make the net 4 wide, 1 wide, or a width that divides 4
     Warning: instance: RE[1..0]: width mismatch: pin P takes 2 nets (2 elements of 1 bit) and its net f[4..0] has 5; the last 3 (f2 to f0) are not connected to this pin. Make the net 2 wide or 1 wide
@@ -22,6 +22,20 @@ Save, with the instance highlighted as the neighbouring warnings highlight their
 Every line begins `Warning: instance: <name>: width mismatch:`, so a script can look for
 `width mismatch`. A click on the row in the report of Check and Save selects the instance,
 also when its name holds a bracket, a colon or two dots (`x1[3:0]`).
+
+### On the sheet
+
+The check marks the instance for the highlight, as the neighbouring warnings mark theirs.
+What a designer sees of that mark depends on the road (rows C4 and C5 hold the marks; the
+colours were read once from a picture of a private display, Still open 8):
+
+* File > Check and Save, and `xschem check_schematic`: the instance IS marked (`xschem
+  select_hilight_net` selects it). Neither draws the sheet again, so it keeps its own colour
+  until the next redraw (a zoom, a pan) and is in the highlight colour from then on.
+* A netlist run (the button `Netlist`, `xschem netlist`): the instance is drawn in the
+  highlight colour as the run ends and is NOT marked after it. The next redraw draws it in
+  its own colour again; only the labels of older lines stay marked.
+* The pointer that holds is the row of Check and Save: a click on it selects the instance.
 
 ## The rule
 
@@ -77,8 +91,13 @@ name):
 * a pin that the format in use ignores (`spice_ignore=true` and its sisters), a pin the
   format string does not name, an instance the format ignores;
 * the tEDAx netlist;
-* a bundle whose nets are all ONE net (`3*VCC` on four elements, `2*VSS` on one): every
-  element is on that net whichever way the bundle is handed out;
+* a bundle whose nets are all ONE net (`3*VCC` on four elements, `2*VSS` on one), where
+  the netlist hands the bundle out net by net (SPICE, Spectre, the Verilog port list, a
+  vector of one-bit pins in Verilog, a pin of one bit in VHDL): every element is then on
+  that net. Where a line writes the bundle WHOLE it is said, with the sentence of the two
+  widths: a Verilog line made from `verilog_format` (`tran RG ( { VSS,VSS} , VSS )` on a
+  pin of one bit, `vfblk x1 ( { VCC,VCC,VCC} , q1 )` on a pin of four), and a pin of
+  several bits in VHDL;
 * a device with `only_toplevel=true` in a block below the top, in SPICE and Spectre: their
   writers put no line for it there (`spice_netlist()`, `spectre_netlist()`). The same sheet
   as the top is checked; Verilog and VHDL write the element below the top too, and say it;
@@ -121,13 +140,15 @@ instance whose number is 1.
 `tests/headless/test_width_mismatch_2401.tcl`, on both arms of the regression: the
 sentences word for word and no other (A, B), what the netlist holds for each and that ten
 netlists are the bytes written before the line existed (N, fixtures
-`tests/headless/fixtures/width_2401/`), where it is said and what is highlighted (C), what
-is passed over (P), a net with no label (U), Verilog, Spectre and VHDL (F), the cure of a
-sentence followed (K), the rows of Check and Save and their click, also on names made to
-mislead (S), a pin of several bits in Verilog and VHDL against SPICE (V), a bundle of one
-net (O), `only_toplevel` below the top and as the top (T), a name the parser cannot read on
-a pin, a net and an instance (X), the report, the ERC window and the parser's box on a
-display (D).
+`tests/headless/fixtures/width_2401/`), where it is said and what a check, a netlist run
+and Check and Save leave marked for the highlight (C), what is passed over (P), a net with
+no label (U), Verilog, Spectre and VHDL (F), the cure of a sentence followed (K), the rows
+of Check and Save and their click, also on names made to mislead and on a name that holds
+the other line's words (S), a pin of several bits in Verilog and VHDL against SPICE (V), a
+bundle of one net where it is handed out net by net and where a line writes it whole (O),
+`only_toplevel` below the top in SPICE and Spectre and as the top (T), a name the parser
+cannot read on a pin, a net and an instance (X), the report, the ERC window and the
+parser's box on a display (D).
 
 ## Still open
 
@@ -142,4 +163,14 @@ display (D).
 5. The Verilog writer gives a vector instance with a pin of several bits on a line made
    from `verilog_format` ONE net for each element also when the bundle FITS (eight nets
    on two elements of four bits: `x21 ( e7 ,`, `x20 ( e6 ,`). Nothing is said there, as
-   before: the widths agree.
+   before: the widths agree. The same for ONE element on such a line whose bundle divides
+   the pin (`2*VCC` on four bits: the line holds `{ VCC,VCC}`).
+6. In VHDL every pin of several bits gets the sentence of the two widths, also where the
+   exact one was true: a pin written with colons on too many nets (`D[3:0]` on `e[4:0]`
+   is written `D => e(4 downto 1)`, and the sentence no longer names `e[0]`).
+7. The nets of a bundle of one net are compared as they are written: `VCC,vcc,VCC` on four
+   elements is said in SPICE, which takes `VCC` and `vcc` for one net.
+8. The mark on the sheet is weak (`On the sheet`, above): a netlist run does not keep it,
+   and Check and Save does not draw it until the next redraw. Whether a netlist run should
+   keep the mark and Check and Save draw the sheet again is not decided here. The colours
+   on the screen are fenced by no row; the marks are (C4, C5).

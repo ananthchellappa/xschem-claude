@@ -142,11 +142,24 @@ xschem unselect_all
 xschem check_schematic
 xschem select_hilight_net
 set sel [lsort [xschem selected_set]]
-check {N2402-C5 both instances of a pair are highlighted, and RG is not (what is highlighted is selected and read)} \
+check {N2402-C5 after `xschem check_schematic` both instances of a pair are marked for the highlight, and RG is not (what is marked is selected and read)} \
   [list [expr {[lsearch -exact $sel RB2] >= 0}] [expr {[lsearch -exact $sel {RB[3..0]}] >= 0}] \
         [expr {[lsearch -exact $sel rd1] >= 0}] [lsearch -exact $sel RG]] {1 1 1 -1}
 xschem unselect_all
 xschem unhilight_all
+# What IS, not what is wanted: the mark does not outlive a netlist run.
+xschem netlist
+xschem select_hilight_net
+set mn [list {*}[xschem selected_set]]
+xschem unselect_all
+xschem unhilight_all
+catch {chksave::run}
+xschem select_hilight_net
+set mc [list {*}[xschem selected_set]]
+xschem unselect_all
+xschem unhilight_all
+check {N2402-C6 a netlist run leaves neither instance of a pair marked; the run of Check and Save leaves both marked} \
+  [list [lmap n {RB2 {RB[3..0]} rd1} {expr {$n in $mn}}] [lmap n {RB2 {RB[3..0]} rd1} {expr {$n in $mc}}]] {{0 0 0} {1 1 1}}
 
 # ---- B: no false alarm
 put $D/pfx.sym "v {xschem version=3.4.8RC file_version=1.2}\nG {}\nK {type=primitive\nformat=\"@spiceprefix@name @pinlist @symname\"\ntemplate=\"name=M1 spiceprefix=X\"}\nV {}\nS {}\nE {}\nL 4 0 -30 0 30 {}\nB 5 -2.5 -32.5 2.5 -27.5 {name=P dir=inout}\nB 5 -2.5 27.5 2.5 32.5 {name=M dir=inout}\n"
@@ -257,6 +270,11 @@ check {N2402-T1 one level down the SPICE netlist holds RP1 once (the device with
 xschem load $D/osub.sch
 check {N2402-T2 the same sheet as the top: RP1 is on a line beside element RP1 of RP[3..0], and both pairs are said} \
   [lmap l [checked] {regexp -inline {instance: [^:]*} $l}] {{{instance: RP1}} {{instance: RQ1}}}
+xschem load $D/otop.sch
+lassign [netlist_of otop spectre] NS MS AS
+check {N2402-T3 Spectre, one level down: RP1 once, RQ1 twice, and the block's messages say RQ1 and not RP1} \
+  [list [llength [lsearch -all -regexp [split $NS \n] {^RP1 }]] [llength [lsearch -all -regexp [split $NS \n] {^RQ1 }]] \
+        [lmap l [twice_lines $MS] {regexp -inline {instance: [^:]*} $l}]] {1 2 {{{instance: RQ1}}}}
 
 # ---- S, more: a name of digits is a name
 dev_sheet $D/g.sch [list [list $R 7 {value=1k m=1}] [list $R 7 {value=2k m=1}] [list $R R3 {value=1k m=1}]]
@@ -267,6 +285,15 @@ foreach d [chksave::run] {
 }
 check {N2402-S5 two resistors named 7: the row is about those two (numbers 0 and 3 on the sheet), not about the instance whose number is 7} \
   [list $got [xschem getprop instance 7 name]] {{{0 3}} p105}
+dev_sheet $D/h.sch [list [list $R {"A: width mismatch: B"} {value=1k m=1}] [list $R {"A: width mismatch: B"} {value=2k m=1}] [list $R A {value=1k m=1}]]
+xschem load $D/h.sch
+set got {} ; set old 0
+foreach d [chksave::run] {
+  if {[string match {instance: A: width mismatch: B: name used twice: *} [dict get $d text]]} { lappend got [chksave::numbers $d] }
+  if {[string match {Instance name * is used *} [dict get $d text]]} { incr old }
+}
+check {N2402-S6 two resistors whose name holds the words `: width mismatch: `, beside one named with the text before them: ONE row, about those two (numbers 0 and 3 on the sheet), and no `Instance name ... is used` row beside it} \
+  [list $got $old] {{{0 3}} 0}
 
 # ---- D: on a display
 if {$display} {
@@ -292,7 +319,7 @@ if {$display} {
   puts "skip: N2402-D1, N2402-D2 -- 2 rows need a display (the report of Check and Save); the armed spelling is: tests/headless/run_suites.sh test_name_used_twice_2402"
 }
 
-set floor [expr {$display ? 36 : 34}]
+set floor [expr {$display ? 39 : 37}]
 if {$npass + $fail < $floor} {
   puts "FAIL: N2402-FLOOR ran [expr {$npass + $fail}] checks, below the floor of $floor : FAIL"
   incr fail

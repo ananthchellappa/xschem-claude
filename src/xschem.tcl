@@ -20788,12 +20788,15 @@ proc chksave::name_at {s at names ends} {
 # one that holds the name already. {} where no name of the sheet stands there.
 # The lines of issues 2401 and 2402 end the name themselves (`<name>: width mismatch: `,
 # `<name>: name used twice: `): there the name is the text up to that marker, whatever names
-# the sheet holds (`R1` beside an instance named `R1: width` is R1). Only a name that holds
-# the marker's own words makes two cuts; then the longest cut that is a name of the sheet.
+# the sheet holds (`R1` beside an instance named `R1: width` is R1). Which of the two lines
+# it is, is read from the sentence's own end (a name used twice ends `. Rename one of the two
+# instances` or `... elements`): a name may hold the OTHER line's marker. Only a name that
+# holds the line's own marker makes two cuts; then the longest cut that is a name of the sheet.
 proc chksave::erc_instances {body names} {
   set r {}
-  foreach mark {{: width mismatch: } {: name used twice: }} {
-    if {[string first {instance: } $body] != 0 || [set k [string first $mark $body]] < 0} continue
+  set mark {: width mismatch: }
+  if {[regexp {\. Rename one of the two (instances|elements)$} $body]} { set mark {: name used twice: } }
+  if {[string first {instance: } $body] == 0 && [set k [string first $mark $body]] >= 0} {
     set name [string range $body 10 [expr {$k - 1}]]
     while {[set k [string first $mark $body [expr {$k + 1}]]] >= 0} {
       set n [string range $body 10 [expr {$k - 1}]]
