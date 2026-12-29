@@ -33,7 +33,8 @@ the checks cannot go by is one that holds a line end or does not stand as one wo
 braces; the procs of Check and Save hand a name to `xschem` commands whose answers are
 read as lists. Such an instance is left out of the checks that go by name, and
 `chksave::unreadable_findings` gives it its row. A sheet with ordinary names is read as
-before: the same triples, in the same order.
+before: the same triples, in the same order. `chksave::run` asks in the order it always
+asked in: the cell's own symbol first, then the netlister.
 
 The netlister's lines of issues 2401 and 2402 pass over an instance whose name holds a
 line end (`erc_width_mismatch()`, `erc_duplicate_names()`). On the sheet this was met on,
@@ -47,7 +48,7 @@ one above.
 `tests/headless/test_check_and_save_unreadable_name_2403.tcl`, on both arms of the
 regression: the name of a script that fails (A), a brace with no partner, a brace at the
 start, a backslash at the end, two instances of one such name (B), a sheet with ordinary
-names and an empty sheet (C), no width line and no name line of the netlister for such
+names and an empty sheet (C), the order of the two asks (O), no width line and no name line of the netlister for such
 an instance (N), `check_and_save` itself on a copy of the sheet: no error,
 the findings, the file written (E), and File > Check and Save on a display: the report,
 the row, its click (D).

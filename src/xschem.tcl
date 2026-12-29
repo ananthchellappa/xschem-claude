@@ -20786,8 +20786,34 @@ proc chksave::name_at {s at names ends} {
 # longest one that stands whole behind `instance: `, `instance ` or `overlapped instance
 # found: `. A line that says a name is used twice (issue 2402) names a second instance, the
 # one that holds the name already. {} where no name of the sheet stands there.
+# The lines of issues 2401 and 2402 end the name themselves (`<name>: width mismatch: `,
+# `<name>: name used twice: `): there the name is the text up to that marker, whatever names
+# the sheet holds (`R1` beside an instance named `R1: width` is R1). Only a name that holds
+# the marker's own words makes two cuts; then the longest cut that is a name of the sheet.
 proc chksave::erc_instances {body names} {
   set r {}
+  foreach mark {{: width mismatch: } {: name used twice: }} {
+    if {[string first {instance: } $body] != 0 || [set k [string first $mark $body]] < 0} continue
+    set name [string range $body 10 [expr {$k - 1}]]
+    while {[set k [string first $mark $body [expr {$k + 1}]]] >= 0} {
+      set n [string range $body 10 [expr {$k - 1}]]
+      if {$n in $names} { set name $n }
+    }
+    lappend r $name
+    ## the second instance of a name used twice: the name the sentence ends its subject with
+    set e [string last {. Rename one of the two instances} $body]
+    if {$mark eq {: name used twice: } && $e >= 0} {
+      set head [string range $body 0 [expr {$e - 1}]]
+      set best {}
+      foreach n $names {
+        set t " instance $n"
+        if {[string length $n] > [string length $best]
+            && [string range $head end-[expr {[string length $t] - 1}] end] eq $t} { set best $n }
+      }
+      if {$best ne {} && $best ni $r} { lappend r $best }
+    }
+    return $r
+  }
   set lead {overlapped instance found: }
   if {[set k [string first $lead $body]] >= 0} {
     set a [chksave::name_at $body [expr {$k + [string length $lead]}] $names [list "("]]
@@ -20804,12 +20830,6 @@ proc chksave::erc_instances {body names} {
     if {$a eq {}} continue
     lappend r $a
     break
-  }
-  if {[llength $r] && [string first {: name used twice: } $body] >= 0} {
-    foreach n $names {
-      if {$n in $r} continue
-      if {[string first " instance $n. Rename one of the two instances" $body] >= 0} { lappend r $n }
-    }
   }
   return $r
 }
@@ -20835,6 +20855,10 @@ proc chksave::erc_findings {text} {
       }
       if {[llength $who]} {
         dict set d inst $who
+        ## these two lines name instances by NAME: a name of digits is no number on the sheet
+        if {[string first {: width mismatch: } $body] >= 0 || [string first {: name used twice: } $body] >= 0} {
+          dict set d byname 1
+        }
       } elseif {[regexp {overlapped instance found: ([^(\s]+)\(.*-> (\S+)} $body -> i1 i2]} {
         dict set d inst [list $i1 $i2]
       } elseif {[regexp {instance:? ([^\s,:(]+)} $body -> i1]} {
@@ -20854,6 +20878,8 @@ proc chksave::erc_findings {text} {
 # Every finding for the current level, errors first.
 proc chksave::run {} {
   set sch [xschem get schname]
+  ## asked in the order they were always asked in: the cell's own symbol, then the netlister
+  set own [chksave::own_symbol_findings $sch]
   set erc [chksave::erc_findings [xschem check_schematic]]
   ## issue 2402: the names the netlister says are used twice are said by its lines alone
   set said {}
@@ -20863,7 +20889,7 @@ proc chksave::run {} {
     }
   }
   set all [concat \
-    [chksave::own_symbol_findings $sch] \
+    $own \
     $erc \
     [chksave::symbol_findings] \
     [chksave::name_findings $said] \
@@ -20889,13 +20915,14 @@ proc chksave::summary {findings saved} {
 
 # The numbers, on the sheet, of the instances finding $d is about, each once, in the sheet's
 # order: every instance one of its `inst` words stands for (a word of digits is that number,
-# as `xschem select instance` reads it; a name stands for EVERY instance that carries it),
-# and every instance of its `sym`.
+# as `xschem select instance` reads it, unless the finding says its words are names: `byname`;
+# a name stands for EVERY instance that carries it), and every instance of its `sym`.
 proc chksave::numbers {d} {
   set nums {} ; set names {} ; set sym {}
   if {[dict exists $d inst]} {
+    set byname [dict exists $d byname]
     foreach w [dict get $d inst] {
-      if {[string is digit -strict $w]} { lappend nums [scan $w %d] } else { lappend names $w }
+      if {!$byname && [string is digit -strict $w]} { lappend nums [scan $w %d] } else { lappend names $w }
     }
   }
   if {[dict exists $d sym]} { set sym [file rootname [dict get $d sym]] }

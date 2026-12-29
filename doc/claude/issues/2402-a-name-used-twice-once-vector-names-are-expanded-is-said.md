@@ -1,6 +1,6 @@
 # 2402 — A name used twice once the vector names are expanded is said, by the netlister and in one row of Check and Save
 
-**STAMP:** `v1 claim=fixed tree=3237d1fca stamped=2026-12-29 fix=taken open=3`
+**STAMP:** `v1 claim=fixed tree=ad94cece4 stamped=2026-12-29 fix=taken open=5`
 
 `RB[3..0]` is written into the netlist as `RB3`, `RB2`, `RB1`, `RB0`. A second instance
 named `RB2` puts a second device of that name there, and so do `RC[1..0]` beside
@@ -38,6 +38,11 @@ instances. Its old row `Instance name ... is used N times` is not shown beside i
 * Only an instance whose name is on a netlist line of the format in use is asked: labels,
   `noconn`, a title, a code block, an instance the format ignores may carry one name.
 * The tEDAx netlist writes a vector name as it stands; nothing is said there.
+* ONE instance whose name holds an element twice (`RA,RA`, `RC[1..0],RC1`, `RB,rb` in
+  SPICE) puts two devices of that name into the netlist as well, and is said:
+  `Error: instance: RA,RA: name used twice: the netlist holds two devices named RA: both are elements of this instance. Rename one of the two elements`.
+* A device with `only_toplevel=true` in a block below the top is on no line there in SPICE
+  and Spectre and is not asked there (issue 2401 holds the measurement).
 * The netlister's answer is what it was: the line is an `Error:` line of the messages, the
   netlist is written, and the value `xschem netlist` answers and the colour of the Netlist
   button do not change. A sheet that netlisted and ran before does so now.
@@ -63,8 +68,10 @@ kinds of pair and their sentences word for word, in SPICE, VHDL, Verilog, Spectr
 tEDAx (A); where it is said, that the netlister answers what it answered, that five
 netlists are the bytes written before the line existed (fixtures
 `tests/headless/fixtures/name_twice_2402/`), what is highlighted (C); names that reach no
-netlist and names behind a prefix (B); the rows of Check and Save and their click (S); the
-cure followed (K); the report on a display (D).
+netlist and names behind a prefix (B); the rows of Check and Save and their click, also
+for two instances named `7` (S); one instance that holds an element twice (E);
+`only_toplevel` below the top and as the top (T); the cure followed (K); the report on a
+display (D).
 
 ## Still open
 
@@ -73,3 +80,8 @@ cure followed (K); the report on a display (D).
 2. A click on the row selects every instance that carries one of the two names, also one
    that reaches no netlist (a code block named `R1` beside two resistors `R1`).
 3. The names found on the tree's own sheets (above) are as they were.
+4. THREE instances of one name get two lines that both read `the netlist holds two
+   devices named R1` (one for each later instance), and one row of Check and Save whose
+   click selects all three.
+5. The sentence writes an element as the sheet expands it (`x3[0]`); the Verilog netlist
+   writes that element `x3_0` and the VHDL netlist `x3_X_0`.

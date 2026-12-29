@@ -219,6 +219,55 @@ set L [checked]
 check {N2402-K1 `Rename one of the two instances`: RB2 renamed RB9, its sentence is gone and the five others stand} \
   [list [lsearch -glob $L {*instance: RB*}] [llength $L]] {-1 5}
 
+# ---- E: ONE instance whose name holds an element twice
+dev_sheet $D/e.sch [list [list $R RA,RA {value=1k m=1}] [list $R RB,rb {value=1k m=1}] \
+  [list $R {RC[1..0],RC1} {value=1k m=1}] [list $R RG,RH {value=1k m=1}]]
+xschem load $D/e.sch
+set E1 {Error: instance: RA,RA: name used twice: the netlist holds two devices named RA: both are elements of this instance. Rename one of the two elements}
+set E2 {Error: instance: RB,rb: name used twice: the netlist holds RB and rb, which SPICE takes for one name: both are elements of this instance. Rename one of the two elements}
+set E3 {Error: instance: RC[1..0],RC1: name used twice: the netlist holds two devices named RC1: both are elements of this instance. Rename one of the two elements}
+check {N2402-E1 RA,RA as one instance, RB,rb in SPICE, RC[1..0],RC1: one sentence each, of the same shape, and none for RG,RH} [checked] [list $E1 $E2 $E3]
+check {N2402-E2 Verilog tells RB from rb: the two other sentences} [checked verilog] [list $E1 $E3]
+check {N2402-E3 the netlist holds what they say: RA twice, RC1 twice} \
+  [list [llength [lsearch -all -regexp [split [lindex [netlist_of e spice] 0] \n] {^RA }]] \
+        [llength [lsearch -all -regexp [split [lindex [netlist_of e spice] 0] \n] {^RC1 }]]] {2 2}
+set rows {}
+foreach d [chksave::run] {
+  set t [dict get $d text]
+  if {[string match {*name used twice*} $t] || [string match {Instance name*} $t]} {
+    xschem unselect_all ; chksave::show $d
+    lappend rows [list [dict get $d sev] [string range $t 0 [expr {[string first {: name used twice} $t] - 1}]] [list {*}[xschem selected_set]]]
+  }
+}
+xschem unselect_all
+check {N2402-E4 Check and Save shows an error row for each, and its click selects that instance} \
+  $rows {{error {instance: RA,RA} RA,RA} {error {instance: RB,rb} RB,rb} {error {instance: RC[1..0],RC1} {{RC[1..0],RC1}}}}
+
+# ---- T: only_toplevel below the top
+put $D/osub.sym "v {xschem version=3.4.8RC file_version=1.2}\nG {}\nK {type=subcircuit\nformat=\"@name @pinlist @symname\"\ntemplate=\"name=x1\"}\nV {}\nS {}\nE {}\nL 4 -40 0 40 0 {}\nB 5 -42.5 -2.5 -37.5 2.5 {name=A dir=in}\n"
+dev_sheet $D/osub.sch [list [list - "C {devices/ipin.sym} -300 0 0 0 {name=pa lab=A}"] \
+  [list $R {RP[3..0]} {value=1k m=1}] [list $R RP1 {value=1k m=1 only_toplevel=true}] \
+  [list $R RQ1 {value=1k m=1}] [list $R RQ1 {value=2k m=1}]]
+put $D/otop.sch "${HEAD}C {$D/osub.sym} 0 0 0 0 {name=x1}\nC {devices/lab_pin.sym} -40 0 0 0 {name=l1 lab=in}\n"
+xschem load $D/otop.sch
+lassign [netlist_of otop spice] NT MT AT
+check {N2402-T1 one level down the SPICE netlist holds RP1 once (the device with only_toplevel=true is on no line there) and RQ1 twice: the block's messages say RQ1 and not RP1} \
+  [list [llength [lsearch -all -regexp [split $NT \n] {^RP1 }]] [llength [lsearch -all -regexp [split $NT \n] {^RQ1 }]] \
+        [lmap l [twice_lines $MT] {regexp -inline {instance: [^:]*} $l}]] {1 2 {{{instance: RQ1}}}}
+xschem load $D/osub.sch
+check {N2402-T2 the same sheet as the top: RP1 is on a line beside element RP1 of RP[3..0], and both pairs are said} \
+  [lmap l [checked] {regexp -inline {instance: [^:]*} $l}] {{{instance: RP1}} {{instance: RQ1}}}
+
+# ---- S, more: a name of digits is a name
+dev_sheet $D/g.sch [list [list $R 7 {value=1k m=1}] [list $R 7 {value=2k m=1}] [list $R R3 {value=1k m=1}]]
+xschem load $D/g.sch
+set got {}
+foreach d [chksave::run] {
+  if {[string match {instance: 7: name used twice*} [dict get $d text]]} { lappend got [chksave::numbers $d] }
+}
+check {N2402-S5 two resistors named 7: the row is about those two (numbers 0 and 3 on the sheet), not about the instance whose number is 7} \
+  [list $got [xschem getprop instance 7 name]] {{{0 3}} p105}
+
 # ---- D: on a display
 if {$display} {
   wm geometry . {}
@@ -243,7 +292,7 @@ if {$display} {
   puts "skip: N2402-D1, N2402-D2 -- 2 rows need a display (the report of Check and Save); the armed spelling is: tests/headless/run_suites.sh test_name_used_twice_2402"
 }
 
-set floor [expr {$display ? 29 : 27}]
+set floor [expr {$display ? 36 : 34}]
 if {$npass + $fail < $floor} {
   puts "FAIL: N2402-FLOOR ran [expr {$npass + $fail}] checks, below the floor of $floor : FAIL"
   incr fail

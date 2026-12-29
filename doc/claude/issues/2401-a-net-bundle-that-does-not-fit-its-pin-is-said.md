@@ -1,6 +1,6 @@
 # 2401 — A net bundle that does not fit the pin it is on is said, by the netlister and by Check and Save
 
-**STAMP:** `v1 claim=fixed tree=3237d1fca stamped=2026-12-29 fix=taken open=3`
+**STAMP:** `v1 claim=fixed tree=ad94cece4 stamped=2026-12-29 fix=taken open=5`
 
 An instance named `RA[3..0]` is four resistors, and a pin `D[3..0]` is four pins. Put a
 label of three nets, `a[4..2]`, on a pin of `RA[3..0]` and the netlist is written all the
@@ -47,15 +47,20 @@ block with a pin `D[3..0]`), by the program as it was:
 | format | W does not divide T | W larger than T |
 |---|---|---|
 | SPICE, Spectre | bit l of the i-th written element gets net `(l + bits*(i-1)) mod W` | the first T nets are used, the others are on no line |
-| Verilog, a module with its ports | the same (`.D( {a[2],a[1],a[0],a[2]} )`) | the same |
-| Verilog, a line made from `verilog_format` | the same for a vector instance | ONE element: the bundle is written whole (`tran RG ( {h1,h0} , VSS )`) |
-| VHDL | a pin of one bit: as SPICE; a bus pin: a range that is no part of the net (`D => a(2 to 2)`) | as SPICE |
+| Verilog, a module with its ports (also with colons: `.D( {f[1],f[0],f[5],f[4]} )`) | the same (`.D( {a[2],a[1],a[0],a[2]} )`) | the same |
+| Verilog, a line made from `verilog_format`, a pin of ONE bit | a vector instance: the same (`tran RA0 ( a4 , VSS )`) | a vector instance: the same; ONE element: the bundle is written whole (`tran RG ( {h1,h0} , VSS )`) |
+| Verilog, a line made from `verilog_format`, a pin of SEVERAL bits | ONE element: the bundle whole (`vfblk x1 ( { d2,d1,d0} , q1 )`), nothing repeats; a vector: ONE net for each element (`x31 ( e5 ,`, `x30 ( e4 ,`), the other nets reach nothing | the same: the bundle whole for one element, one net for each element of a vector (`x51 ( e8 ,`, `x50 ( e7 ,`) |
+| VHDL, a pin of one bit | as SPICE | as SPICE |
+| VHDL, a pin of several bits | one net (`D => d2`) or a range that is no part of the net (`D => a(2 to 2)`) | one net (`D => d4`), or with colons a range (`D => e(4 downto 1)`) |
 | tEDAx | nothing is expanded (`conn a4,a3,a2 RA[3..0] 1`) | the same |
 
 So the line says which element gets which net only where that hand-out writes the netlist
-line. For a VHDL bus pin with too few nets, for one element written from `verilog_format`
-with too many, and for a subcircuit whose text comes from `spice_sym_def`, it gives the two
-widths and the cure and says `the netlist does not connect the two bit for bit`.
+line: SPICE, Spectre, the Verilog port list, and a pin of one bit in Verilog and VHDL. For
+a pin of several bits on a line made from `verilog_format`, for every pin of several bits
+in VHDL, for one element of one bit written from `verilog_format` with too many nets, and
+for a subcircuit whose text comes from `spice_sym_def`, it gives the two widths and the
+cure and says `the netlist does not connect the two bit for bit`. (The first cut named an
+element there too: `so bit D0 of x1 gets d2` where the Verilog line holds `{ d2,d1,d0}`.)
 
 ## What is passed over, and why
 
@@ -72,6 +77,11 @@ name):
 * a pin that the format in use ignores (`spice_ignore=true` and its sisters), a pin the
   format string does not name, an instance the format ignores;
 * the tEDAx netlist;
+* a bundle whose nets are all ONE net (`3*VCC` on four elements, `2*VSS` on one): every
+  element is on that net whichever way the bundle is handed out;
+* a device with `only_toplevel=true` in a block below the top, in SPICE and Spectre: their
+  writers put no line for it there (`spice_netlist()`, `spectre_netlist()`). The same sheet
+  as the top is checked; Verilog and VHDL write the element below the top too, and say it;
 * a width that is not known when the sheet is netlisted: a range with a parameter
   (`D[N:0]`), a name that does not parse, and an instance whose name holds a line end
   (what a name script that failed leaves; issue 2403 has its row).
@@ -100,6 +110,12 @@ up among the names of the sheet, the longest one that stands whole behind `insta
 `instance ` or `overlapped instance found: `; a line about a name that is not on the sheet
 is cut as before.
 
+The two lines of this issue and of issue 2402 end the name themselves (`<name>: width
+mismatch: `, `<name>: name used twice: `), and their rows take the name up to that marker:
+on a sheet with `R1` and an instance named `R1: width` the row of `R1` selects `R1`. Their
+words are names, so an instance named `1` is found by its name and not taken for the
+instance whose number is 1.
+
 ## Fenced
 
 `tests/headless/test_width_mismatch_2401.tcl`, on both arms of the regression: the
@@ -107,8 +123,11 @@ sentences word for word and no other (A, B), what the netlist holds for each and
 netlists are the bytes written before the line existed (N, fixtures
 `tests/headless/fixtures/width_2401/`), where it is said and what is highlighted (C), what
 is passed over (P), a net with no label (U), Verilog, Spectre and VHDL (F), the cure of a
-sentence followed (K), the rows of Check and Save and their click (S), the report and the
-ERC window on a display (D).
+sentence followed (K), the rows of Check and Save and their click, also on names made to
+mislead (S), a pin of several bits in Verilog and VHDL against SPICE (V), a bundle of one
+net (O), `only_toplevel` below the top and as the top (T), a name the parser cannot read on
+a pin, a net and an instance (X), the report, the ERC window and the parser's box on a
+display (D).
 
 ## Still open
 
@@ -118,3 +137,9 @@ ERC window on a display (D).
    with its horizontal scroll bar. The report of Check and Save wraps.
 3. Nothing is said for the tEDAx netlist, which writes a vector name and a bundle as they
    stand.
+4. The sentence writes an element as the sheet expands it (`x3[0]`); the Verilog netlist
+   writes that element `x3_0` and the VHDL netlist `x3_X_0`.
+5. The Verilog writer gives a vector instance with a pin of several bits on a line made
+   from `verilog_format` ONE net for each element also when the bundle FITS (eight nets
+   on two elements of four bits: `x21 ( e7 ,`, `x20 ( e6 ,`). Nothing is said there, as
+   before: the widths agree.

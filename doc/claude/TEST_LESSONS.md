@@ -4574,6 +4574,36 @@ on the socket was empty too.
   does not show what a neighbouring check says of the same object (`C2403-N1`,
   `C2403-N2`).
 
+### What a second reading found behind three green suites (issues 2401, 2402, 2403)
+
+- **A sentence that names an element or a net is held against the netlist of EVERY printer
+  that can write that line.** The width sentence was derived from one hand-out and checked
+  against SPICE, Spectre and the Verilog port list. A line made from `verilog_format`
+  writes a pin of several bits another way (the bundle whole for one element, one net for
+  each element of a vector), VHDL a third, and there the sentence named an element that
+  gets no such net. A row for a sentence reads the netlist line beside it, for each
+  printer (`W2401-V1` to `W2401-V5`); where the hand-out was not measured the sentence
+  says less.
+- **A mutant's row needs a fixture where the fallback answers something else.** With the
+  blank taken out of the ends of a name, `x1[1..0] (devices/res.sym)` was still read
+  whole: the older cutting behind it stops at a colon, and the name holds none. The row
+  uses `x2[3:0]` (`W2401-S8`). The same for a rule held by two tests: every comment line
+  of the fixtures also lacked `@name`; the row needs `* @name @pinlist` (`W2401-P1`).
+- **A value with a blank needs its quotes in the sheet's text.** `{name=R1: width
+  value=1k}` makes an instance named `R1:`; the fixture writes `name="R1: width"`.
+- **`xschem selected_set` answers every name between braces.** Compare it as a list
+  (`list {*}[xschem selected_set]`), or a name without a bracket reads `{pin}`.
+- **On a display a name the parser cannot read stands at a box.** The first such name of
+  a run raises `Syntax error in identifier expansion` and waits for an answer: a row that
+  checks such a sheet on the display arm ends at the suite's timeout, with nothing said
+  of its cause. From the first such sheet on the suite counts `tk_messageBox` instead of
+  showing it, and gives the command back at its end. The count is also the only way a
+  row sees the parser's flag: no box at a check of a pin name the check reads newly, one
+  box at the next check of an instance name, none after it (`W2401-D5`).
+- **An order of asks is seen with execution traces.** `trace add execution` on the proc
+  and on `xschem` (filtered by its subcommand) writes down who was asked first, without
+  renaming anything (`C2403-O1`).
+
 ## 5. Registration, gates and flakes
 
 - **An issue number can be taken between the mint check and the commit.** The checks of

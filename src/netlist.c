@@ -1815,6 +1815,21 @@ static void erc_nth(const char *list, int n, char **dest)
   (*dest)[l] = '\0';
 }
 
+/* is every name of a comma separated list (of two or more) the same name? `3*VCC` is */
+static int erc_one_net(const char *list)
+{
+  const char *p, *q;
+  size_t l;
+
+  if(!list || (p = strchr(list, ',')) == NULL) return 0;
+  l = (size_t)(p - list);
+  for(++p; ; p = q + 1) {
+    q = strchr(p, ',');
+    if((q ? (size_t)(q - p) : strlen(p)) != l || strncmp(p, list, l)) return 0;
+    if(!q) return 1;
+  }
+}
+
 /* ISSUE 2401: A NET BUNDLE THAT DOES NOT FIT ITS PIN IS SAID.
  * A pin takes T nets: the elements of its instance (`RA[3..0]`: 4) times its own bits (`P`: 1,
  * `D[3..0]`: 4). The bundle on it has W nets. The netlist hands the bundle out net by net and,
@@ -1833,7 +1848,9 @@ static void erc_nth(const char *list, int n, char **dest)
  * WHAT IS PASSED OVER, each for what was measured (netlist_line_of_instance(), token.c, holds
  * the list of the instances and pins that are on no netlist line): a label and a pin of the
  * sheet (its one pin IS the net), an instance the format in use ignores, an instance or a pin
- * that is on no line with the instance's name, the tEDAx netlist (it expands nothing), and
+ * that is on no line with the instance's name, the tEDAx netlist (it expands nothing), a bundle
+ * whose nets are all ONE net (`3*VCC` on four elements: every element is on VCC whichever way
+ * the bundle is handed out, no element gets a net drawn for another), and
  * every width that is not known here: a name, a pin or a net whose range holds a parameter or
  * does not parse (expandlabel() answers -1), an unnamed net of no known width, and an instance
  * whose name holds a line end. That is what a name script that failed leaves (`?` and a line
@@ -1842,10 +1859,13 @@ static void erc_nth(const char *list, int n, char **dest)
  * named. Check and Save has a line of its own for such an instance (issue 2403).
  *
  * WHAT THE SENTENCE SAYS OF THE NETLIST is said only where the hand-out above was measured to
- * be the one that writes the line (`exact`): SPICE without a spice_sym_def, Spectre, Verilog,
- * and VHDL for a pin of one bit or a bundle that is too wide. Where another printer writes the
- * line (a VHDL bus pin, a one-element `verilog_format` line, a subcircuit read from
- * spice_sym_def) it says the two widths and the cure, and not which element gets which net.
+ * be the one that writes the line (`exact`): SPICE without a spice_sym_def, Spectre, the
+ * Verilog port list (a module with no verilog_format), a pin of ONE bit on a line made from
+ * verilog_format unless ONE element stands on too many nets, and a pin of one bit in VHDL.
+ * Where another printer writes the line it says the two widths and the cure, and not which
+ * element gets which net: a pin of several bits on a line made from verilog_format (ONE
+ * element gets the bundle whole, `{d2,d1,d0}`; a vector gets ONE net for each element), every
+ * pin of several bits in VHDL (one net, or a range), a subcircuit read from spice_sym_def.
  *
  * No box: expandlabel() raises a modal box at the first name of a netlist run that does not
  * parse. The names read here are read again by the netlist itself, which then says so; a check
@@ -1911,15 +1931,16 @@ static void erc_width_mismatch(void)
         if(w < 1) continue;
       }
       if(w <= t && t % w == 0) continue;
+      if(erc_one_net(nets)) continue;
       left = (w > t);
       exact = 1;
       if(xctx->netlist_type == CAD_SPICE_NETLIST) {
         if(get_tok_value(inst[i].prop_ptr, "spice_sym_def", 0)[0] ||
            get_tok_value(xctx->sym[inst[i].ptr].prop_ptr, "spice_sym_def", 0)[0]) exact = 0;
       } else if(xctx->netlist_type == CAD_VHDL_NETLIST) {
-        if(!left && pm > 1) exact = 0;
+        if(pm > 1) exact = 0;
       } else if(xctx->netlist_type == CAD_VERILOG_NETLIST) {
-        if(left && im == 1 && (get_tok_value(inst[i].prop_ptr, "verilog_format", 0)[0] ||
+        if((pm > 1 || (left && im == 1)) && (get_tok_value(inst[i].prop_ptr, "verilog_format", 0)[0] ||
            get_tok_value(xctx->sym[inst[i].ptr].prop_ptr, "verilog_format", 0)[0])) exact = 0;
       }
       pinname = get_tok_value(xctx->sym[inst[i].ptr].rect[PINLAYER][j].prop_ptr, "name", 0);
@@ -1999,7 +2020,8 @@ static void erc_width_mismatch(void)
  * pair there). They are compared AS THE NETLIST WRITES THEM: a line made from
  * `@spiceprefix@name` writes M1 as XM1, which is no second M1 beside a plain transistor of
  * that name and is a second XM1 beside a device written XM1. ONE sentence for an instance, at
- * its first element that an instance before it holds, however many elements the two share.
+ * its first element that an instance before it holds, however many elements the two share;
+ * or at its first element that it holds twice itself (`RA,RA` is two devices named RA).
  * Asked only of an instance whose name is on a netlist line of the format in use
  * (netlist_line_of_instance(), token.c): two labels, two `noconn`, a title and a code block
  * may carry one name, it reaches no netlist. The tEDAx netlist writes a vector name as it
@@ -2042,7 +2064,40 @@ static void erc_duplicate_names(void)
       my_mstrcat(_ALLOC_ID_, &key, prefix, single, NULL);
       if(nocase) strtoupper(key);
       entry = int_hash_lookup(&table, key, i, XINSERT_NOREPLACE);
-      if(entry && entry->value != i && !said) {
+      if(entry && entry->value == i && !said) {
+        /* this instance holds the name already: its own earlier element, as it is written */
+        said = 1;
+        erc_nth(names, n, &mine);
+        my_strdup2(_ALLOC_ID_, &kup, names);
+        kptr = kup;
+        kn = 0;
+        while((ksingle = my_strtok_r(kptr, ",", "", 0, &kstate)) != NULL) {
+          kptr = NULL;
+          my_free(_ALLOC_ID_, &kkey);
+          my_mstrcat(_ALLOC_ID_, &kkey, prefix, ksingle, NULL);
+          if(nocase) strtoupper(kkey);
+          if(!strcmp(kkey, key)) break;
+          ++kn;
+        }
+        erc_nth(names, kn, &theirs);
+        my_free(_ALLOC_ID_, &msg);
+        my_mstrcat(_ALLOC_ID_, &msg, "Error: instance: ", inst[i].instname,
+          ": name used twice: the netlist holds ", NULL);
+        my_free(_ALLOC_ID_, &key);
+        my_mstrcat(_ALLOC_ID_, &key, prefix, mine, NULL);
+        my_free(_ALLOC_ID_, &kkey);
+        my_mstrcat(_ALLOC_ID_, &kkey, prefix, theirs, NULL);
+        if(strcmp(key, kkey)) {
+          my_mstrcat(_ALLOC_ID_, &msg, kkey, " and ", key, ", which ",
+            xctx->netlist_type == CAD_VHDL_NETLIST ? "VHDL" : "SPICE", " takes for one name: ", NULL);
+        } else {
+          my_mstrcat(_ALLOC_ID_, &msg, "two devices named ", key, ": ", NULL);
+        }
+        my_mstrcat(_ALLOC_ID_, &msg, "both are elements of this instance. Rename one of the two elements", NULL);
+        statusmsg(msg, 2);
+        inst[i].color = -PINLAYER;
+        xctx->hilight_nets = 1;
+      } else if(entry && entry->value != i && !said) {
         said = 1;
         k = entry->value;
         erc_nth(names, n, &mine);

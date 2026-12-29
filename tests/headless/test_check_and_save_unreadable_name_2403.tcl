@@ -13,6 +13,7 @@
 #   C2403-C*  a sheet with ordinary names (also `[`, `:`, `..`) is read as it was
 #   C2403-N*  the netlister's width and name lines (issues 2401, 2402) pass such an instance
 #             over: it has ONE row, the one that says what to do
+#   C2403-O*  chksave::run asks the cell's own symbol, then the netlister, as it did
 #   C2403-E*  check_and_save itself: it answers, the sheet is saved (the file on disk)
 #   C2403-D*  the report window: the row, its click selects the instance (display arm only)
 # Run: tests/headless/run_suites.sh [--nogui|--logdir] test_check_and_save_unreadable_name_2403
@@ -132,6 +133,19 @@ lassign [run_rows] st fs
 check {C2403-N2 Check and Save has ONE row for the two (they share it, by their numbers), and no other row is about them} \
   [list $st [lmap r [unread $fs] {lindex $r 3}] [llength [lsearch -all -glob [texts $fs] {*[?]*}]]] {OK {{0 3}} 1}
 
+# ---- O: the order chksave::run asks in
+set ::C2403_order {}
+proc C2403_note {what args} { lappend ::C2403_order $what }
+proc C2403_xschem {cmd op} { if {[lindex $cmd 1] eq {check_schematic}} { lappend ::C2403_order netlister } }
+xschem load $D/o.sch
+catch {trace add execution chksave::own_symbol_findings enter {C2403_note own}}
+trace add execution xschem enter C2403_xschem
+catch {chksave::run}
+trace remove execution xschem enter C2403_xschem
+catch {trace remove execution chksave::own_symbol_findings enter {C2403_note own}}
+check {C2403-O1 chksave::run asks the cell's own symbol first and the netlister after it, as it did before the names were read whole} \
+  $::C2403_order {own netlister}
+
 # ---- E: check_and_save itself, on a copy of the sheet
 file copy -force $D/a.sch $D/e.sch
 xschem load $D/e.sch
@@ -177,7 +191,7 @@ if {$display} {
   puts "skip: C2403-D1, C2403-D2, C2403-D3 -- 3 rows need a display (the report of Check and Save); the armed spelling is: tests/headless/run_suites.sh test_check_and_save_unreadable_name_2403"
 }
 
-set floor [expr {$display ? 16 : 13}]
+set floor [expr {$display ? 17 : 14}]
 if {$npass + $fail < $floor} {
   puts "FAIL: C2403-FLOOR ran [expr {$npass + $fail}] checks, below the floor of $floor : FAIL"
   incr fail

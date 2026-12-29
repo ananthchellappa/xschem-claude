@@ -269,7 +269,10 @@ static int format_holds_token(const char *format, const char *tok)
  *   - a comment line (`* noconn ...`, `* short ...`, `// ...`, `-- ...`);
  *   - a line without @name: a code block (@value), a probe (`.save v( @@p )`: spice.awk writes
  *     one .save for EVERY net of the bundle, nothing is cut), a gate written as an `assign`;
- *   - the tEDAx netlist, which expands nothing (`conn a4,a3,a2 RA[3..0] 1`).
+ *   - the tEDAx netlist, which expands nothing (`conn a4,a3,a2 RA[3..0] 1`);
+ *   - an instance with only_toplevel=true while a block below the top is written, in SPICE
+ *     and Spectre: spice_netlist() and spectre_netlist() write no line for it there (their
+ *     own test is repeated here; the Verilog and VHDL writers write the element all the same).
  * The format string is looked up as the element printers look it up (the instance first, then
  * the symbol, under the attribute name in xctx->format if one is set, then under the plain
  * name). Nothing is evaluated: a tcleval( format is read as it is written.
@@ -291,6 +294,9 @@ int netlist_line_of_instance(int inst, char *pins, char **prefix)
   if(pins && rects > 0) memset(pins, 0, rects);
   type = sym->type;
   if(!type || !type[0] || IS_LABEL_SH_OR_PIN(type)) return 0;
+  if(xctx->netlist_count &&
+     (xctx->netlist_type == CAD_SPICE_NETLIST || xctx->netlist_type == CAD_SPECTRE_NETLIST) &&
+     !strboolcmp(get_tok_value(xctx->inst[inst].prop_ptr, "only_toplevel", 0), "true")) return 0;
   if(xctx->netlist_type == CAD_SPICE_NETLIST) { plain = "format"; ign = "spice_ignore"; }
   else if(xctx->netlist_type == CAD_SPECTRE_NETLIST) { plain = "spectre_format"; ign = "spectre_ignore"; }
   else if(xctx->netlist_type == CAD_VHDL_NETLIST) { plain = "vhdl_format"; ign = "vhdl_ignore"; }
