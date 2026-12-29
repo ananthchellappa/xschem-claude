@@ -14,7 +14,10 @@
 #   L2404-R*  the roads a name reaches the parser by: an instance name, a net label and a pin
 #             name at a check, a pin name and an instance name at a netlist, Check and Save
 #   L2404-K*  a refused name leaves nothing allocated (the allocation log of two processes)
-#   L2404-D*  on a display: File > Check and Save saves; the parser's box (display arm only)
+#   L2404-T*  the parser's word on the terminal: which of the two reasons, and what to write
+#             instead; a plain syntax error keeps the line it had
+#   L2404-D*  on a display: File > Check and Save saves; the parser's box and its text, for
+#             both reasons, at a netlist and at a check (display arm only)
 # Run: tests/headless/run_suites.sh [--nogui|--logdir] test_label_parser_ends_2404
 #
 # EVERY ROW THAT HANDS ONE OF THESE NAMES TO THE PROGRAM RUNS IN A CHILD PROCESS
@@ -105,12 +108,22 @@ proc kid {what role name {arm nogui} {secs 60} {more {}}} {
   array set ::env [list LPE_DIR $w LPE_ROLE $role LPE_WHAT $what LPE_NAME $name LPE_XBIN $xbin \
     LPE_CHILD $child LPE_SECS $secs LPE_NG [expr {$arm eq {nogui} ? {--nogui} : {}}] LPE_MORE $more]
   set st [catch {exec sh -c {cd "$LPE_DIR" && ulimit -v 2097152 && exec timeout "$LPE_SECS" "$LPE_XBIN" $LPE_NG --pipe -q --nolog $LPE_MORE --script "$LPE_CHILD" > "$LPE_DIR/out.log" 2>&1}}]
-  set facts {}
+  set facts {} ; set ::kidlog {}
   if {[file exists $w/out.log]} {
-    foreach l [split [get $w/out.log] \n] { if {[string match {LPE *} $l]} { lappend facts [string range $l 4 end] } }
+    set ::kidlog [split [get $w/out.log] \n]
+    foreach l $::kidlog { if {[string match {LPE *} $l]} { lappend facts [string range $l 4 end] } }
   }
   return [list $st $facts]
 }
+# of the last child: the parser's line on the terminal for $name and the line under it
+proc said {name} {
+  set k [lsearch -exact $::kidlog "syntax error in $name"]
+  if {$k < 0} { return {} }
+  return [lrange $::kidlog $k [expr {$k + 1}]]
+}
+# the two lines the parser adds to its word, as the program says them
+set WHY_STEP {The step of a range, its third number, is zero or below here. Write a step of 1 or more (a[6..0..2] is a6,a4,a2,a0), or leave the step out.}
+set WHY_MANY {This would expand to more than 65536 names. Write a shorter range or a smaller multiplier.}
 # what a `list` child answers where every name of $names is refused: the name as written
 # (the child counts the commas of what it was answered, here those of the name itself)
 proc refused {names} {
@@ -125,41 +138,41 @@ check {L2404-E1 a step of zero, two dots and colons, up, down and on one index: 
   [kid list - $z] [refused $z]
 set z {{a[0..3..-1]} {a[3..0..-1]} {a[3:0:-2]} {a[0:3:-2]}}
 check {L2404-E2 a step below zero, in either direction: refused the same way} [kid list - $z] [refused $z]
-set z {{a[400000000..0]} {a[0:400000000]} {a[1048576..0]} {a[-2000000000:2000000000]} {a[1048575:0:1:2]} {a[0..2097152..2]}}
+set z {{a[400000000..0]} {a[0:400000000]} {a[65536..0]} {a[-2000000000:2000000000]} {a[65535:0:1:2]} {a[0..131072..2]}}
 check {L2404-E3 a range, a repeat and a stepped range of more names than the bound: refused before an index is made} \
   [kid list - $z] [refused $z]
-set z {{b[3:0,400000000:0]} {b[1..0,3..0..0]} {b[1,0:3:0]} {b[1..0,1048575..0]} {b[1,400000000:0:1:1]}}
+set z {{b[3:0,400000000:0]} {b[1..0,3..0..0]} {b[1,0:3:0]} {b[1..0,65535..0]} {b[1,400000000:0:1:1]}}
 check {L2404-E4 the same in a later piece of an index: the pieces before it are counted in} [kid list - $z] [refused $z]
-set z {{2000000*a} {a*2000000} {1025*a[1023..0]} {a[1023..0]*1025} {(a[w:0],b)*524288*2} {a[1048575..0],b} {b,a[1048575..0]}}
+set z {{2000000*a} {a*65537} {65*a[1023..0]} {a[1023..0]*65} {(a[w:0],b)*32768*2} {a[65535..0],b} {b,a[65535..0]}}
 check {L2404-E5 a multiplier on either side and a join that would hold more names than the bound, also where an index is a parameter: refused} \
   [kid list - $z] [refused $z]
 check {L2404-E6 the bound itself is answered, by a range, a multiplier, a repeat, a stepped range and a list whose index is a parameter; a step wider than the range, and one that passes the largest number, give their indices} \
-  [kid list - {{a[1048575..0]} {1024*a[1023..0]} {a[1023:0:0:1024]} {a[0..2097150..2]} {(a[w:0],b)*524288}
+  [kid list - {{a[65535..0]} {64*a[1023..0]} {a[1023:0:0:64]} {a[0..131070..2]} {(a[w:0],b)*32768}
                {a[-2000000000..2000000000..2000000000]} {a[0..2147483647..2000000000]} {a[3..0..9]}}] \
-  [list 0 [list {list 1 m=1048576 names=1048576 head=a1048575,a1048574,a10485} \
-    {list 2 m=1048576 names=1048576 head=a1023,a1022,a1021,a1020,} \
-    {list 3 m=1048576 names=1048576 head=a[1023],a[1022],a[1021],} \
-    {list 4 m=1048576 names=1048576 head=a0,a2,a4,a6,a8,a10,a12,a} \
-    {list 5 m=0 names=1048576 head=a[w:0],a[w:0],a[w:0],a[w} {list 6 m=3 names=3 head=a-2000000000,a0,a2000000} \
+  [list 0 [list {list 1 m=65536 names=65536 head=a65535,a65534,a65533,a65} \
+    {list 2 m=65536 names=65536 head=a1023,a1022,a1021,a1020,} \
+    {list 3 m=65536 names=65536 head=a[1023],a[1022],a[1021],} \
+    {list 4 m=65536 names=65536 head=a0,a2,a4,a6,a8,a10,a12,a} \
+    {list 5 m=0 names=65536 head=a[w:0],a[w:0],a[w:0],a[w} {list 6 m=3 names=3 head=a-2000000000,a0,a2000000} \
     {list 7 m=2 names=2 head=a0,a2000000000} {list 8 m=1 names=1 head=a3} END]]
 
 # ---- R: the roads
 set odd {a[3..0..0]}
 check {L2404-R1 an instance name with a step of zero: a check of the sheet ends, and a second one} \
-  [kid check name $odd] {0 {{loaded instances=3} {check alive boxes=0} {check-again alive boxes=0} END}}
+  [kid check name $odd] {0 {{loaded instances=3} {check alive boxes=0} {box {}} {check-again alive boxes=0} END}}
 check {L2404-R2 a net label with a step of zero: a check ends} \
-  [kid check net $odd] {0 {{loaded instances=3} {check alive boxes=0} {check-again alive boxes=0} END}}
+  [kid check net $odd] {0 {{loaded instances=3} {check alive boxes=0} {box {}} {check-again alive boxes=0} END}}
 check {L2404-R3 a pin name with a step of zero: the netlist is written, twice} \
   [kid netlist pin $odd] {0 {{loaded instances=3} {netlist status=0 file=1 as-written=0 boxes=0} {box {}} {netlist-again status=0 boxes=0} END}}
 check {L2404-R4 a pin name with a step of zero: a check ends} \
-  [kid check pin $odd] {0 {{loaded instances=3} {check alive boxes=0} {check-again alive boxes=0} END}}
+  [kid check pin $odd] {0 {{loaded instances=3} {check alive boxes=0} {box {}} {check-again alive boxes=0} END}}
 check {L2404-R5 an instance name with a step of zero: the netlist is written and holds the name as it is written} \
   [kid netlist name $odd] {0 {{loaded instances=3} {netlist status=0 file=1 as-written=1 boxes=0} {box {}} {netlist-again status=0 boxes=0} END}}
 set r [kid chksave name $odd]
 check {L2404-R6 Check and Save's own run on that sheet answers, with no Tcl error} \
   [list [lindex $r 0] [regexp {^chksave status=0 findings=[0-9]+ boxes=0$} [lindex $r 1 1]] [lindex $r 1 end]] {0 1 END}
 check {L2404-R7 a step below zero as an instance name: a check ends} \
-  [kid check name {a[0..3..-1]}] {0 {{loaded instances=3} {check alive boxes=0} {check-again alive boxes=0} END}}
+  [kid check name {a[0..3..-1]}] {0 {{loaded instances=3} {check alive boxes=0} {box {}} {check-again alive boxes=0} END}}
 check {L2404-R8 a range of four hundred million as a net label: the netlist is written and holds the label as it is written} \
   [kid netlist net {a[400000000..0]}] {0 {{loaded instances=3} {netlist status=0 file=1 as-written=1 boxes=0} {box {}} {netlist-again status=0 boxes=0} END}}
 
@@ -184,21 +197,44 @@ check {L2404-K1 forty rounds more of names the parser refuses (a syntax error, a
 check {L2404-K2 ...and the two processes did not do the same work (their allocation logs differ in size)} \
   [expr {[file exists $D/alloc_3.log] && [file exists $D/alloc_43.log] && [file size $D/alloc_3.log] < [file size $D/alloc_43.log]}] 1
 
+# ---- T: the parser's word on the terminal
+set r [kid netlist name $odd]
+check {L2404-T1 a step of zero at a netlist: under the parser's line stands the line that says the step is zero or below and what to write} \
+  [said $odd] [list "syntax error in $odd" "  $WHY_STEP"]
+set r [kid check net {a[65536..0]}]
+check {L2404-T2 one name more than the bound at a check: under the parser's line stands the line that says how many names is too many and what to write} \
+  [said {a[65536..0]}] [list {syntax error in a[65536..0]} "  $WHY_MANY"]
+set r [kid netlist name {a[3..}]
+check {L2404-T3 a plain syntax error keeps its one line: neither of the two lines is in what the program said} \
+  [list [lindex [said {a[3..}] 0] [lsearch -glob $::kidlog {*The step of a range*}] [lsearch -glob $::kidlog {*This would expand*}]] \
+  [list {syntax error in a[3..} -1 -1]
+
 # ---- D: on a display
 if {$display} {
   check {L2404-D1 File > Check and Save, by its menu entry, on a sheet whose instance name has a step of zero: the sheet is saved and the report is up; the parser said its one box} \
     [kid menu name $odd disp] {0 {{loaded instances=3} {menu entry=1 modified-before=1} {menu status=0 modified=0 saved=1 report=1 boxes=1} END}}
   check {L2404-D2 the same where the name is a pin of a symbol: saved, and no box (a check asks a pin's width without a word from the parser)} \
     [kid menu pin $odd disp] {0 {{loaded instances=3} {menu entry=1 modified-before=1} {menu status=0 modified=0 saved=1 report=1 boxes=0} END}}
-  check {L2404-D3 a netlist of the sheet whose instance name has a step of zero says the parser's box once, as for any name it cannot read; a second netlist once more} \
-    [kid netlist name $odd disp] {0 {{loaded instances=3} {netlist status=0 file=1 as-written=1 boxes=1} {box {Syntax error in identifier expansion: a[3..0..0]}} {netlist-again status=0 boxes=2} END}}
-  check {L2404-D4 a check of that sheet says the box once; a second check not again} \
-    [kid check name $odd disp] {0 {{loaded instances=3} {check alive boxes=1} {check-again alive boxes=1} END}}
+  check {L2404-D3 a step of zero at a netlist: the parser's box once, with the line that says the step is zero or below and what to write between its two old lines; a second netlist once more} \
+    [kid netlist name $odd disp] [list 0 [list {loaded instances=3} {netlist status=0 file=1 as-written=1 boxes=1} \
+      "box [list [list "Syntax error in identifier expansion: $odd" $WHY_STEP schematic:]]" {netlist-again status=0 boxes=2} END]]
+  check {L2404-D4 a step of zero at a check: the box once, with that line; a second check not again} \
+    [kid check name $odd disp] [list 0 [list {loaded instances=3} {check alive boxes=1} \
+      "box [list [list "Syntax error in identifier expansion: $odd" $WHY_STEP schematic:]]" {check-again alive boxes=1} END]]
+  check {L2404-D5 one name more than the bound at a netlist: the box once, with the line that says how many names is too many and what to write} \
+    [kid netlist net {a[65536..0]} disp] [list 0 [list {loaded instances=3} {netlist status=0 file=1 as-written=1 boxes=1} \
+      "box [list [list {Syntax error in identifier expansion: a[65536..0]} $WHY_MANY schematic:]]" {netlist-again status=0 boxes=2} END]]
+  check {L2404-D6 one name more than the bound at a check: the box once, with that line} \
+    [kid check name {64*a[1023..0],b} disp] [list 0 [list {loaded instances=3} {check alive boxes=1} \
+      "box [list [list {Syntax error in identifier expansion: 64*a[1023..0],b} $WHY_MANY schematic:]]" {check-again alive boxes=1} END]]
+  check {L2404-D7 a plain syntax error at a netlist: the box has the two lines it had and no third} \
+    [kid netlist name {a[3..} disp] [list 0 [list {loaded instances=3} {netlist status=0 file=1 as-written=1 boxes=1} \
+      "box [list [list {Syntax error in identifier expansion: a[3..} schematic:]]" {netlist-again status=0 boxes=2} END]]
 } else {
-  puts "skip: L2404-D1, L2404-D2, L2404-D3, L2404-D4 -- 4 rows need a display (File > Check and Save by its menu entry, the parser's box); the armed spelling is: tests/headless/run_suites.sh test_label_parser_ends_2404"
+  puts "skip: L2404-D1, L2404-D2, L2404-D3, L2404-D4, L2404-D5, L2404-D6, L2404-D7 -- 7 rows need a display (File > Check and Save by its menu entry, the parser's box and its text); the armed spelling is: tests/headless/run_suites.sh test_label_parser_ends_2404"
 }
 
-set floor [expr {$display ? 24 : 20}]
+set floor [expr {$display ? 30 : 23}]
 if {$npass + $fail < $floor} {
   puts "FAIL: L2404-FLOOR ran [expr {$npass + $fail}] checks, below the floor of $floor : FAIL"
   incr fail

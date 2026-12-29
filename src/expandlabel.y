@@ -44,6 +44,7 @@ typedef struct          /* used in expandlabel.y */
 
 extern Stringptr dest_string; /* 20140108 */
 extern int expandlabel_collapsed; /* issue 0182, defined in parselabel.l */
+extern const char *expandlabel_why; /* issue 2404, defined in parselabel.l */
 static int idxsize=INITIALIDXSIZE;
 extern int yylex();
 /*
@@ -247,7 +248,29 @@ static char *expandlabel_strbus(char *s, int *n)
  * list that would hold more is answered as a name that cannot be read (yyerror(), then
  * YYABORT) BEFORE anything is allocated for it: `a[400000000..0]`, a slip of the hand, took
  * all the memory there is. See doc/claude/issues/2404-the-label-parser-ends.md */
-#define EXPANDLABEL_MAXNAMES 1048576
+#define EXPANDLABEL_MAXNAMES 65536
+
+/* issue 2404: the two reasons a rule below gives a name up for. Each leaves in
+ * expandlabel_why the line that expandlabel() (parselabel.l) puts under its word for a name
+ * it cannot read, on the terminal and in its box: which of the two it is and what to write
+ * instead. The bound's figure is written from the #define. A plain syntax error leaves no
+ * such line and keeps the text it had. */
+static void expandlabel_refuse_step(void)
+{
+ expandlabel_why = "The step of a range, its third number, is zero or below here. "
+                   "Write a step of 1 or more (a[6..0..2] is a6,a4,a2,a0), or leave the step out.";
+ yyerror("a step of zero or below in identifier expansion");
+}
+
+static void expandlabel_refuse_many(void)
+{
+ static char why[200];
+
+ my_snprintf(why, sizeof(why), "This would expand to more than %d names. "
+             "Write a shorter range or a smaller multiplier.", EXPANDLABEL_MAXNAMES);
+ expandlabel_why = why;
+ yyerror("too many names in identifier expansion");
+}
 
 /* issue 2404: how many indices the range `from` to `to` by `step`, the whole `reps` times,
  * adds to the `have` that are there. Answers -1, the parser's error raised, where the step
@@ -259,7 +282,7 @@ static int expandlabel_range_count(int from, int to, int step, int reps, int hav
  unsigned int span, n;
 
  if(step <= 0) {
-   yyerror("a step of zero or below in identifier expansion");
+   expandlabel_refuse_step();
    return -1;
  }
  if(reps <= 0) return 0;
@@ -267,7 +290,7 @@ static int expandlabel_range_count(int from, int to, int step, int reps, int hav
  n = span / (unsigned int)step; /* one less than the indices of one repetition */
  if(have < 0 || have > EXPANDLABEL_MAXNAMES || n >= EXPANDLABEL_MAXNAMES ||
     (unsigned int)reps > (EXPANDLABEL_MAXNAMES - (unsigned int)have) / (n + 1)) {
-   yyerror("too many names in identifier expansion");
+   expandlabel_refuse_many();
    return -1;
  }
  return (int)((n + 1) * (unsigned int)reps);
@@ -292,7 +315,7 @@ static int expandlabel_mult_too_many(int n, const char *s)
 {
  if(n <= 0 || !s) return 0;
  if(n <= EXPANDLABEL_MAXNAMES && expandlabel_names(s) <= (size_t)(EXPANDLABEL_MAXNAMES / n)) return 0;
- yyerror("too many names in identifier expansion");
+ expandlabel_refuse_many();
  return 1;
 }
 
@@ -306,7 +329,7 @@ static int expandlabel_join_too_many(const char *s1, const char *s2)
 
  if(l1 + l2 < 2 * (size_t)EXPANDLABEL_MAXNAMES) return 0;
  if(expandlabel_names(s1) + expandlabel_names(s2) <= (size_t)EXPANDLABEL_MAXNAMES) return 0;
- yyerror("too many names in identifier expansion");
+ expandlabel_refuse_many();
  return 1;
 }
 

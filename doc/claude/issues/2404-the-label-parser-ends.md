@@ -1,6 +1,6 @@
 # 2404 — the label parser ends: a step of zero or below, and a range of very many names, are answered as a name it cannot read
 
-**STAMP:** `v1 claim=fixed tree=7c1a45b49 stamped=2026-12-29 fix=taken open=4`
+**STAMP:** `v1 claim=fixed tree=a0602394e stamped=2026-12-29 fix=taken open=3`
 
 A name with a range whose step is zero or below (`a[3..0..0]`, `a[3:0:0]`, `a[0..3..-1]`),
 or with a range of very many indices (`a[400000000..0]`, a slip of the hand), made the
@@ -41,6 +41,23 @@ the terminal, and on a display the box `Syntax error in identifier expansion: <n
 comes as it does for any such name (once at each netlist; at a check once, until the next
 netlist; never for a pin's width at a check).
 
+Under that line, on the terminal and in the box, stands ONE more line that says which of
+the two reasons it is and what to write instead (`expandlabel_refuse_step()`,
+`expandlabel_refuse_many()`, handed to `expandlabel()` in `expandlabel_why`):
+
+- `The step of a range, its third number, is zero or below here. Write a step of 1 or more (a[6..0..2] is a6,a4,a2,a0), or leave the step out.`
+- `This would expand to more than <the bound> names. Write a shorter range or a smaller multiplier.`
+  The figure is written from `EXPANDLABEL_MAXNAMES`.
+
+A plain syntax error has no such line: its box and its terminal line are what they were.
+
+The bound was first set sixteen times higher. The parser ended there too, but a netlist of
+a net label of that many names did not end within the two minutes it was given, while a
+check, and an instance name of that size, took seconds: the netlister has a step that grows
+with the square of a net label's names. At the bound as it stands every road that was
+measured (a net label, an instance name and a pin name of the bound's own size, at a netlist
+and at a check, File > Check and Save) ends in seconds.
+
 What the parser's stack still holds when a parse is given up, here or at any syntax error,
 is freed by the grammar's `%destructor` lines. Before, the name in front of a syntax error
 stayed allocated at every such error.
@@ -59,22 +76,20 @@ stayed allocated at every such error.
 | `2000000*a`, `1025*a[1023..0]` | expanded | refused: more names than the bound |
 
 A name that expanded to the bound or fewer names expands to the same bytes, but for the
-stepped ranges whose arithmetic passed the largest number (the two rows above, rows E6):
-row M2 holds that for a matrix of names of every form the grammar knows, over a fixture
-the program before this issue wrote.
+stepped ranges whose arithmetic passed the largest number (the two rows above): row M2 holds
+that for a matrix of names of every form the grammar knows, over a fixture the program
+before this issue wrote. Those two give the right indices now, and that is meant: before,
+one never ended and the other gave indices nobody wrote. Row E6 holds their answers.
 
 ## Still open
 
-1. The box and the terminal line say `Syntax error` and the name. They do not say that the
-   step is zero or that the range is too long; only the debug line of `yyerror()` on the
-   terminal does (`a step of zero or below in identifier expansion`).
-2. The bound is on the number of names, not on memory: the text of an expansion is that
-   many times the length of the name, and a caller may be slow on a name inside the bound
-   (a net label of the bound's own size at a netlist was stopped by the probe's timeout
-   of two minutes; an instance name of that size, and a check, took seconds).
-3. A number with more digits than an `int` holds is read by the lexer's `sscanf()`
+1. The bound is on the number of names, not on memory or time: the text of an expansion is
+   that many times the length of the name, and what a caller does with a name inside the
+   bound is the caller's (the netlister's step that grows with the square of a net label's
+   names is still there, below the bound).
+2. A number with more digits than an `int` holds is read by the lexer's `sscanf()`
    (`src/parselabel.l`) as whatever that gives; the count is worked out on it.
-4. In the form `from:to:offset:repetitions` an offset times the repetitions beyond the
+3. In the form `from:to:offset:repetitions` an offset times the repetitions beyond the
    largest number wraps, as it did; it ends.
 
 ## Fenced
@@ -85,6 +100,8 @@ the program before this issue wrote.
 names that did not end, family by family, and the bound itself), R (the roads: an
 instance name, a net label and a pin name at a check; a pin name, an instance name and a
 net label at a netlist; Check and Save's own run), K (a refused name leaves nothing
-allocated), D (File > Check and Save by its menu entry saves; the parser's box). Every
-row that hands such a name to the program does it in a child process under a memory
-ceiling and a timeout.
+allocated), T (the parser's word on the terminal: the line that says which reason and
+what to write; a plain syntax error keeps its one line), D (File > Check and Save by its
+menu entry saves; the parser's box and its text for both reasons, at a netlist and at a
+check; a plain syntax error's box as it was). Every row that hands such a name to the
+program does it in a child process under a memory ceiling and a timeout.

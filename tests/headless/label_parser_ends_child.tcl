@@ -17,7 +17,9 @@
 #             multiplicity, the names its answer holds and its first characters;
 #             leak: LPE_NAME is how many times each name of a list the parser refuses is
 #             handed to it (the parent reads the allocation log of two such processes)
-# It prints `LPE <fact>` lines, the last of them `LPE END`: the parent reads only those.
+# It prints `LPE <fact>` lines, the last of them `LPE END`; the fact `box` is the text of the
+# parser's box but for its last line, which is the path of the sheet. The parent reads those
+# lines and, for the parser's word on the terminal, the rest of this process's output.
 set ::autosave_backup 0
 proc out {s} { puts "LPE $s" ; flush stdout }
 proc put {f text} { set fd [open $f w] ; puts -nonewline $fd $text ; close $fd }
@@ -98,6 +100,7 @@ switch -- $what {
   check {
     xschem check_schematic
     out "check alive boxes=$::LPE_boxes"
+    out "box [list [lrange [split $::LPE_box_text \n] 0 end-1]]"
     xschem check_schematic
     out "check-again alive boxes=$::LPE_boxes"
   }
@@ -107,7 +110,7 @@ switch -- $what {
     set f $D/sim/odd.net
     set txt [expr {[file exists $f] ? [get $f] : {}}]
     out "netlist status=$st file=[file exists $f] as-written=[expr {[string first $o $txt] >= 0}] boxes=$::LPE_boxes"
-    out "box [list [lindex [split $::LPE_box_text \n] 0]]"
+    out "box [list [lrange [split $::LPE_box_text \n] 0 end-1]]"
     set st [catch {xschem netlist} msg]
     out "netlist-again status=$st boxes=$::LPE_boxes"
   }

@@ -91,6 +91,12 @@ Stringptr dest_string={NULL,0};  /*19102004; */
  * 0182-expandlabel-zero-negative-multiplicity-crash.md */
 int expandlabel_collapsed = 0;
 
+/* issue 2404: where the parser gave THIS name up for a step of zero or below, or for more
+ * names than its bound (expandlabel_refuse_step(), expandlabel_refuse_many() in
+ * expandlabel.y): the line that says which and what to write instead. NULL for every other
+ * name, a plain syntax error among them. Cleared at the top of every expandlabel() call. */
+const char *expandlabel_why = NULL;
+
 extern int yyparse(void) ;
 extern int yylex();
 
@@ -132,6 +138,7 @@ const char *expandlabel(const char *s, int *m)
  YY_BUFFER_STATE buf;
  my_free(_ALLOC_ID_, &dest_string.str);     /* 30102004  delete 'memory' of previous execution */
  expandlabel_collapsed = 0;                 /* issue 0182: describes THIS expansion only */
+ expandlabel_why = NULL;                    /* issue 2404: the same */
 
  if(!s) {
    *m = -1;
@@ -157,13 +164,16 @@ const char *expandlabel(const char *s, int *m)
  if(yyparse_error==1) {
    char *cmd = NULL;
    size_t l;
+   const char *why = expandlabel_why; /* issue 2404: one more line where the parser has a reason */
    yyparse_error = -1;
-   l = strlen(s)+400;
+   l = strlen(s)+400+(why ? strlen(why) : 0);
    cmd = my_malloc(_ALLOC_ID_, l);
    fprintf(errfp, "syntax error in %s\n", s);
+   if(why) fprintf(errfp, "  %s\n", why);
    my_snprintf(cmd, l,
      "tk_messageBox -icon error -type ok -parent [xschem get topwindow] "
-     "-message {Syntax error in identifier expansion: %s\nschematic:\n%s}", s, xctx->sch[xctx->currsch]);
+     "-message {Syntax error in identifier expansion: %s%s%s\nschematic:\n%s}",
+     s, why ? "\n" : "", why ? why : "", xctx->sch[xctx->currsch]);
    if(has_x) tcleval(cmd);
    my_free(_ALLOC_ID_, &cmd);
  }

@@ -4626,6 +4626,13 @@ on the socket was empty too.
 - **The multiplicity `expandlabel` answers is not a count of names where an index is a
   parameter**: `a[w-1:0]` counts -1, `a[w-1:0],b` counts 0. A bound tested on it is passed
   by such a list; count the names of the text.
+- **A bound is measured at the callers, not at the function it guards**: the parser ended
+  at a bound sixteen times the one it has, and a netlist of a net label that long did not
+  (a step of the netlister grows with the square of the names). Measure every road the
+  input takes, at the bound's own size, in a bounded child, before the figure is written.
+- **A row that reads a box's text reads it whole but for what moves** (`box` of the child:
+  every line but the sheet's path): a row on the first line only would not have seen a
+  line added to a plain syntax error (rows T3 and D7; the mutant that adds it is red there).
 - **A leak in a path that gives up is a slope between two processes**
   (`src/track_memory.awk` over `-d 3 -l <log>`, rows K): the mutant with no
   `%destructor` and the mutant whose rule frees nothing of its own are both red there.
