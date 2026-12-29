@@ -2281,13 +2281,12 @@ int global_spice_netlist(int global, int alert)  /* netlister driver */
 static int veriloga_block_ask(int i, const char *filename)
 {
   Tcl_DString ds;
-  struct stat buf;
   int j, mult, r = 0;
   char *nodes = NULL, *extra = NULL, *say = NULL, *line, *next;
   const char *answer;
 
   if(!interp || !filename || !filename[0] || tclgetboolvar("lvs_netlist")) return 0;
-  if(is_generator(filename) || is_from_web(filename) || !stat(filename, &buf)) return 0;
+  if(!block_schematic_missing(filename)) return 0;
   if(tcleval("info procs veriloga_block_netlist")[0] == '\0') return 0;
   Tcl_DStringInit(&ds);
   for(j = 0; j < xctx->sym[i].rects[PINLAYER]; ++j) {
@@ -2425,6 +2424,7 @@ int spice_block_netlist(FILE *fd, int i, int alert)
        * is loaded for this block: there is none */
       fprintf(fd, "%s\n", tclgetvar("veriloga_block(body)"));
     } else {
+      netlist_empty_block_say(i, filename, CAD_SPICE_NETLIST); /* issue 2406 */
       spice_stop ? load_schematic(0,filename, 0, alert) : load_schematic(1,filename, 0, alert);
       get_additional_symbols(1);
       err |= spice_netlist(fd, spice_stop);  /* 20111113 added spice_stop */

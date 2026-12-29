@@ -2851,6 +2851,141 @@ void no_dir_msg(const char *symname, int n, const char *first)
   statusmsg(str, 2);
 }
 
+/* ISSUE 2406: A BLOCK WRITTEN WITH NOTHING INSIDE IS SAID. A symbol of type subcircuit whose
+ * schematic is not there was written as its header and its end (`.subckt x a b` and `.ends`
+ * at once; a module, an entity, a tEDAx block the same way) with no word: load_schematic()
+ * of a file that is not there gives an empty sheet. Only the editor's own Netlist showed a
+ * box (`Unable to open file`), once for a block; a netlist asked with -noalert (ASE-L,
+ * every script) said nothing at all.
+ *
+ * 1 when the file a block writer is about to load is a local file that is not there. A
+ * generator and a sheet from the web are made or fetched by the load itself. */
+int block_schematic_missing(const char *filename)
+{
+  struct stat buf;
+
+  if(!xctx || !filename || !filename[0]) return 0;
+  if(is_generator(filename) || is_from_web(filename) || is_from_web(xctx->current_dirname)) return 0;
+  return stat(filename, &buf) ? 1 : 0;
+}
+
+/* What the five formats call the block, and the attribute of the symbol that leaves the
+ * block out of that format's netlist (the cure for a cell that is described elsewhere).
+ * tEDAx has no such attribute: default_schematic=ignore leaves the block out of every format. */
+static void empty_block_words(int fmt, const char **block, const char **attr)
+{
+  switch(fmt) {
+    case CAD_SPECTRE_NETLIST: *block = "subckt"; *attr = "spectre_primitive=true"; break;
+    case CAD_VERILOG_NETLIST: *block = "module"; *attr = "verilog_primitive=true"; break;
+    case CAD_VHDL_NETLIST:    *block = "entity"; *attr = "vhdl_primitive=true"; break;
+    case CAD_TEDAX_NETLIST:   *block = "block"; *attr = "default_schematic=ignore"; break;
+    default:                  *block = "subcircuit"; *attr = "spice_primitive=true"; break;
+  }
+}
+
+/* The cell's Verilog-A view, for a symbol whose schematic is not there: "" when it has none.
+ * Asked only for such a symbol. */
+static const char *empty_block_view(const char *symname)
+{
+  if(!interp || !symname || !symname[0]) return "";
+  tclsetvar("veriloga_block(symbol)", symname);
+  return tcleval("if {[catch {cellview_sibling_path $veriloga_block(symbol) veriloga} veriloga_block(view)] "
+                 "|| ![file isfile $veriloga_block(view)]} {set veriloga_block(view) {}}; "
+                 "set veriloga_block(view)");
+}
+
+/* Called by each of the five block writers right before it loads the block's schematic
+ * (`fmt`: the format that writer writes), and by erc_empty_blocks() for Check and Save. ONE
+ * line for a symbol: the symbol, the file looked for, what a designer can do. The netlist
+ * and the netlister's answer are what they were. The sentence holds no word `instance`:
+ * Check and Save reads the word after it as a name (chksave::erc_findings), and takes the
+ * symbol's own name from the line's start to select every instance of it. */
+void netlist_empty_block_say(int i, const char *filename, int fmt)
+{
+  const char *block, *attr, *name;
+  char *view = NULL, *msg = NULL;
+  int lvs;
+
+  if(!xctx || i < 0 || i >= xctx->symbols || !block_schematic_missing(filename)) return;
+  lvs = (fmt == CAD_SPICE_NETLIST && tclgetboolvar("lvs_netlist"));
+  empty_block_words(fmt, &block, &attr);
+  name = xctx->sym[i].name ? xctx->sym[i].name : "";
+  my_strdup2(_ALLOC_ID_, &view, empty_block_view(name));
+  my_mstrcat(_ALLOC_ID_, &msg, "Warning: Symbol ", name, ": its schematic is not there (", filename, ")", NULL);
+  if(view && view[0]) {
+    /* a view that this netlist does not use: issue 2405 uses it in a SPICE netlist only, and
+     * not in one made for LVS */
+    my_mstrcat(_ALLOC_ID_, &msg, fmt == CAD_SPICE_NETLIST ?
+      " and a netlist for LVS does not use the cell's Verilog-A view (" :
+      " and only a SPICE netlist uses the cell's Verilog-A view (", view, ")", NULL);
+  }
+  my_mstrcat(_ALLOC_ID_, &msg, ": the netlist holds its ", block, " with nothing inside. "
+    "Draw the schematic of the cell, or", NULL);
+  if(fmt == CAD_SPICE_NETLIST && !lvs && !(view && view[0]))
+    my_mstrcat(_ALLOC_ID_, &msg, " give the cell a Verilog-A view, or", NULL);
+  my_mstrcat(_ALLOC_ID_, &msg, " set ", attr, " on the symbol if the cell is described in a file "
+    "that the netlist includes (no ", block, " is written then).", NULL);
+  statusmsg(msg, 2);
+  my_free(_ALLOC_ID_, &msg);
+  my_free(_ALLOC_ID_, &view);
+}
+
+/* For `xschem check_schematic` (File > Check and Save): the same line for every symbol of
+ * THIS sheet whose block the netlister of the sheet's format would write with nothing
+ * inside. It asks what the loop over the symbols in global_*_netlist() and the head of the
+ * format's block writer ask, in their order; the netlister itself is not run. A SPICE
+ * netlist that is not for LVS takes a cell's Verilog-A view (issue 2405): nothing is
+ * lacking there. Not seen from here: a block met only below this sheet, and a schematic
+ * that one placement names for itself (the `schematic` attribute; the netlister makes a
+ * symbol of its own for it). */
+void erc_empty_blocks(void)
+{
+  int i, fmt, lvs_ignore, lvs_netlist;
+  unsigned int ign;
+  const char *prim, *def, *prop;
+  char filename[PATH_MAX];
+  char *abs_path = NULL, *cell = NULL;
+  Str_hashtable table = {NULL, 0};
+
+  if(!xctx || !interp) return;
+  fmt = xctx->netlist_type;
+  switch(fmt) {
+    case CAD_SPICE_NETLIST:   ign = SPICE_IGNORE | SPICE_SHORT; prim = "spice_primitive"; def = "spice_sym_def"; break;
+    case CAD_SPECTRE_NETLIST: ign = SPECTRE_IGNORE | SPECTRE_SHORT; prim = "spectre_primitive"; def = "spectre_sym_def"; break;
+    case CAD_VERILOG_NETLIST: ign = VERILOG_IGNORE | VERILOG_SHORT; prim = "verilog_primitive"; def = "verilog_sym_def"; break;
+    case CAD_VHDL_NETLIST:    ign = VHDL_IGNORE | VHDL_SHORT; prim = "vhdl_primitive"; def = "vhdl_sym_def"; break;
+    case CAD_TEDAX_NETLIST:   ign = TEDAX_IGNORE | TEDAX_SHORT; prim = NULL; def = NULL; break;
+    default: return;
+  }
+  lvs_ignore = tclgetboolvar("lvs_ignore");
+  lvs_netlist = tclgetboolvar("lvs_netlist");
+  str_hash_init(&table, HASHSIZE);
+  for(i = 0; i < xctx->symbols; ++i) {
+    if(xctx->sym[i].flags & ign) continue;
+    if(lvs_ignore && (xctx->sym[i].flags & LVS_IGNORE)) continue;
+    if(!xctx->sym[i].type || strcmp(xctx->sym[i].type, "subcircuit") || !xctx->sym[i].name) continue;
+    my_strdup2(_ALLOC_ID_, &abs_path, abs_sym_path(tcl_hook2(xctx->sym[i].name), ""));
+    if(!check_lib(1, abs_path)) continue;
+    /* one block for a cell name, as the netlister's table of the blocks met has it */
+    my_strdup2(_ALLOC_ID_, &cell, get_cell(xctx->sym[i].name, 0));
+    if(str_hash_lookup(&table, cell, "", XLOOKUP)) continue;
+    prop = xctx->sym[i].prop_ptr;
+    if(!strcmp(get_tok_value(prop, "default_schematic", 0), "ignore")) continue;
+    str_hash_lookup(&table, cell, "", XINSERT);
+    if(prim && !strboolcmp(get_tok_value(prop, prim, 0), "true")) continue;
+    if((fmt == CAD_SPICE_NETLIST || fmt == CAD_SPECTRE_NETLIST) &&
+       !strcmp(get_tok_value(prop, "format", 0), "")) continue;
+    if(def && get_tok_value(prop, def, 0)[0]) continue;
+    get_sch_from_sym(filename, xctx->sym + i, -1, 0);
+    if(!block_schematic_missing(filename)) continue;
+    if(fmt == CAD_SPICE_NETLIST && !lvs_netlist && empty_block_view(xctx->sym[i].name)[0]) continue;
+    netlist_empty_block_say(i, filename, fmt);
+  }
+  str_hash_free(&table);
+  my_free(_ALLOC_ID_, &abs_path);
+  my_free(_ALLOC_ID_, &cell);
+}
+
 /* all: -1: check all symbols, otherwise check only indicated symbol */
 int sym_vs_sch_pins(int all)
 {

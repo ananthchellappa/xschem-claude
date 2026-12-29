@@ -1,0 +1,33 @@
+tEDAx v1
+begin netlist v1 tb_nobody
+#subcircuit nobody x1
+#map a -> in
+#map b -> o1
+#subcircuit nobody x2
+#map a -> in
+#map b -> o2
+#subcircuit filled x3
+#map a -> in
+#map b -> o3
+   value x3.R1 1k
+   conn o3 x3.R1 1
+   pinname x3.R1 1 P
+   conn in x3.R1 2
+   pinname x3.R1 2 M
+   footprint x3.R1 1206
+   device x3.R1 resistor
+ value R1 1k
+ value R2 1k
+ conn o1 R1 1
+ pinname R1 1 P
+ conn o2 R1 2
+ pinname R1 2 M
+ conn o3 R2 1
+ pinname R2 1 P
+ conn 0 R2 2
+ pinname R2 2 M
+ footprint R1 1206
+ footprint R2 1206
+ device R1 resistor
+ device R2 resistor
+end netlist

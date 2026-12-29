@@ -1,0 +1,115 @@
+-- sch_path: <F>/tb_nobody.sch
+entity tb_nobody is
+end tb_nobody ;
+
+architecture arch_tb_nobody of tb_nobody is
+
+component nobody 
+port (
+  a : in std_logic ;
+  b : out std_logic
+);
+end component ;
+
+component filled 
+port (
+  a : in std_logic ;
+  b : out std_logic
+);
+end component ;
+
+
+signal in : std_logic ;
+signal o1 : std_logic ;
+signal o2 : std_logic ;
+signal o3 : std_logic ;
+signal 0 : std_logic ;
+begin
+V1 : vsource
+generic map (
+   value => 1.5
+)
+port map (
+   p => in ,
+   m => 0
+);
+
+x1 : nobody
+port map (
+   a => in ,
+   b => o1
+);
+
+x2 : nobody
+port map (
+   a => in ,
+   b => o2
+);
+
+x3 : filled
+port map (
+   a => in ,
+   b => o3
+);
+
+R1 : res
+generic map (
+   value => 1000
+)
+port map (
+   P => o1 ,
+   M => o2
+);
+
+R2 : res
+generic map (
+   value => 1000
+)
+port map (
+   P => o3 ,
+   M => 0
+);
+
+end arch_tb_nobody ;
+
+
+-- expanding   symbol:  nobody.sym # of pins=2
+-- sym_path: <F>/nobody.sym
+-- sch_path: <F>/nobody.sch
+entity nobody is
+port (
+  a : in std_logic ;
+  b : out std_logic
+);
+end nobody ;
+
+architecture arch_nobody of nobody is
+
+begin
+end arch_nobody ;
+
+
+-- expanding   symbol:  filled.sym # of pins=2
+-- sym_path: <F>/filled.sym
+-- sch_path: <F>/filled.sch
+entity filled is
+port (
+  a : in std_logic ;
+  b : out std_logic
+);
+end filled ;
+
+architecture arch_filled of filled is
+
+begin
+R1 : res
+generic map (
+   value => 1000
+)
+port map (
+   P => b ,
+   M => a
+);
+
+end arch_filled ;
+

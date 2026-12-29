@@ -1,0 +1,27 @@
+** sch_path: <F>/tb_nobody.sch
+**.subckt tb_nobody
+V1 in 0 1.5
+x1 in o1 nobody
+x2 in o2 nobody
+x3 in o3 filled
+R1 o1 o2 1k
+R2 o3 0 1k
+**.ends
+
+* expanding   symbol:  nobody.sym # of pins=2
+** sym_path: <F>/nobody.sym
+** sch_path: <F>/nobody.sch
+.subckt nobody a b
+.ends
+
+
+* expanding   symbol:  filled.sym # of pins=2
+** sym_path: <F>/filled.sym
+** sch_path: <F>/filled.sch
+.subckt filled a b
+*.ipin a
+*.opin b
+R1 b a 1k
+.ends
+
+.end

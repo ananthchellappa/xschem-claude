@@ -4846,6 +4846,27 @@ binding ran under the box and freed what the netlister had just allocated.
   that does not end (`V2405-R9`, `V2405-R10`); only the rows that need a real compiled
   file skip where the compiler is missing.
 
+### A new line of every block writer, and a row that two empty lists would pass (issue 2406)
+
+- **"The two say the same" passes when both say nothing.** The row that holds Check and
+  Save's line against the netlister's compares each with the expected sentence, not the
+  two with each other (`E2406-C1`): on the code before both lists were empty and equal.
+- **A sentence for Check and Save holds no word `instance`.** `chksave::erc_findings`
+  reads the word after `instance` as a name and a click then looks for an instance called
+  by the next word of the sentence. The line of this issue says `the symbol` and `the
+  cell`; row `E2406-C2` reads that the finding carries no `inst`, and a mutant with the
+  word in it went red there.
+- **A walk that mirrors the netlister's conditions gets a row for each condition.** Check
+  and Save does not run the block writers; `erc_empty_blocks()` asks what their loop and
+  their heads ask. Each test it repeats (`<format>_primitive`, `default_schematic=ignore`,
+  `<format>_sym_def`) has a row that asks BOTH the netlister and `xschem check_schematic`
+  (`E2406-N2` to `N4`): the netlister's half cannot go red there, the walk's half did, by
+  a mutant with the three tests taken out.
+- **The check of every sheet of the tree found what no fixture held.** Two shipped cells
+  give their body as a SPICE file (`spice_sym_def`) and have no schematic: no line in
+  SPICE, a true line in the four other formats. The fixture then got a row for such a
+  symbol (`E2406-N4`), and the rule went into the issue file.
+
 ## 5. Registration, gates and flakes
 
 - **An issue number can be taken between the mint check and the commit.** The checks of

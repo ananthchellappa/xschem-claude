@@ -4155,6 +4155,7 @@ static int xschem_cmds_c(Tcl_Interp *interp, int argc, const char *argv[], int *
       prepare_netlist_structs(1);
       warning_overlapped_symbols(0);
       sym_vs_sch_pins(-1);
+      erc_empty_blocks();               /* issue 2406: a block that would be written with nothing inside */
       xctx->netlist_count = saved_count;
       Tcl_SetResult(interp, xctx->infowindow_text ? xctx->infowindow_text : "", TCL_VOLATILE);
     }

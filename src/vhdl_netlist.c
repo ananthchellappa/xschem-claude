@@ -595,6 +595,7 @@ int vhdl_block_netlist(FILE *fd, int i, int alert)
   } else {
     Int_hashtable table = {NULL, 0};
     fprintf(fd, "-- sch_path: %s\n", sanitized_abs_sym_path(filename, ""));
+    netlist_empty_block_say(i, filename, CAD_VHDL_NETLIST); /* issue 2406 */
     load_schematic(1,filename, 0, alert);
     get_additional_symbols(1);
     dbg(1, "vhdl_block_netlist():       packages\n");

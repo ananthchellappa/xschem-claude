@@ -107,6 +107,7 @@ static int tedax_block_netlist(FILE *fd, int i, int alert)
   fprintf(fd, "%s", get_sym_template(xctx->sym[i].templ, extra));
   my_free(_ALLOC_ID_, &extra);
   fprintf(fd, "\n");
+  netlist_empty_block_say(i, filename, CAD_TEDAX_NETLIST); /* issue 2406 */
   load_schematic(1,filename, 0, alert);
   get_additional_symbols(1);
   err |= tedax_netlist(fd, tedax_stop);

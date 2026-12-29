@@ -622,6 +622,7 @@ int spectre_block_netlist(FILE *fd, int i, int alert)
     my_free(_ALLOC_ID_, &extra);
     fprintf(fd, "\n");
 
+    netlist_empty_block_say(i, filename, CAD_SPECTRE_NETLIST); /* issue 2406 */
     spectre_stop ? load_schematic(0,filename, 0, alert) : load_schematic(1,filename, 0, alert);
     get_additional_symbols(1);
     err |= spectre_netlist(fd, spectre_stop);  /* 20111113 added spectre_stop */

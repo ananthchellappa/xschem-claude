@@ -1,0 +1,28 @@
+// sch_path: <F>/tb_nobody.sch
+//subckt tb_nobody ( )
+V1 ( in 0 ) vsource '1.5' 
+R1 ( o1 o2 ) resistor r=1k $mfactor=1 
+R2 ( o3 0 ) resistor r=1k $mfactor=1 
+//ends
+
+// expanding   symbol:  nobody.sym # of pins=2
+// sym_path: <F>/nobody.sym
+// sch_path: <F>/nobody.sch
+subckt nobody ( )
+ends 
+
+
+// expanding   symbol:  filled.sym # of pins=2
+// sym_path: <F>/filled.sym
+// sch_path: <F>/filled.sch
+subckt filled ( )
+//.ipin a
+//.opin b
+R1 ( b a ) resistor r=1k $mfactor=1 
+ends 
+
+//// begin user architecture code
+model vsource vsource
+load "resistor.osdi"
+model resistor resistor
+//// end user architecture code

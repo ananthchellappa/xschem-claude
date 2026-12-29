@@ -11595,3 +11595,21 @@ startup_quiz::add veriloga-view-is-the-cells-body {
          && [P_body ::veriloga_block_netlist {".model $model $cell"}]
          && [P_body ::veriloga_block_netlist {"pre_osdi $osdi"}]}
 }
+
+# issue 2406: a subcircuit symbol with nothing behind it is said.
+startup_quiz::add empty-block-is-said {
+  type tf  kind shipped  topic {Blocks with nothing inside}
+  q   {A subcircuit symbol whose schematic was never drawn is written into the netlist as a
+       subcircuit with nothing inside. The netlister says a warning that names the symbol and
+       the file it looked for; File > Check and Save shows it as a row.}
+  ok  true
+  why {The netlist is what it was, and a simulator takes an empty subcircuit without a word.
+       The line names what to do: draw the schematic, give the cell a Verilog-A view, or set
+       spice_primitive=true on the symbol when the cell is described in a file the netlist
+       includes. A click on the row of Check and Save selects every placement of the symbol
+       (issue 2406).}
+  proof {[P_has src/netlist.c {: its schematic is not there (}]
+         && [P_has src/netlist.c {with nothing inside. }]
+         && [P_has src/scheduler.c {erc_empty_blocks();}]
+         && [P_has src/spice_netlist.c {netlist_empty_block_say(i, filename, CAD_SPICE_NETLIST);}]}
+}
