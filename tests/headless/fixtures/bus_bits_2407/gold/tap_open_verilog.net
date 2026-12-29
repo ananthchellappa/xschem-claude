@@ -1,0 +1,26 @@
+// sch_path: <F>/tap_open.sch
+module tap_open
+(
+
+);
+wire CODE ;
+wire 0 ;
+wire [7:0] T ;
+
+vsource
+#(
+.value ( 13 )
+)
+VCODE ( 
+ .p( CODE ),
+ .m( 0 )
+);
+
+
+bb_adc8
+xadc ( 
+ .VIN( CODE ),
+ .D( T )
+);
+
+endmodule

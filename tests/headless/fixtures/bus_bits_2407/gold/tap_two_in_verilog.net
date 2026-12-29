@@ -1,0 +1,35 @@
+// sch_path: <F>/tap_two_in.sch
+module tap_two_in
+(
+
+);
+wire [4:0] U ;
+
+bb_load5
+xload ( 
+ .T( U )
+);
+
+
+bb_load5
+xload2 ( 
+ .T( U )
+);
+
+endmodule
+
+// expanding   symbol:  bb_load5.sym # of pins=1
+// sym_path: <F>/bb_load5.sym
+// sch_path: <F>/bb_load5.sch
+module bb_load5
+(
+  input wire [4:0] T
+);
+wire 0 ;
+
+tran  R_4 ( T[4] ,  0 );
+tran  R_3 ( T[3] ,  0 );
+tran  R_2 ( T[2] ,  0 );
+tran  R_1 ( T[1] ,  0 );
+tran  R_0 ( T[0] ,  0 );
+endmodule

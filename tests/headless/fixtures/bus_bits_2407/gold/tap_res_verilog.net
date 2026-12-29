@@ -1,0 +1,28 @@
+// sch_path: <F>/tap_res.sch
+module tap_res
+(
+
+);
+wire CODE ;
+wire 0 ;
+wire [7:0] T ;
+
+vsource
+#(
+.value ( 13 )
+)
+VCODE ( 
+ .p( CODE ),
+ .m( 0 )
+);
+
+
+bb_adc8
+xadc ( 
+ .VIN( CODE ),
+ .D( T )
+);
+
+tran  RT_1 ( 0 ,  T[7] );
+tran  RT_0 ( 0 ,  T[6] );
+endmodule

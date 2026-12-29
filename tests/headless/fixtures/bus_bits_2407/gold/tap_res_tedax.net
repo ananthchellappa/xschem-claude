@@ -1,0 +1,13 @@
+tEDAx v1
+begin netlist v1 tap_res
+ # tap: T[7:0] --> T[7:6]
+ value RT[1:0] 1k
+ conn T[7],T[6] ltap --UNDEF--
+ pinname ltap --UNDEF-- tap
+ conn 0 RT[1 1
+ pinname RT[1 1 P
+ conn T[7],T[6] RT[1 2
+ pinname RT[1 2 M
+ footprint RT[1 1206
+ device RT[1 resistor
+end netlist

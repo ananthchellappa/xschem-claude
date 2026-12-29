@@ -1,0 +1,16 @@
+tEDAx v1
+begin netlist v1 rail_ok
+#subcircuit bb_load5 xload
+#map T[4] -> LO
+#map T[3] -> LO
+#map T[2] -> LO
+#map T[1] -> LO
+#map T[0] -> LO
+   value xload.R[4:0] 1k
+   conn xload.T[4],T[3],T[2],T[1],T[0] xload.R[4 1
+   pinname xload.R[4 1 P
+   conn xload.0 xload.R[4 2
+   pinname xload.R[4 2 M
+   footprint xload.R[4 1206
+   device xload.R[4 resistor
+end netlist

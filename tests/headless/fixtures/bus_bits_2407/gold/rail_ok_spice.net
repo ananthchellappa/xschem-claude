@@ -1,0 +1,19 @@
+** sch_path: <F>/rail_ok.sch
+**.subckt rail_ok
+xload LO LO LO LO LO bb_load5
+VLO LO 0 0
+**.ends
+
+* expanding   symbol:  bb_load5.sym # of pins=1
+** sym_path: <F>/bb_load5.sym
+** sch_path: <F>/bb_load5.sch
+.subckt bb_load5 T[4] T[3] T[2] T[1] T[0]
+*.ipin T[4],T[3],T[2],T[1],T[0]
+R[4] T[4] 0 1k
+R[3] T[3] 0 1k
+R[2] T[2] 0 1k
+R[1] T[1] 0 1k
+R[0] T[0] 0 1k
+.ends
+
+.end

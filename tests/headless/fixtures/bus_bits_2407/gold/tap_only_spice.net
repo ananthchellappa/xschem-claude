@@ -1,0 +1,5 @@
+** sch_path: <F>/tap_only.sch
+**.subckt tap_only
+* tap: W[3:0] --> W[1:0]
+**.ends
+.end

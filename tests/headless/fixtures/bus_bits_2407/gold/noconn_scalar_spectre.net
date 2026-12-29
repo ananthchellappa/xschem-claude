@@ -1,0 +1,23 @@
+// sch_path: <F>/noconn_scalar.sch
+//subckt noconn_scalar ( )
+VCODE ( CODE 0 ) vsource 13 
+xadc ( CODE 'T[7]' 'T[6]' 'T[5]' 'T[4]' 'T[3]' 'T[2]' 'T[1]' 'T[0]' ) bb_adc8 
+//ends
+
+// expanding   symbol:  bb_load5.sym # of pins=1
+// sym_path: <F>/bb_load5.sym
+// sch_path: <F>/bb_load5.sch
+subckt bb_load5 ( )
+//.ipin T[4],T[3],T[2],T[1],T[0]
+'R[4]' ( 'T[4]' 0 ) resistor r=1k $mfactor=1 
+'R[3]' ( 'T[3]' 0 ) resistor r=1k $mfactor=1 
+'R[2]' ( 'T[2]' 0 ) resistor r=1k $mfactor=1 
+'R[1]' ( 'T[1]' 0 ) resistor r=1k $mfactor=1 
+'R[0]' ( 'T[0]' 0 ) resistor r=1k $mfactor=1 
+ends 
+
+//// begin user architecture code
+model vsource vsource
+load "resistor.osdi"
+model resistor resistor
+//// end user architecture code

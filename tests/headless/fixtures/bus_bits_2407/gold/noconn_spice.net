@@ -1,0 +1,24 @@
+** sch_path: <F>/noconn.sch
+**.subckt noconn p
+
+VCODE CODE 0 13
+xadc CODE T[7] T[6] T[5] T[4] T[3] T[2] T[1] T[0] bb_adc8
+xload T[4] T[3] T[2] T[1] T[0] bb_load5
+* tap: T[7:0] --> T[4:0]
+* tap: T[7:0] --> T[7:5]
+* noconn T[7:5]
+**.ends
+
+* expanding   symbol:  bb_load5.sym # of pins=1
+** sym_path: <F>/bb_load5.sym
+** sch_path: <F>/bb_load5.sch
+.subckt bb_load5 T[4] T[3] T[2] T[1] T[0]
+*.ipin T[4],T[3],T[2],T[1],T[0]
+R[4] T[4] 0 1k
+R[3] T[3] 0 1k
+R[2] T[2] 0 1k
+R[1] T[1] 0 1k
+R[0] T[0] 0 1k
+.ends
+
+.end

@@ -1,0 +1,48 @@
+// sch_path: <F>/label.sch
+module label
+(
+
+);
+wire CODE ;
+wire 0 ;
+wire [7:0] T ;
+
+vsource
+#(
+.value ( 13 )
+)
+VCODE ( 
+ .p( CODE ),
+ .m( 0 )
+);
+
+
+bb_adc8
+xadc ( 
+ .VIN( CODE ),
+ .D( T )
+);
+
+
+bb_load5
+xload ( 
+ .T( T[4:0] )
+);
+
+endmodule
+
+// expanding   symbol:  bb_load5.sym # of pins=1
+// sym_path: <F>/bb_load5.sym
+// sch_path: <F>/bb_load5.sch
+module bb_load5
+(
+  input wire [4:0] T
+);
+wire 0 ;
+
+tran  R_4 ( T[4] ,  0 );
+tran  R_3 ( T[3] ,  0 );
+tran  R_2 ( T[2] ,  0 );
+tran  R_1 ( T[1] ,  0 );
+tran  R_0 ( T[0] ,  0 );
+endmodule

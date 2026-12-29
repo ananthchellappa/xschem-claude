@@ -4711,6 +4711,29 @@ binding ran under the box and freed what the netlister had just allocated.
   a list it is `y[9]`. A row that writes names as ranges and expands them again takes
   names the expander gave (`x[0:2],y[09:10]`), never one typed with a leading zero.
 
+### A pin that is not counted, and a mutant that stayed in the binary (issue 2408)
+
+- **A source file put back with its old time leaves the mutant in the binary.** A C
+  mutant was applied, the binary made, the file put back by a copy that kept the file's
+  first time: `make` saw nothing to do, and every later run was a run of the mutant (the
+  suite's own rows were red on "clean" code, the netlister wrote `open  net`). Put a file
+  back with a NEW time (`touch` it), make, and ask the binary itself before trusting a
+  run: `strings src/xschem | /usr/bin/grep -c '<a string only the mutant holds>'` is 0.
+- **Width says what a bundle is, the spelling does not.** The first cut took every name
+  with a bracket, a comma or a colon for a bus. A scan of every sheet the tree tracks
+  showed an instance named as a slot (`U5:3`) and a net written as one bit of a bus
+  (`S[5]`) worded and weighed as bundles. Ask the expander how many names a name stands
+  for; and scan the tree's own sheets before the commit, because no fixture written from
+  the issue's own example holds a name like those (rows `F2407-B6`, `F2407-S1`).
+- **"No netlist changes" is a row per sheet and format against files the code before
+  wrote**, with the fixture folder written as a token (`<F>`) so that the file holds no
+  path of a copy (`T2408_GOLD_OUT`, rows `T2408-N1`). Its mutant is one that cuts a name
+  in the node table: a mutant in the messages cannot redden it.
+- **A rule that takes something off a count needs a row where nothing is left.** With the
+  taps taken off every net, the tapped end of a tap that leads nowhere lost its `open
+  net`, and a bus that only two taps are on gained one. The sheet `tap_only.sch` holds
+  both and its messages are compared with those the code before wrote (row `T2408-M1`).
+
 ## 5. Registration, gates and flakes
 
 - **An issue number can be taken between the mint check and the commit.** The checks of

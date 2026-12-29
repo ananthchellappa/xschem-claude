@@ -20831,6 +20831,17 @@ proc chksave::lonely_finding {inst pin net lonely} {
 # net `a2` beside a vector whose element is on a2 too was said to have one connection.
 # A bit with ONE connection is a finding, one line for its pin (chksave::lonely_finding); a
 # net the sheet's own pin is on, and a global net, are passed over bit for bit as they were.
+#
+# issue 2408: A BUS TAP IS A CONNECTOR, NOT A CONNECTION. A tap takes bits off a bus and hands
+# them on: the bits it takes are the bus's own nets, and neither of its two pins is a thing
+# that drives or loads them. Counted as pins, a tap made every bit of the bus look connected
+# twice: a converter's eight outputs on T[7:0] with a tap that takes T[4:0] to a load showed
+# no line for the three bits that drive nothing, while the same sheet wired by name does.
+# A tap's pins are not counted, here and in the netlister's own `open net` lines
+# (traverse_node_hash(), node_hash.c), so that the two say one thing of a sheet. A tap that
+# taps nothing has two lines of its own: `its tapped end connects to nothing` (no wire and
+# no pin at that end) and `its bus end is on an unnamed net` (the bits it would take have
+# no name to be taken from).
 proc chksave::connectivity_findings {} {
   variable bitcache [dict create]
   set count [dict create]
@@ -20838,6 +20849,7 @@ proc chksave::connectivity_findings {} {
   set ports [dict create]
   set globals {}
   set labels {}
+  set taps {}
   foreach i [chksave::instances] {
     lassign $i name sym type
     if {$type eq {label}} {
@@ -20847,6 +20859,8 @@ proc chksave::connectivity_findings {} {
       continue
     }
     set map [lrange [xschem instance_nodemap $name] 1 end]
+    ## issue 2408: a bus tap is a connector, not a connection: neither of its ends counts
+    if {$type eq {bus_tap}} { lappend taps [list $name $map] ; continue }
     foreach {pin net} $map {
       if {$net eq {}} continue
       set seen {}
@@ -20872,6 +20886,20 @@ proc chksave::connectivity_findings {} {
     lappend r [chksave::lonely_finding $inst $pin $net $lonely]
   }
   set pinat [chksave::pin_coords]
+  ## issue 2408: a tap that taps nothing. Its first pin is the tapped end and its second the
+  ## bus end, as the netlister reads them (instcheck(), netlist.c).
+  foreach t $taps {
+    lassign $t name map
+    if {![chksave::label_touches $name $pinat 0]} {
+      lappend r [dict create sev warning inst [list $name] \
+        text "Bus tap $name: its tapped end connects to nothing"]
+    }
+    set busnet [lindex $map 3]
+    if {[llength $map] >= 4 && ($busnet eq {} || [string index $busnet 0] eq {#})} {
+      lappend r [dict create sev warning inst [list $name] \
+        text "Bus tap $name: its bus end is on an unnamed net"]
+    }
+  }
   foreach l $labels {
     lassign $l name lab
     set lb [chksave::bits $lab]
@@ -20902,9 +20930,10 @@ proc chksave::pin_coords {} {
   return $r
 }
 
-# Whether label instance $name's pin sits on a wire or on another instance's pin.
-proc chksave::label_touches {name pinat} {
-  set c [lrange [xschem instance_pin_coord $name name [lindex [xschem instance_pins $name] 0]] 1 2]
+# Whether label instance $name's pin sits on a wire or on another instance's pin; $k is the
+# number of the pin for an instance with more than one (a bus tap: issue 2408).
+proc chksave::label_touches {name pinat {k 0}} {
+  set c [lrange [xschem instance_pin_coord $name name [lindex [xschem instance_pins $name] $k]] 1 2]
   if {[llength $c] != 2} { return 0 }
   lassign $c x y
   if {[dict exists $pinat "$x $y"]} {

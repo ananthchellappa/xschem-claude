@@ -1,0 +1,8 @@
+// sch_path: <F>/tap_only.sch
+module tap_only
+(
+
+);
+wire [3:0] W ;
+
+endmodule

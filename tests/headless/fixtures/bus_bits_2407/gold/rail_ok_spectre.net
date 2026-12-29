@@ -1,0 +1,22 @@
+// sch_path: <F>/rail_ok.sch
+//subckt rail_ok ( )
+VLO ( LO 0 ) vsource 0 
+//ends
+
+// expanding   symbol:  bb_load5.sym # of pins=1
+// sym_path: <F>/bb_load5.sym
+// sch_path: <F>/bb_load5.sch
+subckt bb_load5 ( )
+//.ipin T[4],T[3],T[2],T[1],T[0]
+'R[4]' ( 'T[4]' 0 ) resistor r=1k $mfactor=1 
+'R[3]' ( 'T[3]' 0 ) resistor r=1k $mfactor=1 
+'R[2]' ( 'T[2]' 0 ) resistor r=1k $mfactor=1 
+'R[1]' ( 'T[1]' 0 ) resistor r=1k $mfactor=1 
+'R[0]' ( 'T[0]' 0 ) resistor r=1k $mfactor=1 
+ends 
+
+//// begin user architecture code
+model vsource vsource
+load "resistor.osdi"
+model resistor resistor
+//// end user architecture code

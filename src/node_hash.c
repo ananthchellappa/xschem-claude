@@ -191,6 +191,86 @@ void node_hash_free(void) /* remove the whole hash table  */
  }
 }
 
+/* ISSUE 2408: A BUS TAP IS A CONNECTOR, NOT A CONNECTION.
+ * A bus tap (type=bus_tap) takes bits off a bus: its `bus` pin stands on the bus, its `tap`
+ * pin on the bits it takes, and both pins are entered in the node table with their direction
+ * (set_inst_node(), netlist.c; `inout` on the symbol of the devices library). So every bit
+ * of a tapped bus had one connection more than it has pins, and the bits tapped two: a
+ * converter's eight outputs on T[7:0] with a tap that takes T[4:0] to a load were, for
+ * traverse_node_hash(), eight nets with two connections or more, and the three bits that
+ * drive nothing were not said. The same sheet wired by name says `open net: T[5]`, `T[6]`,
+ * `T[7]`.
+ * tap_pins_count() counts, for every net, the pins of bus taps on it, by direction, under
+ * the keys `i<net>`, `o<net>` and `b<net>` (in, out, inout), reading each tap's nets as
+ * bus_node_hash_lookup() entered them (a name that begins with `#` whole, any other
+ * expanded). It answers the number of tap pins it counted, and makes the table only when
+ * there is one. traverse_node_hash() takes those off a net's counts before it judges the net.
+ * The node table itself is as it was: print_hilight_net() (hilight.c) reads the same counts
+ * to tell an input from an output, and the netlist writers read nothing of them. */
+static int tap_pins_count(Int_hashtable *table)
+{
+  int i, j, rects, mult, n = 0;
+  int lvs_ignore = tclgetboolvar("lvs_ignore");
+  const char *type, *node, *dir;
+  char *names = NULL, *key = NULL, *p, *start, c, which[2];
+  Int_hashentry *e;
+
+  which[1] = '\0';
+  for(i = 0; i < xctx->instances; ++i) {
+    if(xctx->inst[i].ptr < 0 || !xctx->inst[i].node) continue;
+    type = xctx->sym[xctx->inst[i].ptr].type;
+    if(!type || strcmp(type, "bus_tap")) continue;
+    /* an instance the format in use ignores was entered with no direction */
+    if(skip_instance(i, 1, lvs_ignore)) continue;
+    rects = xctx->sym[xctx->inst[i].ptr].rects[PINLAYER];
+    for(j = 0; j < rects; ++j) {
+      node = xctx->inst[i].node[j];
+      if(!node || !node[0]) continue;
+      dir = get_tok_value(xctx->sym[xctx->inst[i].ptr].rect[PINLAYER][j].prop_ptr, "dir", 0);
+      if(!strcmp(dir, "in")) which[0] = 'i';
+      else if(!strcmp(dir, "out")) which[0] = 'o';
+      else if(!strcmp(dir, "inout")) which[0] = 'b';
+      else continue;
+      if(node[0] == '#') my_strdup2(_ALLOC_ID_, &names, node);
+      else my_strdup2(_ALLOC_ID_, &names, expandlabel(node, &mult));
+      if(!n) int_hash_init(table, HASHSIZE);
+      for(start = p = names; ; ++p) {
+        c = *p;
+        if(c == ',' || c == '\0') {
+          *p = '\0';
+          my_free(_ALLOC_ID_, &key);
+          my_mstrcat(_ALLOC_ID_, &key, which, start, NULL);
+          e = int_hash_lookup(table, key, 1, XINSERT_NOREPLACE);
+          if(e) e->value++;
+          ++n;
+          *p = c;
+          start = p + 1;
+        }
+        if(c == '\0') break;
+      }
+    }
+  }
+  my_free(_ALLOC_ID_, &names);
+  my_free(_ALLOC_ID_, &key);
+  return n;
+}
+
+/* how many pins of bus taps with direction `which` (i, o, b) stand on net `token` */
+static int tap_pins_on(Int_hashtable *table, char which, const char *token)
+{
+  char *key = NULL, w[2];
+  Int_hashentry *e;
+  int r;
+
+  w[0] = which;
+  w[1] = '\0';
+  my_mstrcat(_ALLOC_ID_, &key, w, token, NULL);
+  e = int_hash_lookup(table, key, 0, XLOOKUP);
+  r = e ? e->value : 0;
+  my_free(_ALLOC_ID_, &key);
+  return r;
+}
+
 int traverse_node_hash()
 {
  int i;
@@ -198,15 +278,36 @@ int traverse_node_hash()
  Node_hashentry *entry;
  char str[2048]; /* 20161122 overflow safe */
  int incr_hi;
+ Int_hashtable taps = {NULL, 0};
+ int ntaps, d_in, d_out, d_inout, t_in, t_out, t_inout;
 
  incr_hi = tclgetboolvar("incr_hilight");
+ ntaps = tap_pins_count(&taps); /* issue 2408 */
  for(i=0;i<HASHSIZE; ++i)
  {
   entry = xctx->node_table[i];
   while(entry)
   {
    if( !record_global_node(3, NULL, entry->token)) {
-     if(entry->d.out ==0  && entry->d.inout == 0)
+     /* issue 2408: the pins of bus taps do not count on a net that has a pin of another
+      * kind: a net is open with ONE such pin, undriven with inputs alone, whatever taps
+      * stand on it. A net that only taps are on has no pin to say this of, and is judged
+      * by all its pins, as it always was (the tapped end of a tap that leads nowhere is
+      * an open net). */
+     d_in = entry->d.in;
+     d_out = entry->d.out;
+     d_inout = entry->d.inout;
+     if(ntaps) {
+       t_in = tap_pins_on(&taps, 'i', entry->token);
+       t_out = tap_pins_on(&taps, 'o', entry->token);
+       t_inout = tap_pins_on(&taps, 'b', entry->token);
+       if(d_in + d_out + d_inout > t_in + t_out + t_inout) {
+         d_in -= t_in;
+         d_out -= t_out;
+         d_inout -= t_inout;
+       }
+     }
+     if(d_out ==0  && d_inout == 0)
      {
        my_snprintf(str, S(str), "Error: undriven node: %s", entry->token);
        if(!xctx->netlist_count) bus_hilight_hash_lookup(entry->token, xctx->hilight_color, XINSERT_NOREPLACE);
@@ -214,7 +315,7 @@ int traverse_node_hash()
        statusmsg(str, 2);
        err |= 1;
      }
-     else if(entry->d.out + entry->d.inout + entry->d.in == 1)
+     else if(d_out + d_inout + d_in == 1)
      {
        my_snprintf(str, S(str), "Warning: open net: %s", entry->token);
        if(!xctx->netlist_count) bus_hilight_hash_lookup(entry->token, xctx->hilight_color, XINSERT_NOREPLACE);
@@ -222,7 +323,7 @@ int traverse_node_hash()
        statusmsg(str,2);
        if(tclgetboolvar("erc_open_net_is_error")) err |= 1;
      }
-     else if(entry->d.out >=2 && entry->d.port>=0)  /*  era d.port>=2   03102001 */
+     else if(d_out >=2 && entry->d.port>=0)  /*  era d.port>=2   03102001 */
      {
        my_snprintf(str, S(str), "Warning: shorted output node: %s", entry->token);
        if(!xctx->netlist_count) bus_hilight_hash_lookup(entry->token, xctx->hilight_color, XINSERT_NOREPLACE);
@@ -230,14 +331,14 @@ int traverse_node_hash()
        statusmsg(str,2);
        if(tclgetboolvar("erc_shorted_output_is_error")) err |= 1;
      }
-     else if(entry->d.in ==0 && entry->d.inout == 0)
+     else if(d_in ==0 && d_inout == 0)
      {
        my_snprintf(str, S(str), "Warning: node: %s goes nowhere", entry->token);
        if(!xctx->netlist_count) bus_hilight_hash_lookup(entry->token, xctx->hilight_color, XINSERT_NOREPLACE);
        if(incr_hi) incr_hilight_color();
        statusmsg(str,2);
      }
-     else if(entry->d.out >=2 && entry->d.inout == 0 && entry->d.port>=0)  /*  era d.port>=2   03102001 */
+     else if(d_out >=2 && d_inout == 0 && entry->d.port>=0)  /*  era d.port>=2   03102001 */
      {
        my_snprintf(str, S(str), "Warning: shorted output node: %s", entry->token);
        if(!xctx->netlist_count) bus_hilight_hash_lookup(entry->token, xctx->hilight_color, XINSERT_NOREPLACE);
@@ -252,6 +353,7 @@ int traverse_node_hash()
    entry = entry->next;
   }
  }
+ if(ntaps) int_hash_free(&taps);
  return err;
 }
 

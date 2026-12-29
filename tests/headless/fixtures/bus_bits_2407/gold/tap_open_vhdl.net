@@ -1,0 +1,35 @@
+-- sch_path: <F>/tap_open.sch
+entity tap_open is
+end tap_open ;
+
+architecture arch_tap_open of tap_open is
+
+component bb_adc8 
+port (
+  VIN : in std_logic ;
+  D : out std_logic_vector (7 downto 0)
+);
+end component ;
+
+
+signal CODE : std_logic ;
+signal 0 : std_logic ;
+signal T : std_logic_vector (7 downto 0) ;
+begin
+VCODE : vsource
+generic map (
+   value => 13
+)
+port map (
+   p => CODE ,
+   m => 0
+);
+
+xadc : bb_adc8
+port map (
+   VIN => CODE ,
+   D => T
+);
+
+end arch_tap_open ;
+

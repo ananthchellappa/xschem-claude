@@ -1,0 +1,8 @@
+// sch_path: <F>/tap_open.sch
+//subckt tap_open ( )
+VCODE ( CODE 0 ) vsource 13 
+xadc ( CODE 'T[7]' 'T[6]' 'T[5]' 'T[4]' 'T[3]' 'T[2]' 'T[1]' 'T[0]' ) bb_adc8 
+//ends
+//// begin user architecture code
+model vsource vsource
+//// end user architecture code

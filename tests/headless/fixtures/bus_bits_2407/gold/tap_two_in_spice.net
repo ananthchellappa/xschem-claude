@@ -1,0 +1,21 @@
+** sch_path: <F>/tap_two_in.sch
+**.subckt tap_two_in
+xload U[4] U[3] U[2] U[1] U[0] bb_load5
+xload2 U[4] U[3] U[2] U[1] U[0] bb_load5
+* tap: U[4:0] --> U[4:0]
+* tap: U[4:0] --> U[4:0]
+**.ends
+
+* expanding   symbol:  bb_load5.sym # of pins=1
+** sym_path: <F>/bb_load5.sym
+** sch_path: <F>/bb_load5.sch
+.subckt bb_load5 T[4] T[3] T[2] T[1] T[0]
+*.ipin T[4],T[3],T[2],T[1],T[0]
+R[4] T[4] 0 1k
+R[3] T[3] 0 1k
+R[2] T[2] 0 1k
+R[1] T[1] 0 1k
+R[0] T[0] 0 1k
+.ends
+
+.end

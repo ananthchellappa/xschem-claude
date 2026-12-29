@@ -1,0 +1,90 @@
+-- sch_path: <F>/tap_two_in.sch
+entity tap_two_in is
+end tap_two_in ;
+
+architecture arch_tap_two_in of tap_two_in is
+
+component bb_load5 
+port (
+  T : in std_logic_vector (4 downto 0)
+);
+end component ;
+
+
+signal U : std_logic_vector (4 downto 0) ;
+begin
+xload : bb_load5
+port map (
+   T => U
+);
+
+xload2 : bb_load5
+port map (
+   T => U
+);
+
+end arch_tap_two_in ;
+
+
+-- expanding   symbol:  bb_load5.sym # of pins=1
+-- sym_path: <F>/bb_load5.sym
+-- sch_path: <F>/bb_load5.sch
+entity bb_load5 is
+port (
+  T : in std_logic_vector (4 downto 0)
+);
+end bb_load5 ;
+
+architecture arch_bb_load5 of bb_load5 is
+
+
+signal 0 : std_logic ;
+begin
+R_X_4 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => T(4) ,
+   M => 0
+);
+R_X_3 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => T(3) ,
+   M => 0
+);
+R_X_2 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => T(2) ,
+   M => 0
+);
+R_X_1 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => T(1) ,
+   M => 0
+);
+R_X_0 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => T(0) ,
+   M => 0
+);
+
+end arch_bb_load5 ;
+

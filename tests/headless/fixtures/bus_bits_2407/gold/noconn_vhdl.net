@@ -1,0 +1,112 @@
+-- sch_path: <F>/noconn.sch
+entity noconn is
+end noconn ;
+
+architecture arch_noconn of noconn is
+
+component bb_adc8 
+port (
+  VIN : in std_logic ;
+  D : out std_logic_vector (7 downto 0)
+);
+end component ;
+
+component bb_load5 
+port (
+  T : in std_logic_vector (4 downto 0)
+);
+end component ;
+
+
+signal CODE : std_logic ;
+signal 0 : std_logic ;
+signal T : std_logic_vector (7 downto 0) ;
+begin
+VCODE : vsource
+generic map (
+   value => 13
+)
+port map (
+   p => CODE ,
+   m => 0
+);
+
+xadc : bb_adc8
+port map (
+   VIN => CODE ,
+   D => T
+);
+
+xload : bb_load5
+port map (
+   T => T(4 downto 0)
+);
+
+-- noconn T[7:5] 
+-- noconn T[7:5] 
+-- noconn T[7:5] 
+end arch_noconn ;
+
+
+-- expanding   symbol:  bb_load5.sym # of pins=1
+-- sym_path: <F>/bb_load5.sym
+-- sch_path: <F>/bb_load5.sch
+entity bb_load5 is
+port (
+  T : in std_logic_vector (4 downto 0)
+);
+end bb_load5 ;
+
+architecture arch_bb_load5 of bb_load5 is
+
+
+signal 0 : std_logic ;
+begin
+R_X_4 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => T(4) ,
+   M => 0
+);
+R_X_3 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => T(3) ,
+   M => 0
+);
+R_X_2 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => T(2) ,
+   M => 0
+);
+R_X_1 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => T(1) ,
+   M => 0
+);
+R_X_0 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => T(0) ,
+   M => 0
+);
+
+end arch_bb_load5 ;
+

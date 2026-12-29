@@ -1,0 +1,22 @@
+tEDAx v1
+begin netlist v1 noconn_scalar
+#subcircuit bb_load5 xload
+#map T[4] -> T[4]
+#map T[3] -> T[3]
+#map T[2] -> T[2]
+#map T[1] -> T[1]
+#map T[0] -> T[0]
+   value xload.R[4:0] 1k
+   conn xload.T[4],T[3],T[2],T[1],T[0] xload.R[4 1
+   pinname xload.R[4 1 P
+   conn xload.0 xload.R[4 2
+   pinname xload.R[4 2 M
+   footprint xload.R[4 1206
+   device xload.R[4 resistor
+ # tap: T[7:0] --> T[4:0]
+ # tap: T[7:0] --> T[7:5]
+ conn T[4],T[3],T[2],T[1],T[0] ltap --UNDEF--
+ pinname ltap --UNDEF-- tap
+ conn T[7],T[6],T[5] ltap2 --UNDEF--
+ pinname ltap2 --UNDEF-- tap
+end netlist

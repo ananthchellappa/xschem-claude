@@ -1,0 +1,11 @@
+-- sch_path: <F>/tap_only.sch
+entity tap_only is
+end tap_only ;
+
+architecture arch_tap_only of tap_only is
+
+
+signal W : std_logic_vector (3 downto 0) ;
+begin
+end arch_tap_only ;
+

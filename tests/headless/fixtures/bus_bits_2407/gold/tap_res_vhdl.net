@@ -1,0 +1,54 @@
+-- sch_path: <F>/tap_res.sch
+entity tap_res is
+end tap_res ;
+
+architecture arch_tap_res of tap_res is
+
+component bb_adc8 
+port (
+  VIN : in std_logic ;
+  D : out std_logic_vector (7 downto 0)
+);
+end component ;
+
+
+signal CODE : std_logic ;
+signal 0 : std_logic ;
+signal T : std_logic_vector (7 downto 0) ;
+begin
+VCODE : vsource
+generic map (
+   value => 13
+)
+port map (
+   p => CODE ,
+   m => 0
+);
+
+xadc : bb_adc8
+port map (
+   VIN => CODE ,
+   D => T
+);
+
+RT_X_1 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => 0 ,
+   M => T(7)
+);
+RT_X_0 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => 0 ,
+   M => T(6)
+);
+
+end arch_tap_res ;
+

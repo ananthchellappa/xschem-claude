@@ -1,0 +1,6 @@
+tEDAx v1
+begin netlist v1 tap_only
+ # tap: W[3:0] --> W[1:0]
+ conn W[1],W[0] ltap --UNDEF--
+ pinname ltap --UNDEF-- tap
+end netlist
