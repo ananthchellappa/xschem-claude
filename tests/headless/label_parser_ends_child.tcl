@@ -1,0 +1,149 @@
+# label_parser_ends_child.tcl -- the CHILD process of test_label_parser_ends_2404.tcl.
+#
+# NOT a suite (deliberately not named test_*.tcl: full_audit.sh globs those). One name, one
+# road, one process. The parent starts it as
+#   sh -c "ulimit -v <kB> ; exec timeout <s> <xschem> ... --script <this file>"
+# because before issue 2404 the label parser (src/expandlabel.y) did not end on these names,
+# or took all the memory there is: a row that goes red has to be a child that died, never a
+# machine without memory. Do not start this file on such a name without both bounds.
+#
+# Driven by environment variables, so that the parent needs no argv:
+#   LPE_DIR   scratch folder (required): every file is written under it
+#   LPE_ROLE  name | net | pin: where the name stands (an instance name, a net label, a pin
+#             of a symbol); not read by `expand`
+#   LPE_NAME  the name
+#   LPE_WHAT  expand | list | leak | check | netlist | chksave | menu
+#             list: LPE_NAME is a Tcl list of names, each answered by one line of its
+#             multiplicity, the names its answer holds and its first characters;
+#             leak: LPE_NAME is how many times each name of a list the parser refuses is
+#             handed to it (the parent reads the allocation log of two such processes)
+# It prints `LPE <fact>` lines, the last of them `LPE END`: the parent reads only those.
+set ::autosave_backup 0
+proc out {s} { puts "LPE $s" ; flush stdout }
+proc put {f text} { set fd [open $f w] ; puts -nonewline $fd $text ; close $fd }
+proc get {f} { set fd [open $f] ; set t [read $fd] ; close $fd ; return $t }
+foreach v {LPE_DIR LPE_NAME LPE_WHAT} {
+  if {![info exists ::env($v)]} { out "ERROR $v is not set" ; exit 3 }
+}
+set D $::env(LPE_DIR) ; set o $::env(LPE_NAME) ; set what $::env(LPE_WHAT)
+set role [expr {[info exists ::env(LPE_ROLE)] ? $::env(LPE_ROLE) : {name}}]
+file mkdir $D/sim
+set ::netlist_dir $D/sim
+
+# The parser's box (`Syntax error in identifier expansion`) is modal: on a display it is
+# counted here, never shown.
+set ::LPE_boxes 0 ; set ::LPE_box_text {}
+if {[info commands tk_messageBox] ne {}} {
+  rename tk_messageBox LPE_real_box
+  proc tk_messageBox {args} {
+    incr ::LPE_boxes
+    catch {set ::LPE_box_text [dict get $args -message]}
+    return ok
+  }
+}
+
+if {$what eq {expand}} {
+  out "expand [list [xschem expandlabel $o]]"
+  out END
+  exit 0
+}
+if {$what eq {list}} {
+  set k 0
+  foreach n $o {
+    set r [xschem expandlabel $n]
+    set m [lindex [split $r { }] end]
+    set txt [string range $r 0 end-[expr {[string length $m] + 1}]]
+    out "list [incr k] m=$m names=[llength [split $txt ,]] head=[string range $txt 0 23]"
+  }
+  out END
+  exit 0
+}
+if {$what eq {leak}} {
+  # names the parser refuses: a syntax error, a step of zero, too many names in a range, in
+  # a later piece of an index, by a multiplier and by a join
+  set refused {{a[3..} {a,,b} {a[3..0..0]} {a[3:0:-1]} {a[400000000..0]} {b[3:0,400000000:0]}
+               {b[1..0,3..0..0],c} {c,2000000*a} {a*2000000} {a[3..0}}
+  for {set i 0} {$i < $o} {incr i} { foreach n $refused { xschem expandlabel $n } }
+  out "leak rounds=$o names=[llength $refused]"
+  out END
+  exit 0
+}
+
+set HEAD "v {xschem version=3.4.8RC file_version=1.2}\nG {}\nK {}\nV {}\nS {}\nE {}\n"
+proc lab {x y k net} { return "C {devices/lab_pin.sym} $x $y 0 0 {name=l$k sig_type=std_logic lab=$net}\n" }
+set t $HEAD
+switch -- $role {
+  name {
+    append t "C {devices/res.sym} 0 0 0 0 {name=$o value=1k m=1}\n" [lab 0 -30 1 {a[2..0]}] [lab 0 30 2 VSS]
+  }
+  net {
+    append t "C {devices/res.sym} 0 0 0 0 {name=RA value=1k m=1}\n" [lab 0 -30 1 $o] [lab 0 30 2 VSS]
+  }
+  pin {
+    set s "v {xschem version=3.4.8RC file_version=1.2}\nG {}\n"
+    append s "K {type=primitive\nformat=\"@name @pinlist @symname\"\ntemplate=\"name=x1\"}\nV {}\nS {}\nE {}\n"
+    append s "L 4 -40 0 40 0 {}\n"
+    append s "B 5 -42.5 -2.5 -37.5 2.5 {name=$o dir=in}\n"
+    append s "B 5 37.5 -2.5 42.5 2.5 {name=Q dir=out}\n"
+    put $D/oddpin.sym $s
+    append t "C {$D/oddpin.sym} 0 0 0 0 {name=x1\[1..0\]}\n" [lab -40 0 1 {a[2..0]}] [lab 40 0 2 Q]
+  }
+  default { out "ERROR LPE_ROLE=$role" ; exit 3 }
+}
+put $D/odd.sch $t
+xschem load $D/odd.sch
+out "loaded instances=[xschem get instances]"
+
+switch -- $what {
+  check {
+    xschem check_schematic
+    out "check alive boxes=$::LPE_boxes"
+    xschem check_schematic
+    out "check-again alive boxes=$::LPE_boxes"
+  }
+  netlist {
+    xschem set netlist_name odd.net
+    set st [catch {xschem netlist} msg]
+    set f $D/sim/odd.net
+    set txt [expr {[file exists $f] ? [get $f] : {}}]
+    out "netlist status=$st file=[file exists $f] as-written=[expr {[string first $o $txt] >= 0}] boxes=$::LPE_boxes"
+    out "box [list [lindex [split $::LPE_box_text \n] 0]]"
+    set st [catch {xschem netlist} msg]
+    out "netlist-again status=$st boxes=$::LPE_boxes"
+  }
+  chksave {
+    set st [catch {chksave::run} fs]
+    out "chksave status=$st findings=[expr {$st ? -1 : [llength $fs]}] boxes=$::LPE_boxes"
+  }
+  menu {
+    # File > Check and Save, by its menu entry, on a sheet that has an edit to save
+    proc find_entry {m label} {
+      if {![winfo exists $m] || [winfo class $m] ne {Menu}} { return {} }
+      set n [$m index end]
+      if {$n eq {none}} { return {} }
+      for {set i 0} {$i <= $n} {incr i} {
+        if {[catch {$m entrycget $i -label} l]} continue
+        if {$l eq $label} { return [list $m $i] }
+        if {![catch {$m entrycget $i -menu} sub] && $sub ne {}} {
+          set r [find_entry $sub $label] ; if {$r ne {}} { return $r }
+        }
+      }
+      return {}
+    }
+    set e {}
+    foreach top [winfo children .] {
+      foreach c [concat $top [winfo children $top]] {
+        set m [expr {[winfo class $c] eq {Menubutton} ? [$c cget -menu] : $c}]
+        set r [find_entry $m {Check and Save}] ; if {$r ne {}} { set e $r }
+      }
+    }
+    xschem instance {devices/res.sym} 400 0 0 0 {name=R99 value=1k}
+    out "menu entry=[expr {$e ne {}}] modified-before=[xschem get modified]"
+    set st 9
+    if {$e ne {}} { set st [catch {[lindex $e 0] invoke [lindex $e 1]} msg] ; update }
+    out "menu status=$st modified=[xschem get modified] saved=[regexp {name=R99 } [get $D/odd.sch]] report=[winfo exists .chksave] boxes=$::LPE_boxes"
+  }
+  default { out "ERROR LPE_WHAT=$what" ; exit 3 }
+}
+out END
+exit 0

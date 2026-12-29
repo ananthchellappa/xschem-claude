@@ -5505,7 +5505,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 ~~**The next free number is 2401.**~~
 
-**The next free number is 2404.**
+- **2404** was TAKEN on 2026-12-29: the label parser ends. A range with a step of zero or below (`a[3..0..0]`, `a[0..3..-1]`) never left the loop that makes its indices, and a range of very many (`a[400000000..0]`) took all the memory there is: the program died at a check of the sheet where one stood as an instance name or a net label, and at a netlist where one stood as a pin name. The parser (`src/expandlabel.y`) works the count out before it makes an index or applies a multiplier, and answers a step of zero or below, and more names than its bound `EXPANDLABEL_MAXNAMES`, as it answers any name it cannot read: the name stands as written, the multiplicity is -1. What the parser's stack holds when a parse is given up is freed. Fenced by `tests/headless/test_label_parser_ends_2404.tcl`, whose rows hand such a name to the program only in a child process under a memory ceiling and a timeout.
+
+~~**The next free number is 2404.**~~
+
+**The next free number is 2405.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

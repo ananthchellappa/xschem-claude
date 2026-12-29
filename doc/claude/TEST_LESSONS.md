@@ -4604,6 +4604,32 @@ on the socket was empty too.
   and on `xschem` (filtered by its subcommand) writes down who was asked first, without
   renaming anything (`C2403-O1`).
 
+### A row about input that does not end runs in a bounded child (issue 2404)
+
+- **A row that hands the program a name it may never finish (or may take all memory for)
+  starts a child process under `ulimit -v` and `timeout`**, as `kid` of
+  `tests/headless/test_label_parser_ends_2404.tcl` does with
+  `label_parser_ends_child.tcl`. A red is then a child that died; the suite goes on to its
+  next row and the machine keeps its memory. The same holds for a measurement by hand on
+  the code before the cure. The in-suite watchdog does not cover this: a loop in C never
+  reaches the event loop.
+- **Seen red against the program before the cure, by its binary and this tree's suite
+  file** (`<before>/src/xschem --script <this tree>/tests/headless/<suite>.tcl` through
+  the armed launcher): possible only because every dangerous row is in a child. Rows the
+  old program passes (the matrix, the bound itself) need a mutant each.
+- **"Nothing else moves" is a matrix over a fixture the OLD program wrote**, through a
+  switch of the suite (`LPE2404_GOLD_OUT`), not a list of expectations typed by the one
+  who made the change. Names the old program dies on cannot be in it; say so beside it.
+- **An expected value written as a list over several lines is not `eq` to the list the
+  code builds**: the line ends and the indent are part of the string. Build the
+  expectation with `[list ...]`.
+- **The multiplicity `expandlabel` answers is not a count of names where an index is a
+  parameter**: `a[w-1:0]` counts -1, `a[w-1:0],b` counts 0. A bound tested on it is passed
+  by such a list; count the names of the text.
+- **A leak in a path that gives up is a slope between two processes**
+  (`src/track_memory.awk` over `-d 3 -l <log>`, rows K): the mutant with no
+  `%destructor` and the mutant whose rule frees nothing of its own are both red there.
+
 ## 5. Registration, gates and flakes
 
 - **An issue number can be taken between the mint check and the commit.** The checks of

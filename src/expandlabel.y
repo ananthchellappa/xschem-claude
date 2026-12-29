@@ -243,6 +243,73 @@ static char *expandlabel_strbus(char *s, int *n)
  return res;
 }
 
+/* issue 2404: the most names one identifier expands to. A range, a repeat, a multiplier or a
+ * list that would hold more is answered as a name that cannot be read (yyerror(), then
+ * YYABORT) BEFORE anything is allocated for it: `a[400000000..0]`, a slip of the hand, took
+ * all the memory there is. See doc/claude/issues/2404-the-label-parser-ends.md */
+#define EXPANDLABEL_MAXNAMES 1048576
+
+/* issue 2404: how many indices the range `from` to `to` by `step`, the whole `reps` times,
+ * adds to the `have` that are there. Answers -1, the parser's error raised, where the step
+ * is zero or below (the stepped loops below never ended on one, in either direction) or
+ * where the indices would be more than EXPANDLABEL_MAXNAMES. Every loop of the index rules
+ * is entered with a count this function gave, and a stepped one runs that many times. */
+static int expandlabel_range_count(int from, int to, int step, int reps, int have)
+{
+ unsigned int span, n;
+
+ if(step <= 0) {
+   yyerror("a step of zero or below in identifier expansion");
+   return -1;
+ }
+ if(reps <= 0) return 0;
+ span = to >= from ? (unsigned int)to - (unsigned int)from : (unsigned int)from - (unsigned int)to;
+ n = span / (unsigned int)step; /* one less than the indices of one repetition */
+ if(have < 0 || have > EXPANDLABEL_MAXNAMES || n >= EXPANDLABEL_MAXNAMES ||
+    (unsigned int)reps > (EXPANDLABEL_MAXNAMES - (unsigned int)have) / (n + 1)) {
+   yyerror("too many names in identifier expansion");
+   return -1;
+ }
+ return (int)((n + 1) * (unsigned int)reps);
+}
+
+/* issue 2404: the names a list's text holds: one more than its commas, none for no text.
+ * The multiplicity `m` is not that number where an index is a parameter: `a[w-1:0]` counts
+ * -1 there, so `a[w-1:0],b` counts 0 and would pass any test made on `m`. */
+static size_t expandlabel_names(const char *s)
+{
+ size_t n = 1;
+
+ if(!s) return 0;
+ for(; *s; s++) if(*s == ',') n++;
+ return n;
+}
+
+/* issue 2404: 1, the parser's error raised, where `n` times the list `s` would hold more
+ * than EXPANDLABEL_MAXNAMES names. A list of no text (a collapsed one, issue 0182) and a
+ * multiplier of zero or below are not this function's: they go on as they did. */
+static int expandlabel_mult_too_many(int n, const char *s)
+{
+ if(n <= 0 || !s) return 0;
+ if(n <= EXPANDLABEL_MAXNAMES && expandlabel_names(s) <= (size_t)(EXPANDLABEL_MAXNAMES / n)) return 0;
+ yyerror("too many names in identifier expansion");
+ return 1;
+}
+
+/* issue 2404: 1, the parser's error raised, where the two lists joined would hold more
+ * than EXPANDLABEL_MAXNAMES names. A name and its comma are two characters at least, so a
+ * text shorter than twice the bound needs no count: a join of two short lists pays two
+ * strlen() here and nothing more. */
+static int expandlabel_join_too_many(const char *s1, const char *s2)
+{
+ size_t l1 = s1 ? strlen(s1) : 0, l2 = s2 ? strlen(s2) : 0;
+
+ if(l1 + l2 < 2 * (size_t)EXPANDLABEL_MAXNAMES) return 0;
+ if(expandlabel_names(s1) + expandlabel_names(s2) <= (size_t)EXPANDLABEL_MAXNAMES) return 0;
+ yyerror("too many names in identifier expansion");
+ return 1;
+}
+
 static void check_idx(int **ptr,int n)
 {
  if(n>=idxsize)
@@ -320,6 +387,15 @@ int  *idx;  /* for bus index & bus index ranges */
 %type <idx> index
 %type <idx> index_nobracket
 
+/* issue 2404: what the parser's stack still holds when a parse is given up (YYABORT in a
+ * rule below, or a syntax error) is freed here: a name, a trailer, an index array, a list's
+ * text. Without these the name before a refused range stayed allocated, as the name before
+ * any syntax error did. The symbols of the rule that gives up are not the stack's: that rule
+ * frees its own. An index given up may have grown idxsize: it starts again. */
+%destructor { my_free(_ALLOC_ID_, &$$); } <str>
+%destructor { my_free(_ALLOC_ID_, &$$); idxsize=INITIALIDXSIZE; } <idx>
+%destructor { my_free(_ALLOC_ID_, &$$.str); } <ptr>
+
 /* operator precedences (bottom = highest)  and associativity  */
 %left B_TRAILER
 %left B_NAME
@@ -364,6 +440,10 @@ list:     B_NAME        {
                         {
                          dbg(dbg_var, "yyparse(): list * B_NUM\n");
                          dbg(dbg_var, "yyparse(): |%s| %d \n",$1.str,$3);
+                         if(expandlabel_mult_too_many($3, $1.str)) {
+                           my_free(_ALLOC_ID_, &$1.str);
+                           YYABORT;
+                         }
                          $$.str=expandlabel_strmult2($3,$1.str);
                          dbg(dbg_var, "yyparse(): |%s|\n",$$.str);
                          $$.m = $3 * $1.m;
@@ -372,12 +452,21 @@ list:     B_NAME        {
         | B_NUM '*' list
                         {
                          dbg(dbg_var, "yyparse(): B_NUM * list\n");
+                         if(expandlabel_mult_too_many($1, $3.str)) {
+                           my_free(_ALLOC_ID_, &$3.str);
+                           YYABORT;
+                         }
                          $$.str=expandlabel_strmult($1,$3.str);
                          $$.m = $1 * $3.m;
                          my_free(_ALLOC_ID_, &$3.str);
                         }
         | list ',' list {
                          dbg(dbg_var, "yyparse(): list , list\n");
+                         if(expandlabel_join_too_many($1.str, $3.str)) {
+                           my_free(_ALLOC_ID_, &$1.str);
+                           my_free(_ALLOC_ID_, &$3.str);
+                           YYABORT;
+                         }
                          $$.str=expandlabel_strcat_char($1.str, ',', $3.str);
                          $$.m = $1.m + $3.m;
                          my_free(_ALLOC_ID_, &$1.str);
@@ -386,6 +475,11 @@ list:     B_NAME        {
         | list B_CAR list
                         {
                          dbg(dbg_var, "yyparse(): list B_CAR list\n");
+                         if(expandlabel_join_too_many($1.str, $3.str)) {
+                           my_free(_ALLOC_ID_, &$1.str);
+                           my_free(_ALLOC_ID_, &$3.str);
+                           YYABORT;
+                         }
                          $$.str=expandlabel_strcat_char($1.str, (char)$2, $3.str);
                          $$.m = $1.m + $3.m;
                          my_free(_ALLOC_ID_, &$1.str);
@@ -450,6 +544,7 @@ index:    B_IDXNUM ':' B_IDXNUM ':' B_IDXNUM ':' B_IDXNUM
                         {
                          /* start : end : extend : repetitions */
                          int r, i, sign, offset;
+                         if(expandlabel_range_count($1, $3, 1, $7, 0) < 0) YYABORT;
                          sign = XSIGN($3-$1);
                          $$=my_malloc(_ALLOC_ID_, idxsize*sizeof(int));
                          $$[0]=0;
@@ -465,24 +560,25 @@ index:    B_IDXNUM ':' B_IDXNUM ':' B_IDXNUM ':' B_IDXNUM
                         }
         | B_IDXNUM ':' B_IDXNUM ':' B_IDXNUM
                         {
-                         int i;
+                         int i, k, count;
                          int sign;
 
-                         sign = XSIGN($3-$1);
+                         count = expandlabel_range_count($1, $3, $5, 1, 0);
+                         if(count < 0) YYABORT;
+                         sign = $3 < $1 ? -1 : 1;
                          $$=my_malloc(_ALLOC_ID_, idxsize*sizeof(int));
                          $$[0]=0;
-                         for(i=$1;;i+=sign*$5)
+                         for(i=$1, k=1;;i+=sign*$5, k++)
                          {
                           ++$$[0]; check_idx(&$$, $$[0]);
                           $$[$$[0]]=i;
-
-                          if(sign==1 && i + $5 > $3) break;
-                          if(sign==-1 && i - $5 < $3) break;
+                          if(k >= count) break;
                          }
                         }
         | B_IDXNUM ':' B_IDXNUM
                         {
                          int i;
+                         if(expandlabel_range_count($1, $3, 1, 1, 0) < 0) YYABORT;
                          $$=my_malloc(_ALLOC_ID_, idxsize*sizeof(int));
                          $$[0]=0;
                          for(i=$1;;i+=XSIGN($3-$1))
@@ -502,6 +598,11 @@ index:    B_IDXNUM ':' B_IDXNUM ':' B_IDXNUM ':' B_IDXNUM
                         {
                          /* start : end : extend : repetitions */
                          int r, i, sign, offset;
+                         if(expandlabel_range_count($3, $5, 1, $9, $1[0]) < 0) {
+                           my_free(_ALLOC_ID_, &$1);
+                           idxsize=INITIALIDXSIZE;
+                           YYABORT;
+                         }
                          sign = XSIGN($5-$3);
                          offset = 0;
                          for(r=0; r < $9; r++) {
@@ -515,21 +616,31 @@ index:    B_IDXNUM ':' B_IDXNUM ':' B_IDXNUM ':' B_IDXNUM
                         }
         | index ',' B_IDXNUM ':' B_IDXNUM ':' B_IDXNUM
                         {
-                         int i;
+                         int i, k, count;
                          int sign;
 
-                         sign = XSIGN($5-$3);
-                         for(i=$3;;i+=sign*$7)
+                         count = expandlabel_range_count($3, $5, $7, 1, $1[0]);
+                         if(count < 0) {
+                           my_free(_ALLOC_ID_, &$1);
+                           idxsize=INITIALIDXSIZE;
+                           YYABORT;
+                         }
+                         sign = $5 < $3 ? -1 : 1;
+                         for(i=$3, k=1;;i+=sign*$7, k++)
                          {
                           ++$$[0]; check_idx(&$$, $$[0]);
                           $$[$$[0]]=i;
-                          if(sign==1 && i + $7 > $5) break;
-                          if(sign==-1 && i - $7 < $5) break;
+                          if(k >= count) break;
                          }
                         }
         | index ',' B_IDXNUM ':' B_IDXNUM
                         {
                          int i;
+                         if(expandlabel_range_count($3, $5, 1, 1, $1[0]) < 0) {
+                           my_free(_ALLOC_ID_, &$1);
+                           idxsize=INITIALIDXSIZE;
+                           YYABORT;
+                         }
                          for(i=$3;;i+=XSIGN($5-$3))
                          {
                           ++$$[0]; check_idx(&$$, $$[0]);
@@ -539,6 +650,11 @@ index:    B_IDXNUM ':' B_IDXNUM ':' B_IDXNUM ':' B_IDXNUM
                         }
         | index ',' B_IDXNUM
                         {
+                         if(expandlabel_range_count($3, $3, 1, 1, $1[0]) < 0) {
+                           my_free(_ALLOC_ID_, &$1);
+                           idxsize=INITIALIDXSIZE;
+                           YYABORT;
+                         }
                           ++$$[0]; check_idx(&$$, $$[0]);
                          $$[$$[0]]=$3;
                         }
@@ -547,6 +663,7 @@ index_nobracket: B_IDXNUM B_DOUBLEDOT B_IDXNUM B_DOUBLEDOT B_IDXNUM B_DOUBLEDOT 
                         {
                          /* start .. end .. offset .. repetitions */
                          int r, i, sign, offset;
+                         if(expandlabel_range_count($1, $3, 1, $7, 0) < 0) YYABORT;
                          sign = XSIGN($3-$1);
                          $$=my_malloc(_ALLOC_ID_, idxsize*sizeof(int));
                          $$[0]=0;
@@ -562,24 +679,25 @@ index_nobracket: B_IDXNUM B_DOUBLEDOT B_IDXNUM B_DOUBLEDOT B_IDXNUM B_DOUBLEDOT 
                         }
 	| B_IDXNUM B_DOUBLEDOT B_IDXNUM B_DOUBLEDOT B_IDXNUM
 			{
-                         int i;
+                         int i, k, count;
                          int sign;
 
-                         sign = XSIGN($3-$1);
+                         count = expandlabel_range_count($1, $3, $5, 1, 0);
+                         if(count < 0) YYABORT;
+                         sign = $3 < $1 ? -1 : 1;
                          $$=my_malloc(_ALLOC_ID_, idxsize*sizeof(int));
                          $$[0]=0;
-                         for(i=$1;;i+=sign*$5)
+                         for(i=$1, k=1;;i+=sign*$5, k++)
                          {
                           ++$$[0]; check_idx(&$$, $$[0]);
                           $$[$$[0]]=i;
-
-                          if(sign==1 && i + $5 > $3) break;
-                          if(sign==-1 && i - $5 < $3) break;
+                          if(k >= count) break;
                          }
 			}
 	| B_IDXNUM B_DOUBLEDOT B_IDXNUM
                         {
                          int i;
+                         if(expandlabel_range_count($1, $3, 1, 1, 0) < 0) YYABORT;
                          $$=my_malloc(_ALLOC_ID_, idxsize*sizeof(int));
                          $$[0]=0;
                          for(i=$1;;i+=XSIGN($3-$1))
@@ -593,6 +711,11 @@ index_nobracket: B_IDXNUM B_DOUBLEDOT B_IDXNUM B_DOUBLEDOT B_IDXNUM B_DOUBLEDOT 
                         {
                          /* start .. end .. offset .. repetitions */
                          int r, i, sign, offset;
+                         if(expandlabel_range_count($3, $5, 1, $9, $1[0]) < 0) {
+                           my_free(_ALLOC_ID_, &$1);
+                           idxsize=INITIALIDXSIZE;
+                           YYABORT;
+                         }
                          sign = XSIGN($5-$3);
                          offset = 0;
                          for(r=0; r < $9; r++) {
@@ -606,21 +729,31 @@ index_nobracket: B_IDXNUM B_DOUBLEDOT B_IDXNUM B_DOUBLEDOT B_IDXNUM B_DOUBLEDOT 
                         }
 	| index_nobracket ',' B_IDXNUM B_DOUBLEDOT B_IDXNUM B_DOUBLEDOT B_IDXNUM
                         {
-                         int i;
+                         int i, k, count;
                          int sign;
 
-                         sign = XSIGN($5-$3);
-                         for(i=$3;;i+=sign*$7)
+                         count = expandlabel_range_count($3, $5, $7, 1, $1[0]);
+                         if(count < 0) {
+                           my_free(_ALLOC_ID_, &$1);
+                           idxsize=INITIALIDXSIZE;
+                           YYABORT;
+                         }
+                         sign = $5 < $3 ? -1 : 1;
+                         for(i=$3, k=1;;i+=sign*$7, k++)
                          {
                           ++$$[0]; check_idx(&$$, $$[0]);
                           $$[$$[0]]=i;
-                          if(sign==1 && i + $7 > $5) break;
-                          if(sign==-1 && i - $7 < $5) break;
+                          if(k >= count) break;
                          }
                         }
 	| index_nobracket ',' B_IDXNUM B_DOUBLEDOT B_IDXNUM
                         {
                          int i;
+                         if(expandlabel_range_count($3, $5, 1, 1, $1[0]) < 0) {
+                           my_free(_ALLOC_ID_, &$1);
+                           idxsize=INITIALIDXSIZE;
+                           YYABORT;
+                         }
                          for(i=$3;;i+=XSIGN($5-$3))
                          {
                           ++$$[0]; check_idx(&$$, $$[0]);
@@ -630,6 +763,11 @@ index_nobracket: B_IDXNUM B_DOUBLEDOT B_IDXNUM B_DOUBLEDOT B_IDXNUM B_DOUBLEDOT 
                         }
 	| index_nobracket ',' B_IDXNUM
                         {
+                         if(expandlabel_range_count($3, $3, 1, 1, $1[0]) < 0) {
+                           my_free(_ALLOC_ID_, &$1);
+                           idxsize=INITIALIDXSIZE;
+                           YYABORT;
+                         }
                          ++$$[0]; check_idx(&$$, $$[0]);
                          $$[$$[0]]=$3;
                         }
