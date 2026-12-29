@@ -1,0 +1,299 @@
+entity w is
+end w ;
+
+architecture arch_w of w is
+
+
+signal VSS : std_logic ;
+signal a2 : std_logic ;
+signal a3 : std_logic ;
+signal a4 : std_logic ;
+signal b0 : std_logic ;
+signal b1 : std_logic ;
+signal b2 : std_logic ;
+signal b3 : std_logic ;
+signal e0 : std_logic ;
+signal e1 : std_logic ;
+signal f0 : std_logic ;
+signal f1 : std_logic ;
+signal f2 : std_logic ;
+signal f3 : std_logic ;
+signal f4 : std_logic ;
+signal h0 : std_logic ;
+signal h1 : std_logic ;
+signal k0 : std_logic ;
+signal k1 : std_logic ;
+signal k2 : std_logic ;
+signal k3 : std_logic ;
+signal g : std_logic ;
+begin
+RA3 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => a4 ,
+   M => VSS
+);
+RA2 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => a3 ,
+   M => VSS
+);
+RA1 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => a2 ,
+   M => VSS
+);
+RA0 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => a4 ,
+   M => VSS
+);
+
+RB3 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => b3 ,
+   M => VSS
+);
+RB2 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => b2 ,
+   M => VSS
+);
+RB1 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => b1 ,
+   M => VSS
+);
+RB0 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => b0 ,
+   M => VSS
+);
+
+RD7 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => e1 ,
+   M => VSS
+);
+RD6 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => e0 ,
+   M => VSS
+);
+RD5 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => e1 ,
+   M => VSS
+);
+RD4 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => e0 ,
+   M => VSS
+);
+RD3 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => e1 ,
+   M => VSS
+);
+RD2 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => e0 ,
+   M => VSS
+);
+RD1 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => e1 ,
+   M => VSS
+);
+RD0 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => e0 ,
+   M => VSS
+);
+
+RE1 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => f4 ,
+   M => VSS
+);
+RE0 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => f3 ,
+   M => VSS
+);
+
+RF3 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => g ,
+   M => VSS
+);
+RF2 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => g ,
+   M => VSS
+);
+RF1 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => g ,
+   M => VSS
+);
+RF0 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => g ,
+   M => VSS
+);
+
+RG : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => h1 ,
+   M => VSS
+);
+
+RH5 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => k3 ,
+   M => VSS
+);
+RH4 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => k2 ,
+   M => VSS
+);
+RH3 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => k1 ,
+   M => VSS
+);
+RH2 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => k0 ,
+   M => VSS
+);
+RH1 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => k3 ,
+   M => VSS
+);
+RH0 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => k2 ,
+   M => VSS
+);
+
+end arch_w ;
+

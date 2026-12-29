@@ -1,0 +1,57 @@
+module w
+(
+
+);
+wire VSS ;
+wire a2 ;
+wire a3 ;
+wire a4 ;
+wire b0 ;
+wire b1 ;
+wire b2 ;
+wire b3 ;
+wire e0 ;
+wire e1 ;
+wire f0 ;
+wire f1 ;
+wire f2 ;
+wire f3 ;
+wire f4 ;
+wire h0 ;
+wire h1 ;
+wire k0 ;
+wire k1 ;
+wire k2 ;
+wire k3 ;
+wire g ;
+
+tran  RA3 ( a4 ,  VSS );
+tran  RA2 ( a3 ,  VSS );
+tran  RA1 ( a2 ,  VSS );
+tran  RA0 ( a4 ,  VSS );
+tran  RB3 ( b3 ,  VSS );
+tran  RB2 ( b2 ,  VSS );
+tran  RB1 ( b1 ,  VSS );
+tran  RB0 ( b0 ,  VSS );
+tran  RD7 ( e1 ,  VSS );
+tran  RD6 ( e0 ,  VSS );
+tran  RD5 ( e1 ,  VSS );
+tran  RD4 ( e0 ,  VSS );
+tran  RD3 ( e1 ,  VSS );
+tran  RD2 ( e0 ,  VSS );
+tran  RD1 ( e1 ,  VSS );
+tran  RD0 ( e0 ,  VSS );
+tran  RE1 ( f4 ,  VSS );
+tran  RE0 ( f3 ,  VSS );
+tran  RF3 ( g ,  VSS );
+tran  RF2 ( g ,  VSS );
+tran  RF1 ( g ,  VSS );
+tran  RF0 ( g ,  VSS );
+tran  RG (  { h1,h0}  ,  VSS );
+tran  RH5 ( k3 ,  VSS );
+tran  RH4 ( k2 ,  VSS );
+tran  RH3 ( k1 ,  VSS );
+tran  RH2 ( k0 ,  VSS );
+tran  RH1 ( k3 ,  VSS );
+tran  RH0 ( k2 ,  VSS );
+endmodule

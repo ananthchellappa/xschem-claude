@@ -232,6 +232,158 @@ static int netlist_unworked_reads(int inst, const char *attr)
   return r;
 }
 
+/* Is `@<tok>` a whole token of the format string? The element printers end a token at a
+ * blank, at a `;`, at the next `@` or `%` and at a backslash (the state machine of
+ * print_spice_element() and its three sisters), so `@name` is the name and `@name(` is not. */
+static int format_holds_token(const char *format, const char *tok)
+{
+  const char *p;
+  size_t n;
+  int c;
+
+  if(!format || !tok || !tok[0]) return 0;
+  n = strlen(tok);
+  for(p = format; (p = strchr(p, '@')) != NULL; ++p) {
+    if(strncmp(p + 1, tok, n)) continue;
+    c = (unsigned char)p[1 + n];
+    if(SPACE(c) || c == '\r' || c == '@' || c == '%' || c == '\\') return 1;
+  }
+  return 0;
+}
+
+/* ISSUES 2401, 2402: WHAT THE NETLIST OF THE FORMAT IN USE WRITES FOR AN INSTANCE.
+ * Answers 1 where that netlist holds a line with the instance's NAME on it, one for every
+ * element of a vector name: the line is worked out from a format string that holds the token
+ * @name and is no comment, or, in Verilog and VHDL, the instance has no format string and is
+ * written as a module or a component with its ports. Then, for a caller that gives `pins` (one
+ * char for every pin rectangle of the symbol), pins[j] is 1 for each pin whose NET stands on
+ * that line: every pin for @pinlist and for a port list, else the pins the format names with
+ * @@<pin>, @#<number> or @#<pin>; never a pin the format in use ignores (spice_ignore=true and
+ * its sisters), and a pin name that the symbol carries twice is counted once, as the printers
+ * write it once.
+ * Answers 0, and gives no pin, for everything else. Measured, each of these writes no line
+ * that a vector name multiplies or a bundle is cut to:
+ *   - a label, a pin of the sheet, a scope, a label shown on a pin, a bus tap (their type);
+ *   - a symbol with no format string for the format in use (a title, a logo, a launcher, a
+ *     probe that only annotates);
+ *   - a comment line (`* noconn ...`, `* short ...`, `// ...`, `-- ...`);
+ *   - a line without @name: a code block (@value), a probe (`.save v( @@p )`: spice.awk writes
+ *     one .save for EVERY net of the bundle, nothing is cut), a gate written as an `assign`;
+ *   - the tEDAx netlist, which expands nothing (`conn a4,a3,a2 RA[3..0] 1`).
+ * The format string is looked up as the element printers look it up (the instance first, then
+ * the symbol, under the attribute name in xctx->format if one is set, then under the plain
+ * name). Nothing is evaluated: a tcleval( format is read as it is written.
+ * For a caller that gives `prefix`, *prefix is what the line writes in front of the name, in
+ * one word with it: nothing for `@name`, the instance's spiceprefix for `@spiceprefix@name`
+ * (a sky130 device named M1 is XM1 in the netlist, and is not the device M1 of a plain
+ * transistor; nothing while the Tcl variable spiceprefix is off), the letters for `X@name`. */
+int netlist_line_of_instance(int inst, char *pins, char **prefix)
+{
+  const char *plain, *ign, *f, *p, *q, *type;
+  char *format = NULL, *pname = NULL, *tok = NULL;
+  xSymbol *sym;
+  int j, k, rects, deflt = 0, pinlist, comment, c;
+
+  if(prefix) my_strdup2(_ALLOC_ID_, prefix, "");
+  if(!xctx || inst < 0 || inst >= xctx->instances || xctx->inst[inst].ptr < 0) return 0;
+  sym = xctx->sym + xctx->inst[inst].ptr;
+  rects = sym->rects[PINLAYER];
+  if(pins && rects > 0) memset(pins, 0, rects);
+  type = sym->type;
+  if(!type || !type[0] || IS_LABEL_SH_OR_PIN(type)) return 0;
+  if(xctx->netlist_type == CAD_SPICE_NETLIST) { plain = "format"; ign = "spice_ignore"; }
+  else if(xctx->netlist_type == CAD_SPECTRE_NETLIST) { plain = "spectre_format"; ign = "spectre_ignore"; }
+  else if(xctx->netlist_type == CAD_VHDL_NETLIST) { plain = "vhdl_format"; ign = "vhdl_ignore"; }
+  else if(xctx->netlist_type == CAD_VERILOG_NETLIST) { plain = "verilog_format"; ign = "verilog_ignore"; }
+  else return 0;
+  f = xctx->format ? xctx->format : plain;
+  my_strdup(_ALLOC_ID_, &format, get_tok_value(xctx->inst[inst].prop_ptr, f, 2));
+  if(!xctx->tok_size)
+    my_strdup(_ALLOC_ID_, &format, get_tok_value(sym->prop_ptr, f, 2));
+  if(!xctx->tok_size && strcmp(f, plain))
+    my_strdup(_ALLOC_ID_, &format, get_tok_value(xctx->inst[inst].prop_ptr, plain, 2));
+  if(!xctx->tok_size && strcmp(f, plain))
+    my_strdup(_ALLOC_ID_, &format, get_tok_value(sym->prop_ptr, plain, 2));
+  if(!format || !format[0]) {
+    /* the types global_verilog_netlist() and global_vhdl_netlist() write no element for */
+    if(xctx->netlist_type == CAD_VERILOG_NETLIST &&
+       strcmp(type, "netlist_commands") && strcmp(type, "timescale") &&
+       strcmp(type, "verilog_preprocessor")) deflt = 1;
+    else if(xctx->netlist_type == CAD_VHDL_NETLIST &&
+       strcmp(type, "generic") && strcmp(type, "use") && strcmp(type, "netlist_commands") &&
+       strcmp(type, "package") && strcmp(type, "attributes") &&
+       strcmp(type, "port_attributes") && strcmp(type, "arch_declarations")) deflt = 1;
+    if(!deflt) {
+      my_free(_ALLOC_ID_, &format);
+      return 0;
+    }
+  } else {
+    p = format;
+    if(!strncmp(p, "tcleval(", 8)) p += 8;
+    while(*p == ' ' || *p == '\t' || *p == '\n' || *p == '"') ++p;
+    if(xctx->netlist_type == CAD_SPICE_NETLIST) comment = (p[0] == '*');
+    else if(xctx->netlist_type == CAD_VHDL_NETLIST) comment = (p[0] == '-' && p[1] == '-');
+    else comment = (p[0] == '/' && p[1] == '/');
+    if(comment || !format_holds_token(format, "name")) {
+      my_free(_ALLOC_ID_, &format);
+      return 0;
+    }
+    if(prefix) {
+      for(p = format; (p = strchr(p, '@')) != NULL; ++p) {
+        c = (unsigned char)p[5];
+        if(!strncmp(p + 1, "name", 4) &&
+           (SPACE(c) || c == '\r' || c == '@' || c == '%' || c == '\\')) break;
+      }
+      q = p;
+      while(q && q > format && !SPACE(q[-1]) && q[-1] != '(' && q[-1] != '"') --q;
+      if(q && p > q) {
+        if(p - q == 12 && !strncmp(q, "@spiceprefix", 12)) {
+          if(tclgetboolvar("spiceprefix")) {
+            my_strdup2(_ALLOC_ID_, prefix, get_tok_value(xctx->inst[inst].prop_ptr, "spiceprefix", 0));
+            if(!xctx->tok_size) my_strdup2(_ALLOC_ID_, prefix, get_tok_value(sym->templ, "spiceprefix", 0));
+          }
+        } else {
+          my_realloc(_ALLOC_ID_, prefix, (size_t)(p - q) + 1);
+          memcpy(*prefix, q, (size_t)(p - q));
+          (*prefix)[p - q] = '\0';
+        }
+      }
+    }
+  }
+  if(pins) {
+    pinlist = deflt || format_holds_token(format, "pinlist");
+    for(j = 0; j < rects; ++j) {
+      const char *prop = sym->rect[PINLAYER][j].prop_ptr;
+      if(!strboolcmp(get_tok_value(prop, ign, 0), "true")) continue;
+      my_strdup2(_ALLOC_ID_, &pname, get_tok_value(prop, "name", 0));
+      if(!pname[0]) continue;
+      for(k = 0; k < j; ++k) {
+        if(!strcmp(get_tok_value(sym->rect[PINLAYER][k].prop_ptr, "name", 0), pname)) break;
+      }
+      if(k < j) continue;
+      if(pinlist) pins[j] = 1;
+      else {
+        my_mstrcat(_ALLOC_ID_, &tok, "@", pname, NULL);
+        if(format_holds_token(format, tok)) pins[j] = 1;
+        my_free(_ALLOC_ID_, &tok);
+        if(!pins[j]) {
+          my_mstrcat(_ALLOC_ID_, &tok, "#", pname, NULL);
+          if(format_holds_token(format, tok)) pins[j] = 1;
+          my_free(_ALLOC_ID_, &tok);
+        }
+        if(!pins[j]) {
+          my_mstrcat(_ALLOC_ID_, &tok, "#", my_itoa(j), NULL);
+          if(format_holds_token(format, tok)) pins[j] = 1;
+          my_free(_ALLOC_ID_, &tok);
+        }
+      }
+    }
+    my_free(_ALLOC_ID_, &pname);
+  }
+  my_free(_ALLOC_ID_, &format);
+  return 1;
+}
+
 /* ISSUE 1972: THE EDITOR SAYS SO WHEN A TEXT CANNOT BE WORKED OUT. Called by translate() after
  * a tcl_hook2() that failed (tcl_hook2_unworked holds the text as it was handed to Tcl). The
  * text is drawn as before (nothing), and the netlist is what it was: nothing here changes what

@@ -1800,6 +1800,208 @@ static int name_unlabeled_instances()
   return err;
 }
 
+/* the n-th (from 0) name of a comma separated list, as expandlabel() answers one; "" past the end */
+static void erc_nth(const char *list, int n, char **dest)
+{
+  const char *p = list ? list : "", *q;
+  size_t l;
+
+  while(n > 0 && (q = strchr(p, ',')) != NULL) { p = q + 1; --n; }
+  if(n > 0) p = "";
+  q = strchr(p, ',');
+  l = q ? (size_t)(q - p) : strlen(p);
+  my_realloc(_ALLOC_ID_, dest, l + 1);
+  memcpy(*dest, p, l);
+  (*dest)[l] = '\0';
+}
+
+/* an instance name as one of the netlister's messages may carry it: a message is ONE line, and
+ * a name script that failed leaves a line end in the name (`?` and a line end), which is
+ * written as the two characters \n here, a carriage return as \r */
+static void erc_name(const char *name, char **dest)
+{
+  const char *p;
+  char *q;
+
+  my_realloc(_ALLOC_ID_, dest, 2 * strlen(name) + 1);
+  for(p = name, q = *dest; *p; ++p) {
+    if(*p == '\n' || *p == '\r') {
+      *q++ = '\\';
+      *q++ = (*p == '\n') ? 'n' : 'r';
+    } else *q++ = *p;
+  }
+  *q = '\0';
+}
+
+/* ISSUE 2401: A NET BUNDLE THAT DOES NOT FIT ITS PIN IS SAID.
+ * A pin takes T nets: the elements of its instance (`RA[3..0]`: 4) times its own bits (`P`: 1,
+ * `D[3..0]`: 4). The bundle on it has W nets. The netlist hands the bundle out net by net and,
+ * when it is at its end, starts again from the first (spice.awk, spectre.awk, verilog.awk: bit
+ * l of the i-th written element gets net `(l + bits*(i-1)) mod W`). So:
+ *   - W equal to T, or W dividing T (one net for all, or the same nets for every group of
+ *     elements): that is how a vector is meant to be wired. Nothing is said.
+ *   - W not dividing T: the bundle runs out in the middle of the pin and starts again, and
+ *     an element gets a net that was drawn for another one. Said.
+ *   - W larger than T: the last W-T nets of the bundle never reach the pin. Said.
+ * The netlist is not changed by one byte: this reads what the pass before it named and what
+ * the element printers will read (net_name()), and says one sentence per pin, in the netlist's
+ * messages, where the neighbouring warnings of this file are. It is asked on the pass that
+ * says those (print_erc), once every pin of the sheet has its net.
+ *
+ * WHAT IS PASSED OVER, each for what was measured (netlist_line_of_instance(), token.c, holds
+ * the list of the instances and pins that are on no netlist line): a label and a pin of the
+ * sheet (its one pin IS the net), an instance the format in use ignores, an instance or a pin
+ * that is on no line with the instance's name, the tEDAx netlist (it expands nothing), and
+ * every width that is not known here: a name, a pin or a net whose range holds a parameter or
+ * does not parse (expandlabel() answers -1), an unnamed net of no known width.
+ *
+ * WHAT THE SENTENCE SAYS OF THE NETLIST is said only where the hand-out above was measured to
+ * be the one that writes the line (`exact`): SPICE without a spice_sym_def, Spectre, Verilog,
+ * and VHDL for a pin of one bit or a bundle that is too wide. Where another printer writes the
+ * line (a VHDL bus pin, a one-element `verilog_format` line, a subcircuit read from
+ * spice_sym_def) it says the two widths and the cure, and not which element gets which net.
+ *
+ * No box: expandlabel() raises a modal box at the first name of a netlist run that does not
+ * parse. The names read here are read again by the netlist itself, which then says so; a check
+ * (`xschem check_schematic`) read none of the pins' names before and must not start to ask. */
+static void erc_width_mismatch(void)
+{
+  xInstance * const inst = xctx->inst;
+  int const instances = xctx->instances;
+  int i, j, rects, im, pm, t, w, ti, exact, left, pos;
+  int saved_parse_error = yyparse_error;
+  char *pins = NULL, *elems = NULL, *bits = NULL, *nets = NULL, *netname = NULL;
+  char *one = NULL, *two = NULL, *three = NULL, *msg = NULL, *prefix = NULL;
+  const char *node, *pinname, *type;
+  char num[40];
+
+  if(xctx->netlist_type == CAD_TEDAX_NETLIST) return;
+  yyparse_error = -1;
+  for(i = 0; i < instances; ++i) {
+    if(inst[i].ptr < 0 || !inst[i].node || !inst[i].instname || !inst[i].instname[0]) continue;
+    type = xctx->sym[inst[i].ptr].type;
+    if(!type || IS_LABEL_SH_OR_PIN(type)) continue;
+    rects = xctx->sym[inst[i].ptr].rects[PINLAYER];
+    if(rects <= 0) continue;
+    /* the cheap question first: a scalar name whose pins and nets are all scalar fits */
+    if(!strpbrk(inst[i].instname, "*,.:")) {
+      for(j = 0; j < rects; ++j) {
+        node = inst[i].node[j];
+        if(!node) continue;
+        if(strpbrk(node, "*,.:")) break;
+        if(strpbrk(get_tok_value(xctx->sym[inst[i].ptr].rect[PINLAYER][j].prop_ptr, "name", 0), "*,.:")) break;
+      }
+      if(j >= rects) continue;
+    }
+    if(skip_instance(i, 1, netlist_lvs_ignore)) continue;
+    my_realloc(_ALLOC_ID_, &pins, rects);
+    if(!netlist_line_of_instance(i, pins, &prefix)) continue;
+    my_strdup2(_ALLOC_ID_, &elems, expandlabel(inst[i].instname, &im));
+    if(im < 1) continue;
+    for(j = 0; j < rects; ++j) {
+      if(!pins[j]) continue;
+      node = inst[i].node[j];
+      if(!node || !node[0]) continue;
+      pinname = get_tok_value(xctx->sym[inst[i].ptr].rect[PINLAYER][j].prop_ptr, "name", 0);
+      my_strdup2(_ALLOC_ID_, &bits, expandlabel(pinname, &pm));
+      if(pm < 1) continue;
+      t = im * pm;
+      if(node[0] == '#') {
+        /* an unnamed net is as wide as the narrowest pin on it (set_inst_node()), and the
+         * netlist writes it as net<N>_[<w-1>..0] (net_name()) */
+        w = is_auto_net_name(node) ? get_unnamed_node(3, 0, atoi(node + 4)) : 1;
+        if(w < 1) continue;
+        if(w > 1) {
+          my_snprintf(num, S(num), "_[%d..0]", w - 1);
+          my_free(_ALLOC_ID_, &netname);
+          my_mstrcat(_ALLOC_ID_, &netname, node + 1, num, NULL);
+        } else my_strdup2(_ALLOC_ID_, &netname, node + 1);
+        my_strdup2(_ALLOC_ID_, &nets, expandlabel(netname, &ti));
+        if(ti != w) continue;
+      } else {
+        my_strdup2(_ALLOC_ID_, &netname, node);
+        my_strdup2(_ALLOC_ID_, &nets, expandlabel(node, &w));
+        if(w < 1) continue;
+      }
+      if(w <= t && t % w == 0) continue;
+      left = (w > t);
+      exact = 1;
+      if(xctx->netlist_type == CAD_SPICE_NETLIST) {
+        if(get_tok_value(inst[i].prop_ptr, "spice_sym_def", 0)[0] ||
+           get_tok_value(xctx->sym[inst[i].ptr].prop_ptr, "spice_sym_def", 0)[0]) exact = 0;
+      } else if(xctx->netlist_type == CAD_VHDL_NETLIST) {
+        if(!left && pm > 1) exact = 0;
+      } else if(xctx->netlist_type == CAD_VERILOG_NETLIST) {
+        if(left && im == 1 && (get_tok_value(inst[i].prop_ptr, "verilog_format", 0)[0] ||
+           get_tok_value(xctx->sym[inst[i].ptr].prop_ptr, "verilog_format", 0)[0])) exact = 0;
+      }
+      pinname = get_tok_value(xctx->sym[inst[i].ptr].rect[PINLAYER][j].prop_ptr, "name", 0);
+      my_free(_ALLOC_ID_, &msg);
+      erc_name(inst[i].instname, &one);
+      my_mstrcat(_ALLOC_ID_, &msg, "Warning: instance: ", one, ": width mismatch: pin ",
+        pinname, " takes ", my_itoa(t), t == 1 ? " net (" : " nets (", NULL);
+      my_mstrcat(_ALLOC_ID_, &msg, my_itoa(im), im == 1 ? " element of " : " elements of ", NULL);
+      my_mstrcat(_ALLOC_ID_, &msg, my_itoa(pm), pm == 1 ? " bit) and " : " bits) and ", NULL);
+      if(node[0] == '#') {
+        my_mstrcat(_ALLOC_ID_, &msg, "the unnamed net on it is as wide as the narrowest pin on it, ",
+          my_itoa(w), NULL);
+      } else {
+        my_mstrcat(_ALLOC_ID_, &msg, "its net ", netname, " has ", my_itoa(w), NULL);
+      }
+      if(!exact) {
+        my_mstrcat(_ALLOC_ID_, &msg, "; the netlist does not connect the two bit for bit", NULL);
+      } else if(left) {
+        /* the first t nets are handed out to this pin, the rest never reaches it */
+        erc_nth(nets, t, &one);
+        if(w - t == 1) {
+          my_mstrcat(_ALLOC_ID_, &msg, "; the last one, ", one, ", is not connected to this pin", NULL);
+        } else {
+          erc_nth(nets, w - t == 2 ? t + 1 : w - 1, &two);
+          my_mstrcat(_ALLOC_ID_, &msg, "; the last ", my_itoa(w - t), " (", one,
+            w - t == 2 ? ", " : " to ", two, ") are not connected to this pin", NULL);
+        }
+      } else {
+        /* the hand-out starts again at position w: bit (w mod pm) of element (w / pm) */
+        pos = w;
+        erc_nth(elems, pos / pm, &one);
+        erc_nth(nets, 0, &two);
+        my_mstrcat(_ALLOC_ID_, &msg, "; the nets repeat from the first, so ", NULL);
+        if(pm > 1) {
+          erc_nth(bits, pos % pm, &three);
+          my_mstrcat(_ALLOC_ID_, &msg, "bit ", three, " of ", NULL);
+        }
+        my_mstrcat(_ALLOC_ID_, &msg, prefix, one, " gets ", two, NULL);
+      }
+      if(node[0] == '#') {
+        my_mstrcat(_ALLOC_ID_, &msg, ". Make the pins on this net the same width", NULL);
+      } else {
+        /* the widths that fit: t itself and what divides it (only 1 for a prime) */
+        for(ti = 2; ti < t; ++ti) if(t % ti == 0) break;
+        my_mstrcat(_ALLOC_ID_, &msg, ". Make the net ", my_itoa(t), " wide", NULL);
+        if(t > 1 && ti >= t) my_mstrcat(_ALLOC_ID_, &msg, " or 1 wide", NULL);
+        else if(t > 1) {
+          my_mstrcat(_ALLOC_ID_, &msg, ", 1 wide, or a width that divides ", NULL);
+          my_mstrcat(_ALLOC_ID_, &msg, my_itoa(t), NULL);
+        }
+      }
+      statusmsg(msg, 2);
+      inst[i].color = -PINLAYER;
+      xctx->hilight_nets = 1;
+    }
+  }
+  yyparse_error = saved_parse_error;
+  my_free(_ALLOC_ID_, &pins);
+  my_free(_ALLOC_ID_, &elems);
+  my_free(_ALLOC_ID_, &bits);
+  my_free(_ALLOC_ID_, &nets);
+  my_free(_ALLOC_ID_, &netname);
+  my_free(_ALLOC_ID_, &one);
+  my_free(_ALLOC_ID_, &two);
+  my_free(_ALLOC_ID_, &three);
+  my_free(_ALLOC_ID_, &msg);
+  my_free(_ALLOC_ID_, &prefix);
+}
+
 static int reset_node_data_and_rehash()
 {
   int err = 0;
@@ -1945,6 +2147,9 @@ int prepare_netlist_structs(int for_netl)
   err |= name_unlabeled_nets();
   err |= name_unlabeled_instances();
   name_generics();
+  if(print_erc) {
+    erc_width_mismatch();   /* issue 2401: every pin has its net now */
+  }
   /* name_non_label_inst_pins(); */
 
   find_pass_through_symbols(2, 0); /* cleanup data */

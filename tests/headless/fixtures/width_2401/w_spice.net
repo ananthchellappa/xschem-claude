@@ -1,0 +1,32 @@
+**.subckt w
+RA3 a4 VSS 1k
+RA2 a3 VSS 1k
+RA1 a2 VSS 1k
+RA0 a4 VSS 1k
+RB3 b3 VSS 1k
+RB2 b2 VSS 1k
+RB1 b1 VSS 1k
+RB0 b0 VSS 1k
+RD7 e1 VSS 1k
+RD6 e0 VSS 1k
+RD5 e1 VSS 1k
+RD4 e0 VSS 1k
+RD3 e1 VSS 1k
+RD2 e0 VSS 1k
+RD1 e1 VSS 1k
+RD0 e0 VSS 1k
+RE1 f4 VSS 1k
+RE0 f3 VSS 1k
+RF3 g VSS 1k
+RF2 g VSS 1k
+RF1 g VSS 1k
+RF0 g VSS 1k
+RG h1 VSS 1k
+RH5 k3 VSS 1k
+RH4 k2 VSS 1k
+RH3 k1 VSS 1k
+RH2 k0 VSS 1k
+RH1 k3 VSS 1k
+RH0 k2 VSS 1k
+**.ends
+.end

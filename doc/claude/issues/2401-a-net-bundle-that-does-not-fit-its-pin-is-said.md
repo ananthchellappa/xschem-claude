@@ -1,0 +1,119 @@
+# 2401 — A net bundle that does not fit the pin it is on is said, by the netlister and by Check and Save
+
+**STAMP:** `v1 claim=fixed tree=3237d1fca stamped=2026-12-29 fix=taken open=3`
+
+An instance named `RA[3..0]` is four resistors, and a pin `D[3..0]` is four pins. Put a
+label of three nets, `a[4..2]`, on a pin of `RA[3..0]` and the netlist is written all the
+same: `RA3 a4`, `RA2 a3`, `RA1 a2`, `RA0 a4`. The fourth resistor is on the first net
+again, which nobody drew. Nothing said so: not the netlister, not `xschem check_schematic`,
+not File > Check and Save. Now one line says it for every such pin.
+
+## What the user sees
+
+In the netlister's messages (the ERC window, `xschem netlist -messages`, `xschem
+check_schematic`, `xschem get infowindow_text`) and as a WARNING row of File > Check and
+Save, with the instance highlighted as the neighbouring warnings highlight theirs:
+
+    Warning: instance: RA[3..0]: width mismatch: pin P takes 4 nets (4 elements of 1 bit) and its net a[4..2] has 3; the nets repeat from the first, so RA0 gets a4. Make the net 4 wide, 1 wide, or a width that divides 4
+    Warning: instance: RE[1..0]: width mismatch: pin P takes 2 nets (2 elements of 1 bit) and its net f[4..0] has 5; the last 3 (f2 to f0) are not connected to this pin. Make the net 2 wide or 1 wide
+    Warning: instance: RG: width mismatch: pin P takes 1 net (1 element of 1 bit) and its net h[1..0] has 2; the last one, h0, is not connected to this pin. Make the net 1 wide
+    Warning: instance: x6[1..0]: width mismatch: pin D[3..0] takes 8 nets (2 elements of 4 bits) and its net f[5..0] has 6; the nets repeat from the first, so bit D1 of x60 gets f5. Make the net 8 wide, 1 wide, or a width that divides 8
+
+Every line begins `Warning: instance: <name>: width mismatch:`, so a script can look for
+`width mismatch`. A click on the row in the report of Check and Save selects the instance,
+also when its name holds a bracket, a colon or two dots (`x1[3:0]`).
+
+## The rule
+
+A pin takes T nets: the elements of its instance times its own bits. The bundle on it has
+W nets.
+
+* W equal to T, or W dividing T (one net for every element, or `RD[7..0]` on a bundle of
+  two): that is how a vector is wired. Nothing is said.
+* W not dividing T: the bundle is at its end in the middle of the pin and starts again from
+  its first net. Said, with the first element (and bit) that gets the first net again.
+* W larger than T: the last W-T nets never reach the pin. Said, with their names.
+
+The cure the line names is the list of widths that fit: T, 1, and for a T that is not prime
+`a width that divides T`. For a net with no label between two pins of different widths the
+net is as wide as the narrowest pin on it, and the cure is `Make the pins on this net the
+same width`.
+
+## What was measured before a line was written
+
+What each netlist does with such a bundle, on sheets made for it (vector resistors and a
+block with a pin `D[3..0]`), by the program as it was:
+
+| format | W does not divide T | W larger than T |
+|---|---|---|
+| SPICE, Spectre | bit l of the i-th written element gets net `(l + bits*(i-1)) mod W` | the first T nets are used, the others are on no line |
+| Verilog, a module with its ports | the same (`.D( {a[2],a[1],a[0],a[2]} )`) | the same |
+| Verilog, a line made from `verilog_format` | the same for a vector instance | ONE element: the bundle is written whole (`tran RG ( {h1,h0} , VSS )`) |
+| VHDL | a pin of one bit: as SPICE; a bus pin: a range that is no part of the net (`D => a(2 to 2)`) | as SPICE |
+| tEDAx | nothing is expanded (`conn a4,a3,a2 RA[3..0] 1`) | the same |
+
+So the line says which element gets which net only where that hand-out writes the netlist
+line. For a VHDL bus pin with too few nets, for one element written from `verilog_format`
+with too many, and for a subcircuit whose text comes from `spice_sym_def`, it gives the two
+widths and the cure and says `the netlist does not connect the two bit for bit`.
+
+## What is passed over, and why
+
+Each of these was netlisted and read before it was left out (`netlist_line_of_instance()`
+answers which instance and which of its pins are on a netlist line with the instance's
+name):
+
+* a label and a pin of the sheet: its one pin IS the net, whatever the width;
+* a symbol with no format string for the format in use (a title, a launcher, a probe that
+  only annotates) and a line that is a comment (`* noconn ...`);
+* a line without `@name`: a code block, a probe whose line is `.save v( @@p )` (the SPICE
+  netlist writes one `.save` for EVERY net of the bundle, nothing is cut), a gate written
+  as an `assign`;
+* a pin that the format in use ignores (`spice_ignore=true` and its sisters), a pin the
+  format string does not name, an instance the format ignores;
+* the tEDAx netlist;
+* a width that is not known when the sheet is netlisted: a range with a parameter
+  (`D[N:0]`), a name that does not parse.
+
+## The netlist is what it was
+
+`erc_width_mismatch()` reads what the netlister has named and writes nothing but its line.
+The netlist of each of the 997 sheets of this tree, in SPICE, Verilog, VHDL, Spectre and
+tEDAx (4985 files), is byte for byte the one the program wrote before. Every other line of
+`xschem check_schematic` on those sheets is unchanged too. `xschem check_schematic` on the
+sheet with the most instances (`xschem_library/gschem_import/show_all_syms.sch`) took 2.7
+ms before and takes 2.7 to 2.8 ms; on `gates_sky130.sch` 1.4 ms before and 1.7 ms.
+
+The scan of those sheets found one true mismatch, left as drawn:
+`xschem_library/logic/testbench.sch` (and its three copies) puts the one-bit pins of three
+`adc_bridge` instances on the buses `DIN[7:0]`, `M[7:0]` and `ADD[4:0]`; it is a Verilog
+test bench, said in the SPICE netlist only.
+
+## Check and Save reads a name whole
+
+`chksave::erc_findings` cut the instance out of a netlister line with a pattern that ends
+a name at a blank, a comma, a colon or a parenthesis, so a line about `x1[3:0]` pointed at
+`x1[3`, which is no instance, and a click on the row selected nothing. This held for every
+line of the netlister, not only the new one. `chksave::erc_instances` now looks the name
+up among the names of the sheet, the longest one that stands whole behind `instance: `,
+`instance ` or `overlapped instance found: `; a line about a name that is not on the sheet
+is cut as before.
+
+## Fenced
+
+`tests/headless/test_width_mismatch_2401.tcl`, on both arms of the regression: the
+sentences word for word and no other (A, B), what the netlist holds for each and that ten
+netlists are the bytes written before the line existed (N, fixtures
+`tests/headless/fixtures/width_2401/`), where it is said and what is highlighted (C), what
+is passed over (P), a net with no label (U), Verilog, Spectre and VHDL (F), the cure of a
+sentence followed (K), the rows of Check and Save and their click (S), the report and the
+ERC window on a display (D).
+
+## Still open
+
+1. A width that comes from a parameter (`D[N:0]`, `D[width-1:0]`) is not checked: the
+   number is not known when the sheet is netlisted.
+2. The ERC window does not wrap its lines: the cure at the end of the sentence is reached
+   with its horizontal scroll bar. The report of Check and Save wraps.
+3. Nothing is said for the tEDAx netlist, which writes a vector name and a bundle as they
+   stand.

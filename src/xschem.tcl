@@ -20701,16 +20701,75 @@ proc chksave::symbol_findings {} {
   return $r
 }
 
+# The longest of $names that stands whole in $s at index $at: followed by one of $ends, where
+# {} is the end of $s. {} if none does.
+proc chksave::name_at {s at names ends} {
+  set best {}
+  foreach n $names {
+    if {[string length $n] <= [string length $best]} continue
+    set e [expr {$at + [string length $n]}]
+    if {[string range $s $at [expr {$e - 1}]] ne $n} continue
+    foreach x $ends {
+      if {$x eq {} ? $e == [string length $s]
+          : [string range $s $e [expr {$e + [string length $x] - 1}]] eq $x} {
+        set best $n
+        break
+      }
+    }
+  }
+  return $best
+}
+
+# issue 2401: THE INSTANCES A LINE OF THE NETLISTER NAMES, FOUND AS THE SHEET WRITES THEM.
+# The lines were cut with a pattern that ends a name at a blank, a comma, a colon or a
+# parenthesis, so a line about `x1[3:0]` pointed at `x1[3`, which is no instance, and a click
+# on it selected nothing. A name is now looked up among the names of the sheet ($names): the
+# longest one that stands whole behind `instance: `, `instance ` or `overlapped instance
+# found: `. {} where no name of the sheet stands there.
+proc chksave::erc_instances {body names} {
+  set r {}
+  set lead {overlapped instance found: }
+  if {[set k [string first $lead $body]] >= 0} {
+    set a [chksave::name_at $body [expr {$k + [string length $lead]}] $names [list "("]]
+    if {$a ne {}} { lappend r $a }
+    if {[set k [string last { -> } $body]] >= 0} {
+      set b [chksave::name_at $body [expr {$k + 4}] $names [list {}]]
+      if {$b ne {} && $b ni $r} { lappend r $b }
+    }
+    return $r
+  }
+  foreach lead {{instance: } {instance }} {
+    if {[set k [string first $lead $body]] < 0} continue
+    set a [chksave::name_at $body [expr {$k + [string length $lead]}] $names [list : , { } {}]]
+    if {$a eq {}} continue
+    lappend r $a
+    break
+  }
+  return $r
+}
+
 # The netlister's ERC text, one finding per message; an indented line continues the last one.
 proc chksave::erc_findings {text} {
   set r {}
+  set names {} ; set asked 0
   foreach line [split $text \n] {
     set line [string trimright $line]
     if {$line eq {}} continue
     if {[regexp {^(Error|Warning):\s*(.*)$} $line -> kind body]} {
       set d [dict create sev [string tolower $kind] text $body]
       if {[regexp {shorted: (\S+) - (\S+)} $body -> n1 n2]} { dict set d net $n1 }
-      if {[regexp {overlapped instance found: ([^(\s]+)\(.*-> (\S+)} $body -> i1 i2]} {
+      set who {}
+      if {[string first instance $body] >= 0} {
+        if {!$asked} {
+          set asked 1
+          catch {foreach i [chksave::instances] { if {[lindex $i 0] ne {}} { lappend names [lindex $i 0] } }}
+          set names [lsort -unique $names]
+        }
+        set who [chksave::erc_instances $body $names]
+      }
+      if {[llength $who]} {
+        dict set d inst $who
+      } elseif {[regexp {overlapped instance found: ([^(\s]+)\(.*-> (\S+)} $body -> i1 i2]} {
         dict set d inst [list $i1 $i2]
       } elseif {[regexp {instance:? ([^\s,:(]+)} $body -> i1]} {
         dict set d inst [list $i1]

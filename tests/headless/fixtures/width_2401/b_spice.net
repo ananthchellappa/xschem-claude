@@ -1,0 +1,15 @@
+**.subckt b
+x1 a2 a1 a0 a2 q1 busblk
+x2 b3 b2 b1 b0 q2 busblk
+x3 c4 c3 c2 c1 q3 busblk
+x4 d1 d0 d1 d0 q4 busblk
+x51 e7 e6 e5 e4 q51 busblk
+x50 e3 e2 e1 e0 q50 busblk
+x61 f5 f4 f3 f2 q61 busblk
+x60 f1 f0 f5 f4 q60 busblk
+x71 g3 g2 g1 g0 q7 busblk
+x70 g3 g2 g1 g0 q7 busblk
+x81 h9 h8 h7 h6 q82 busblk
+x80 h5 h4 h3 h2 q81 busblk
+**.ends
+.end

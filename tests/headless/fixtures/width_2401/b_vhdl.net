@@ -1,0 +1,141 @@
+entity b is
+end b ;
+
+architecture arch_b of b is
+
+component busblk 
+generic (
+footprint : integer := none
+);
+port (
+  D[3..0] : in std_logic ;
+  Q : out std_logic
+);
+end component ;
+
+
+signal q50 : std_logic ;
+signal q51 : std_logic ;
+signal q60 : std_logic ;
+signal q61 : std_logic ;
+signal q80 : std_logic ;
+signal q81 : std_logic ;
+signal q82 : std_logic ;
+signal a0 : std_logic ;
+signal a1 : std_logic ;
+signal a2 : std_logic ;
+signal b0 : std_logic ;
+signal b1 : std_logic ;
+signal b2 : std_logic ;
+signal b3 : std_logic ;
+signal c0 : std_logic ;
+signal c1 : std_logic ;
+signal c2 : std_logic ;
+signal c3 : std_logic ;
+signal c4 : std_logic ;
+signal d0 : std_logic ;
+signal d1 : std_logic ;
+signal e0 : std_logic ;
+signal e1 : std_logic ;
+signal e2 : std_logic ;
+signal e3 : std_logic ;
+signal e4 : std_logic ;
+signal e5 : std_logic ;
+signal e6 : std_logic ;
+signal e7 : std_logic ;
+signal f0 : std_logic ;
+signal f1 : std_logic ;
+signal f2 : std_logic ;
+signal f3 : std_logic ;
+signal f4 : std_logic ;
+signal f5 : std_logic ;
+signal g0 : std_logic ;
+signal g1 : std_logic ;
+signal g2 : std_logic ;
+signal g3 : std_logic ;
+signal h0 : std_logic ;
+signal h1 : std_logic ;
+signal h2 : std_logic ;
+signal h3 : std_logic ;
+signal h4 : std_logic ;
+signal h5 : std_logic ;
+signal h6 : std_logic ;
+signal h7 : std_logic ;
+signal h8 : std_logic ;
+signal h9 : std_logic ;
+signal q1 : std_logic ;
+signal q2 : std_logic ;
+signal q3 : std_logic ;
+signal q4 : std_logic ;
+signal q7 : std_logic ;
+begin
+x1 : busblk
+port map (
+   D => a2 ,
+   Q => q1
+);
+
+x2 : busblk
+port map (
+   D => b3 ,
+   Q => q2
+);
+
+x3 : busblk
+port map (
+   D => c4 ,
+   Q => q3
+);
+
+x4 : busblk
+port map (
+   D => d1 ,
+   Q => q4
+);
+
+x51 : busblk
+port map (
+   D => e7 ,
+   Q => q51
+);
+x50 : busblk
+port map (
+   D => e6 ,
+   Q => q50
+);
+
+x61 : busblk
+port map (
+   D => f5 ,
+   Q => q61
+);
+x60 : busblk
+port map (
+   D => f4 ,
+   Q => q60
+);
+
+x71 : busblk
+port map (
+   D => g3 ,
+   Q => q7
+);
+x70 : busblk
+port map (
+   D => g2 ,
+   Q => q7
+);
+
+x81 : busblk
+port map (
+   D => h9 ,
+   Q => q82
+);
+x80 : busblk
+port map (
+   D => h8 ,
+   Q => q81
+);
+
+end arch_b ;
+

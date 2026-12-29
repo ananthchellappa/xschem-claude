@@ -1,0 +1,143 @@
+module b
+(
+
+);
+wire q50 ;
+wire q51 ;
+wire q60 ;
+wire q61 ;
+wire q80 ;
+wire q81 ;
+wire q82 ;
+wire a0 ;
+wire a1 ;
+wire a2 ;
+wire b0 ;
+wire b1 ;
+wire b2 ;
+wire b3 ;
+wire c0 ;
+wire c1 ;
+wire c2 ;
+wire c3 ;
+wire c4 ;
+wire d0 ;
+wire d1 ;
+wire e0 ;
+wire e1 ;
+wire e2 ;
+wire e3 ;
+wire e4 ;
+wire e5 ;
+wire e6 ;
+wire e7 ;
+wire f0 ;
+wire f1 ;
+wire f2 ;
+wire f3 ;
+wire f4 ;
+wire f5 ;
+wire g0 ;
+wire g1 ;
+wire g2 ;
+wire g3 ;
+wire h0 ;
+wire h1 ;
+wire h2 ;
+wire h3 ;
+wire h4 ;
+wire h5 ;
+wire h6 ;
+wire h7 ;
+wire h8 ;
+wire h9 ;
+wire q1 ;
+wire q2 ;
+wire q3 ;
+wire q4 ;
+wire q7 ;
+
+busblk
+x1 ( 
+ .D( {a2,a1,a0,a2} ),
+ .Q( q1 )
+);
+
+
+busblk
+x2 ( 
+ .D( {b3,b2,b1,b0} ),
+ .Q( q2 )
+);
+
+
+busblk
+x3 ( 
+ .D( {c4,c3,c2,c1} ),
+ .Q( q3 )
+);
+
+
+busblk
+x4 ( 
+ .D( {d1,d0,d1,d0} ),
+ .Q( q4 )
+);
+
+
+busblk
+x51 ( 
+ .D( {e7,e6,e5,e4} ),
+ .Q( q51 )
+);
+
+
+busblk
+x50 ( 
+ .D( {e3,e2,e1,e0} ),
+ .Q( q50 )
+);
+
+
+busblk
+x61 ( 
+ .D( {f5,f4,f3,f2} ),
+ .Q( q61 )
+);
+
+
+busblk
+x60 ( 
+ .D( {f1,f0,f5,f4} ),
+ .Q( q60 )
+);
+
+
+busblk
+x71 ( 
+ .D( {g3,g2,g1,g0} ),
+ .Q( q7 )
+);
+
+
+busblk
+x70 ( 
+ .D( {g3,g2,g1,g0} ),
+ .Q( q7 )
+);
+
+
+busblk
+x81 ( 
+ .D( {h9,h8,h7,h6} ),
+ .Q( q82 )
+);
+
+
+busblk
+x80 ( 
+ .D( {h5,h4,h3,h2} ),
+ .Q( q81 )
+);
+
+endmodule

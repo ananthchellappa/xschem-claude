@@ -1,0 +1,52 @@
+tEDAx v1
+begin netlist v1 w
+ value RA[3..0] 1k
+ value RB[3..0] 1k
+ value RD[7..0] 1k
+ value RE[1..0] 1k
+ value RF[3..0] 1k
+ value RG 1k
+ value RH[5..0] 1k
+ conn a4,a3,a2 RA[3..0] 1
+ pinname RA[3..0] 1 P
+ conn VSS RA[3..0] 2
+ pinname RA[3..0] 2 M
+ conn b3,b2,b1,b0 RB[3..0] 1
+ pinname RB[3..0] 1 P
+ conn VSS RB[3..0] 2
+ pinname RB[3..0] 2 M
+ conn e1,e0 RD[7..0] 1
+ pinname RD[7..0] 1 P
+ conn VSS RD[7..0] 2
+ pinname RD[7..0] 2 M
+ conn f4,f3,f2,f1,f0 RE[1..0] 1
+ pinname RE[1..0] 1 P
+ conn VSS RE[1..0] 2
+ pinname RE[1..0] 2 M
+ conn g RF[3..0] 1
+ pinname RF[3..0] 1 P
+ conn VSS RF[3..0] 2
+ pinname RF[3..0] 2 M
+ conn h1,h0 RG 1
+ pinname RG 1 P
+ conn VSS RG 2
+ pinname RG 2 M
+ conn k3,k2,k1,k0 RH[5..0] 1
+ pinname RH[5..0] 1 P
+ conn VSS RH[5..0] 2
+ pinname RH[5..0] 2 M
+ footprint RA[3..0] 1206
+ footprint RB[3..0] 1206
+ footprint RD[7..0] 1206
+ footprint RE[1..0] 1206
+ footprint RF[3..0] 1206
+ footprint RG 1206
+ footprint RH[5..0] 1206
+ device RA[3..0] resistor
+ device RB[3..0] resistor
+ device RD[7..0] resistor
+ device RE[1..0] resistor
+ device RF[3..0] resistor
+ device RG resistor
+ device RH[5..0] resistor
+end netlist
