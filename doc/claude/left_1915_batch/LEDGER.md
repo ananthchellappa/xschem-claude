@@ -9178,3 +9178,154 @@ and a last small pass whose diff the driver read. What the readings found:
   because no word of theirs let this session run there. Asked, they allowed it at once: the session copies,
   starts, watches and reads by itself, after their OK before each launch; with no answer in five minutes
   the run is made on this machine at low priority.
+
+## Batch 11: a net bundle that does not fit its pin is said, a name used twice once the vectors are expanded is said, Check and Save reads on past a name it cannot read, and the label parser ends
+
+Eight commits on the head `3237d1fca`, four issues (2401 to 2404), one builder in the copy
+`/home/analog/g15q0` beside one built copy of the landed code (`/home/analog/g15qk`) for every
+before-and-after measure. The user's words (29 December): at 11:59 "does check-and-save flag mismatch in
+width between label and bus-pin?" (measured answer: no, and the netlister says nothing either); at 12:03,
+after the offer to build the check, "before you start, do you know how to start the AWS host to run
+full-regression on it? (if needed)", read as the go-ahead; at 12:07 "Is it fair to say that, for this work,
+since you're building a peripheral tool, a full-regression suite would not be called for?". So the gate is a
+targeted set and no whole regression (ruling R367): the change adds messages and rows and moves no byte of
+any netlist, which the comparison of every tracked sheet's netlists shows at each hand-back. At 15:18 the user
+wrote "machine loading very light right. Try to use more CPUs to get things done faster, if possible": from
+there the steps ran side by side, each in a linked copy of its own. Every choice made on the way is a card
+of the live page of decisions (cards 1339 to 1351, 1359, 1360), for the user to overrule.
+
+### What is built
+
+- **Issue 2401** (`c8da7c959`, with `7c1a45b49` and `ec6c1f333`): for every pin of every instance the
+  netlister writes, T is the instance's elements times the pin's bits and W the nets on the pin. Nothing is
+  said when W equals T or divides it. Otherwise `erc_width_mismatch()` writes one line
+  `Warning: instance: <name>: width mismatch: ...` into the netlister's messages and Check and Save shows
+  it as a warning row that selects the instance. The sentence names an element or a net only where that
+  hand-out was measured (SPICE without `spice_sym_def`, Spectre, a Verilog port list); a Verilog bus pin on
+  a `verilog_format` line and a VHDL pin of several bits get the cautious sentence. A bundle whose nets are
+  all one net is passed over only where the hand-out is exact; an instance the writers pass over below the
+  top is passed over. No netlist byte changes.
+- **Issue 2402** (`21eb12618`): a name used twice once the vectors are expanded (`RB2` beside
+  `RB[3..0]`, `RC[1..0]` beside `RC[3..0]`, one name holding an element twice, `rd1` beside `RD1` for SPICE
+  and VHDL, which have no case) is an `Error: instance: <name>: name used twice: ...` line of the netlister
+  and ONE error row of Check and Save that selects both instances. It is a message: the netlister's answer,
+  the ERC window and the button's colour stay as they were (R368, card 1345).
+- **Issue 2403** (`ad94cece4`): Check and Save does not stop at an instance whose name cannot be read as a
+  list; it says the instance in a row of its own and goes on with the others.
+- **Issue 2404** (`a0602394e`, `f99509eb3`, rows in `e46ec3a25`), found by the second reader: a range
+  that does not end (`a[3..0..0]`, `a[0..3..-1]`, `a[400000000..0]`) took all memory in the label parser,
+  on every road that expands a name. The parser now refuses a name of more than `EXPANDLABEL_MAXNAMES`
+  names and a step that does not move, the existing box and the terminal line say why, and the two stepped
+  ranges whose arithmetic passed the largest number give the right indices.
+
+### The readings
+
+- **The builder's hand-back (13:57), three commits.** The netlists of every tracked sheet in five formats
+  are byte for byte the landed program's. The scan of every shipped sheet finds true hits only: the logic
+  test bench, `nand2`, four imported sheets, one IHP sheet, one fixture. No shipped sheet is edited for
+  them (R369). The driver's own scan of the user's design sheets, read only, with the program at
+  `ad94cece4`: no sheet fails to load, no width line, ONE true name-used-twice line (two instances of one
+  sheet whose netlist names differ only in case). It is kept for the user (card 1349).
+- **The second reader (14:41): two high findings, one medium.** High: on a `verilog_format` line the
+  sentence promised a hand-out the Verilog writer does not make (R373: the cautious sentence). High: a
+  range that does not end kills the check, and every other road too: cured at the root as issue 2404
+  (R374). Medium: a click on a row whose instance name holds the row's marker selected the wrong instance
+  (R375, and R397 after the closing read: the marker is chosen by the sentence's own end).
+- **The repair pass (`7c1a45b49`, `a0602394e`; 15:44).** The bound was first ruled at 1048576 names; the
+  builder measured that a netlist of a net label that long does not end in two minutes, so the bound is
+  65536, where two netlists of such a label take about three seconds (R393).
+- **The closing read of the repair commit (15:52): no high finding, two medium, five low.** Medium: the
+  driver's ruling R376 was too wide: a bundle of one net was passed over everywhere, but Verilog writes it
+  whole on a `verilog_format` line (R396: passed over only where the hand-out is exact).
+- **The rehearsal of the look cards on `7c1a45b49`, at both screen sizes.** The issue files said the
+  flagged instance is highlighted after a netlist run. On the screen the netlist run draws the instances in
+  the highlight colour as it ends and keeps no mark, and Check and Save keeps the mark and draws nothing
+  until the next redraw. The papers, a comment and row names are corrected in `ec6c1f333`; the
+  behaviour is left as it is and stands in issue 2401 as open.
+- **The closing read of the label parser's two commits (16:29): no high finding, one medium, six low.**
+  It handed the parser 828 names of its own (619 answered byte for byte as before; of 209 risky ones the
+  program before died on 102 and the cured one on none), and found no name on which the cured parser runs
+  on without end. Medium, on a row: two rows of the new suite expanded their matrix of names in the
+  suite's own process, with no ceiling, so a later slip in a loop would take the machine's memory in a
+  test run. Cured before the landing (R413, `e46ec3a25`): every name goes through a child under a ceiling
+  and a timeout, and a row holds that the suite's text calls the expander nowhere. Five names more hold
+  three rules no row held (R414). That commit changes no file under `src`.
+
+### The gate and the landing
+
+- No whole regression (R367). At each hand-back of program commits (`ad94cece4`, `a0602394e`,
+  `f99509eb3`, `ec6c1f333`) the builder compared the netlists of every tracked sheet in five formats with
+  the landed program's: byte for byte the same. The closing reader of the parser did it once more.
+- The gate is a targeted set, split by the arms each suite is registered on in `tests/run_regression.tcl`:
+  the batch's four new suites, the builder's neighbours and 35 more of the driver's choosing (the
+  netlister's, Check and Save's, the label and name forms', the quiz, the stamps, the lists). An early run
+  on `7c1a45b49` beside the readers, in a copy of its own: 111 of 111 with no display, 100 of 100 on a
+  private display.
+- The whole set again on `ec6c1f333`, the last commit that changes the program (16:15 to 16:30): 112 of
+  112 with no display, 101 of 101 on a private display, the four new suites with a log folder 4 of 4.
+- And again on `e46ec3a25`, the head of the batch (16:42 to 16:56), since rows of one suite changed: 112
+  of 112, 101 of 101, 4 of 4; the lists hold no entry twice and no stray entry; the stamps are ok.
+- One TIMEOUT was met on the way, in the driver's first list of neighbours: `test_ase_optier_0963` on a
+  display, an arm it is not registered on and where it is known to stall (issue 1929). The lists were
+  then split by the registered arms. No registered case was red on its arm, so the table of flakes gets
+  no line.
+- The driver's scan of the user's design sheets again at `ec6c1f333`, read only: the same single line as
+  at `ad94cece4`, byte for byte, and no width line (the program of `e46ec3a25` is that commit's).
+- The look cards (group try39): the four cards were typed again whole on `ec6c1f333`, at both screen
+  sizes, and hold as written. A fifth card, for issue 2404, is written and HELD BACK: its rehearsal found
+  that a SECOND Netlist with an instance name the parser cannot read ends xschem with signal 11. The fault
+  is older than this batch (the plain syntax error `RA[3..` does the same on `3237d1fca`). It is issue
+  2412 of the batch that follows, and the card goes to the user after that one lands.
+- The landing (29 December, 17:07): `fluid-editing` fast-forwarded from `3237d1fca` to `e46ec3a25`, eight
+  commits; then `make`, rc 0, `make -q -C src` 0, no `./configure` (no build file changed, no new file
+  under `src`). The program has the size of the gated copy's and holds the commit's name; no xschem ran
+  from that tree at the build. Four of the new suites pass there, two on a private display (69 and 32
+  checks) and two with no display (37 and 14 checks); the stamps are ok. Not pushed.
+
+### Older faults met beside
+
+Two of them end the program and are the batch that follows (issues 2412 and 2413):
+
+- A second Netlist with an instance name the parser cannot read ends xschem with signal 11 (the rehearsal
+  of the look cards; the same on `3237d1fca`).
+- A token of more than 8191 characters ends the program with the lexer's own fatal error (the closing read
+  of issue 2404; the same on `3237d1fca`).
+
+Left as they are:
+
+- With `spice_sym_def` on the symbol and a bus pin on too few nets the SPICE line holds the word `<NULL>`.
+- The Verilog writer gives a vector instance with a pin of several bits, on a line made from
+  `verilog_format`, one net for each element, also when the bundle fits (issue 2401, still open).
+- `xschem instance_nodemap 1` reads an instance NAMED `1` as number 1 (the connectivity rows of Check and
+  Save).
+- The netlister's step that grows with the square of the names of one net label (the reason for the bound
+  of 65536 names).
+- The Add Wire Label form takes only the colon form of a bus (`a[3:0]`), by its own spec.
+- A netlist run draws the flagged instances in the highlight colour as it ends and keeps no mark; Check and
+  Save keeps the mark and draws nothing until the next redraw (issue 2401, still open).
+
+One older fault is cured on the way: the label parser leaked 3 bytes at each syntax error, because nothing
+freed its stack; the lines that free a refused name free it (`a0602394e`).
+
+### What the driver learned
+
+- **A ruling that passes something over is measured on every writer first.** R376 passed a bundle of one
+  net over everywhere, from the SPICE writer's hand-out; the Verilog writer puts the bundle whole on a
+  `verilog_format` line, and the closing read found it. The ruling was narrowed to where the hand-out was
+  measured (R396).
+- **A bound is measured before it is ruled.** The first bound of the label parser, 1048576 names, ended
+  the parser and not the netlist: a net label that long did not netlist in two minutes. The builder's
+  measure gave 65536.
+- **A sentence about the screen needs the screen.** Two issue files said the flagged instance is
+  highlighted after a netlist run; the suites' rows read a mark, not pixels. The rehearsal of the look cards
+  saw what is drawn and when, and the papers follow the screen.
+- **A second reader's probe can take the machine.** The name `a[3..0..0]` takes all memory on a program
+  without the cure. From the finding on, such a name went to an uncured program only in a child under a
+  memory limit and a timeout, and the look cards' brief forbids it on the copy of "before".
+- **A row that replaces the box does not meet the box.** The suite's row for a second netlist put a proc
+  that returns at once in the place of `tk_messageBox`, and was green. With the real box, answered by its
+  own button, the second Netlist ends the program, on the landed tree too. The rehearsal with real keys
+  found it after the gate was green twice.
+- **Side by side on a quiet machine.** On the user's word the repair, the closing read, the rehearsal and
+  an early gate ran at one time, each in a linked copy of its own built by a serial make. The early gate's
+  green was known before the last pass came in; the final gate ran again on the head that lands.
