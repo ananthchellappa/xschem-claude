@@ -6,7 +6,9 @@
 #   CR2432-H*  Hierarchy: `Upd` with another tab in front, with the file open unsaved in another
 #              tab, with the device gone from the sheet
 #   CR2432-R*  `Upd` in a read-only window is refused, and the level stays
-#   CR2432-W*  the buttons of a row stay in view in a narrow window
+#   CR2432-W*  the buttons and the line of a row stay in view in a narrow window
+# With another sheet in front a press goes to the window the sheet is in first (C5, C6, H1), the
+# window of a detached sheet too (C13, H6); the sentence comes where the sheet is not there (C8, H5).
 # The files are compared byte for byte. The buttons are pressed by `invoke`; an error a button
 # raises (what Tk's error box shows) is caught and is part of the row. A display suite.
 # Run: tests/headless/run_suites.sh [--logdir] test_cellview_hierarchy_rows_by_name_2432
@@ -122,6 +124,8 @@ proc ch_untab {} {
   ch_to .drw
 }
 proc ch_drop {inst} { xschem unselect_all ; xschem select instance $inst ; xschem delete ; xschem save }
+# the window in front and its sheet
+proc ch_front {} { return [list [xschem get current_win_path] [file tail [xschem get schname]]] }
 proc ch_rows {} {
   set o {}
   foreach f [ch_walk .cv] {
@@ -161,23 +165,40 @@ ch_open ; cellview
 ch_type .cv $cSD colib/sd2.sch
 ch_tab tz.sch
 set r [ch_press $upd]
-check {CR2432-C5 another tab in front, Update: one sentence, no file written, the line as typed} \
-  [list $r [ch_diff] [ch_line .cv $cSD]] \
-  [list {{} {{.cv {NOT changed: the Cellview window was made for the sheet tf.sch, and the sheet in front is tz.sch; bring tf.sch to the front, then press Update again.}}}} {} colib/sd2.sch]
+check {CR2432-C5 another tab in front, Update: the window's own sheet comes to the front, and the line is applied to its own symbol} \
+  [list $r [ch_diff] [ch_names sd.sym] [ch_front]] {{{} {}} sd.sym schematic=colib/sd2.sch {.drw tf.sch}}
+ch_to $tab2
 set r [ch_press [ch_row .cv $cSA Sch]]
-check {CR2432-C6 Sch there in the row of a block whose text is in its symbol: one sentence, no raw error} $r \
-  {{} {{.cv {NOT opened: the Cellview window was made for the sheet tf.sch, and the sheet in front is tz.sch; bring tf.sch to the front, then press Sch again.}}}}
+check {CR2432-C6 Sch there in the row of a block whose text is in its symbol: the same, and the text is edited} \
+  [list $r [ch_diff] [regexp {R1 a 0 2k} [ch_get $L/sa.sym]] [ch_front]] {{{} {{editor OK}}} {sa.sym sd.sym} 1 {.drw tf.sch}}
+ch_to $tab2
 rename by_hand ch_by_hand
 proc by_hand {s} { lappend ::boxes [list open [file tail [lindex [uplevel 1 [list subst $s]] end]]] }
 set r [list [ch_press [ch_row .cv $cSW Sch]] [ch_press [ch_row .cv $cSW Sym]]]
 rename by_hand {} ; rename ch_by_hand by_hand
 check {CR2432-C7 Sch and Sym there in the row of another block: the row's own schematic and symbol are opened} \
   $r {{{} {{open sw.sch}}} {{} {{open sw.sym}}}}
-ch_to .drw
-set r [ch_press $upd]
-check {CR2432-C8 the first tab brought to the front, Update again: the line is applied to its own symbol} \
-  [list $r [ch_diff] [ch_names sd.sym]] {{{} {}} sd.sym schematic=colib/sd2.sch}
+ch_type .cv $cSE colib/se2.sch ; ch_mark
+ch_to $tab2 ; xschem set semaphore 1
+set r [ch_press $upd] ; set d [ch_diff]
+xschem set semaphore 0
+set r2 [ch_press $upd]
+check {CR2432-C11 a command in hand in the tab in front, Update: one sentence, no file written; the command ended, Update again: applied} \
+  [list $r $d $r2 [ch_diff] [ch_names se.sym]] \
+  [list {{} {{.cv {NOT changed: a command is in hand in the window in front; finish it or press Escape there, then press Update again.}}}} {} {{} {}} se.sym schematic=colib/se2.sch]
 ch_untab
+
+ch_open ; cellview
+ch_type .cv $cSD colib/sd2.sch
+xschem load $L/tz.sch
+set r [ch_press $upd] ; set d [ch_diff] ; set l [ch_line .cv $cSD]
+set r2 [ch_press [ch_row .cv $cSA Sch]]
+xschem load $L/tf.sch
+set r3 [ch_press $upd]
+check {CR2432-C8 the window's tab shows another sheet now, Update, and Sch of a text: one sentence each, no file written, the line as typed; the sheet opened again, Update again: applied} \
+  [list $r $d $l $r2 $r3 [ch_diff] [ch_names sd.sym]] \
+  [list {{} {{.cv {NOT changed: the Cellview window was made for the sheet tf.sch, and the sheet in front is tz.sch; bring tf.sch to the front, then press Update again.}}}} {} colib/sd2.sch \
+    {{} {{.cv {NOT opened: the Cellview window was made for the sheet tf.sch, and the sheet in front is tz.sch; bring tf.sch to the front, then press Sch again.}}}} {{} {}} sd.sym schematic=colib/sd2.sch]
 
 ch_open ; cellview
 ch_type .cv $cSD colib/sd2.sch
@@ -196,6 +217,35 @@ set r [ch_press $upd]
 check {CR2432-C10 a symbol that got another schematic outside the window, Update with nothing typed: the file stays as it is and the row shows it (the window wrote its old line back)} \
   [list $r [ch_diff] [ch_line .cv $cSD]] {{{} {}} {} colib/sd2.sch}
 
+# (the names are looked up from the working folder: there the file was made)
+set pwd0 [pwd] ; cd $W
+ch_open
+ch_put $L/tf.sch [string map {name=x4 "name=x4 schematic=colib/sd2.sch"} [ch_get $L/tf.sch]]
+xschem load $L/tf.sch ; ch_mark ; cellview derived_symbols
+ch_type .cv colib/sd2.sym colib/se.sch
+set r [ch_press $upd]
+check {CR2432-C12 a line typed in the row of a symbol that has no file (a placement with a schematic of its own makes it), Update: one sentence, and no file of that name is made} \
+  [list $r [file exists $L/sd2.sym] [ch_diff] [ch_line .cv colib/sd2.sym]] \
+  [list {{} {{.cv {NOT changed: the symbol sd2.sym has no file of its own; change the schematic attribute on the placement itself (select the block on its sheet, then q) (its line is left as typed).}}}} 0 {} colib/se.sch]
+file delete $L/sd2.sym
+cd $pwd0
+
+# a sheet in a window of its own; the pointer brings the main window to the front on its way over it
+proc ch_detached {} {
+  ch_open tz.sch ; ch_tab tf.sch
+  set n [xschem get window_number]
+  xschem new_schematic detach $::tab2 ; update ; after 300 ; update
+  foreach w [xschem windows] { if {[lindex $w 5] == $n} { set ::tab2 [lindex $w 0] } }
+  ch_to $::tab2
+}
+ch_detached ; cellview
+ch_type .cv $cSD colib/sd2.sch
+ch_to .drw
+set r [ch_press $upd]
+check {CR2432-C13 the sheet in a window of its own, the main window in front, Update: applied, and that window is current} \
+  [list $r [ch_diff] [ch_names sd.sym] [ch_front]] [list {{} {}} sd.sym schematic=colib/sd2.sch [list $tab2 tf.sch]]
+destroy .cv ; ch_untab
+
 # ---- H: the Hierarchy window
 set h4 {x4 colib/sd.sym} ; set h6 {x6 colib/se.sym} ; set hd {x1 colib/sd.sym}
 ch_open ; traversal
@@ -203,13 +253,20 @@ ch_type .trav $h4 colib/sd2.sch
 xschem wire 0 500 100 500
 ch_tab tz.sch
 set r [ch_press [ch_row .trav $h4 Upd]]
-check {CR2432-H1 a wire not saved in the first tab, another tab in front, Upd of a changed line: one sentence, no file written (the sheet's file was, under the wire), the line as typed} \
-  [list $r [ch_diff] [ch_line .trav $h4]] \
-  [list {{} {{.trav {NOT changed: the Hierarchy window was made for the sheet tf.sch, and the sheet in front is tz.sch; bring tf.sch to the front, then press Upd again.}}}} {} colib/sd2.sch]
-ch_to .drw ; xschem save
+check {CR2432-H1 a wire not saved in the first tab, another tab in front, Upd of a changed line: that sheet comes to the front, one sentence, no file written (the sheet's file was, under the wire), the line as typed} \
+  [list $r [ch_diff] [ch_line .trav $h4] [ch_front]] \
+  [list {{} {{.trav {NOT changed: the sheet tf.sch has unsaved edits; save it, then press Upd again (the line of x4 is left as typed).}}}} {} colib/sd2.sch {.drw tf.sch}]
+xschem save ; ch_to $tab2
 set r [ch_press [ch_row .trav $h4 Upd]]
-check {CR2432-H2 the first tab in front and saved, Upd again: the line is applied, the wire is in the file} \
-  [list $r [ch_diff] [ch_names tf.sch] [regexp {N 0 500 100 500} [ch_get $L/tf.sch]]] {{{} {}} tf.sch schematic=colib/sd2.sch 1}
+check {CR2432-H2 saved, the other tab in front again, Upd: the line is applied, the wire is in the file, the window is made again for its own sheet} \
+  [list $r [ch_diff] [ch_names tf.sch] [regexp {N 0 500 100 500} [ch_get $L/tf.sch]] [ch_front] [ch_line .trav $h6]] \
+  {{{} {}} tf.sch schematic=colib/sd2.sch 1 {.drw tf.sch} colib/se.sch}
+ch_type .trav $h6 colib/se2.sch ; ch_mark
+xschem load $L/sw.sch
+set r [ch_press [ch_row .trav $h6 Upd]]
+check {CR2432-H5 the window's tab shows another sheet now, Upd: one sentence, no file written, the line as typed} \
+  [list $r [ch_diff] [ch_line .trav $h6]] \
+  [list {{} {{.trav {NOT changed: the Hierarchy window was made for the sheet tf.sch, and the sheet in front is sw.sch; bring tf.sch to the front, then press Upd again.}}}} {} colib/se2.sch]
 ch_untab
 
 ch_open ; traversal
@@ -230,6 +287,19 @@ set r [ch_press [ch_row .trav $h4 Upd]]
 check {CR2432-H4 the device deleted and the sheet saved, Upd of its line: no error, no file written, the lost line is said, the other typed line stays} \
   [list $r [ch_diff] [ch_line .trav $h4] [ch_line .trav $h6] [ch_sheet]] \
   [list {{} {{.trav {Typed and not applied, and not in the window any more, because the device is not there now or its name is there twice: x4: colib/sd2.sch}}}} {} {no row} colib/se2.sch {tf.sch 0 0 4 1 0 tf.sch}]
+
+ch_detached ; traversal
+ch_type .trav $h4 colib/sd2.sch
+ch_to .drw
+set r [ch_press [ch_row .trav $h4 Upd]]
+set r1 [list [ch_diff] [ch_names tf.sch] [ch_front]]
+ch_type .trav $h6 colib/se2.sch
+ch_to .drw
+set r2 [ch_press [ch_row .trav $h6 Upd]]
+check {CR2432-H6 the sheet in a window of its own, the main window in front at each of two presses of Upd: applied at the first press each time, and that window is current} \
+  [list $r $r1 $r2 [ch_diff] [ch_names tf.sch] [ch_front]] \
+  [list {{} {}} [list tf.sch schematic=colib/sd2.sch [list $tab2 tf.sch]] {{} {}} tf.sch {schematic=colib/sd2.sch schematic=colib/se2.sch} [list $tab2 tf.sch]]
+destroy .trav ; ch_untab
 
 # ---- R: a read-only window
 ch_open ; xschem set readonly 1 ; traversal
@@ -254,11 +324,15 @@ proc ch_inside {top b} {
   return [expr {[winfo ismapped $b] && [winfo width $b] >= [winfo reqwidth $b]
     && [winfo rootx $b] + [winfo width $b] <= [winfo rootx $top] + [winfo width $top]}]
 }
+proc ch_wide {top e} {
+  return [expr {$e ne {} && [winfo ismapped $e] && [winfo width $e] >= 300 && [winfo rootx $e] >= [winfo rootx $top]
+    && [winfo rootx $e] + [winfo width $e] <= [winfo rootx $top] + [winfo width $top]}]
+}
 ch_open ; cellview ; wm geometry .cv 500x200 ; update ; after 200 ; update
-check {CR2432-W1 the Cellview window 500 wide: Sym and Sch of a row are in view} \
-  [list [winfo width .cv] [ch_inside .cv [ch_row .cv $cSD Sym]] [ch_inside .cv [ch_row .cv $cSD Sch]]] {500 1 1}
+check {CR2432-W1 the Cellview window 500 wide: Sym and Sch of a row are in view, and its line keeps 300 pixels} \
+  [list [winfo width .cv] [ch_inside .cv [ch_row .cv $cSD Sym]] [ch_inside .cv [ch_row .cv $cSD Sch]] [ch_wide .cv [ch_row .cv $cSD Entry]]] {500 1 1 1}
 ch_open ; traversal ; wm geometry .trav 700x300 ; update ; after 200 ; update
-check {CR2432-W2 the Hierarchy window 700 wide: Sym, Sch and Upd of a row are in view} \
-  [list [winfo width .trav] [ch_inside .trav [ch_row .trav $h4 Sym]] [ch_inside .trav [ch_row .trav $h4 Sch]] [ch_inside .trav [ch_row .trav $h4 Upd]]] {700 1 1 1}
+check {CR2432-W2 the Hierarchy window 700 wide: Sym, Sch and Upd of a row are in view, and its line keeps 300 pixels} \
+  [list [winfo width .trav] [ch_inside .trav [ch_row .trav $h4 Sym]] [ch_inside .trav [ch_row .trav $h4 Sch]] [ch_inside .trav [ch_row .trav $h4 Upd]] [ch_wide .trav [ch_row .trav $h4 Entry]]] {700 1 1 1 1}
 destroy .trav
 ch_done

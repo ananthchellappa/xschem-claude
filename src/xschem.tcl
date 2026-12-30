@@ -5429,7 +5429,19 @@ proc unsaved_sheet_say {over msg} {
 ## Issue 2432: THE TWO WINDOWS STAY UP WHILE THE SHEET IN FRONT CHANGES. {} when the sheet in
 ## front is the one the window was made for (`sheet`), else the sentence of a button that
 ## would then have worked on another sheet's blocks: what is not done, and the way back.
-proc other_sheet_words {what window sheet button} {
+## `number`: the window or tab the sheet was in then (its number, which stays with it). While it
+## still shows the sheet the press goes there first, and the sheet stays in front: with a
+## detached window the pointer brings the main window to the front on its way over it, so no
+## hand could have the sheet in front at the press. 0: only asked, nothing is switched.
+proc other_sheet_words {what window sheet button {number 0}} {
+  if {$number && ![catch {xschem get window_number} n] && $n ne $number && ![catch {xschem windows} all]} {
+    foreach w $all {
+      if {[lindex $w 5] ne $number || [lindex $w 4] ne $sheet} { continue }
+      catch {xschem new_schematic switch [lindex $w 0]}
+      if {[xschem get window_number] eq $number} { break }
+      return "$what: a command is in hand in the window in front; finish it or press Escape there, then press $button again."
+    }
+  }
   set now {}
   catch {set now [xschem get schname]}
   if {$sheet eq $now} { return {} }
@@ -5463,13 +5475,18 @@ proc cellview_editor_reads {sheet} {
 ## in the window under the sheet's title. A symbol file that cannot be written was the save's
 ## alert, about edits "still in the window" that were not, and the sheet marked unsaved with
 ## nothing edited. And (issue 2432) the symbol open in another tab with unsaved edits. Asked
-## before anything is loaded: {} or {what is so, the cure, whose: window or symbol}.
+## before anything is loaded: {} or {what is so, the cure, whose: window or symbol}. And a symbol
+## that has no file (a placement with a `schematic` of its own, a generator or the sheet itself
+## makes it): the save made a file of that name, which no netlist reads.
 proc cellview_stopped {sheet symbol} {
   if {![catch {xschem get readonly} ro] && [string is true -strict $ro]} {
     return [list "the window of [file tail $sheet] is read-only" {make it editable (Edit > Make Editable)} window]
   }
   set f {}
   catch {set f [abs_sym_path $symbol]}
+  if {[string is true -strict [xschem is_generator $symbol]] || ![file isfile $f]} {
+    return [list "the symbol [file tail $symbol] has no file of its own" {change it on the placement itself (select the block on its sheet, then q)} nofile]
+  }
   if {$f ne {} && [save_file_unwritable $f]} {
     return [list "the file of the symbol [file tail $symbol] cannot be written on the disk" {make the file writable} unwritable]
   }
@@ -5573,11 +5590,11 @@ proc cellview_setlabels {w symbol derived_symbol {apply 0}} {
 
 proc cellview_edit_item {symbol w} {
   global netlist_type
-  set save_netlist_type [xschem get netlist_type]
-  # issue 2432: the symbol is asked of the sheet the window was made for. With another sheet in
-  # front, or the block gone from it, a row that names a schematic opens what it names; a row
+  # issue 2432: the symbol is asked of the sheet the window was made for, and that
+  # sheet comes to the front. Where it cannot, or the block gone from it, a row that names a schematic opens what it names; a row
   # whose text is in the symbol says why it cannot.
-  set why_ [other_sheet_words {NOT opened} Cellview $::cellview_sheet Sch]
+  set why_ [other_sheet_words {NOT opened} Cellview $::cellview_sheet Sch $::cellview_window]
+  set save_netlist_type [xschem get netlist_type]
   if {$why_ ne {} || [catch {xschem getprop symbol $symbol spice_sym_def 2} sym_spice_sym_def]} {
     set row_ [lindex [lsearch -inline -exact -index 1 $::cellview_rows $symbol] 3]
     if {[lindex $row_ 0]} {
@@ -5606,6 +5623,11 @@ proc cellview_edit_item {symbol w} {
     }
     # issue 2426: for reading too where the edit could not be saved, so that nobody types for nothing
     set stop_ [cellview_stopped $current $symbol]
+    if {[lindex $stop_ 2] eq {nofile}} {
+      editdata $sym_spice_sym_def "Symbol spice_sym_def attribute: $symbol" none 1 \
+        "Read only: [lindex $stop_ 0]. Close this window, then [lindex $stop_ 1]."
+      return
+    }
     if {[llength $stop_]} {
       editdata $sym_spice_sym_def "Symbol spice_sym_def attribute: $symbol" none 1 \
         "Read only: [lindex $stop_ 0]. Close this window, [lindex $stop_ 1], then press Sch again to change this text."
@@ -5746,14 +5768,16 @@ proc cellview { {derived_symbols {}} {upd 0}} {
   label .cv.top.sym -text {   SYMBOL} -width 30 -bg grey60 -anchor w -padx 4 -font $font
   label .cv.top.sch -text SCHEMATIC -width 45 -bg grey60 -anchor w -padx 4 -font $font
   label .cv.top.pad -text {      } -width 4 -bg grey60 -font $font
-  pack .cv.top.sym .cv.top.sch -side left -fill x -expand 1
-  pack .cv.top.pad -side left -fill x
+  pack .cv.top.pad -side right -fill x
+  pack .cv.top.sch -side right -fill x -expand 1
+  pack .cv.top.sym -side left -fill x -expand 1
   frame .cv.center
   set sf [sframe .cv.center]
 
   # issue 2432: the sheet the window is made for, and what each row stands for: its line's
   # widget, its symbol, the line as the window wrote it, {the text is in the symbol; the base symbol}
   set ::cellview_sheet [xschem get schname]
+  set ::cellview_window [xschem get window_number]
   set ::cellview_rows {}
   foreach block [cellview_blocks $derived_symbols] {
     lassign $block i symbol base_name sym_sch sym_spice_sym_def
@@ -5772,9 +5796,11 @@ proc cellview { {derived_symbols {}} {upd 0}} {
     $sf.f$i.s insert 0 [cellview_line $block]
     lappend ::cellview_rows [list $sf.f$i.s $symbol [cellview_line $block] [list [expr {$sym_spice_sym_def ne {}}] $base_name]]
     cellview_row_show $sf.f$i.s $block
-    # (the buttons first: they keep their place in a narrow window, and the line gives way)
+    # (the packer takes from the last one first: in a narrow window the name gives way, then the
+    # line, and the buttons keep their place)
     pack $sf.f$i.sym $sf.f$i.sch -side right
-    pack $sf.f$i.l $sf.f$i.s -side left -fill x -expand 1
+    pack $sf.f$i.s -side right -fill x -expand 1
+    pack $sf.f$i.l -side left -fill x -expand 1
   }
 
   frame .cv.bottom
@@ -5798,13 +5824,14 @@ proc cellview { {derived_symbols {}} {upd 0}} {
 ## at that moment: with a block deleted, or another tab in front, the numbers were other
 ## symbols', and each row's line was written into its neighbour's symbol file with nothing
 ## typed and no word; with a block placed there was no row of that number (Tk's error box).
-##  * Another sheet in front than the one the window was made for: one sentence, nothing done.
+##  * Another sheet in front than the one the window was made for: the window's own comes to the
+##    front first; where it cannot, one sentence, nothing done.
 ##  * Only a line that does not read as the window wrote it is applied, to the symbol its row
 ##    names. A row nobody typed in shows what its symbol says now.
 ##  * Blocks that came or went: the window is made again, with the lines typed and not applied.
 proc cellview_update {derived_symbols} {
   global netlist_type
-  set why [other_sheet_words {NOT changed} Cellview $::cellview_sheet Update]
+  set why [other_sheet_words {NOT changed} Cellview $::cellview_sheet Update $::cellview_window]
   if {$why ne {}} { unsaved_sheet_say .cv $why ; return }
   set save_netlist_type [xschem get netlist_type]
   set ::cellview_unsaved_said 0 ;# issue 2398: one sentence for one press of `Update`
@@ -5827,6 +5854,11 @@ proc cellview_update {derived_symbols} {
     lappend rows [list $e $symbol $made $more]
   }
   set ::cellview_rows $rows
+  if {[info exists ::cellview_stop(nofile)]} {
+    set names $::cellview_stop(nofile)
+    set n_ [expr {[llength $names] > 1}]
+    unsaved_sheet_say .cv "NOT changed: the symbol[expr {$n_ ? {s} : {}}] [join $names {, }] [expr {$n_ ? {have no file of their own} : {has no file of its own}}]; change the schematic attribute on the placement itself (select the block on its sheet, then q) ([expr {$n_ ? {their lines are} : {its line is}}] left as typed)."
+  }
   foreach {kind one many cure} {
     unwritable {the file of the symbol %s cannot be written} {the files of the symbols %s cannot be written} {make %s writable}
     elsewhere {the symbol %s has unsaved edits in another tab or window} {the symbols %s have unsaved edits in other tabs or windows} {save %s there}
@@ -6282,6 +6314,7 @@ proc traversal_body {only_subckts all_hierarchy} {
   set traversal(rows) {} ;# issue 2426: what each row stands for (traversal_typed, traversal_retype)
   set traversal(from) [xschem get sch_path]
   set traversal(sheet) [xschem get schname] ;# issue 2432
+  set traversal(window) [xschem get window_number]
   set save_keep $keep_symbols
   set keep_symbols 1
   xschem unselect_all own
@@ -6300,9 +6333,9 @@ proc traversal_body {only_subckts all_hierarchy} {
   label .trav.top.sym  -text {SYMBOL} -width 30 -bg grey60 -anchor w -padx 4 -font $font
   label .trav.top.sch  -text SCHEMATIC -width 45 -bg grey60 -anchor w -padx 4 -font $font
   label .trav.top.pad  -text {        } -bg grey60 -font $font
+  pack .trav.top.pad .trav.top.sch -side right -fill x
   pack .trav.top.inst -side left -fill x -expand 1
-  pack .trav.top.sym .trav.top.sch -side left -fill x
-  pack .trav.top.pad -side left -fill x
+  pack .trav.top.sym -side left -fill x
   frame .trav.center
   set sf [sframe .trav.center]
   hier_traversal 0 $only_subckts $all_hierarchy
@@ -6354,11 +6387,11 @@ proc traversal_editor_reads {kind {name {}} {sheet {}}} {
 ##  * a line typed in another row and not yet applied was gone with the old window. The typed
 ##    lines go back into the rows of the same blocks; one whose block is not there any more
 ##    (the change took it out of the hierarchy) is said.
-## Issue 2432: with another sheet in front than the one the window was made for nothing is done,
-## in one sentence. A line that reads as the window made it applies nothing, whatever the row.
+## Issue 2432: with another sheet in front than the one the window was made for, that one comes
+## to the front first; where it cannot, nothing is done, in one sentence. A line that reads as the window made it applies nothing, whatever the row.
 proc traversal_upd {only_subckts all_hierarchy w args} {
   global traversal
-  set why [other_sheet_words {NOT changed} Hierarchy $traversal(sheet) Upd]
+  set why [other_sheet_words {NOT changed} Hierarchy $traversal(sheet) Upd $traversal(window)]
   if {$why ne {}} { unsaved_sheet_say .trav $why ; return }
   set row [lsearch -inline -exact -index 1 $traversal(rows) $w]
   set done [traversal_setlabels $w {*}$args [expr {[$w get] ne [lindex $row 2]}]]
@@ -6483,6 +6516,7 @@ proc hier_traversal {{level 0} {only_subckts 0} {all_hierarchy 1}} {
             "
     button $sf.f$cnt.bsch -text {Sch} -padx 4 -borderwidth 1 -pady 0 -font $font \
          -command "
+            other_sheet_words {} Hierarchy \$traversal(sheet) Sch \$traversal(window)
             if { [list $sym_spice_sym_def] eq {} && [list $inst_spice_sym_def] eq {}} {
               by_hand {xschem load_new_window \[$sf.f$cnt.s get\]}
             } elseif {[list $sym_spice_sym_def] ne {}} {
@@ -6496,10 +6530,12 @@ proc hier_traversal {{level 0} {only_subckts 0} {all_hierarchy 1}} {
 
     traversal_setlabels $sf.f$cnt.s $parent_sch $instname $symbol $inst_sch $sym_sch \
                         $default_sch $inst_spice_sym_def $sym_spice_sym_def
-    # (the buttons first: they keep their place in a narrow window, and the line gives way)
+    # (the packer takes from the last one first: in a narrow window the symbol's name gives way,
+    # then the device's, then the line, and the buttons keep their place)
     pack $sf.f$cnt.upd $sf.f$cnt.bsch $sf.f$cnt.bsym -side right
+    pack $sf.f$cnt.s -side right -fill x
     pack $sf.f$cnt.i -side left -fill x -expand 1
-    pack $sf.f$cnt.l $sf.f$cnt.s -side left -fill x
+    pack $sf.f$cnt.l -side left -fill x
     set done_print 1
     if {$type eq {subcircuit} && $all_hierarchy} {
       xschem select instance $i fast nodraw

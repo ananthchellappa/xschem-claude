@@ -1,6 +1,6 @@
 # 2432 — The Cellview and the Hierarchy window write only to the file their row names
 
-**STAMP:** `v1 claim=fixed tree=58ce35c25 stamped=2026-12-30 fix=taken open=2`
+**STAMP:** `v1 claim=fixed tree=58ce35c25 stamped=2026-12-30 fix=taken open=1`
 
 Older than issue 2426; found by the second reader of that repair. The first one is the worst:
 symbol files got another cell's schematic with nothing typed and no word.
@@ -32,17 +32,27 @@ symbol files got another cell's schematic with nothing typed and no word.
   `Update` writes no file; it shows what the symbols say now.
 - Blocks that came or went: the window is made again where it stands, the typed lines that were
   not applied go back into the rows of the same symbols, and one whose block is gone is said.
-- Another sheet in front than the one the window was made for: `NOT changed: the Cellview window
-  was made for the sheet tf.sch, and the sheet in front is tz.sch; bring tf.sch to the front,
-  then press Update again.` `Sch` there opens the schematic the row names; a row whose text is
-  in the symbol says the same sentence with `NOT opened`.
+- Another tab or window in front than the one the window was made for: a press of `Update` or
+  `Sch` brings that one to the front first and works there, and it stays in front
+  (`other_sheet_words`; ruled so: with a detached sheet the pointer brings the main window to the
+  front on its way over it, so no hand could have the sheet in front at the press). A command in
+  hand in the window in front: `NOT changed: a command is in hand in the window in front; finish
+  it or press Escape there, then press Update again.`
+- Where that tab is gone or shows another sheet: `NOT changed: the Cellview window was made for
+  the sheet tf.sch, and the sheet in front is tz.sch; bring tf.sch to the front, then press
+  Update again.` `Sch` there opens the schematic the row names; a row whose text is in the
+  symbol says the same sentence with `NOT opened`.
+- A symbol with no file of its own (a placement with a `schematic` of its own, a generator or
+  the sheet itself makes it) is not written: a file of that name was made, which no netlist
+  read. `NOT changed: the symbol sd2.sym has no file of its own; change the schematic attribute
+  on the placement itself (select the block on its sheet, then q) (its line is left as typed).`
 - A symbol open in another tab or window with unsaved edits is not written under them: `NOT
   changed: the symbol sd.sym has unsaved edits in another tab or window; save it there, then
   press Update again (its line is left as typed).` The other lines are applied.
 
 **Hierarchy** (`traversal_upd`, `traversal_setlabels`, `traversal_row_there`)
 
-- Another sheet in front: the same sentence, and nothing is done.
+- Another tab or window in front: the same, for `Upd` (and `Sch`).
 - The sheet the row's device is on, open in another tab or window with unsaved edits: `NOT
   changed: the sheet sw.sch has unsaved edits in another tab or window; save it there, ...`.
 - **A read-only window: refused as `Update` is** (the ruling on issue 2426's Open 1), before
@@ -52,10 +62,14 @@ symbol files got another cell's schematic with nothing typed and no word.
   again and the typed line is said.
 - A line that reads as the window made it applies nothing, whatever the row.
 
-**Both:** the row's buttons stay in view in a narrow window; the line gives way.
+**Both:** the row's buttons stay in view in a narrow window. The names give way first (in the
+Hierarchy window the symbol's before the device's), then the line.
 
 ## Limits
 
+- In a very narrow window the names of a row are not seen: widen it to read them.
+- Where the window's own tab shows another sheet and a second tab shows the sheet, the sentence
+  comes until that second tab is in front.
 - `Upd` with a text typed into a row whose text is in the symbol or on the instance
   (`... defined in symbol spice_sym_def`): nothing is applied and the typed text goes with no
   word, as before. The same text and `Update` in the Cellview window: nothing is applied, the
@@ -68,8 +82,6 @@ symbol files got another cell's schematic with nothing typed and no word.
 ## Open (the user's to decide)
 
 1. **The words of the sentences.**
-2. **`Update` with another tab in front** refuses. The other way: it brings the window's own
-   tab to the front and goes on.
 
 ## Tests
 
