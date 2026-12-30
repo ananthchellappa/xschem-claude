@@ -9780,3 +9780,66 @@ of eleven so that the batch would be done in a night; the four others stand firs
   not only against the suites that name the close: a row can lean on the old behaviour to tidy up.
 - A driver file put into `tests/` for one run is itself read by `test_home_isolation` and reddens its
   row `G1`: judge that row without the file.
+
+## Batch 15: a sheet with no version line netlists its Verilog-A cells at the first go; the Cellview and Hierarchy windows write only what was changed; a drag away and back leaves the sheet as it was; two forms, one thing in hand (issues 2425 to 2432)
+
+On `58ce35c25`, three lanes side by side, 30 December 2026: the items left out of batch 14, one fault
+that came in with issue 2405, and one older fault (2432) that a reader met on the way.
+
+### What a designer gets
+
+- **The first netlist of a sheet with no version line, or of file version 1.0, holds its Verilog-A
+  cells** (2425); so does a hierarchy that names one cell with and without `.sym`.
+- **A Verilog-A cell that is written empty while a placement calls it is said** (2431), in the
+  netlister's messages and in Check and Save. Nothing is filled by guess.
+- **The Cellview and the Hierarchy window** refuse in one sentence, stay up and keep typed lines
+  (2426). They write only the file the row names and only a changed line, ask every tab and window
+  about unsaved edits, and go to the sheet they were made for (2432). Before, `Update` after a
+  block was deleted wrote the lines of other rows into symbol files.
+- **A drag from a terminal keeps the selected wire on its pin** (2427).
+- **A block dragged away and back leaves the sheet as it was** (2428), where nothing else happened in
+  between; a refused move names only ways out that were tried and work.
+- **A device turned by 180 degrees leaves no hook of wire** (2429); the suite of issue 0104 is
+  registered.
+- **One window has one thing in hand, of the form asked last** (2430). Create Instance comes back by
+  itself when the other command is done, in the sheet where its symbol was, and nowhere else.
+
+### Readings and repairs
+
+- A second reader for every item and a closing read of every repair pass.
+- 2428: the first cure could give back what the user had changed in between (symbols read again; a
+  move without an undo step). The kept sheet is given back only where a print of the sheet
+  after the last move equals the sheet now.
+- 2430: the first cure cost an act more after a paste or a text; ruled the other way. The first
+  repair then brought the symbol back in another sheet after a load or a descend.
+- 2432: the first cure refused with another sheet in front; with a detached window no hand could
+  get round that. The window switches to its sheet now.
+- The look rehearsal found that a Cellview window nobody had moved jumped to the corner when made
+  again: cured on the join (row `CR2432-W3`).
+
+### The join, the checks and the landing
+
+- Three lanes picked into one copy; one live pointer in `NUMBERING.md` (2433).
+- The gate in eight copies at `422cf6133`: 968 suite runs, one red, row `S7` of `test_drag_tclvar_reads`:
+  the row wrote the snap at a read the grab no longer makes. The row's hook moved; no program change.
+- After the last passes the six suites they touch were run again on the final join, all green.
+- The whole regression of the join `052e9be19` in four parts on this PC: 1368 cases in 33.3 minutes, 1230
+  rows skipped, one suite red and green 3 of 3 alone: `test_tab_line_that_makes_none_stops_replay_2252`,
+  rows `K2252-8b` and `K2252-9`. The cause is proven and is the suite's, older than the batch: its
+  answer hung on the length of its folder's path (red at `58ce35c25` too, in a copy with a shorter
+  name). The suite is repaired in a commit of its own on top; that commit touches no program file, so
+  the whole regression was not run again.
+- Landed on `fluid-editing` by fast-forward, not pushed.
+
+### Older faults and limits met beside
+
+- Two cells of one name in two libraries, both used on a sheet: one subcircuit serves both, with no
+  word (2431, Limits). Left, first in the next batch.
+- Stock settings with stretching on: a label on a wire laid slanted slides off the grid. Left.
+- A narrow Hierarchy window cuts long symbol names; it moves about a title bar down at each `Upd`.
+
+### What the driver learned
+
+- "Comes back by itself" needs its place written down first: which sheet, which level, which window.
+- A row that hangs on when the program reads a variable goes red when a read goes away: list the reads
+  on both commits before blaming the program. I had called this one a fault of the program too early.
