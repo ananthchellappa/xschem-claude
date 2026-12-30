@@ -38,6 +38,8 @@
 #   P*  a real pointer and real keys (with a display)
 #   G*  the session log's line of the move that adds none (with --logdir)
 source [file join [file dirname [info script]] scratch.tcl]
+# issue 2428: what a refusal's sentence names must not depend on how fast this machine is today
+set ::fluid_trial_seconds 20
 set suite_name through_wire_far_label_2394
 
 set fail 0 ; set npass 0

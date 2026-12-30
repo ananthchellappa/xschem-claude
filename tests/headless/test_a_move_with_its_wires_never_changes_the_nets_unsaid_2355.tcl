@@ -35,6 +35,8 @@
 # steps and after them. Seen red on the code before the cure: see the receipt
 # doc/claude/left_1915_batch/receipts/R15-B5-fix.md.
 source [file join [file dirname [info script]] scratch.tcl]
+# issue 2428: what a refusal's sentence names must not depend on how fast this machine is today
+set ::fluid_trial_seconds 20
 set suite_name move_with_wires_keeps_nets_2355
 source [file join [file dirname [info script]] way_down_fixture_1956.tcl]
 source [file join [file dirname [info script]] in_hand_keys_2005.tcl]

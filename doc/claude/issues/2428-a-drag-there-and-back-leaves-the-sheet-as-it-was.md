@@ -61,7 +61,8 @@ risk 22). The sentences were written in advance and asked nothing.
   itself counted, the longest trial so far taken as the length of the next); a way that was not
   tried is not named. A turn or flip is tried with its own pivot (`trial_turn`).
 
-Measured on a loaded PC, eight example sheets: 117 refused moves, median 93 ms, longest 288 ms (before
+Measured by the clock on a PC with few other runs, eight example sheets (with ten others beside it, up
+to twice that): 117 refused moves, median 93 ms, longest 288 ms (before
 this issue 20 and 178 ms, with no trial); 215 refused turns and flips, median 91 ms, longest 371 ms
 (one trial can take longer than the longest before it). All 218 distances and plain drags that were
 named in them were made when followed, with no pin on another net.

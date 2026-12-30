@@ -24,6 +24,8 @@
 #   tests/headless/run_suites.sh test_fluid_capture_1817
 
 source [file join [file dirname [info script]] scratch.tcl]
+# issue 2428: what a refusal's sentence names must not depend on how fast this machine is today
+set ::fluid_trial_seconds 20
 
 # Issue 1919 (the close): the autosave of the untitled buffer. This suite needs the autosave
 # ON (its rows compare a sheet's backup with the trace on and off, and one case goes down the

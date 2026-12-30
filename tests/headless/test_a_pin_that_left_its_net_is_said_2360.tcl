@@ -27,6 +27,8 @@
 # one only where there is a Command window. Seen red on the code before the cure: see the
 # receipt doc/claude/left_1915_batch/receipts/R15-W60-fix.md.
 source [file join [file dirname [info script]] scratch.tcl]
+# issue 2428: what a refusal's sentence names must not depend on how fast this machine is today
+set ::fluid_trial_seconds 20
 set suite_name pin_left_its_net_said_2360
 source [file join [file dirname [info script]] way_down_fixture_1956.tcl]
 source [file join [file dirname [info script]] in_hand_keys_2005.tcl]

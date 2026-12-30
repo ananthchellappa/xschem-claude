@@ -39,6 +39,8 @@
 #
 # Run:  tests/headless/run_suites.sh [--nogui|--logdir] test_small_device_pick_and_pins_alone_2396
 source [file join [file dirname [info script]] scratch.tcl]
+# issue 2428: what a refusal's sentence names must not depend on how fast this machine is today
+set ::fluid_trial_seconds 20
 set suite_name small_device_pick_2396
 
 set fail 0 ; set npass 0

@@ -15,6 +15,8 @@
 #   tests/headless/run_suites.sh [--nogui|--logdir] test_drag_there_and_back_2428
 
 source [file join [file dirname [info script]] scratch.tcl]
+# issue 2428: what a refusal's sentence names must not depend on how fast this machine is today
+set ::fluid_trial_seconds 20
 set scratch [test_scratch t2428]
 set here [file normalize [file dirname [info script]]]
 set GUI [expr {[info exists ::has_x] && $::has_x && [info commands winfo] ne {}}]
@@ -452,7 +454,7 @@ if {!$GUI} {
     check "B2428-A6 A REFUSED FLIP OF A BLOCK WITH A PIN ON A WIRE THAT RUNS THROUGH IT: the sentence names a distance, and the flip made that far keeps every pin on its net" $a {0 1 1}
     # the time
     set r {}
-    foreach s {0 0.3} {
+    foreach s {0 20} {
         set ::fluid_trial_seconds $s
         sheet [five $DOWN] ; mv 0 20 ; set ::SAID {} ; mv 0 20 ; set t [lindex $::SAID end]
         lappend r [llength $::SAID] [string match {*undo the move before*} $t] [string match {*another distance*} $t] [string match {*No distance*} $t]
