@@ -21,8 +21,10 @@ of that buffer.
 
 ## The cure
 
-`expandlabel()` asks `expandlabel_token_too_long()` before it starts the parser. A text
-shorter than `YYLMAX` holds no such piece and is not looked at. A longer text is read once
+`expandlabel()` asks `expandlabel_token_too_long()` before it starts the parser. The lexer
+counts the end of the text in where a piece runs up to it, so the shortest text that holds
+such a piece is one character shorter than `YYLMAX`: a text shorter than that is not looked
+at (`len + 1 < YYLMAX`). Any other text is read once
 by the lexer alone, with room for a state for every character of it
 (`parselabel_state_room()`) and with the lexer's fatal error turned into a jump back
 (`YY_FATAL_ERROR`, `parselabel_fatal()`). The bound is the lexer's own, by the lexer's own
@@ -47,18 +49,23 @@ not.
 | 8190 or 8191 letters, then `[3:0]` | answered, four names | the same |
 | `x,` then 8190 letters; 8190 or 8191 letters then `,x` | answered, two names | the same |
 | a list of 12000 short names; 9000 buses of two | answered whole | the same |
+| `a:` then 8188 letters (8190 characters, one piece up to the end of the text) | answered | the same |
 | 8192 letters, then `[3:0]` | the program exits | refused |
+| 8191 characters in one piece up to the end of the text: `a:` then 8189 letters, `*` then 8190 letters, `a.` then 8189 letters | the program exits | refused |
+| a comma, then 8191 letters | the program exits | refused |
 | `x,` then 8191 letters (the piece where the text ends: the lexer looks one character further there) | the program exits | refused |
 | an index of 9000 digits; a run of 9000 spaces | the program exits | refused |
 | 66000 letters, then `[3:0]` | signal 11 | refused |
 
-Rows `L2404-W1` to `L2404-W10` of `tests/headless/test_label_parser_ends_2404.tcl`, every
-name in a child under a memory ceiling and a timeout. The long names were also read under
+Rows `L2404-W1` to `L2404-W13` of `tests/headless/test_label_parser_ends_2404.tcl`, every
+name in a child under a memory ceiling and a timeout. The first cure tested `len < YYLMAX`
+and let a text of 8191 characters in one piece through to the lexer's exit; rows W11 to
+W13 stand at that edge and are red with the test moved either way by one. The long names were also read under
 valgrind in such a child: no error, the 66000 letters among them.
 
 ## Still open
 
-1. A name shorter than `YYLMAX` whose pieces are short never reaches this code; a long
+1. A name too short to hold such a piece never reaches this code; a long
    name of short pieces is read twice, once by the lexer alone. Only a name of thousands
    of characters pays it.
 2. The size of the buffer of states is the lexer's own business (`yy_state_buf`); the

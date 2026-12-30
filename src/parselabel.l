@@ -163,8 +163,10 @@ static void str_char_replace(char s[], char chr, char repl_chr)
  * character of the token into a buffer sized for YY_BUF_SIZE characters, whatever the
  * length of the text: a longer token wrote past its end (signal 11).
  *
- * expandlabel() therefore asks expandlabel_token_too_long() first. A text shorter than
- * YYLMAX holds no such token and is not looked at. A longer one is read ONCE by the lexer
+ * expandlabel() therefore asks expandlabel_token_too_long() first. The lexer counts the
+ * end of the text in where a token runs up to it, so the shortest text that holds such a
+ * token is one character shorter than the array: a text shorter than that is not looked
+ * at. Any other is read ONCE by the lexer
  * alone, no parser behind it, with room for a state for every character of it
  * (parselabel_state_room()) and with the lexer's fatal error turned into a jump back here
  * (YY_FATAL_ERROR, parselabel_fatal()): the bound is the lexer's own, by the lexer's own
@@ -206,7 +208,7 @@ static int expandlabel_token_too_long(const char *s)
   size_t len = strlen(s);
   int tok, too_long = 0;
 
-  if(len < YYLMAX) return 0;
+  if(len + 1 < YYLMAX) return 0;
   if(!parselabel_state_room(len)) return 1;
   buf = yy_scan_string(s);
   parselabel_jmp_armed = 1;

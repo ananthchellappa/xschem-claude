@@ -266,6 +266,17 @@ check {L2404-W8 such a piece as an instance name: the netlist is written, twice,
         {0 {{loaded instances=3} {check alive boxes=0} {box {}} {check-again alive boxes=0} END}}]
 check {L2404-W9 ...as a net label and as a pin of a symbol: the netlist is written} \
   [list [lindex [kid netlist net $long] 0] [lindex [kid netlist pin $long] 0] [lindex [kid check pin $long] 0]] {0 0 0}
+# The length test itself: the lexer counts the end of the text in, so a text that is ONE
+# piece up to its end is refused one character earlier than a piece before an index or a
+# comma. These names are the shortest that are refused and the longest that is not.
+check {L2404-W11 a text that is one piece up to its end, 8191 characters (a: and 8189 letters, * and 8190 letters, a. and 8189 letters), and a comma and 8191 letters: each refused, and the program goes on} \
+  [kid list - [list "a:[A 8189]" "*[A 8190]" "a.[A 8189]" ",[A 8191]" b]] \
+  [list 0 [list "list 1 m=-1 names=1 head=a:[A 22]" "list 2 m=-1 names=1 head=*[A 23]" "list 3 m=-1 names=1 head=a.[A 22]" \
+    "list 4 m=-1 names=2 head=,[A 23]" {list 5 m=1 names=1 head=b} END]]
+check {L2404-W12 ...with the line that says what is too long under the parser's line for the first of them} \
+  [said "a:[A 8189]"] [list "syntax error in a:[A 8189]" "  $WHY_LONG"]
+check {L2404-W13 one character less, a: and 8188 letters, is answered as before this issue} \
+  [kid list - [list "a:[A 8188]" b]] [list 0 [list "list 1 m=1 names=1 head=a:[A 22]" {list 2 m=1 names=1 head=b} END]]
 
 # ---- D: on a display
 if {$display} {
@@ -332,7 +343,7 @@ if {$display} {
   puts "skip: L2404-D1, L2404-D2, L2404-D3, L2404-D4, L2404-D5, L2404-D6, L2404-D7 -- 7 rows need a display (File > Check and Save by its menu entry, the parser's box and its text); the armed spelling is: tests/headless/run_suites.sh test_label_parser_ends_2404"
 }
 
-set floor [expr {$display ? 49 : 34}]
+set floor [expr {$display ? 52 : 37}]
 if {$npass + $fail < $floor} {
   puts "FAIL: L2404-FLOOR ran [expr {$npass + $fail}] checks, below the floor of $floor : FAIL"
   incr fail
