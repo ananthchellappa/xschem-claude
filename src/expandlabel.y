@@ -62,6 +62,7 @@ extern int yyparse_error;
 
 static void yyerror (const char *s)  /* Called by yyparse on error */
 {
+  { extern int yynerrs; yynerrs++; } /* issue 2411: an error called by hand (a negative multiplier) counts, for `xschem expandlabel_why` */
   if(yyparse_error == 0 ) {
     yyparse_error = 1;
     dbg(0, "yyerror(): yyparse():%s\n", s);

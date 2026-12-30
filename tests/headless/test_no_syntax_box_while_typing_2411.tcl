@@ -23,6 +23,15 @@
 #             with the name made whole; the parser's own reason.
 #   B2411-P*  the Add Pin form, the same way.
 #   B2411-L*  the Add Wire Label form, the same way; its own rule's sentence stays.
+#   B2411-K*  a text of 9000 letters with an index, PASTED into each of the three forms, and
+#             asked of the question: in a CHILD xschem under a ceiling of memory and a
+#             timeout (this file itself, started with B2411_KID=long), so that a red row is
+#             a child that died, never this process.
+# The question goes by the parser's ERROR, never by its count (rows J5, C6, P3: a range that
+# holds a parameter, as the pins of xschem_library/logic do, and a list that collapses to
+# nothing, are read without an error and answer no count); a negative multiplier is an error
+# the parser calls by hand (rows J6, C7, P4); the form asks about the NAME as the engine
+# reads it out of the field (rows J7, C8).
 #
 # Seen red on the code before: doc/claude/issues/2411-*.md, "How the rows were seen red".
 
@@ -31,9 +40,13 @@ set here [file normalize [file dirname [info script]]]
 if {![file exists [file join $here scratch.tcl]]} { set here [file join [file dirname $::XSCHEM_SHAREDIR] tests headless] }
 source [file join $here scratch.tcl]
 set repo [file normalize [file join $here .. ..]]
-set suite_name no_syntax_box_while_typing_2411
+# the child of rows K: this file, started by this file (see `kid` below), in a folder of its own
+set SELF [file normalize [info script]]
+set KID [expr {[info exists ::env(B2411_KID)] ? $::env(B2411_KID) : {}}]
+set suite_name no_syntax_box_while_typing_2411[expr {$KID eq {} ? {} : {_kid}}]
 set scratch [test_scratch $suite_name]
 set GUI [expr {[info exists ::has_x] && $::has_x && [info commands winfo] ne {}}]
+set LONG "[string repeat x 9000]\[3:0\]"
 set fail 0; set npass 0
 proc check {name got exp} {
     global fail npass
@@ -41,6 +54,7 @@ proc check {name got exp} {
     else { puts "FAIL: $name -> {$got} (exp {$exp}) : FAIL"; incr fail }
 }
 proc group {name script} {
+    if {$::KID ne {}} return   ;# the child does its own part only
     if {[catch {uplevel 1 $script} e] == 1} {
         puts "FAIL: group $name ABORTED -> $e : FAIL"
         puts $::errorInfo
@@ -96,6 +110,13 @@ proc box_poll {} {
                 foreach b {ok yes cancel} { if {[winfo exists $w.$b]} { catch {$w.$b invoke} ; break } }
             }
         }
+        # Tk's own error dialog (an error raised inside a key's command): counted and answered
+        # too, so that it is a row's red and not a stall
+        if {[winfo exists .bgerrorDialog] && [winfo viewable .bgerrorDialog]} {
+            set txt {} ; catch {set txt [.bgerrorDialog.msg cget -text]}
+            lappend ::BOXES "Tk error dialog: [lindex [split $txt \n] 0]"
+            if {[catch {.bgerrorDialog.ok invoke}]} { catch {destroy .bgerrorDialog} }
+        }
     }
     set ::box_timer [after 60 box_poll]
 }
@@ -131,10 +152,48 @@ group J {
     set rc [catch {xschem expandlabel_why} r]
     check "B2411-J4 THE QUESTION WITH NO NAME answers nothing and raises nothing; the sheet is not modified by any of the questions" \
         [list $rc $r [xschem get modified]] {0 {} 0}
+    set a {} ; foreach n {DIN[width-1:0] ADD[dim-1:0] A[max:0] X[a:b] 2*A[a:b] 0*A 0*A,0*B} { lappend a [why $n] }
+    check "B2411-J5 THE QUESTION GOES BY THE PARSER'S ERROR, NOT BY ITS COUNT: a range that holds a parameter (the pins of xschem_library/logic: DIN\[width-1:0\], ADD\[dim-1:0\], A\[max:0\]; X\[a:b\], 2*A\[a:b\]) and a list that collapses to nothing (0*A, 0*A,0*B) are read without an error: the question answers nothing for each" \
+        $a {{} {} {} {} {} {} {}}
+    set a {} ; foreach n {-1*A,B -1*A -2*x1,x2 A,-3*B} { lappend a [why $n] }
+    check "B2411-J6 A NEGATIVE MULTIPLIER IS AN ERROR THE PARSER CALLS BY HAND, and an error for the question too: `syntax error` for -1*A,B  -1*A  -2*x1,x2  A,-3*B" \
+        $a {{syntax error} {syntax error} {syntax error} {syntax error}}
+    set a {} ; foreach n {{R7 value=1.5k} {RA[3..0]} {x1,x2 m=2} {} {  R9}} { set r {no such proc} ; catch {set r [formplace::name_of $n]} ; lappend a $r }
+    check "B2411-J7 THE NAME AS THE ENGINE READS IT OUT OF THE FIELD (formplace::name_of): `R7 value=1.5k` is R7, RA\[3..0\] is itself, `x1,x2 m=2` is x1,x2, the empty field is empty, blanks in front are passed" \
+        $a [list R7 {RA[3..0]} x1,x2 {} R9]
+}
+
+# ── rows K: the child ───────────────────────────────────────────────────────────────────
+# Answers {status facts}: status 0 where the child ended by itself with exit 0; facts a dict
+# of its `KID <key> <value>` lines. The ceiling is 2 GB of address space, the timeout $secs.
+proc kid {mode {secs 170}} {
+    set w [file join $::scratch kid_$mode] ; file delete -force $w ; file mkdir $w
+    array set ::env [list B2411_KID $mode B2411_DIR $w B2411_XBIN [info nameofexecutable] B2411_SELF $::SELF \
+        B2411_SECS $secs B2411_NG [expr {$::GUI ? {} : {--nogui}}]]
+    set st [catch {exec sh -c {cd "$B2411_DIR" && ulimit -v 2097152 && exec timeout "$B2411_SECS" "$B2411_XBIN" $B2411_NG --pipe -q --nolog --script "$B2411_SELF" > "$B2411_DIR/out.log" 2>&1}}]
+    unset ::env(B2411_KID)
+    set facts [dict create]
+    if {[file exists $w/out.log]} {
+        set f [open $w/out.log r] ; set txt [read $f] ; close $f
+        foreach l [split $txt \n] { if {[string match {KID *} $l]} { catch {dict set facts [lindex $l 1] [lindex $l 2]} } }
+    }
+    return [list $st $facts]
+}
+proc fact {facts k} { if {[dict exists $facts $k]} { return [dict get $facts $k] } ; return {(the child did not say)} }
+if {$KID eq {long}} {
+    bench
+    puts "KID why [list [why $LONG]]"
+    puts "KID why_plain [list [why [string repeat x 9000]]]"
+}
+set LONGLINE {One piece of this name (a word, a number, a run of spaces) is longer than the * characters the parser takes.}
+group K {
+    lassign [kid long] kst kfacts
+    check "B2411-K1 A NAME WITH A PIECE OF 9000 LETTERS, asked in a child under a ceiling of memory: the child ends by itself and says its last word; the question answers the parser's line for a piece too long (issue 2413) and what to do; a plain word of 9000 letters, which never goes to the parser, is read" \
+        [list $kst [fact $kfacts end] [string match "$LONGLINE Write it shorter." [fact $kfacts why]] [fact $kfacts why_plain]] {0 1 1 {}}
 }
 
 if {!$GUI} {
-    puts "skip: B2411-N1 B2411-N2 B2411-N3 B2411-C1 B2411-C2 B2411-C3 B2411-C4 B2411-C5 B2411-P1 B2411-P2 B2411-L1 B2411-L2 -- the parser's box, the forms and real keys need a display"
+    if {$KID eq {}} { puts "skip: B2411-N1 B2411-N2 B2411-N3 B2411-C1 B2411-C2 B2411-C3 B2411-C4 B2411-C5 B2411-C6 B2411-C7 B2411-C8 B2411-P1 B2411-P2 B2411-P3 B2411-P4 B2411-L1 B2411-L2 B2411-K2 -- the parser's box, the forms and real keys need a display" }
 } else {
     # ── the parser's own box is where it was ──
     group N {
@@ -213,7 +272,7 @@ if {!$GUI} {
     proc st {ns} { set s {} ; catch {set s [.$ns.status cget -text]} ; return $s }
 
     if {!$XT} {
-        puts "skip: B2411-C1 B2411-C2 B2411-C3 B2411-C4 B2411-C5 B2411-P1 B2411-P2 B2411-L1 B2411-L2 -- real keys need XTEST on an Xvfb of this machine and python3 ($probe)"
+        if {$KID eq {}} { puts "skip: B2411-C1 B2411-C2 B2411-C3 B2411-C4 B2411-C5 B2411-C6 B2411-C7 B2411-C8 B2411-P1 B2411-P2 B2411-P3 B2411-P4 B2411-L1 B2411-L2 B2411-K2 -- real keys need XTEST on an Xvfb of this machine and python3 ($probe)" }
     } else {
         # ── the Create Instance form ──
         group C {
@@ -262,6 +321,34 @@ if {!$GUI} {
             check "B2411-C5 THE PARSER'S OWN REASON STANDS BEHIND THE SENTENCE: A\[3..0..0\] typed whole: no box, nothing in hand, and the status line says the sentence, then the first sentence of the reason (a step of zero or below)" \
                 [list [llength $b] [lindex $steps end 0] [lindex $steps end 1]] \
                 [list 0 0 {'A[3..0..0]' has a syntax error -- fix it to place: The step of a range, its third number, is zero or below here.}]
+            # names the parser reads without an error though it answers no count for them
+            set nb {} ; set end {}
+            foreach nm {DIN[width-1:0] X[a:b] 0*A} {
+                box_back
+                lassign [typed $E $nm {list [hand] [hand_name]}] b steps
+                lappend nb [llength $b] ; lappend end [list [lindex $steps end] [st ciform]]
+            }
+            check "B2411-C6 A RANGE THAT HOLDS A PARAMETER, AND A LIST THAT COLLAPSES TO NOTHING, ARE PLACEABLE (real keys, one at a time): DIN\[width-1:0\], X\[a:b\], 0*A typed whole: no box at any key, and at the last key the symbol is in hand under the whole name and the form says it is placing" \
+                [list $nb $end] [list {0 0 0} [list [list {1 {DIN[width-1:0]}} $placing] [list {1 {X[a:b]}} $placing] [list {1 0*A} $placing]]]
+            # a negative multiplier
+            box_back
+            lassign [typed $E {-1*A,B} {list [hand] [st ciform]}] b steps
+            set row {} ; foreach x $steps { lappend row [lindex $x 0] }
+            set d0 [devnames]
+            into .drw 150 90
+            rk bd:1 w:60 bu:1 w:300 ; settle 10
+            check "B2411-C7 A NEGATIVE MULTIPLIER (real keys, one at a time): -1*A,B typed: no box at any key; in hand at `-` and `-1`, nothing in hand from `-1*` on; at the end the status line says the sentence; a real press puts nothing down, nothing is in hand, no box" \
+                [list [llength $b] $row [lindex $steps end 1] [expr {[devnames] eq $d0}] [hand] $::BOXES] \
+                [list 0 {1 1 0 0 0 0} {'-1*A,B' has a syntax error -- fix it to place} 1 0 {}]
+            # the field holds more than the name
+            box_back
+            lassign [typed $E {R7 value=1.5k} {list [hand] [hand_name]}] b steps
+            set n0 [llength [devnames]]
+            into .drw 150 90
+            rk bd:1 w:60 bu:1 w:300 ; settle 10
+            set v {} ; catch {set v [xschem getprop instance R7 value]}
+            check "B2411-C8 THE FORM ASKS ABOUT THE NAME, AS THE ENGINE READS IT OUT OF THE FIELD (real keys): `R7 value=1.5k` typed whole: no box, in hand under the name R7 at the last key; a real press puts R7 down (R7 is on the sheet and is no longer the one in hand) with its value 1.5k, and the next one is in hand (one device more)" \
+                [list [llength $b] [lindex $steps end] [expr {[lsearch -exact [devnames] R7] >= 0 && [hand_name] ne {R7}}] $v [expr {[llength [devnames]] - $n0}]] [list 0 {1 R7} 1 1.5k 1]
             catch {destroy .ciform} ; catch {xschem abort_operation} ; settle 4
         }
         # ── the Add Pin form ──
@@ -287,6 +374,23 @@ if {!$GUI} {
                     [list {1 1 1 1 0 0 1} "placing 'RA\[3:0\]'$tail"] \
                     [list {1 1 0 1 1} "placing 'x1,x2'$tail"] \
                     [list {1 0 1} "placing '2*A'$tail"]]
+            # the tree's own library pins that carry a parameter (xschem_library/logic), and 0*A
+            set nb {} ; set got {}
+            foreach nm {DIN[width-1:0] A[max:0] 0*A} {
+                box_back
+                lassign [typed $E $nm {list [pin_hand] [st addpin]}] b steps
+                lappend nb [llength $b] ; lappend got [lindex $steps end]
+            }
+            check "B2411-P3 PINS WITH A PARAMETER IN THEIR RANGE, AS xschem_library/logic HOLDS THEM, ARE PLACEABLE (real keys, one at a time, Pin Name): DIN\[width-1:0\], A\[max:0\] and 0*A typed whole: no box at any key; at the last key the pin is in hand and the form says it is placing the whole name" \
+                [list $nb $got] [list {0 0 0} [list [list 1 "placing 'DIN\[width-1:0\]'$tail"] [list 1 "placing 'A\[max:0\]'$tail"] [list 1 "placing '0*A'$tail"]]]
+            box_back
+            lassign [typed $E {-1*A,B} {list [pin_hand] [st addpin]}] b steps
+            set d0 [devnames]
+            into .drw 150 90
+            rk bd:1 w:60 bu:1 w:300 ; settle 10
+            check "B2411-P4 A NEGATIVE MULTIPLIER IN Pin Name (real keys, one at a time): -1*A,B typed: no box at any key; at the end nothing is in hand and the status line says the sentence; a real press puts nothing down, no box" \
+                [list [llength $b] [lindex $steps end] [expr {[devnames] eq $d0}] [pin_hand] $::BOXES] \
+                [list 0 [list 0 {'-1*A,B' has a syntax error -- fix it to place}] 1 0 {}]
             catch {destroy .addpin} ; catch {xschem abort_operation} ; settle 4
         }
         # ── the Add Wire Label form ──
@@ -312,6 +416,51 @@ if {!$GUI} {
                 [list [llength $b] [lindex $steps end]] [list 0 [list 0 {'RA[3..0]' has a syntax error -- fix it to place (use [] or <> for buses)}]]
             catch {destroy .addlabel} ; catch {xschem abort_operation} ; settle 4
         }
+        # ── the child's part: the long text PASTED into each form by real keys (Ctrl-V) ──
+        if {$KID eq {long}} {
+            proc pasted {e text} {
+                raise [winfo toplevel $e] ; settle 3
+                lassign [centre $e] x y
+                rk m:[expr {$x + 9}],[expr {$y + 3}] m:$x,$y w:100 bd:1 w:60 bu:1 w:200 ; settle 5
+                until [list expr "\[focus\] eq {$e}"] 1500
+                if {[focus] ne $e} { focus -force $e ; settle 4 }
+                $e delete 0 end ; settle 2
+                clipboard clear ; clipboard append $text
+                set ::BOXES {}
+                rk k:Control_L+v w:400 ; settle 14
+                return [string length [$e get]]
+            }
+            proc fits {w} { expr {[winfo width $w] <= [winfo screenwidth .]} }
+            if {[catch {
+                bench ; xschem zoom_full ; settle 4 ; into .drw
+                rk k:i w:300 ; until {expr {[winfo exists .ciform] && [winfo ismapped .ciform]}} 4000 ; settle 10
+                ciform::set_fields {devices res symbol} ; ciform::arm ; settle 6
+                set n [pasted .ciform.f.einstname $LONG]
+                puts "KID ciform [list [list $n [llength $::BOXES] [hand] [st ciform] [fits .ciform]]]"
+                catch {destroy .ciform} ; catch {xschem abort_operation} ; settle 4
+                bench ; xschem zoom_full ; settle 4 ; into .drw
+                catch {addpin::open} ; until {expr {[winfo exists .addpin] && [winfo ismapped .addpin]}} 3000 ; settle 8
+                set n [pasted .addpin.f.ename $LONG]
+                puts "KID addpin [list [list $n [llength $::BOXES] [pin_hand] [st addpin] [fits .addpin]]]"
+                catch {destroy .addpin} ; catch {xschem abort_operation} ; settle 4
+                bench ; xschem zoom_full ; settle 4 ; into .drw
+                catch {addlabel::open} ; until {expr {[winfo exists .addlabel] && [winfo ismapped .addlabel]}} 3000 ; settle 8
+                set n [pasted .addlabel.f.ename $LONG]
+                puts "KID addlabel [list [list $n [llength $::BOXES] [pin_hand] [st addlabel] [fits .addlabel]]]"
+                catch {destroy .addlabel} ; catch {xschem abort_operation} ; settle 4
+            } kerr]} { puts "KID error [list $kerr]" }
+        }
+        group K2 {
+            set cut "'[string repeat x 30] ...' has a syntax error -- fix it to place"
+            set a {}
+            foreach f {ciform addpin addlabel} {
+                lassign [fact $kfacts $f] n nb h stx fit
+                lappend a [list $n $nb $h [expr {[string match "$cut: $LONGLINE" $stx] ? {the sentence, the name cut, the line of the piece too long} : $stx}] $fit]
+            }
+            set want [list 9005 0 0 {the sentence, the name cut, the line of the piece too long} 1]
+            check "B2411-K2 A TEXT OF 9000 LETTERS AND AN INDEX PASTED INTO EACH OF THE THREE FORMS (the child, real keys, Ctrl-V): the field holds it whole; no box; nothing in hand; the status line says the sentence with the name cut to its first 30 characters and the parser's line for a piece too long; the form is no wider than the screen (Instance Name, Pin Name, Label Name)" \
+                $a [list $want $want $want]
+        }
     }
 }
 
@@ -320,6 +469,7 @@ foreach w {.ciform .addpin .addlabel} { catch {destroy $w} }
 catch {xschem abort_operation}
 xschem set_modify 0
 xschem clear force
+if {$KID ne {}} { puts "KID end 1" ; flush stdout ; exit 0 }
 if {$fail == 0} {
     puts "OVERALL: ok ($npass checks)"
     puts "RESULT: ALL PASS ($npass checks)"

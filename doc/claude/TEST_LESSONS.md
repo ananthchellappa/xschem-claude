@@ -4685,14 +4685,22 @@ binding ran under the box and freed what the netlister had just allocated.
 - **A leak in a path that gives up is a slope between two processes**
   (`src/track_memory.awk` over `-d 3 -l <log>`, rows K): the mutant with no
   `%destructor` and the mutant whose rule frees nothing of its own are both red there.
-- **The label parser's count is not its verdict** (issue 2411): `xschem expandlabel` answers
-  a count below zero for most names it cannot read (`RA[3.`, `x1,`, `2*`), but for `A.`,
-  `A..` and `A:` it stops at the last character, answers `A 1`, and raises its box all the
-  same. A judge of "can this name be read" that goes by the count alone lets those through.
-  The parser's own word is whether it called its error function: Bison's `yynerrs` after
-  the parse (set to 0 by the caller first, because a name with nothing to expand is
-  answered without a parse). `xschem expandlabel_why` reads both; row J2 of
-  `test_no_syntax_box_while_typing_2411` holds `A.` among the names.
+- **The label parser's count is not its verdict, in either direction** (issue 2411):
+  `xschem expandlabel` answers a count below zero for most names it cannot read (`RA[3.`,
+  `x1,`, `2*`), but for `A.`, `A..` and `A:` it stops at the last character, answers `A 1`,
+  and raises its box all the same; and it answers a count below zero WITH NO ERROR for names
+  it reads and the forms place: a range that holds a parameter (`DIN[width-1:0]`, the pins
+  of `xschem_library/logic`) and a list that collapses to nothing (`0*A`). A judge of "can
+  this name be read" that goes by the count, alone or beside something else, is wrong one
+  way or the other: the first cut of `xschem expandlabel_why` asked `count < 0 || yynerrs >
+  0` and refused the library's own pins. The parser's word is whether it called its error
+  function, `yyerror()`. Bison's `yynerrs` alone is not that either: it counts the grammar's
+  own syntax errors, and an error the parser calls BY HAND (a negative multiplier) leaves it
+  at 0, so `yyerror()` counts into it too; and a name refused before the parse (a piece too
+  long, issue 2413) has a reason and no parse. Rows J2, J5 and J6 of
+  `test_no_syntax_box_while_typing_2411` hold one name of each kind; a second reader's
+  oracle (every name against the box of the program before, a netlist run before each)
+  found what the first cut's rows did not hold.
 - **The parser raises ONE box between two netlist runs** (`yyparse_error`: 0, then -1 until
   the next `xschem netlist` or the key of a netlist sets it to 0 again). A row that counts
   the box for a second name in one session counts 0 for the wrong reason: run a netlist

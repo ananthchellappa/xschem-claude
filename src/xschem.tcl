@@ -18669,6 +18669,10 @@ proc formplace::sentence {why again} {
 ## what was in hand is given up, the form's status line says the sentence of
 ## formplace::unread, and the key that makes the name whole puts the thing in hand again. A
 ## name the parser reads goes to the engine at every key as it always did.
+## The answer goes by the parser's ERROR, never by its count: a range that holds a parameter
+## (`DIN[width-1:0]`) and a list that collapses to nothing (`0*A`) are read without an error
+## and are placed, though the parser answers no count for them (scheduler.c, the branch
+## `expandlabel_why`).
 proc formplace::unreadable {name} {
   set why {}
   if {[catch {xschem expandlabel_why $name} why]} { return {} }
@@ -18676,9 +18680,12 @@ proc formplace::unreadable {name} {
 }
 ## The sentence for such a name, the way out first (the status line is one line): the words
 ## the Add Wire Label form has for a name its own rule refuses, and behind them the parser's
-## reason where it gives one (a step of zero or below, too many names). The parser's reason
-## is two sentences, what is wrong and what to write instead; the line takes the first.
+## reason where it gives one (a step of zero or below, too many names, a piece too long). The
+## parser's reason is two sentences, what is wrong and what to write instead; the line takes
+## the first. A name longer than 30 characters is cut to its first 30 here (a pasted text:
+## the status line is one line, and the form is as wide as its status line).
 proc formplace::unread {name why} {
+  if {[string length $name] > 30} { set name "[string range $name 0 29] ..." }
   set s "'$name' has a syntax error -- fix it to place"
   if {$why ne {} && $why ne {syntax error}} {
     set first $why
@@ -18686,6 +18693,15 @@ proc formplace::unread {name why} {
     append s ": $first"
   }
   return $s
+}
+## The NAME as the engine reads it out of a form's field. The Create Instance form hands its
+## field over as `name=<field>`, where a blank ends the name and what follows is read as more
+## attributes (`R7 value=1.5k` puts R7 down with that value): the parser is asked about the
+## name alone, read by the engine's own reader of attributes.
+proc formplace::name_of {field} {
+  set n $field
+  catch {set n [xschem get_tok "name=$field" name]}
+  return $n
 }
 ## That sentence in the status line of the form `ns`, in the colours of a refusal (the style
 ## the Add Wire Label form made for its own).

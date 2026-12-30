@@ -758,6 +758,15 @@ C {verilog_timescale.sym} 1050 -100 0 0 {name=s1 timestep="1ns" precision="1ns" 
    xschem expandlabel {2*A[3:0]} --&gt; A[3],A[2],A[1],A[0],A[3],A[2],A[1],A[0] 8
    last field is the number of bits
    since [ and ] are TCL special characters argument must be quoted with { and } </pre>
+   <li><kbd>       expandlabel_why name</kbd></li><pre>
+   Why the label parser cannot read a name, asked without its box:
+   the empty string for a name it reads, else its own reason (a step of zero or
+   below, too many names, a piece too long) or the words `syntax error`.
+   xschem expandlabel_why {RA[3..0]} --&gt;            (nothing: the name is read)
+   xschem expandlabel_why {RA[3.}    --&gt; syntax error
+   The answer goes by the parser's error, not by its count: a range that holds a
+   parameter (DIN[width-1:0]) and a list that collapses to nothing (0*A) are read.
+   For a form that judges a name while it is being typed. </pre>
    <li><kbd>       fill_reset [nodraw]</kbd></li><pre>
    After setting tcl array pixdata(n) reset fill patterns on all layers
    If 'nodraw' is given do not redraw window.</pre>

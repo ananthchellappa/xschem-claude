@@ -1,6 +1,6 @@
 # 2411 — no syntax box is raised while a name is being typed into a form
 
-**STAMP:** `v1 claim=fixed tree=ec6c1f333 stamped=2026-12-29 fix=taken open=4`
+**STAMP:** `v1 claim=fixed tree=8517d37d6 stamped=2026-12-29 fix=taken open=1`
 
 ## What a designer met
 
@@ -54,13 +54,34 @@ the parser has a reason of its own, its first sentence stands behind the words:
 - **A netlist run still raises its box** for a name on the sheet that cannot be read, once,
   and the parser's one box between two netlist runs is where it was: asking the question
   neither uses it up nor gives it back.
+- **The form goes by the parser's error, never by its count.** A range that holds a
+  parameter (`DIN[width-1:0]`, `ADD[dim-1:0]`, `A[max:0]`: the pins of
+  `xschem_library/logic` are written so) and a list that collapses to nothing (`0*A`) are
+  names the parser reads without an error, though it answers no count for them: they are in
+  hand at their last key and are placed, as before. In the middle of such a name
+  (`DIN[width-1:`) the sentence stands, as for any name on its way.
+- **A negative multiplier is a name that cannot be read**, for the form as for the parser:
+  `-1*A,B` raises no box at any key, nothing is in hand from `-1*` on, and a press puts
+  nothing down. (Before this issue the box came at `-1*` and the press put down a device
+  named `-1`.)
+- **The Create Instance form asks about the name alone**, as the engine reads it out of the
+  field: the field goes to the engine as `name=<field>`, where a blank ends the name, so
+  `R7 value=1.5k` puts R7 down with that value, as before.
+- **A pasted text with a piece longer than the parser takes** (9000 letters and an index)
+  raises no box in any of the three forms and nothing is in hand; the sentence carries the
+  parser's line for it (issue 2413), and the name is cut to its first 30 characters in the
+  sentence, so that the form stays inside the screen.
 
 Where it is: `formplace::unreadable`, `formplace::unread` and `formplace::say_unread` in
 `src/xschem.tcl`, asked by `ciform::arm` (`src/create_instance.tcl`), `addpin::arm` and
 `addlabel::arm`; the command `xschem expandlabel_why <name>` in `src/scheduler.c`, which
 answers nothing for a name the parser reads, else `syntax error` or the parser's own reason.
-The parser's files are untouched: the command holds the box off from the caller's side, as
-the width check of the netlister does.
+The command holds the box off from the caller's side, as the width check of the netlister
+does, and answers by the parser's error: `yyerror()` of `src/expandlabel.y` counts every
+call into Bison's own count of errors (one line there: an error the parser calls by hand, a
+negative multiplier, was in no count), and a name refused before the parse has the parser's
+reason set. `formplace::name_of` reads the name out of the field with the engine's own
+reader of attributes.
 
 ## Limits
 
@@ -77,23 +98,28 @@ the width check of the netlister does.
   pin in hand.
 - **The property form is not changed.** It raises no box at a key. At OK, a name the parser
   cannot read still raises the parser's box, and the name is applied (Open 4).
-- **The parser's count is not asked alone.** For `A.` and `A:` the parser answers the name
-  `A` with a count of 1 and raises its box all the same; the command reads the parser's own
-  count of syntax errors as well, so those names are said too.
+- **The parser's count is not asked at all.** For `A.` and `A:` the parser answers the name
+  `A` with a count of 1 and raises its box all the same; for `A[a:b]` and `0*A` it answers a
+  count below zero and raises none. The first cut of the command asked the count beside the
+  errors and refused the second kind (found by the second reader, cured in the repair pass).
+- **A name longer than 30 characters is cut in the sentence**, never in the field.
+- **Only the Create Instance form's field is read as name and attributes.** The Add Pin form
+  takes its field as a list of names, the Add Wire Label form as one name.
+
+## Ruled (R456 of the batch's rulings)
+
+1. **What is in hand while the name cannot be read**: nothing (not the last name that could
+   be read: a press would put down a device named `RA[3` while the field shows `RA[3..`).
+2. **When the sentence is said**: at the key, in the status line.
+3. **How much of the parser's reason**: its first sentence.
 
 ## Open
 
-1. **What is in hand while the name cannot be read.** Built: nothing. The other way: the last
-   name that could be read stays in hand. Then a press would put down a device named `RA[3`
-   while the field shows `RA[3..`.
-2. **When the sentence is said.** Built: at the key, in the status line. The other way: the
-   status line stays as it was while typing and the sentence comes at the press in the sheet.
-3. **How much of the parser's reason.** Built: its first sentence. The other way: both
-   sentences, what to write instead as well, on a status line that is one line.
-4. **The property form at OK.** A name that cannot be read (`RA[3..`) raises the parser's
+1. **The property form at OK.** A name that cannot be read (`RA[3..`) raises the parser's
    box and is applied to the device all the same; a netlist run then raises the box again.
    Older than this issue and not on its road (the box is not in the middle of a name). A
-   refusal in the form's own place would be the same question asked there.
+   refusal in the form's own place would be the same question asked there. Left as it is by
+   ruling R457.
 
 ## How the rows were seen red
 
@@ -104,3 +130,12 @@ on the binary of before, before `make`. Rows N2, N3, C2 and L2 are controls and 
 there; each was seen red by a change made for the purpose and taken out again: the name on
 the sheet made sound, and the sound bench given the name (N2, N3); the question made to
 answer `syntax error` for every name (C2); the Add Wire Label form's own rule taken out (L2).
+
+The repair pass (after the second reader, on the base with issues 2412, 2413 and 2415 in
+it). Seen red on the build before its cures, on a private display: J5 (the question answered
+`syntax error` for the six names with a parameter and for `0*A`), J6 (it answered nothing
+for `-1*A,B`), J7 (no such proc), C6 and P3 (the sentence at the last key, nothing in hand),
+C7 and P4 (a box at the key `B`, the thing in hand), C8 (`R7 value=1.5k` refused), K2 (the
+status line held the 9000 letters). K1 was green before and after (the question about a
+piece too long is answered by the reason the parser sets); it was seen red, with K2, by
+making the command go by the count of errors alone for the purpose.

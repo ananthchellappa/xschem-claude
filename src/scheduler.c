@@ -5150,8 +5150,9 @@ static void only_place_closed(void)
 
 /* issue 2411: what `xschem expandlabel_why` below reads of the label parser after a name:
  * its reason (parselabel.l, where it is defined; NULL for a name it reads and for a plain
- * syntax error), and the count of syntax errors of its last parse (the variable Bison gives
- * a parser that is not pure, defined in the generated expandlabel.c). */
+ * syntax error), and the count of errors of its last parse (the variable Bison gives a
+ * parser that is not pure, defined in the generated expandlabel.c; yyerror() of expandlabel.y
+ * counts into it as well, so that an error the parser calls by hand is in it too). */
 extern const char *expandlabel_why;
 extern int yynerrs;
 
@@ -5603,12 +5604,18 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
      *   xschem expandlabel_why {RA[3..0]} -->            (nothing: the name is read)
      *   xschem expandlabel_why {RA[3.}    --> syntax error
      *   For a form that judges a name while it is being typed. expandlabel() (parselabel.l)
-     *   raises a modal box and writes two lines on the terminal for the first name it cannot
-     *   read after a netlist run; here the caller holds that off the way erc_width_mismatch()
+     *   raises a box and writes its lines on the terminal for the first name it cannot read
+     *   after a netlist run; here the caller holds that off the way erc_width_mismatch()
      *   (netlist.c) does, and the parser's one box is left as it was for the netlist run.
-     *   A name is not read where the parser gave it up (its count is below zero) OR met a
-     *   syntax error: for `A.` and `A:` it stops at the last character, answers `A` with a
-     *   count of 1 and raises its box all the same. */
+     *   THE ANSWER GOES BY THE PARSER'S ERROR, NEVER BY ITS COUNT. A name is not read where
+     *   the parser called its error (yyerror() of expandlabel.y: a syntax error of the
+     *   grammar, or an error it calls by hand: a negative multiplier, a step of zero or
+     *   below, too many names) or refused the name before the parse (a piece longer than the
+     *   lexer takes, issue 2413: no parse, its reason is set). The count says something else:
+     *   it is below zero, with no error, for a range that holds a parameter
+     *   (`DIN[width-1:0]`, the pins of xschem_library/logic) and for a list that collapses to
+     *   nothing (`0*A`), names the parser reads and a form places; and it is 1, with an
+     *   error, for `A.` and `A:` (rows J2, J5, J6 of test_no_syntax_box_while_typing_2411). */
     else if(!strcmp(argv[1], "expandlabel_why"))
     {
       int tmp = 0;
@@ -5620,7 +5627,7 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
         yyparse_error = -1;
         expandlabel(argv[2], &tmp);
         yyparse_error = saved_parse_error;
-        if(tmp < 0 || yynerrs > 0) {
+        if(yynerrs > 0 || expandlabel_why) {
           Tcl_AppendResult(interp, expandlabel_why ? expandlabel_why : "syntax error", NULL);
         }
       }

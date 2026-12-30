@@ -307,12 +307,15 @@ proc ciform::arm {} {
   # `RA[3..0]`) is not put in hand and raises no box (formplace::unreadable, xschem.tcl): the
   # symbol in hand is given up, the status line says so, and the key that makes the name
   # whole puts the symbol in hand again
+  # The parser is asked about the NAME, as the engine reads it out of the field: the field
+  # goes over as `name=<field>`, and `R7 value=1.5k` puts R7 down with that value.
   if {$instname ne ""} {
-    set why [formplace::unreadable $instname]
+    set asked [formplace::name_of $instname]
+    set why [formplace::unreadable $asked]
     if {$why ne {}} {
       ciform::abort_in_place
       set armed 0
-      formplace::say_unread ciform $instname $why
+      formplace::say_unread ciform $asked $why
       return
     }
   }
