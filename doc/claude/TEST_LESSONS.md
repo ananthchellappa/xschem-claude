@@ -4656,6 +4656,16 @@ binding ran under the box and freed what the netlister had just allocated.
   next row and the machine keeps its memory. The same holds for a measurement by hand on
   the code before the cure. The in-suite watchdog does not cover this: a loop in C never
   reaches the event loop.
+- **The child's script is named by an ABSOLUTE path** (`set here [file dirname [file
+  normalize [info script]]]`). The gate hands a suite its own path relative to `tests/`,
+  and a child that is started from a folder of its own (`cd "$dir" && ... --script
+  "$child"`) then finds no script: with `-q` it ends with status 0 and not one word, so
+  every row behind the child is red and nothing says why. Both launchers make the path
+  absolute and hide it (the lesson of issue 2239, in section 5, met again): this suite and
+  `test_new_name_search_ends_2417.tcl` were green in every targeted gate and red on both
+  arms in the whole regression of 2026-12-29, the first one five hours after it landed. A
+  suite that starts a child is run once through `tests/run_regression.tcl` itself (a copy
+  of it with the three lists cut down to that suite) before it is registered.
 - **Seen red against the program before the cure, by its binary and this tree's suite
   file** (`<before>/src/xschem --script <this tree>/tests/headless/<suite>.tcl` through
   the armed launcher): possible only because every row that hands a name to the parser is

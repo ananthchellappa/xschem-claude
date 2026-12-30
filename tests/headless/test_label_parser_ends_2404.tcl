@@ -65,7 +65,9 @@ proc check {name got want} {
 }
 
 set D [test_scratch lpe2404]
-set here [file dirname [info script]]
+# the regression hands this script as a path relative to tests/ and the child below is started
+# from a folder of its own: the suite's folder is made absolute once, here
+set here [file dirname [file normalize [info script]]]
 set GOLD [file join $here fixtures label_parser_2404 matrix.txt]
 set display [expr {[info commands winfo] ne {} && [info exists has_x]}]
 proc put {f text} { set fd [open $f w] ; puts -nonewline $fd $text ; close $fd }

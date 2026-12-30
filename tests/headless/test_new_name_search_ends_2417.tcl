@@ -33,7 +33,9 @@ proc check {name got want} {
 }
 
 set D [test_scratch nns2417]
-set here [file dirname [info script]]
+# the regression hands this script as a path relative to tests/ and the child below is started
+# from a folder of its own: the suite's folder is made absolute once, here
+set here [file dirname [file normalize [info script]]]
 set display [expr {[info commands winfo] ne {} && [info exists has_x]}]
 set xbin [info nameofexecutable]
 set child [file join $here new_name_search_child.tcl]
