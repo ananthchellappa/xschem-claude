@@ -9599,3 +9599,117 @@ standing instruction of 11 December (card 1379 of the live page of decisions).
   tree's own sheets and read them.
 - A check that is new in Check and Save does not go to the Netlist run before the answers of `xschem
   netlist` over the tree's sheets are compared.
+
+## Batch 12: a cell that has a symbol and a Verilog-A view and no schematic netlists from that view; a subcircuit symbol with nothing behind it is said (issues 2405, 2406, 2414)
+
+One item, built in a copy of its own on 29 December 2026 beside batches 11 and 13 and landed by itself.
+The user's word: "yes" (15:26 on 29 December), to my question "Want me to build netlisting from a cell's
+Verilog-A view in the public tree, starting now in parallel with batch 11?". The wish reached me through
+the session that works on the user's designs; nothing was built on that session's word.
+
+### What a designer gets
+
+- **A cell whose body is a Verilog-A text netlists for ngspice** (issue 2405). Where the SPICE netlister
+  would load a schematic that is not there, it asks for the cell's Verilog-A view. The view is compiled
+  with the compiler `veriloga_compiler` names (default `openvaf-r`, on PATH, bounded by
+  `veriloga_compile_timeout`) into the NETLIST FOLDER, never into a library. The cell's subcircuit holds
+  one device of the compiled module and one model line, and the netlist itself writes the `pre_osdi` line
+  that loads the compiled file: no pre-command is needed in a bench or in an ASE-L state. A cell that
+  has a schematic is not asked about: its netlist is byte for byte what it was.
+- **Pins go on ports by name and parameters by name.** A value set on a placement reaches the module; a
+  multiplier on a placement reaches the device (`m={m}`), once, never twice. For a module that has a
+  parameter named `m` of its own the device line carries no multiplier (ngspice ends such a deck) and a
+  warning says that a multiplier on a placement reaches nothing in that cell.
+- **The view is read as the compiler reads it**: included files, macros with and without arguments,
+  `ifdef` and its kin, `aliasparam`. The names the compiler itself defines are a Tcl list,
+  `veriloga_compiler_macros`. A number of a bus range is decimal, with a zero in front and in a sum too.
+- **The compiled file is made again when what it was made from differs**, not when a file is newer: the
+  note beside it holds the view and every file it includes, each with its size and a sum of its text,
+  and the compiler. A netlist with nothing changed compiles nothing.
+- **What cannot be netlisted is refused in one line** that names the symbol, the view, what is wrong and
+  the cure, and no `.subckt` is written for the cell, so no simulator runs an empty box: no compiler, a
+  view that does not compile, a port that is no pin or a pin that is no port, no module named as the
+  cell, a range that cannot be worked out, a netlist folder that cannot be written, a flat netlist.
+- **A view is asked only for a cell that a placement netlists from.** Where a cell's block comes up
+  before such a placement is met, the netlister runs its pass once more by itself; the first netlist is
+  right, also for a program started for one netlist.
+- **A subcircuit symbol with nothing behind it is said** (issue 2406): one warning line a symbol in each
+  of the five formats, with what a designer can do, and a warning row in File > Check and Save that
+  selects every placement of the symbol. The netlist and the netlister's answer are what they were.
+- Spectre, Verilog, VHDL and tEDAx netlists and a SPICE netlist for LVS do not use the view; their line
+  for such a cell says so and names the view.
+- Rows `SP6a` to `SP6c` of `test_sym_path_paren_1605` cut the rest of their file where they meant one
+  function's body, by a regular expression that took minutes: the suite ended as TIMEOUT under
+  `run_suites.sh` and passed only under the regression's longer bound. The body is cut by position now
+  (issue 2414).
+
+### The readings
+
+- A builder, a second reader (3 high, 5 medium, 2 low), a repair pass, a closing read (3 high, 4
+  medium), a fourth pass, a second closing read (1 high, 2 low) and a last small commit; the driver read
+  the last commit itself.
+- The second reader's high findings: a multiplier on a placement reached nothing, without a word; the
+  compiled file was not made again when an included file changed; ports and parameters that come from an
+  included file or a macro were not read, so a symbol's value was dropped in silence. Its medium ones:
+  the view was asked for a cell no placement netlists from; three mutants no row saw; sentences.
+- The closing read's high findings, each in the repair itself: a module with a parameter named `m`
+  ended both ngspice builds on the new `m={m}`; an argument of a macro call was cut at a comma inside a
+  string, so that 14 of 76 real Verilog-A texts on this PC passed with parameters read wrong; 8 of the
+  10 real texts the reader refused were refused for a reason that was not in the file. And one medium
+  close to high: in one order of placements the first netlist left a file with an empty subcircuit.
+- The second closing read found all of that cured and one more: a bus width written with a zero in
+  front, inside a sum, was read as octal (`veriloga_range`); cured in the last commit.
+- Measured by the builder at the end: the 76 real texts are all read, none refused, none lacking a
+  parameter the compiled file holds; a real compact model simulates to the same supply current on both
+  ngspice builds through the netlist as written; a netlist with nothing changed takes 13 to 14 ms for
+  that cell; nothing of the netlister's marks is left in memory between netlists; 4985 netlists of the
+  tree's 997 sheets are byte for byte the program's before.
+- The driver's scan of the user's design sheets, read only, with the joined program: every count the
+  same as before, no row differs, no file compiled, the workarea untouched.
+
+### The gate and the landing
+
+- The item's line (15 commits on `7c1a45b49`) was picked onto the landed head `7b0444977`. Where both
+  lines add at one place both are kept: the two lists of `run_regression.tcl`, `NUMBERING.md`,
+  `TEST_LESSONS.md`, the table of flakes; the quiz bank was joined by hand. One papers commit of the
+  driver on top: one live pointer in `NUMBERING.md`, and the stamp of issue 2414 names the picked
+  commit.
+- First the regression driver itself over the item's own suites and the two suites that were red in the
+  evening's whole regression, both arms: `cases=18 counted_failures=0 skips=11` (the lesson of batch
+  13's record, applied).
+- The gate through `par_pc.sh` in eight copies: 206 suite runs on a private display, 224 without a
+  display of which 1 skips itself, 3 with a log folder, no red.
+- The whole regression of `9339499c7` in four parts on this PC: `cases=1343
+  counted_failures=0 skips=1222`, 28.6 minutes, no live peer, no rerun.
+- Landed on `fluid-editing` by fast-forward at 23:22 on 29 December 2026, not pushed; the tree rebuilt.
+  In the landed tree the regression driver over the item's own suites gave `cases=18
+  counted_failures=1 skips=11`. The one red is row `G2` of `test_home_isolation`, which reads every
+  script under the tree, tracked or not: it names five untracked scripts that lie in the user's
+  working folder since October and start xschem unarmed. The same suite is green at the same commit
+  in two clean copies. Not a fault of this landing; the scripts are not the driver's and were not
+  touched.
+- Three look cards (two of issue 2405, one of issue 2406), each typed whole at 1366x768 and at
+  1920x1080 on the commit that landed. Found while typing them: after `Netlist` in the editor a
+  WARNING of the netlister is not on the screen, because the message window stays down for a warning;
+  and that window does not fold a long line, so the cure at the end of a one-line refusal is read only
+  after its slider is pulled. Both are as they were before this batch.
+
+### Older faults and limits met beside
+
+- A module with its own `m` whose symbol sets `m=0.5`: the netlist filter `spice.awk` takes ` m=0` off
+  the `.subckt` line and leaves `.5` (the second closing read's D2; card 1384). Left.
+- A file of a view put back with its size AND its time is not seen as changed while the program runs
+  (D3; a Limit of issue 2405).
+- Row `K22` of `test_run_keyboard_stays_2121` and row `SD5` of `test_wave_viewer` were red once each in
+  a list of suites on a private display and green alone: lines of the table of flakes.
+- Not built: an action of the Library Manager that compiles a Verilog-A view to check it. Spectre,
+  Verilog, VHDL, tEDAx and a SPICE netlist for LVS do not use the view.
+
+### What the driver learned
+
+- A reader of a language is checked against real texts of that language, not only against the fixtures
+  written for it: the closing reader's 76 real texts found what three passes over fixtures had not.
+- A new device line is simulated on every ngspice build this tree supports before it is called built:
+  `m={m}` ended both for a module that has a parameter `m` of its own.
+- Tcl's `expr` reads a number with a zero in front as octal wherever a text of a sheet or of a view
+  reaches it; strip the zeros before, in a sum too.
