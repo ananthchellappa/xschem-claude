@@ -5547,13 +5547,12 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 ~~**The next free number is 2418.**~~ (2420 to 2424 are held by other work of 2026-12-30)
 
-**The next free number is 2425.**
+~~**The next free number is 2425.**~~
 - **2423** was TAKEN on 2026-12-30 (2418 to 2422 are held by other pieces of work of that day): a copy of a device that is two devices (`x1,x2`) is two devices. `new_prop_string()` (`src/token.c`) made such a name new by one number that replaced everything behind the first digit (`x3`), and the netlist lost a device without a word. A new name holds as many single names as the old one now (`x3,x4`). Suite `test_copy_keeps_its_devices_2423`.
 
 - **2424** was TAKEN on 2026-12-30: the netlist filter takes the whole multiplier off a subcircuit's line. `src/spice.awk` and `src/spectre.awk` took ` m=` and digits off a `.subckt` line, so a symbol's `m=0.5` left the word `.5` there and the simulator ended the deck. A value that begins with a digit goes whole now, and a Verilog-A module with a parameter `m` of its own gets the value from the symbol. Suite `test_netlist_filter_multiplier_2424`.
 
-**The next free number is 2425.**
-- **2421** was TAKEN on 2026-12-30 (open, measured, no cure yet): with the pointer over a graph on the sheet `Ctrl-S` saves nothing and says nothing: the graph takes the chord and swaps its two cursors when both are shown.
+~~**The next free number is 2425.**~~
 - **2421** was TAKEN on 2026-12-30 (fixed): with the pointer over a graph on the sheet `Ctrl-S` saved nothing and said nothing, `Ctrl-R` with the Cadence keys neither: the graph took both; they are the sheet's now, except with `graph_use_ctrl_key` set.
 
 - **2422** was TAKEN on 2026-12-30: the close of the main window's first tab beside a tab detached into its own window removed that window and took its sheet into the main window. The window stays now; the main window shows its next tab, or an empty sheet. Suite `test_close_first_tab_beside_detached_window_2422`.
