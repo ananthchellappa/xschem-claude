@@ -68,5 +68,5 @@ the switch says there.
 - On a sheet that can be edited, a click on a wire's end where no pin is offered begins a wire
   (issue 2330), as before; there is no round there.
 - A frame symbol whose box covers the sheet is one of the objects at every place.
-- The status line gives a device's or a wire's place and size as for any click; a click on a pin
-  writes nothing there, as before.
+- The status line gives a device's or a wire's place and size as for any click. A pin has no such
+  line; where the clicks came round to one, the pointer's own line stands there.

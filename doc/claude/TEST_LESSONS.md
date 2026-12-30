@@ -2338,6 +2338,19 @@ fullscreen <window>` acted on the current window whatever name it was given.
   compiles its own time in, so the binary differs after every compile of that file. What shows
   it is `cmp` of the sources against the copies kept aside, and `make -q -C src`.
 
+### Clicks one after another at one place (issue 2420)
+
+- **`event generate` without `-time` makes every pair of clicks a double click.** Rows about two
+  slow clicks give each press a time more than half a second after the last one; `ev` and `NOW` of
+  `test_clicks_go_through_the_objects_2420.tcl` do it.
+- **A press on a wire's end that offers no pin begins a wire** on a sheet that can be edited (issue
+  2330): a row that means to select the wire there works on a read-only sheet, or clicks the
+  wire's middle.
+- **`xschem new_schematic create {} <file>` with a file another tab shows waits for an answer.** Give
+  the second tab a file of its own.
+- **A row "as with the switch off" also says what that was.** The double click's row was green over a
+  wire with no neighbour, where the grow takes nothing: it now counts what was selected.
+
 ## 4. `xschem` command and data traps
 
 - **Whether the ENGINE refused a postfix text cannot be read from a figure, and not from

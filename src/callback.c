@@ -12178,6 +12178,7 @@ static void click_cycle_press(int state, int mx, int my)
  * let-go and `xschem select <kind> <number>`, not a place (a place names the first object). */
 static void click_cycle_take(const Selected *s)
 {
+  char str[PATH_MAX + 100];
   log_selection_let_go();
   unselect_all(1);
   if(s->type == INST_PIN) {
@@ -12186,6 +12187,10 @@ static void click_cycle_take(const Selected *s)
     draw_selection(xctx->gc[SELLAYER], 0);
     xctx->ui_state |= SELECTION;
     log_action("xschem select pin %d %d", (int)s->n, (int)s->col);
+    /* a pin has no line of its own: the pointer's line, or the wire's would stand on */
+    my_snprintf(str, S(str), "mouse = %.16g %.16g - selected: %d path: %s",
+      xctx->mousex_snap, xctx->mousey_snap, xctx->lastsel, xctx->sch_path[xctx->currsch] );
+    statusmsg(str,1);
   } else {
     select_at_suppress_log = 1;
     select_object(xctx->mousex, xctx->mousey, SELECTED, 0, s);

@@ -66,8 +66,8 @@ proc wfile {f t} { set fd [open $f w] ; puts -nonewline $fd $t ; close $fd }
 # V1 with a wire on each terminal; R1 and R2 with a pin each on the point 300,-30 and no wire;
 # V2 locked, with a wire on its upper terminal; a locked wire over V3's upper terminal; at
 # 700,0 a wire with a line on it and a text over both, away from any device
-append B "N 0 -100 0 -30 {lab=VREF}\nN 0 30 0 100 {lab=0}\nN 500 -100 500 -30 {lab=A}\n"
-append B "N 900 -100 900 -30 {lab=C lock=true}\nN 640 0 760 0 {lab=B}\nN 0 -100 100 -100 {lab=VREF}\n"
+append B "N 0 -100 0 -30 {lab=TOP}\nN 0 30 0 100 {lab=0}\nN 500 -100 500 -30 {lab=A}\n"
+append B "N 900 -100 900 -30 {lab=C lock=true}\nN 640 0 760 0 {lab=B}\nN 0 -100 100 -100 {lab=TOP}\n"
 append B "L 4 640 0 760 0 {}\nT {note} 690 -10 0 0 0.6 0.6 {}\n"
 append B "C {devices/vsource.sym} 0 0 0 0 {name=V1 value=1}\n"
 append B "C {devices/res.sym} 300 0 0 0 {name=R1 value=1k}\nC {devices/res.sym} 300 -60 0 0 {name=R2 value=1k}\n"
@@ -282,6 +282,9 @@ group T {
     start ; click 0 -30 ; click 0 -30 ; set a [xschem get statusmsg]
     start ; xschem select instance V1 ; set b [xschem get statusmsg]
     check "T1 the status line gives the place and the size of V1, as for any device a click selects" [list [expr {$a eq $b}] [string match {n=*x = -15 * w = 30 h = 65} $a]] {1 1}
+    start ; clicks 3 0 -30 ; set a [xschem get statusmsg] ; click 0 -30
+    check "T1b the wire's line is not left standing when the clicks come round to the pin" \
+        [list [string match {n=*h = 70} $a] [string match {mouse = 0 -30 - selected: 1 *} [xschem get statusmsg]]] {1 1}
     start ; set ::click_cycles_objects 0
     check "T2 the switch off: the pin every time" [clicks 3 0 -30] {V1.0 V1.0 V1.0}
     namespace eval ::slickprop {}
