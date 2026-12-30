@@ -13219,10 +13219,10 @@ static void move_pick_ends(unsigned char *on, double x, double y, double tol, in
  * editing off, and with the stock settings, they stay selected by that end after the move (and after
  * a mere click that began one). So a wire of which only ends are selected that stand on a pin of a
  * picked device, or on an end of a wire picked whole, is not a pick of its own: the stretch takes
- * those ends in any case. One of them selected whole is noted behind the pick (more), to be selected
+ * those ends in any case (stretch: it is or was one). One of them selected whole is noted behind the pick (more), to be selected
  * again with the kept sheet. n = -1: a part of another object is picked, no memory for that.
  * At START: called before connect_by_kissing() adds its short wires. */
-static void move_pick_note(Move_pick *p)
+static void move_pick_note(Move_pick *p, int stretch)
 {
   int k, r, n = 0, more = 0, partial = 0;
   double tol = tclgetcadsnap() / 2.0, x, y;
@@ -13230,7 +13230,7 @@ static void move_pick_note(Move_pick *p)
 
   my_realloc(_ALLOC_ID_, &p->id, (2 * xctx->lastsel + 1) * 3 * sizeof(unsigned int));
   for(k = 0; k < xctx->lastsel; ++k)
-    if(xctx->sel_array[k].type == WIRE && move_pick_wire_sel(xctx->sel_array[k].n)) partial = 1;
+    if(xctx->sel_array[k].type == WIRE && move_pick_wire_sel(xctx->sel_array[k].n)) partial = stretch;
   if(partial) {
     hash_wires();
     pin = my_calloc(_ALLOC_ID_, xctx->wires, 1); end = my_calloc(_ALLOC_ID_, xctx->wires, 1);
@@ -13254,7 +13254,8 @@ static void move_pick_note(Move_pick *p)
       case WIRE:
         sel = move_pick_wire_sel(i); id = xctx->wire[i].id;
         if(!sel) continue;
-        if(sel == SELECTED) r = pin[i] == (SELECTED1 | SELECTED2);
+        if(!partial) r = 0;
+        else if(sel == SELECTED) r = pin[i] == (SELECTED1 | SELECTED2);
         else r = !(sel & ~(pin[i] | end[i]));
         if(r) {
           if(sel == SELECTED) {
@@ -13399,7 +13400,8 @@ static void move_back_start(void)
     move_back_drop();
     return;
   }
-  move_pick_note(&m->now);
+  m->stretch = xctx->stretch_select;
+  move_pick_note(&m->now, m->stretch);
   if(m->on && m->seq == xctx->modify_seq && m->undo == xctx->cur_undo_ptr && m->level == xctx->currsch &&
      (move_pick_same(&m->now, &m->after) || move_pick_same(&m->now, &m->last)) &&
      move_back_same_objects()) {
@@ -15412,7 +15414,7 @@ void move_objects(int what, int merge, double dx, double dy)
            m->dx += back_dx; m->dy += back_dy;
            ++m->count;
            move_pick_copy(&m->last, &m->now);
-           move_pick_note(&m->after);
+           move_pick_note(&m->after, m->stretch);
            m->seq = xctx->modify_seq; m->undo = xctx->cur_undo_ptr; m->level = xctx->currsch;
            if(junc_frozen_end || !move_back_all_moved()) move_back_drop();
            else move_back_print(m->print);
