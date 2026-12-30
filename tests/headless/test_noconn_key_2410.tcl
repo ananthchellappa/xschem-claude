@@ -291,14 +291,14 @@ proc fact {facts k} { if {[dict exists $facts $k]} { return [dict get $facts $k]
 
 # ── a display, real keys, the key file sourced ──────────────────────────────────────────
 if {!$GUI} {
-    if {$KID eq {}} { puts "skip: N2410-K0 N2410-B1 N2410-K1 N2410-K2 N2410-K3 N2410-K4 N2410-K5 N2410-K6 N2410-K7 N2410-K8 N2410-K9 N2410-K10 N2410-K11 N2410-K12 N2410-M1 N2410-M2 N2410-M3 N2410-M4 N2410-M5 N2410-M6 N2410-M7 N2410-M8 N2410-W1 N2410-W2 N2410-W3 N2410-L1 N2410-L2 -- the canvas's bindings, real keys, a second window and tabs need a display" }
+    if {$KID eq {}} { puts "skip: N2410-K0 N2410-B1 N2410-K1 N2410-K2 N2410-K3 N2410-K4 N2410-K5 N2410-K6 N2410-K7 N2410-K8 N2410-K9 N2410-K10 N2410-K11 N2410-K12 N2410-M1 N2410-M2 N2410-M3 N2410-M4 N2410-M5 N2410-M6 N2410-M7 N2410-M8 N2410-M9 N2410-M10 N2410-M11 N2410-W1 N2410-W2 N2410-W3 N2410-L1 N2410-L2 -- the canvas's bindings, real keys, a second window and tabs need a display" }
 } else {
     group B {
         check "N2410-B1 THE CANVAS HAS THE LINE once the key file is read (what the main canvas runs for the chord)" \
             [regsub -all {\s+} [string trim [bind .drw $SEQ]] { }] {cadence::place_noconn; break}
     }
     if {!$XT} {
-        if {$KID eq {}} { puts "skip: N2410-K1 N2410-K2 N2410-K3 N2410-K4 N2410-K5 N2410-K6 N2410-K7 N2410-K8 N2410-K9 N2410-K10 N2410-K11 N2410-K12 N2410-M1 N2410-M2 N2410-M3 N2410-M4 N2410-M5 N2410-M6 N2410-M7 N2410-M8 N2410-W1 N2410-W2 N2410-W3 N2410-L1 N2410-L2 -- real keys need XTEST on an Xvfb of this machine and python3 ($probe)" }
+        if {$KID eq {}} { puts "skip: N2410-K1 N2410-K2 N2410-K3 N2410-K4 N2410-K5 N2410-K6 N2410-K7 N2410-K8 N2410-K9 N2410-K10 N2410-K11 N2410-K12 N2410-M1 N2410-M2 N2410-M3 N2410-M4 N2410-M5 N2410-M6 N2410-M7 N2410-M8 N2410-M9 N2410-M10 N2410-M11 N2410-W1 N2410-W2 N2410-W3 N2410-L1 N2410-L2 -- real keys need XTEST on an Xvfb of this machine and python3 ($probe)" }
     } else {
         watch
         group K {
@@ -400,9 +400,9 @@ if {!$GUI} {
                 return [list [expr {([xschem get ui_state] & 96) != 0}] [expr {[geom] ne $::G0}]]
             }
             # after the door: what is in hand; a real Escape; a real `u`
-            proc after_door {what} {
+            proc after_door {what {word {Insert symbol}}} {
                 set h [list [hand] [in_hand]]
-                set said [expr {[lsearch -exact $::SAID "Insert symbol: $what given up, as Escape does"] >= 0}]
+                set said [expr {[lsearch -exact $::SAID "$word: $what given up, as Escape does"] >= 0}]
                 into .drw 120 80
                 rk k:Escape w:250 ; settle 8
                 set e [list [hand] [expr {[geom] eq $::G0}] [expr {[devs] eq $::D0}] [xschem get modified]]
@@ -435,6 +435,30 @@ if {!$GUI} {
                 catch {destroy .ciform} ; catch {xschem abort_operation} ; settle 4
                 set uw [under_way c] ; catch {xschem place_symbol $NC} ; settle 6
                 puts "KID copy [list [concat [list $uw] [after_door copy]]]"
+                # the other doors that take a thing in hand (issue 2410, the last pass): the stock
+                # Insert symbol door (the Insert key; its file dialog answered by a stand-in), the
+                # key of an input pin, the key of a net label, the two forms by their keys
+                set nfb $::new_file_browser ; set ::new_file_browser 0
+                catch {rename load_file_dialog load_file_dialog_kept}
+                proc load_file_dialog {args} { return [abs_sym_path devices/res.sym] }
+                set uw [under_way m] ; rk k:Insert w:300 ; settle 8
+                puts "KID insert [list [concat [list $uw] [after_door move]]]"
+                rename load_file_dialog {} ; catch {rename load_file_dialog_kept load_file_dialog}
+                set ::new_file_browser $nfb
+                set uw [under_way m] ; rk k:Control_L+p w:300 ; settle 8
+                puts "KID ipin [list [concat [list $uw] [after_door move {Net label}]]]"
+                set uw [under_way m] ; rk k:Alt_L+Shift_L+l w:300 ; settle 8
+                puts "KID netlabel [list [concat [list $uw] [after_door move {Net label}]]]"
+                set uw [under_way m]
+                rk k:l w:400 ; until {expr {[winfo exists .addlabel] && [winfo ismapped .addlabel]}} 3000 ; settle 6 ; rk t:A w:300 ; settle 8
+                set r [after_door move {Add Wire Label}] ; catch {destroy .addlabel}
+                puts "KID addlabel [list [concat [list $uw] $r]]"
+                set uw [under_way m]
+                rk k:p w:400 ; until {expr {[winfo exists .addpin] && [winfo ismapped .addpin]}} 3000 ; settle 6 ; rk t:A w:300 ; settle 8
+                set r [after_door move {Add Pin}] ; catch {destroy .addpin}
+                puts "KID addpin [list [concat [list $uw] $r]]"
+                set uw [under_way m] ; catch {xschem add_graph} ; settle 8
+                puts "KID graph [list [concat [list $uw] [after_door move {Add graph}]]]"
                 # kept: a wire under way (its first point down), then the chord
                 bench ; xschem zoom_full ; settle 4 ; into .drw 60 140
                 set w0 [xschem get wires] ; set d0 [devs]
@@ -470,6 +494,15 @@ if {!$GUI} {
                 [fact $kfacts copy] {{1 0} {1 devices/noconn} 1 {0 1 1 0} {1 1}}
             check "N2410-M6 THE CHILD ENDS BY ITSELF and says its last word, and the terminal has no line of a gesture armed over another one (lines that hold `re-armed while a prior gesture`; the child's error, if it had one)" \
                 [list $kst [fact $kfacts end] [regexp -all {re-armed while a prior gesture} $klog] [expr {[dict exists $kfacts error] ? [dict get $kfacts error] : {}}]] {0 1 0 {}}
+            check "N2410-M9 THE STOCK Insert symbol DOOR (the Insert key with the stock file browser, its dialog answered by a stand-in; a move under way, real keys): the symbol is in hand, the Command window said `Insert symbol: move given up, as Escape does`; after Escape the block is back, the devices as before, the sheet not modified; `u` changes nothing" \
+                [fact $kfacts insert] {{1 1} {1 devices/res} 1 {0 1 1 0} {1 1}}
+            set pin {{1 1} 1 {0 1 1 0} {1 1}}
+            set a {} ; foreach d {ipin netlabel addlabel addpin} { set f [fact $kfacts $d] ; lappend a [list [lindex $f 0] [lindex $f 2] [lindex $f 3] [lindex $f 4]] }
+            check "N2410-M10 A PIN OR A LABEL TAKEN IN HAND IN THE MIDDLE OF A MOVE GIVES IT UP FIRST, AS THE SYMBOL DOES (real keys; for each of: the key of an input pin Ctrl-P, the key of a net label Alt-Shift-L, the Add Wire Label form by its key `l` and a name typed, the Add Pin form by its key `p` and a name typed): {a move is under way, the block is off its place}; the Command window said `<the door's word>: move given up, as Escape does`; after a real Escape {nothing in hand, the block is back, the devices as before, the sheet not modified}; after a real `u` {the block where it was, the devices as before}" \
+                $a [list $pin $pin $pin $pin]
+            set f [fact $kfacts graph]
+            check "N2410-M11 A GRAPH TAKEN IN HAND IN THE MIDDLE OF A MOVE (`xschem add_graph`) GIVES IT UP FIRST: {a move is under way, the block is off its place}; the Command window said `Add graph: move given up, as Escape does`; after a real Escape {nothing in hand, the block is back, the devices as before, the sheet not modified}; after a real `u` {the block where it was, the devices as before}" \
+                [list [lindex $f 0] [lindex $f 2] [lindex $f 3] [lindex $f 4]] $pin
             check "N2410-M7 KEPT: A WIRE UNDER WAY (its first point down) IS GIVEN UP AT THE KEY AND NOTHING IS LOST (real keys): {the wire is under way} {no wire under way, the no-connect in hand, the wires as before}; after a real press nothing in hand, one device more, a no-connect, no wire more" \
                 [fact $kfacts wire] {1 {0 devices/noconn 1} 0 1 devices/noconn 0}
             check "N2410-M8 KEPT: A SYMBOL IN HAND IS GIVEN UP FIRST (a capacitor in hand by script, then the key, real keys): {the no-connect in hand, one device more than the sheet's}; after a real press nothing in hand and the one device put down is the no-connect" \

@@ -2416,9 +2416,13 @@ static void held_drag_let_go_watch(int event, int state)
  * Not called by a coordinate form (`xschem rect x1 y1 x2 y2`): those are the replay's lines.
  * The snap wire draws a wire too and is a seventh door of the rule: its key in each profile
  * (Shift-W; `s` with the Cadence keys) and `xschem snap_wire` (Tools > `Insert snap wire`).
- * Not at the zoom box. Of the placements, at the symbol's two doors since issue 2410
- * (`xschem place_symbol`, scheduler.c, and start_place_symbol() above); not at a pin's, a
- * label's or a text's.
+ * Not at the zoom box. Of the placements, since issue 2410: at the symbol's two doors
+ * (`xschem place_symbol`, scheduler.c, and start_place_symbol() above), at the net label's
+ * (place_net_label's arm in actions.c: the keys of the pins and of a net label), at the Add
+ * Pin and Add Wire Label forms' arming and at Add graph (scheduler.c): each lost the block of
+ * a move under way, by measure. A paste gives the move up by its own gate (issue 2286), the
+ * key of a text by placed_alone() (issue 2006). Not at Add image and not at the verb
+ * `place_text`: not measured.
  * A move or a copy that only WAITS for its click goes off here as well, with no word (the
  * block at the head of the function says why).
  * What door_gives_up_in_hand() leaves is left here too: a move's bit with nothing selected,

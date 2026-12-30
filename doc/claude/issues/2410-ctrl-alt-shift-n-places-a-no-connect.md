@@ -88,12 +88,39 @@ line, as for its neighbours. The key is listed in `doc/claude/specs/cadence_bind
 1. **Caps Lock.** The line names Shift and the capital letter, as the Ctrl-Shift-N line does:
    with Caps Lock on the four chords on the letter move as they did before. Curing one of
    four would be worse than none (ruling R454); the four keys are one question.
-2. **A pin, a net label and a text taken in hand in the middle of a move.** The engine's cure
-   above is at the symbol's doors: the verb `xschem place_symbol`, which rows M1 to M6 hold,
-   and the stock `Insert symbol` door (`start_place_symbol()`), which has the same line and
-   no row. The net label's door has the two older gates only (a thing in hand, a paste); what
-   the Add Pin form, the Add Wire Label form and `Insert text` by its verb leave of a move
-   under way was not measured in this issue.
+2. **Add image and the `place_text` verb in the middle of a move: not measured.** Both open a
+   dialog of their own before anything is in hand (a file chooser, the text's form), and the
+   probe below did not drive them. The key of a text is gated by `placed_alone()` since
+   issue 2006 (rows E, F and D of `tests/headless/test_text_placed_alone_2006.tcl`); the
+   probe did not press it. A pin taken in hand in a symbol view has the schematic pin's line
+   and no row of its own.
+
+## The other doors of a thing taken in hand (ruling R516)
+
+Measured with real keys and a real pointer on a private display, the Cadence key file read,
+on the code before this issue and on this tree before the pass: a resistor with a wire on
+each pin, both selected, `m` (then `c` in a second leg), the pointer moved, the door, Escape,
+then `u`. "Lost" means: after the door and Escape the block is not back where it was, `u`
+does not bring it back, the sheet is not marked changed, and the terminal holds one line
+`re-armed while a prior gesture`.
+
+| door | a move under way, before | now |
+|---|---|---|
+| `xschem place_symbol <file>`, the menu's Insert symbol, the Insert key | lost | the move is given up first (rows M1 to M6, M9) |
+| the key of an input pin, the key of a net label, `xschem net_label` | lost | given up first (row M10) |
+| the Add Wire Label form (key, a name typed) | lost | given up first (row M10) |
+| the Add Pin form (key, a name typed) | lost | given up first (row M10) |
+| `xschem add_graph` | lost | given up first (row M11) |
+| paste, a clipboard file merged (`xschem merge`) | nothing lost: the gate of issue 2286 | nothing built |
+| `xschem wire`, `xschem line`, `xschem rect` | nothing lost: the gate of issue 2259 | nothing built |
+
+The chord of an output pin took nothing in hand in the probe's session (the move stayed and
+Escape put it back); it runs the net label's arm, which is gated. For a copy under way no
+door lost anything, before or now (a copy changes nothing on the sheet until it is put
+down); the copy is given up with the same sentence. The call is `leave_move_copy_for()`,
+after each door's older gates: in `place_net_label()` (actions.c), and in scheduler.c at the
+Add Pin form's arming (its twin in a symbol view too), the Add Wire Label form's arming and
+Add graph.
 
 ## How the rows were seen red
 
@@ -116,3 +143,15 @@ the real lookup in a session whose libraries hold no devices. The suite's poll a
 own error dialog as well as a message box, so a refusal that is taken out is a row's red and
 not a stall: with the read-only and the symbol-view refusal of `cadence::place_noconn`
 taken out for the purpose, rows H3, K8 and K9 were red and the suite ended by itself.
+
+The last pass (the other doors). Seen red on the build before its cures, on a private
+display: M10 (at each of its four doors no sentence, and the block not back after Escape nor
+after `u`) and M6 (one `re-armed` line for each of the four doors and for the graph). M11
+was written after that run: its door was seen to lose the block by the probe on the code
+before, and by M6's count. M9 (the Insert key) was green on that build, which held the line
+in `start_place_symbol()` already; it was red, with M1 to M6, on a build with that line and
+the verb's line both taken out for the purpose, and green on a build with only the verb's
+line out (M1 to M6 red there). Row D2357-W3 of
+`tests/headless/test_a_waiting_move_takes_the_wires_of_its_pick_2357.tcl` states what a move
+that only waits does when a symbol is taken in hand: the wait is given up; it was red on the
+build with the verb's line out.

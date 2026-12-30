@@ -2922,6 +2922,7 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
          * baseline. Placed before the re-arm block so the paste dies before this gesture's undo
          * bookkeeping starts, exactly as it is placed before push_undo() in merge_file(). */
         leave_merge_for("Add Pin");
+        leave_move_copy_for("Add Pin");   /* issue 2410 -- the twin of the schematic pin's gate below (no row of its own) */
         /* this arms a symbol PIN preview, never a net-label: clear wirelabel_preview so a
          * still-live Add-Wire-Label preview (both modeless forms open) cannot leak its
          * drop-on-copper gate onto this pin's drop (add_wire_label.md invariant). */
@@ -3025,6 +3026,10 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
         leave_merge_for("Add Pin");       /* issue 0265 -- see the add_symbol_pin twin above for
                                            * why the gate, and not the re-arm dance below, is what
                                            * a pending merge needs */
+        /* issue 2410 -- and a MOVE or a COPY under way: given up first, as at the symbol's
+         * doors (the `place_symbol` branch below says why). A pin of the form that is in hand
+         * already rides the move's bit and is left to the re-arm below. Row N2410-M10. */
+        leave_move_copy_for("Add Pin");
         if(!nm || !nm[0]) nm = "XXX";
         if(!dr || !dr[0]) dr = "inout";
         /* arming a schematic PIN preview, never a net-label: clear wirelabel_preview so a
@@ -3138,6 +3143,10 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
          * claim on a pending paste under the "whatever you just pressed is what you meant" rule.
          * -drop is a pure commit seam and is excluded by the same branch test. */
         leave_merge_for("Add Wire Label");
+        /* issue 2410 -- and a MOVE or a COPY under way: given up first, as at the symbol's
+         * doors. A label of the form that is in hand already rides the move's bit and is left
+         * to the re-arm below. Row N2410-M10. */
+        leave_move_copy_for("Add Wire Label");
         if(xctx->sympin_preview && (xctx->ui_state & START_SYMPIN)) {
           /* re-arm: discard the previous preview instance WITHOUT pushing undo */
           if(xctx->ui_state & STARTMOVE) {
@@ -3227,6 +3236,7 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
        * stayed committed in the drawing (measured: merge, add_graph -> ui 296 -> 16424, merged
        * wire kept). Always after the placement gate: shared xctx->preview_sel. */
       leave_merge_for("Add graph");
+      leave_move_copy_for("Add graph");   /* issue 2410 -- a move or a copy under way is given up first (row N2410-M11) */
       unselect_all(1);
       /* ISSUE 1977 (second pass) -- A GRAPH IN HAND TAKES ITS UNDO STEP WHEN IT STARTS, AS A SYMBOL
        * DOES. It took none: the move END that puts it down takes none for a placement ("already

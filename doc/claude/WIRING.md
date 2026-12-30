@@ -714,9 +714,19 @@ other gates, because `place_symbol()` unselects. Before, every door that ends in
 key of the Cadence key file, the Create Instance form's arming, a script) left the block of a
 move under way where the pointer was, with no undo step and the sheet not marked, and the
 gesture's snapshot leaked (`fluid_gesture_arm() re-armed`); rows `N2410-M1` to `M6` of
-`tests/headless/test_noconn_key_2410.tcl`. NOT gated the same way: the net label's arm
-(actions.c: `leave_placement_for()` and `leave_merge_for()` only). What a pin, a net label or
-the `place_text` verb do in a move under way was not measured in that pass. With
+`tests/headless/test_noconn_key_2410.tcl`; row `N2410-M9` holds the stock Insert key.
+**The other things taken in hand lost the block the same way, by measure with real keys, and
+give the move up by the same call since that issue's last pass**: the net label's arm
+(`place_net_label()` in actions.c, word `Net label`: the keys of the pins and of a
+net label, `xschem net_label`), the Add Pin form's arming in a schematic and its twin in a
+symbol view (scheduler.c, word `Add Pin`), the Add Wire Label form's arming (word `Add Wire
+Label`) and `xschem add_graph` (word `Add graph`); rows `N2410-M10` and `N2410-M11`. Each
+call stands after the door's older gates, so a placement or a paste that rides the move's bit
+is left to them. **Which doors give a move up, then**: the drawing commands (issue 2259), a
+paste and a merged file (issue 2286), the key of a text (`placed_alone()`, issue 2006), a
+symbol, a pin, a net label, a graph (issue 2410). A copy under way loses nothing at any of
+them (it changes nothing until it is put down) and is given up with the same sentence. NOT
+measured: Add image and the `place_text` verb called by a script in mid-move. With
 the button still held, the release
 that follows finds no move and does nothing, as after `u` in mid-drag.
 (A grabbed END or POINT is the exception: `shape_point_selected` stays up through the ABORT, so

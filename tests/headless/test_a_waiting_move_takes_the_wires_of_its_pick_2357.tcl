@@ -606,8 +606,8 @@ group W {
         lappend r $e
         tidy
     }
-    check "D2357-W3 (the user's settings) nothing picked, Control-M (the move waits), then a resistor is taken in hand (`xschem place_symbol devices/res.sym`: the wait stands beside it), one click on the empty sheet: the resistor is placed by that click, nothing in hand and nothing waits; Escape after it takes nothing away: one device more, the block where it was. The same with a COPY that waits (the key `c` with nothing picked)" \
-        $r [list [list 1 {1 1} {0 0 0} 1 1 {1000 300}] [list 1 {1 1} {0 0 0} 1 1 {1000 300}]]
+    check "D2357-W3 (the user's settings) nothing picked, Control-M (the move waits), then a resistor is taken in hand (`xschem place_symbol devices/res.sym`: the wait is given up when the symbol is taken in hand, as a move under way is, issue 2410: {something rides the pointer, nothing waits}), one click on the empty sheet: the resistor is placed by that click, nothing in hand and nothing waits; Escape after it takes nothing away: one device more, the block where it was. The same with a COPY that waits (the key `c` with nothing picked)" \
+        $r [list [list 1 {1 0} {0 0 0} 1 1 {1000 300}] [list 1 {1 0} {0 0 0} 1 1 {1000 300}]]
     # a copy that waits, picked with Shift or Ctrl held
     set r {}
     foreach {d st1} {key 0 key 1 key 4 typed 1} {
