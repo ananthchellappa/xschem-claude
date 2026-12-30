@@ -9713,3 +9713,70 @@ the session that works on the user's designs; nothing was built on that session'
   `m={m}` ended both for a module that has a parameter `m` of its own.
 - Tcl's `expr` reads a number with a zero in front as octal wherever a text of a sheet or of a view
   reaches it; strip the zeros before, in a sum too.
+
+## Batch 14: `os_ahdl` beside `devices`; the poly resistors print the combined library's resistance; clicks at one place go through the objects there; Ctrl-S over a graph saves; a detached window stays; a copy of `x1,x2` is two devices; `m=0.5` is taken off whole (issues 2418 to 2424)
+
+Seven items on `06136bd80`, four lanes side by side, 30 December 2026. The user picked the seven out
+of eleven so that the batch would be done in a night; the four others stand first in the next batch.
+
+### What a designer gets
+
+- **A shared library `os_ahdl`** (2418) of Verilog-A cells, one cell so far (`adc_8bit`), named by the
+  three shipped workareas. The user ruled that this repository holds the master copy.
+- **The printed `R=` of the twelve sky130 poly resistors** (2419) follows the combined model library, the
+  one the workarea simulates with, at the typical corner, 27 C and a small current. A size typed as
+  a quotient or a sum prints its own resistance; a size that is no plain number prints `R=?`.
+- **Clicks at one place go through the objects there** (2420): the pin, the device, the one piece of
+  wire, what else lies there, and round again. On with the Cadence-style settings; Options menu.
+- **`Ctrl-S` with the pointer over a graph on the sheet saves** (2421), and `Ctrl-R` with the Cadence
+  keys simulates. Not in a Waveform Viewer, and not with `graph_use_ctrl_key` set.
+- **Closing the main window's first tab leaves a detached window alone** (2422).
+- **A copy of a device that is two devices is two devices** (2423): `x1,x2` became the one `x3`.
+- **A multiplier such as `m=0.5` goes off a `.subckt` line whole** (2424); `.5` was left there.
+
+### Readings and repairs
+
+- A second reader for every item, with probes of their own, and a closing read of each larger repair.
+- 2420: the second reader found that a drawing frame took every second click, and that a neighbour
+  whose long text reaches over the place took a turn too. In the round a device is now asked by its
+  drawn box without its texts, and a device with no pins by that box's edge.
+- 2421: the first cure ended a drag under way in a graph; the chord is the graph's until the release.
+- 2424: a Verilog-A module with a parameter `m` of its own did not get the symbol's `m`; it does now.
+
+### The join, the checks and the landing
+
+- Four lanes picked into one copy; one papers commit (one live pointer in `NUMBERING.md`).
+- A first gate of three lanes found one red the item's own lists had missed: rows `W3` and `W4` of
+  `test_results_pick_ends_with_its_window_2319` held the behaviour issue 2422 changes, and the rows
+  behind them lived on the window it leaves open. The rows say the new behaviour and close the
+  window they opened.
+- The gate of the full join in eight copies: 118 suite runs on a private display, 113 without one, 17
+  with a log folder, no red.
+- The regression driver itself over the 35 cases of the changed suites, both arms: one red, row `G1` of
+  `test_home_isolation`, which had read the temporary driver file put into `tests/` for that run. The
+  suite is green without the file (120 checks).
+- The whole regression of `cae214f4e` in four parts on this PC: `cases=1355 counted_failures=0
+  skips=1225`, 29.1 minutes, no rerun. One run for the seven items together.
+- Landed on `fluid-editing` by fast-forward at 02:57 on 30 December 2026, not pushed; the tree rebuilt.
+  Eight suites of the batch run again in the landed tree: green.
+- Five look cards (issues 2418 to 2422), each typed whole at 1366x768 and at 1920x1080 on the commit
+  that landed.
+
+### Older faults and limits met beside
+
+- A drag from a terminal while only the wire is selected pulls the wire off the pin and leaves no
+  line in the session log (2420, Limits). Left.
+- `spice.awk` takes ` m=1` off the end of any line, a `.param` line too (2424, Limits). Left.
+- Found while typing the look cards, in the code of issue 2405: on a sheet file with no
+  `v {xschem version=...}` line (written by hand or by a script) the FIRST netlist of a cell with a
+  Verilog-A view and no schematic holds an empty subcircuit, with a box `Unable to open file`; the
+  second netlist is right. First in the next batch.
+- No command brings a detached sheet back into the main window (2422, Limits).
+- The ten other sky130 resistor symbols keep their older constants (2419, Limits).
+
+### What the driver learned
+
+- An item that changes which window goes is checked against every suite that opens a second window,
+  not only against the suites that name the close: a row can lean on the old behaviour to tidy up.
+- A driver file put into `tests/` for one run is itself read by `test_home_isolation` and reddens its
+  row `G1`: judge that row without the file.
