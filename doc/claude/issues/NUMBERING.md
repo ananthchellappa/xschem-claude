@@ -5553,9 +5553,13 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 - **2424** was TAKEN on 2026-12-30: the netlist filter takes the whole multiplier off a subcircuit's line. `src/spice.awk` and `src/spectre.awk` took ` m=` and digits off a `.subckt` line, so a symbol's `m=0.5` left the word `.5` there and the simulator ended the deck. A value that begins with a digit goes whole now, and a Verilog-A module with a parameter `m` of its own gets the value from the symbol. Suite `test_netlist_filter_multiplier_2424`.
 
 **The next free number is 2425.**
+- **2421** was TAKEN on 2026-12-30 (open, measured, no cure yet): with the pointer over a graph on the sheet `Ctrl-S` saves nothing and says nothing: the graph takes the chord and swaps its two cursors when both are shown.
+
 - **2422** was TAKEN on 2026-12-30: the close of the main window's first tab beside a tab detached into its own window removed that window and took its sheet into the main window. The window stays now; the main window shows its next tab, or an empty sheet. Suite `test_close_first_tab_beside_detached_window_2422`.
 
-**The next free number is 2418.**
+~~**The next free number is 2418.**~~
+
+**The next free number is 2425.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then
