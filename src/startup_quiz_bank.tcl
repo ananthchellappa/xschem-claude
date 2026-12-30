@@ -2521,6 +2521,29 @@ startup_quiz::add libmgr-raise-key {
          && [P_hasre utils/lib_mgr_helpers.tcl {\n\s+xschem library_manager\n\s+ciw_echo}]}
 }
 
+# ------------------------------------------------------------------- No-connect key
+startup_quiz::add cadence-noconn-key {
+  type mc  kind howto  topic {No-connect key}
+  q   {In the Cadence key set, an output is left open on purpose and wants a no-connect
+       symbol. Which key takes the no-connect of the devices library in hand?}
+  a   {{Ctrl-Alt-Shift-N}
+       {Ctrl-Alt-N}
+       {Ctrl-Shift-N}
+       {Ctrl-N}}
+  ok  0
+  why {Ctrl-Alt-Shift-N puts devices/noconn in hand: it follows the pointer, a press puts
+       it down, Esc gives it up. Ctrl-Alt-N places the cell selected in the Library Manager,
+       Ctrl-Shift-N opens the selected instance's schematic read-only in a new window, and
+       Ctrl-N opens a new blank window. Press the keys on this letter with Caps Lock off.}
+  only  {[llength [info commands ::cadence::q_key]] > 0}
+  proof {[P_hasre src/cadence_style_rc {bind \.drw <Control-Alt-Shift-Key-N>\s+.cadence::place_noconn;}]
+         && [P_has utils/cadence_nav.tcl {proc cadence::place_noconn}]
+         && [P_has utils/cadence_nav.tcl {xschem cellview_path devices/noconn symbol}]
+         && [P_hasre src/cadence_style_rc {bind \.drw <Control-Alt-Key-n>\s+.place_libmgr_selection;}]
+         && [P_hasre src/cadence_style_rc {bind \.drw <Control-Shift-Key-N>\s+.cadence::open_inst_sch_readonly;}]
+         && [P_hasre src/cadence_style_rc {bind \.drw <Control-Key-n>\s+.cadence::new_blank_window;}]}
+}
+
 # -------------------------------------------------------------------------- ASE-L
 # ase-open's proof also holds its two menu wrong options to the source: no File
 # row of src/actions.csv (build_menu_from_table builds that menu from it) names

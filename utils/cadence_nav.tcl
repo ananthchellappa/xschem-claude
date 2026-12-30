@@ -312,6 +312,37 @@ proc cadence::new_blank_window {} {
   ciw_echo "new blank window: [xschem get current_win_path]"
 }
 
+# Ctrl-Alt-Shift-N: the no-connect symbol of the devices library in hand (issue 2410). An
+# output left open on purpose gets a no-connect, and a bussed no-connect as wide as the bus
+# covers a bus. The symbol is the one the Create Instance form resolves for devices / noconn /
+# symbol (the registry of this session), else the one the search path gives for
+# devices/noconn.sym; it is put in hand by `xschem place_symbol`, as the Library Manager's
+# selection is by Ctrl-Alt-N: the preview follows the pointer, a press puts it down, Esc gives
+# it up. Refused where Create Instance is: in a symbol view and on a read-only sheet, with
+# the same box and sentence (with no display `xschem place_symbol` raises its own error).
+# The file of the no-connect symbol, or {} where this session has none.
+proc cadence::noconn_symbol {} {
+  set f {}
+  catch {set f [xschem cellview_path devices/noconn symbol]}
+  if {$f ne {} && [string match {*.sym} $f] && [file isfile $f]} { return $f }
+  set f {}
+  catch {set f [abs_sym_path devices/noconn.sym]}
+  if {$f ne {} && [file isfile $f]} { return $f }
+  return {}
+}
+proc cadence::place_noconn {} {
+  set shown [expr {[info exists ::has_x] && $::has_x}]
+  if {$shown && [string match {*.sym} [xschem get schname]]} { symbol_view_notice ; return }
+  if {$shown && [xschem get readonly]} { readonly_notice ; return }
+  set f [cadence::noconn_symbol]
+  if {$f eq {}} {
+    ciw_echo "no no-connect symbol: the libraries of this session hold no devices/noconn" error
+    catch {xschem::short_say "Place no-connect: no devices/noconn in this session's libraries"}
+    return
+  }
+  xschem place_symbol $f
+}
+
 # Ctrl-X: descend into selected instance's schematic; no-op if no instance selected.
 # With descend_readonly set (the cadence default) this opens the child read-only.
 proc cadence::descend_into_inst {} {

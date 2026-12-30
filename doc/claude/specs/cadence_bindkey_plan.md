@@ -412,3 +412,35 @@ differ from the lines above it, both on purpose:
   uncommented, or the line with another chord and another word. Rows PR1 to PR3, GU1, GU2.
 
 The behaviour is specified in [`ase_l.md`](ase_l.md), "Plot the difference of two nets".
+
+---
+
+## 12. Addendum, 2026-12-29 — `Ctrl-Alt-Shift-N`, the no-connect in hand (issue 2410)
+
+| Chord | Does | Bound in | Displaces |
+|-------|------|----------|-----------|
+| `Ctrl-Alt-Shift-N` | `cadence::place_noconn` (`utils/cadence_nav.tcl`): the no-connect symbol of the devices library (`devices/noconn`) in hand; the preview follows the pointer, a press puts it down, Esc gives it up | `src/cadence_style_rc`, under the `Ctrl-Shift-N` line | in the stock keys nothing (no row of the stock table has the letter with Ctrl and Alt); in this profile the chord ran the `Ctrl-Shift-N` line until now, because a Tk sequence also matches a key that carries more modifiers than it names |
+
+What it is for: an output left open on purpose gets a no-connect, and a bussed no-connect as
+wide as the bus covers a bus.
+
+The same mechanism as its neighbours on the letter: a `.drw` bind whose body ends in `break`,
+copied to every canvas made later (`clone_canvas_bindings`), invisible to `xschem bindings
+dump` and to `keybindings.csv`; to move it, edit the chord on its line. Three things to know:
+
+* **The sequence names all three modifiers and the capital letter.** That makes it the
+  closer match beside `<Control-Shift-Key-N>` and `<Control-Alt-Key-n>`, so `Ctrl-Shift-N`,
+  `Ctrl-Alt-N` and `Ctrl-N` run what they ran.
+* **Caps Lock.** With Caps Lock on, Shift types the small letter: the chord then runs the
+  `Ctrl-Alt-N` line, as it did before this line was there, and `Ctrl-Alt-N` reaches no line
+  of the profile. The four chords on the letter are meant with Caps Lock off.
+* **Refusals.** In a symbol view and on a read-only sheet the chord is refused with the box
+  the key `i` raises there (`symbol_view_notice`, `readonly_notice`). With something in hand
+  the engine gives that up first, as for every `xschem place_symbol`; with the Create
+  Instance form armed the form's symbol is in hand again after the no-connect is put down.
+
+The symbol is the one the Create Instance form resolves for devices / noconn / symbol (the
+registry of the session), else the one the search path gives for `devices/noconn.sym`; a
+session with neither gets one line in the CIW and nothing in hand.
+
+Covered by `tests/headless/test_noconn_key_2410.tcl` (real keys on its display arm).

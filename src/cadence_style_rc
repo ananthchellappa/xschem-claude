@@ -285,6 +285,17 @@ bind .drw <Control-Key-n>       {cadence::new_blank_window;       break}
 # Ctrl-Shift-N : open a schematic read-only in a NEW window -- the selected instance's,
 # or the cell named by a "lib/cell" text note.
 bind .drw <Control-Shift-Key-N> {cadence::open_inst_sch_readonly; break}
+# Ctrl-Alt-Shift-N : the NO-CONNECT symbol of the devices library in hand (devices/noconn):
+# the preview follows the pointer, a press puts it down where the pointer is, Esc
+# gives it up. An output left open on purpose gets a no-connect, and a bussed no-connect as
+# wide as the bus covers a bus. Refused on a read-only sheet and in a symbol view, as the
+# key `i` is. The sequence names all three modifiers: a Tk sequence also matches a key that
+# carries MORE modifiers than it names, so without this line the chord ran the Ctrl-Shift-N
+# line above. With Caps Lock on, Shift types the small letter and the chord runs the
+# Ctrl-Alt-N line, as it did before this line was here: press it with Caps Lock off.
+# To move it, edit the chord on this line; to free the chord, delete the line (the chord
+# then runs Ctrl-Shift-N again) or bind it to {break}.
+bind .drw <Control-Alt-Shift-Key-N> {cadence::place_noconn;       break}
 # Ctrl-X : descend into selected instance's schematic (no-op if none selected)
 bind .drw <Control-Key-x>       {cadence::descend_into_inst;      break}
 # Ctrl-Shift-X : descend into the selected instance's schematic in a NEW window,
