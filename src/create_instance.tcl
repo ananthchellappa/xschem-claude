@@ -40,7 +40,7 @@ namespace eval ciform {
   variable esc_was       {}
 }
 
-proc ciform::status {msg} { catch {.ciform.status configure -text $msg} }
+proc ciform::status {msg} { catch {.ciform.status configure -style TLabel -text $msg} }
 
 proc ciform::placing {} { return [expr {[xschem get ui_state] & 8192}] }
 proc ciform::abort_if_placing {} { if {[ciform::placing]} { catch {xschem abort_operation} } }
@@ -302,6 +302,19 @@ proc ciform::arm {} {
     set armed 0
     ciform::status "cannot instantiate $cell here — it is in the current hierarchy (recursion)"
     return
+  }
+  # issue 2411: an Instance Name the label parser cannot read (`RA[3.` on the way to
+  # `RA[3..0]`) is not put in hand and raises no box (formplace::unreadable, xschem.tcl): the
+  # symbol in hand is given up, the status line says so, and the key that makes the name
+  # whole puts the symbol in hand again
+  if {$instname ne ""} {
+    set why [formplace::unreadable $instname]
+    if {$why ne {}} {
+      ciform::abort_in_place
+      set armed 0
+      formplace::say_unread ciform $instname $why
+      return
+    }
   }
   set there [expr {[xschem get current_win_path] eq $win}]
   set did [formplace::visit $win {

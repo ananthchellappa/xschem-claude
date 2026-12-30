@@ -5148,6 +5148,13 @@ static void only_place_closed(void)
              xctx->current_win_path, "}}}", NULL);
 }
 
+/* issue 2411: what `xschem expandlabel_why` below reads of the label parser after a name:
+ * its reason (parselabel.l, where it is defined; NULL for a name it reads and for a plain
+ * syntax error), and the count of syntax errors of its last parse (the variable Bison gives
+ * a parser that is not pure, defined in the generated expandlabel.c). */
+extern const char *expandlabel_why;
+extern int yynerrs;
+
 /* `xschem e...` commands, moved verbatim from the xschem() dispatcher
  * (dispatcher decomposition batch 2). Sets *cmd_found = 0 when argv[1]
  * matches no command in this group; early returns propagate unchanged. */
@@ -5586,6 +5593,36 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
         my_snprintf(result, llen + 30, "%s %d", l, tmp);
         Tcl_SetResult(interp, result, TCL_VOLATILE);
         my_free(_ALLOC_ID_, &result);
+      }
+    }
+
+    /* expandlabel_why name
+     *   Why the label parser cannot read a name, asked without its box (issue 2411):
+     *   the empty string for a name it reads, else its own reason (a step of zero or below,
+     *   too many names) or the words `syntax error`.
+     *   xschem expandlabel_why {RA[3..0]} -->            (nothing: the name is read)
+     *   xschem expandlabel_why {RA[3.}    --> syntax error
+     *   For a form that judges a name while it is being typed. expandlabel() (parselabel.l)
+     *   raises a modal box and writes two lines on the terminal for the first name it cannot
+     *   read after a netlist run; here the caller holds that off the way erc_width_mismatch()
+     *   (netlist.c) does, and the parser's one box is left as it was for the netlist run.
+     *   A name is not read where the parser gave it up (its count is below zero) OR met a
+     *   syntax error: for `A.` and `A:` it stops at the last character, answers `A` with a
+     *   count of 1 and raises its box all the same. */
+    else if(!strcmp(argv[1], "expandlabel_why"))
+    {
+      int tmp = 0;
+      int saved_parse_error = yyparse_error;
+      if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      Tcl_ResetResult(interp);
+      if(argc > 2) {
+        yynerrs = 0; /* a name with nothing to expand is answered without a parse */
+        yyparse_error = -1;
+        expandlabel(argv[2], &tmp);
+        yyparse_error = saved_parse_error;
+        if(tmp < 0 || yynerrs > 0) {
+          Tcl_AppendResult(interp, expandlabel_why ? expandlabel_why : "syntax error", NULL);
+        }
       }
     }
     else { *cmd_found = 0;}

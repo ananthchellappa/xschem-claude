@@ -11113,6 +11113,29 @@ startup_quiz::add create-instance-places-in-its-own-window {
          && [P_proc ::formplace::back] && [P_body ::ciform::not_placed {formplace::owe ciform}]}
 }
 
+# issue 2411: no syntax box while a name is being typed into a form.
+startup_quiz::add no-syntax-box-while-a-name-is-typed {
+  type mc  kind howto  topic {Create Instance}
+  q   {You type the vector name RA[3..0] into Instance Name of the Create Instance form. At
+       RA[3. the name cannot be read yet. What does the form do at that key?}
+  a   {{Its status line says the name has a syntax error; nothing is in hand until the name is whole}
+       {A box, Syntax error in identifier expansion, comes up and must be answered}
+       {It puts an instance named RA[3. in hand}
+       {It clears the field}}
+  ok  0
+  why {No box is raised while a name is typed. A name the label parser cannot read is not
+       put in hand: the status line says 'RA[3.' has a syntax error -- fix it to place, and
+       the key that makes the name whole puts the symbol in hand again. The Add Pin and Add
+       Wire Label forms do the same. A netlist run still raises its box for such a name on
+       the sheet (issue 2411).}
+  proof {[P_sub expandlabel_why]
+         && [P_body ::formplace::unreadable {xschem expandlabel_why $name}]
+         && [P_body ::formplace::unread {has a syntax error -- fix it to place}]
+         && [P_body ::ciform::arm {formplace::unreadable $instname}]
+         && [P_body ::addpin::arm {formplace::unreadable $current}]
+         && [P_body ::addlabel::arm {formplace::unreadable $current}]}
+}
+
 startup_quiz::add label-and-pin-forms-place-in-their-own-window {
   type tf  kind myth  topic {Label and pin forms}
   q   {You press the key of Add Wire Label in one window and move the pointer to the form

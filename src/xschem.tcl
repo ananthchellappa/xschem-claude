@@ -18151,7 +18151,7 @@ proc overbar_first {ns} {
   set ob [expr {[info exists ::overbar_default] && [overbar_true $::overbar_default] ? 1 : 0}]
 }
 
-proc addpin::status {msg} { catch {.addpin.status configure -text $msg} }
+proc addpin::status {msg} { catch {.addpin.status configure -style TLabel -text $msg} }
 
 # START_SYMPIN (xschem.h) = 16384: an Add-Pin preview is attached to the cursor.
 proc addpin::placing {} { return [expr {[xschem get ui_state] & 16384}] }
@@ -18298,6 +18298,15 @@ proc addpin::arm {} {
     addpin::abort_in_place
     set armed 0; set last {}
     addpin::status "type a Pin Name (space-separated for several), then move onto the canvas"
+    return
+  }
+  # issue 2411: a name the label parser cannot read is not put in hand and raises no box
+  # (formplace::unreadable); the status line says so until a key makes the name whole
+  set why [formplace::unreadable $current]
+  if {$why ne {}} {
+    addpin::abort_in_place
+    set armed 0; set last {}
+    formplace::say_unread addpin $current $why
     return
   }
   set d [addpin::dirtok]
@@ -18647,6 +18656,43 @@ proc formplace::sentence {why again} {
     held    { return "not placing: let the command under way in the window this form was opened from end, then $again there" }
     default { return "not placing: let the command under way in the window in front end, then $again in the sheet you mean" }
   }
+}
+## Issue 2411: A NAME BEING TYPED INTO A FORM RAISES NO BOX. The forms that put a thing in hand
+## put it in hand anew at every key, and the label parser (expandlabel(), parselabel.l) raises
+## a modal box for the first name it cannot read after a netlist run: `RA[3..0]` typed into
+## the Create Instance form or the Add Pin form met the box at `RA[3.` (and `RA[3:0]` at
+## `RA[3:`), and the box ran the event loop inside the arming, where the next key armed again.
+## A form asks here BEFORE it hands a name to the engine. formplace::unreadable answers why
+## the parser cannot read the name, or nothing: `xschem expandlabel_why` reads it with the
+## parser's box held off (scheduler.c). A name that cannot be read is not put in hand, so a
+## press never puts down a device, a pin or a label under another name than the field shows;
+## what was in hand is given up, the form's status line says the sentence of
+## formplace::unread, and the key that makes the name whole puts the thing in hand again. A
+## name the parser reads goes to the engine at every key as it always did.
+proc formplace::unreadable {name} {
+  set why {}
+  if {[catch {xschem expandlabel_why $name} why]} { return {} }
+  return $why
+}
+## The sentence for such a name, the way out first (the status line is one line): the words
+## the Add Wire Label form has for a name its own rule refuses, and behind them the parser's
+## reason where it gives one (a step of zero or below, too many names). The parser's reason
+## is two sentences, what is wrong and what to write instead; the line takes the first.
+proc formplace::unread {name why} {
+  set s "'$name' has a syntax error -- fix it to place"
+  if {$why ne {} && $why ne {syntax error}} {
+    set first $why
+    regexp {^(.*?[.])\s} $why -> first
+    append s ": $first"
+  }
+  return $s
+}
+## That sentence in the status line of the form `ns`, in the colours of a refusal (the style
+## the Add Wire Label form made for its own).
+proc formplace::say_unread {ns name why} {
+  catch {ttk::style configure AddLabelErr.TLabel -background #c0392b -foreground white}
+  catch {.$ns.status configure -style AddLabelErr.TLabel -text [formplace::unread $name $why]}
+  return
 }
 ## A form's hook of the button's release (`script`) on the own drawing area `cv` of a window
 ## of its own. The hook of the main canvas is never copied to a canvas made later (a new
@@ -19267,6 +19313,15 @@ proc addlabel::arm {} {
     addlabel::abort_in_place     ;# never leave a stale preview attached to the cursor
     set armed 0; set last {}
     addlabel::status_error "'$current' has a syntax error -- fix it to place (use \[\] or <> for buses)"
+    return
+  }
+  # issue 2411: a name that rule lets through and the label parser cannot read (`2*`, on the
+  # way to `2*A`) is not put in hand either and raises no box (formplace::unreadable)
+  set why [formplace::unreadable $current]
+  if {$why ne {}} {
+    addlabel::abort_in_place
+    set armed 0; set last {}
+    formplace::say_unread addlabel $current $why
     return
   }
   variable overbar

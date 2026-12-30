@@ -4685,6 +4685,23 @@ binding ran under the box and freed what the netlister had just allocated.
 - **A leak in a path that gives up is a slope between two processes**
   (`src/track_memory.awk` over `-d 3 -l <log>`, rows K): the mutant with no
   `%destructor` and the mutant whose rule frees nothing of its own are both red there.
+- **The label parser's count is not its verdict** (issue 2411): `xschem expandlabel` answers
+  a count below zero for most names it cannot read (`RA[3.`, `x1,`, `2*`), but for `A.`,
+  `A..` and `A:` it stops at the last character, answers `A 1`, and raises its box all the
+  same. A judge of "can this name be read" that goes by the count alone lets those through.
+  The parser's own word is whether it called its error function: Bison's `yynerrs` after
+  the parse (set to 0 by the caller first, because a name with nothing to expand is
+  answered without a parse). `xschem expandlabel_why` reads both; row J2 of
+  `test_no_syntax_box_while_typing_2411` holds `A.` among the names.
+- **The parser raises ONE box between two netlist runs** (`yyparse_error`: 0, then -1 until
+  the next `xschem netlist` or the key of a netlist sets it to 0 again). A row that counts
+  the box for a second name in one session counts 0 for the wrong reason: run a netlist
+  before each name (`box_back` of that suite), and say so in the row.
+- **A box raised from inside a command that a key started is seen only with the event loop
+  running while the keys are made**: `exec` of the key maker blocks the loop, the keys
+  queue, and the box comes up after the last one. Start the key maker through a pipe with a
+  `fileevent` and `vwait` its end (`rk` of that suite), and type one key at a time where
+  the row says at which key something happened.
 
 ### A count for every bit, and rows that say a line is as it was (issue 2407)
 
