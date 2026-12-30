@@ -5562,9 +5562,13 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 ~~**The next free number is 2425.**~~
 
-- **2425** was TAKEN on 2026-12-30 (2426 to 2430 are held by other work of that day): the first netlist of a sheet of file version 1.0, or with no version line, left a cell with a Verilog-A view and no schematic empty. `veriloga_use_mark()` and `veriloga_use_known()` (`src/spice_netlist.c`) compared `lib/cell` with `lib/cell.sym`. File: `2425-the-first-netlist-of-an-old-sheet-leaves-a-verilog-a-cell-empty.md`.
+- **2425** was TAKEN on 2026-12-30 (2427 to 2430 are held by other work of that day): the first netlist of a sheet of file version 1.0, or with no version line, left a cell with a Verilog-A view and no schematic empty. `veriloga_use_mark()` and `veriloga_use_known()` (`src/spice_netlist.c`) compared `lib/cell` with `lib/cell.sym`. File: `2425-the-first-netlist-of-an-old-sheet-leaves-a-verilog-a-cell-empty.md`.
 
-**The next free number is 2426.**
+~~**The next free number is 2426.**~~
+
+- **2426** was TAKEN on 2026-12-30: the Cellview window (`Sch`, `Update`) in a read-only window and the Hierarchy window's `Upd` on an unsaved sheet ended in Tk's error box, the first with the symbol under the sheet's title, the second with its window gone; `Upd` of one row dropped the lines typed in the others. One sentence each now, the windows and the typed lines stay. File: `2426-the-cellview-and-hierarchy-windows-refuse-in-a-sentence-and-keep-what-was-typed.md`.
+
+**The next free number is 2431.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

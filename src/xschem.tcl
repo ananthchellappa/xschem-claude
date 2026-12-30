@@ -5433,6 +5433,36 @@ proc cellview_editor_reads {sheet} {
   return "Read only: the sheet [file tail $sheet] has unsaved edits. Close this window, save the sheet, then press Sch again to change this text."
 }
 
+## Issue 2426: WHAT ELSE STOPS THE TWO ROADS OF THE CELLVIEW WINDOW. Both load the symbol into
+## the sheet's window and save it there. In a read-only window the save raises (`xschem save`,
+## scheduler.c) and the way back to the sheet was never run: Tk's error box, and the symbol
+## in the window under the sheet's title. A symbol file that cannot be written was the save's
+## alert, about edits "still in the window" that were not, and the sheet marked unsaved with
+## nothing edited. Asked before anything is loaded: {} or {what is so, the cure}.
+proc cellview_stopped {sheet symbol} {
+  if {![catch {xschem get readonly} ro] && [string is true -strict $ro]} {
+    return [list "the window of [file tail $sheet] is read-only" {make it editable (Edit > Make Editable)}]
+  }
+  set f {}
+  catch {set f [abs_sym_path $symbol]}
+  if {$f ne {} && [save_file_unwritable $f]} {
+    return [list "the file of the symbol [file tail $symbol] cannot be written on the disk" {make the file writable}]
+  }
+  return {}
+}
+## Issue 2426: the symbol in the window saved, and the sheet read again WHATEVER came of the
+## save. 1: saved. 0: not; the sheet is in the window all the same, and with no unsaved mark
+## (these roads are taken only for a sheet that has none). A save that answers 0 has put up
+## its own alert; one that raised is said here.
+proc cellview_save_back {over current} {
+  set rc [catch {xschem save fast} saved]
+  xschem load -keep_symbols -nodraw -noundoreset $current
+  if {!$rc && $saved eq {1}} { return 1 }
+  catch {xschem set_modify 0}
+  if {$rc} { unsaved_sheet_say $over "NOT saved: $saved" }
+  return 0
+}
+
 proc cellview_setlabels {w symbol derived_symbol} {
   global dark_gui_colorscheme netlist_type
   if {$dark_gui_colorscheme} {
@@ -5479,6 +5509,18 @@ proc cellview_setlabels {w symbol derived_symbol} {
       }
       return
     }
+    # issue 2426: the same for a read-only window. A symbol whose file cannot be written stops
+    # its own line only; `cellview` names all of them once, at the end of the press.
+    set stop_ [cellview_stopped $current $symbol]
+    if {[llength $stop_]} {
+      if {![string is true -strict [xschem get readonly]]} {
+        lappend ::cellview_unwritable [file tail $symbol]
+      } elseif {![info exists ::cellview_unsaved_said] || !$::cellview_unsaved_said} {
+        set ::cellview_unsaved_said 1
+        unsaved_sheet_say .cv "NOT changed: [lindex $stop_ 0]; [lindex $stop_ 1], then press Update again (the changed lines of the Cellview window are left as typed)."
+      }
+      return
+    }
     puts "Changing schematic attribute in symbol"
     xschem load -keep_symbols -nodraw -noundoreset $symbol
     set oldprop [xschem get schsymbolprop]
@@ -5489,10 +5531,9 @@ proc cellview_setlabels {w symbol derived_symbol} {
     }
     xschem set schsymbolprop $newprop
     xschem set_modify 3 ;# set only modified flag to force a save, do not update window/tab titles
-    xschem save fast
     # no! cellview_setlabels called from cellview inside a "foreach {i symbol} $syms {...}"
     # xschem remove_symbols ;# purge all symbols to force a reload from disk
-    xschem load -keep_symbols -nodraw -noundoreset $current
+    cellview_save_back .cv $current ;# issue 2426: the sheet comes back also when the save did not happen
     set netlist_type $save_netlist_type
     xschem set netlist_type $netlist_type
     xschem netlist -keep_symbols -noalert;# traverse the hierarchy and retain all encountered symbols
@@ -5525,6 +5566,13 @@ proc cellview_edit_item {symbol w} {
       editdata $sym_spice_sym_def "Symbol spice_sym_def attribute: $symbol" none 1 [cellview_editor_reads $current]
       return
     }
+    # issue 2426: for reading too where the edit could not be saved, so that nobody types for nothing
+    set stop_ [cellview_stopped $current $symbol]
+    if {[llength $stop_]} {
+      editdata $sym_spice_sym_def "Symbol spice_sym_def attribute: $symbol" none 1 \
+        "Read only: [lindex $stop_ 0]. Close this window, [lindex $stop_ 1], then press Sch again to change this text."
+      return
+    }
     set new_sym_def [editdata $sym_spice_sym_def "Symbol spice_sym_def attribute: $symbol"]
     if {$new_sym_def ne $old_sym_def} {
       ## another tab came in front while the form waited: nothing is loaded, saved or changed there
@@ -5535,14 +5583,18 @@ proc cellview_edit_item {symbol w} {
         unsaved_sheet_say .cv "NOT saved: the sheet [file tail $current] got unsaved edits while the editor was open, and the text typed in the editor is not kept; save the sheet, then press Sch again."
         return
       }
+      # issue 2426: and made read-only while the editor stood
+      set stop_ [cellview_stopped $current $symbol]
+      if {[llength $stop_]} {
+        unsaved_sheet_say .cv "NOT saved: [lindex $stop_ 0], and the text typed in the editor is not kept; [lindex $stop_ 1], then press Sch again."
+        return
+      }
       xschem load -keep_symbols -nodraw -noundoreset $symbol
       set oldprop [xschem get schsymbolprop]
       set newprop [xschem subst_tok $oldprop spice_sym_def $new_sym_def]
       xschem set schsymbolprop $newprop
       xschem set_modify 3 ;# set only modified flag to force a save, do not update window/tab titles
-      xschem save fast
-      puts "$symbol: updated spice_sym_def attribute"
-      xschem load -keep_symbols -nodraw -noundoreset $current
+      if {[cellview_save_back .cv $current]} { puts "$symbol: updated spice_sym_def attribute" }
       set netlist_type $save_netlist_type
       xschem set netlist_type $netlist_type
       xschem reload_symbols ;# update in-memory symbol data
@@ -5568,6 +5620,7 @@ proc cellview { {derived_symbols {}} {upd 0}} {
 
   set save_netlist_type [xschem get netlist_type]
   set ::cellview_unsaved_said 0 ;# issue 2398: one sentence for one press of `Update`
+  set ::cellview_unwritable {} ;# issue 2426: the symbols of changed lines whose file cannot be written
 
   if {$dark_gui_colorscheme} {
     set instfg orange1
@@ -5691,7 +5744,13 @@ proc cellview { {derived_symbols {}} {upd 0}} {
     }
   }
 
-  if {$upd} {return}
+  if {$upd} {
+    if {[llength $::cellview_unwritable]} {
+      set n_ [llength $::cellview_unwritable]
+      unsaved_sheet_say .cv "NOT changed: the [expr {$n_ > 1 ? {files of the symbols} : {file of the symbol}}] [join $::cellview_unwritable {, }] cannot be written on the disk; make [expr {$n_ > 1 ? {the files} : {the file}}] writable, then press Update again ([expr {$n_ > 1 ? {their lines are} : {its line is}}] left as typed)."
+    }
+    return
+  }
 
   frame .cv.bottom
   button .cv.bottom.update -text Update -command "cellview [list $derived_symbols] 1; xschem reload_symbols"
@@ -5745,6 +5804,12 @@ proc traversal_setlabels {w parent_sch instname inst_sch sym_sch default_sch
       }
       if {[sheets_above_unsaved]} {
         unsaved_sheet_say .trav "NOT changed: a sheet above [file tail $current] has unsaved edits, and Upd leaves the sheets above; go up and save, then press Upd again$typed_."
+        return 0
+      }
+      # issue 2426: the sheet's file cannot be written: `setprop` raised here (the load of such a
+      # file makes the window read-only), and Tk's error box said so in the program's words
+      if {[save_file_unwritable [abs_sym_path $parent_sch]]} {
+        unsaved_sheet_say .trav "NOT changed: the file of the sheet [file tail $parent_sch] cannot be written on the disk; make the file writable, then press Upd again$typed_."
         return 0
       }
       xschem load -undoreset -nodraw $parent_sch
@@ -6065,6 +6130,8 @@ proc traversal_body {only_subckts all_hierarchy} {
   set traversal(only_subckts) $only_subckts
   set traversal(all_hierarchy) $all_hierarchy
   set traversal(cnt) 0
+  set traversal(rows) {} ;# issue 2426: what each row stands for (traversal_typed, traversal_retype)
+  set traversal(from) [xschem get sch_path]
   set save_keep $keep_symbols
   set keep_symbols 1
   xschem unselect_all own
@@ -6129,6 +6196,65 @@ proc traversal_editor_reads {kind {name {}} {sheet {}}} {
   return "Read only: this window saves no edit. To change the text: Close this window first; then on the sheet [file tail $sheet] select the instance $name and press q (Properties > Edit); change spice_sym_def there and save the sheet."
 }
 
+## Issue 2426: THE BUTTON `Upd`. The line applied (traversal_setlabels answers 0 where it was
+## refused, with its sentence said), the window is made again. Two things came of that:
+##  * the walk that makes it is refused on a sheet whose unsaved edits no autosave file holds
+##    (quiet_walk_refusal), AFTER the window was destroyed, in Tk's error box. Asked first now:
+##    the sentence over the window, and the window stands.
+##  * a line typed in another row and not yet applied was gone with the old window. The typed
+##    lines go back into the rows of the same blocks; one whose block is not there any more
+##    (the change took it out of the hierarchy) is said.
+proc traversal_upd {only_subckts all_hierarchy w args} {
+  global traversal
+  if {![traversal_setlabels $w {*}$args 1]} { return }
+  set why [quiet_walk_refusal]
+  if {$why ne {}} {
+    if {$why eq [quiet_walk_sentence]} {
+      set why "The Hierarchy window is NOT made again: the sheet [file tail [xschem get schname]] has unsaved edits that no autosave file holds; save it, then press Upd again."
+    }
+    unsaved_sheet_say .trav $why
+    return
+  }
+  set typed [traversal_typed $w]
+  set traversal(geom) [winfo geometry .trav]
+  destroy .trav
+  traversal $only_subckts $all_hierarchy
+  traversal_retype $typed
+}
+## the lines that do not read as the window made them, but for the one of the button that was
+## pressed: a list of {block line how-many-rows-that-block-has}
+proc traversal_typed {pressed} {
+  global traversal
+  set typed {}
+  if {![info exists traversal(rows)]} { return {} }
+  foreach row $traversal(rows) {
+    lassign $row block w made
+    if {$w eq $pressed || ![winfo exists $w] || [$w get] eq $made} { continue }
+    lappend typed [list $block [$w get] [llength [lsearch -all -exact -index 0 $traversal(rows) $block]]]
+  }
+  return $typed
+}
+## those lines put into the rows of the window made again. A line goes back only where ONE row
+## had the block and one has it now: two devices of one name on a sheet are not told apart.
+proc traversal_retype {typed} {
+  global traversal
+  set lost {}
+  foreach t $typed {
+    lassign $t block line n
+    set at [lsearch -all -exact -index 0 $traversal(rows) $block]
+    if {$n == 1 && [llength $at] == 1} {
+      set w [lindex $traversal(rows) [lindex $at 0] 1]
+      $w delete 0 end
+      $w insert 0 $line
+    } else {
+      lappend lost "[lindex $block 0][lindex $block 1]: $line"
+    }
+  }
+  if {[llength $lost]} {
+    unsaved_sheet_say .trav "Typed and not applied, and not in the window any more, because its row is not there after this Upd or is there twice: [join $lost {; }]"
+  }
+}
+
 # recursive procedure
 proc hier_traversal {{level 0} {only_subckts 0} {all_hierarchy 1}} {
   global nolist_libs traversal
@@ -6190,6 +6316,11 @@ proc hier_traversal {{level 0} {only_subckts 0} {all_hierarchy 1}} {
         $sf.f$cnt.s insert 0 "$inst_sch"
       }
     }
+    # issue 2426: the row's block (its place under the sheet the walk left from, its name, its
+    # symbol, the sheet it is on), its line's widget and the line as the window made it
+    lappend traversal(rows) [list \
+      [list [string range $schpath [string length $traversal(from)] end] $instname $symbol $parent_sch] \
+      $sf.f$cnt.s [$sf.f$cnt.s get]]
     button $sf.f$cnt.bsym -text {Sym} -padx 4 -borderwidth 1 -pady 0 -font $font \
            -command "
               by_hand {xschem load_new_window \[$sf.f$cnt.l cget -text\]}
@@ -6204,14 +6335,8 @@ proc hier_traversal {{level 0} {only_subckts 0} {all_hierarchy 1}} {
               editdata [list $inst_spice_sym_def] [list "Instance spice_sym_def attribute: $instname"] none 1 [list [traversal_editor_reads instance $instname $parent_sch]]
             }"
     button $sf.f$cnt.upd -text Upd  -padx 4 -borderwidth 1 -pady 0 -font $font \
-      -command "
-        if {\[traversal_setlabels $sf.f$cnt.s [list $parent_sch] [list $instname] [list $inst_sch] \
-        [list $sym_sch] [list $default_sch] [list $inst_spice_sym_def] [list $sym_spice_sym_def] 1\]} {
-          set traversal(geom) \[winfo geometry .trav\]
-          destroy .trav
-          traversal $traversal(only_subckts) $traversal(all_hierarchy)
-        }
-      "
+      -command [list traversal_upd $only_subckts $all_hierarchy $sf.f$cnt.s $parent_sch $instname $inst_sch \
+        $sym_sch $default_sch $inst_spice_sym_def $sym_spice_sym_def]
 
     traversal_setlabels $sf.f$cnt.s $parent_sch $instname $inst_sch $sym_sch \
                         $default_sch $inst_spice_sym_def $sym_spice_sym_def

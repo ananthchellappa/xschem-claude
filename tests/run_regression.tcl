@@ -2765,6 +2765,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_copy_keeps_its_devices_2423" \
                  "headless/test_netlist_filter_multiplier_2424" \
                  "headless/test_veriloga_versionless_sheet_2425" \
+                 "headless/test_cellview_hierarchy_refusals_2426" \
                  "headless/test_close_first_tab_beside_detached_window_2422" \
                  "headless/test_ctrl_s_over_a_graph_saves_2421" \
                  "headless/test_no_untitled_litter"]

@@ -118,7 +118,7 @@ foreach undo {disk memory} {
       }
       lappend got $how [vs_twice vamp]
       lappend want $how $good
-      xschem set modified 0
+      xschem set_modify 0
     }
     check "VS2425-A[incr n] undo in $undo, a sheet with $hn: however the cell is written or placed, the first netlist holds the device and is the second one byte for byte" $got $want
   }
@@ -206,13 +206,13 @@ if {![info exists ::has_x] || !$::has_x} {
     [xschem get top_path].menubar invoke Netlist
     lappend got $hn [vs_block [get $D/nete/e.spice] vamp] [[xschem get top_path].menubar entrycget Netlist -background]
     lappend want $hn device Green
-    xschem set modified 0
+    xschem set_modify 0
   }
   check {VS2425-E1 the cell placed as the Library Manager places it, then the button Netlist once: the device is in the file, the button is green, no box came} [list $got $boxes] [list $want {}]
   rename alert_ {} ; rename alert_2425 alert_
 }
 
-xschem set modified 0
+xschem set_modify 0
 if {$fail == 0} { puts "OVERALL: ok ($npass checks)" ; puts "RESULT: ALL PASS ($npass checks)" } \
 else { puts "RESULT: $fail FAILED of [expr {$fail + $npass}]" }
 exit [expr {$fail != 0}]

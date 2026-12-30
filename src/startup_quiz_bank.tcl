@@ -11505,6 +11505,23 @@ startup_quiz::add cellview-sch-on-an-unsaved-sheet-reads-only {
          && [P_body ::traversal_setlabels {[sheet_unsaved_edits]}]}
 }
 
+# issue 2426: Upd of one row of the Hierarchy window keeps the lines typed in the others.
+startup_quiz::add hierarchy-upd-keeps-the-other-typed-lines {
+  type tf  kind myth  topic {The Hierarchy window}
+  q   {In the Hierarchy window (traversal typed at the prompt) you type another schematic into
+       the lines of x4 and x5 and press Upd in the row of x4. The line you typed for x5 is
+       then back to what the sheet says.}
+  ok  false
+  why {Upd applies the line of its own row and makes the window again; the lines typed in the
+       other rows go back into the rows of the same blocks, not applied yet. Press Upd in each
+       of those rows to apply it. If the row is gone because its block is no longer in the
+       hierarchy, one sentence names the line (issue 2426).}
+  proof {[P_body ::traversal_upd {set typed [traversal_typed $w]}]
+         && [P_body ::traversal_upd {traversal_retype $typed}]
+         && [P_body ::traversal_retype {$w insert 0 $line}]
+         && [P_body ::hier_traversal {-command [list traversal_upd }]}
+}
+
 # issue 2384: the editor's own symbols are asked of the library registry first; one that is
 # found nowhere places nothing and says why.
 startup_quiz::add own-symbols-through-the-registry {
