@@ -2505,9 +2505,27 @@ static int veriloga_use_end(void)
   return 0;
 }
 
+/* ISSUE 2425: the name a symbol has in the three tables: its own without `.sym`. A sheet can
+ * hold `lib/cell` (as the Library Manager places it) and `lib/cell.sym` for ONE symbol, and the
+ * name changes DURING a netlist: the top sheet is written to the undo file and read back before
+ * the blocks come up, and for a sheet of file version 1.0 (or with no version line) save_inst()
+ * puts `.sym` on every name. The placement was marked as `lib/cell`, the block asked for
+ * `lib/cell.sym`: it was written with nothing inside, as one that no placement uses. */
+static const char *veriloga_use_name(const char *name)
+{
+  static char key[PATH_MAX];
+  size_t len;
+
+  my_strncpy(key, name, S(key));
+  len = strlen(key);
+  if(len > 4 && !strcmp(key + len - 4, ".sym")) key[len - 4] = '\0';
+  return key;
+}
+
 static int veriloga_use_known(const char *name)
 {
   if(!name || !veriloga_use.table) return 1; /* no netlist of the whole hierarchy under way: ask */
+  name = veriloga_use_name(name);
   if(str_hash_lookup(&veriloga_use, name, "", XLOOKUP)) return 1;
   /* used by the first pass of this netlist */
   if(veriloga_known.table && str_hash_lookup(&veriloga_known, name, "", XLOOKUP)) return 1;
@@ -2520,11 +2538,13 @@ static int veriloga_use_known(const char *name)
 static int veriloga_use_mark(const char *name)
 {
   char *msg = NULL;
+  const char *key;
 
   if(!name || !veriloga_use.table) return 0;
-  if(str_hash_lookup(&veriloga_use, name, "", XLOOKUP)) return 0;
-  str_hash_lookup(&veriloga_use, name, "", XINSERT);
-  if(!veriloga_empty.table || !str_hash_lookup(&veriloga_empty, name, "", XLOOKUP)) return 0;
+  key = veriloga_use_name(name); /* issue 2425 */
+  if(str_hash_lookup(&veriloga_use, key, "", XLOOKUP)) return 0;
+  str_hash_lookup(&veriloga_use, key, "", XINSERT);
+  if(!veriloga_empty.table || !str_hash_lookup(&veriloga_empty, key, "", XLOOKUP)) return 0;
   if(!veriloga_second) {
     veriloga_late = 1;
     return 0;
@@ -2565,7 +2585,7 @@ static int veriloga_block_ask(int i, const char *filename)
   if(!veriloga_use_known(xctx->sym[i].name)) {
     /* R449: no placement netlists from this block: it is written as the code before wrote it */
     if(xctx->sym[i].name && veriloga_empty.table && empty_block_view(xctx->sym[i].name)[0])
-      str_hash_lookup(&veriloga_empty, xctx->sym[i].name, "", XINSERT);
+      str_hash_lookup(&veriloga_empty, veriloga_use_name(xctx->sym[i].name), "", XINSERT);
     return 0;
   }
   if(tcleval("info procs veriloga_block_netlist")[0] == '\0') return 0;
