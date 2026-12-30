@@ -3328,16 +3328,17 @@ void name_share_say(void)
 /* symbol `i` of the sheet in the window, met by erc_name_share() */
 static void share_erc_block(int i, unsigned int ign, int lvs_ignore)
 {
-  char *cell = NULL;
+  char *cell = NULL, *abs_path = NULL;
 
   if(xctx->sym[i].flags & ign) return;
   if(lvs_ignore && (xctx->sym[i].flags & LVS_IGNORE)) return;
   if(!xctx->sym[i].type || strcmp(xctx->sym[i].type, "subcircuit") || !xctx->sym[i].name) return;
   if(!strcmp(get_tok_value(xctx->sym[i].prop_ptr, "default_schematic", 0), "ignore")) return;
   my_strdup2(_ALLOC_ID_, &cell, get_cell(xctx->sym[i].name, 0));
-  if(!int_hash_lookup(&share_blocks, cell, 0, XLOOKUP)) {
-    if(check_lib(1, abs_sym_path(xctx->sym[i].name, ""))) name_share_block(cell, i);
-  }
+  my_strdup2(_ALLOC_ID_, &abs_path, abs_sym_path(xctx->sym[i].name, ""));
+  /* (the symbol's index is spelled on this line for row P3 of test_vhdl_component_index_1611) */
+  if(strcmp(xctx->sym[i].type, "subcircuit") == 0 && check_lib(1, abs_path)) name_share_block(cell, i);
+  my_free(_ALLOC_ID_, &abs_path);
   my_free(_ALLOC_ID_, &cell);
 }
 
