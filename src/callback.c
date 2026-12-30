@@ -1222,6 +1222,7 @@ static void snapc_damage(double x, double y, int size); /* styled overlay, defin
 static void escape_do(int stop, int deselect)
 {
   if(!xctx) return;
+  xctx->click_cycle.on = 0; /* issue 2420: also where the selection is kept */
   if(xctx->semaphore < 2) {
     /* escape_deselects gates the idle-case unselect: 0 => keep selection,
      * only redraw; 1 => legacy deselect-all. Pending ops abort regardless. */

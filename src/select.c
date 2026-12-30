@@ -1659,6 +1659,7 @@ void unselect_all(int dr)
  #if HAS_CAIRO==1
  int customfont;
  #endif
+  xctx->click_cycle.on = 0; /* issue 2420: the next click at the same place is a first one */
   set_first_sel(0, -1, 0);
   /* Transient pin selections (pin_selection.md) are independent of ui_state/lastsel
    * and can outlive them — delete() resets those while leaving inert pins selected.

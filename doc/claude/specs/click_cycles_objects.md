@@ -35,6 +35,8 @@ else it is a first click again:
   along with it and do not count);
 - the view, the level of the hierarchy, the undo position and the count of declared edits are
   what that click left, and no other window or tab was made current in between;
+- nothing let the whole selection go, and Escape was not pressed (also where Escape keeps the
+  selection). The pointer taken away and back changes nothing;
 - no left press that was not a plain click came in between.
 
 There is no time limit.
@@ -46,6 +48,15 @@ without the objects it has had, so a kind's own reach and rules hold. Locked obj
 it, nor pins where pin selection is off (`en_pin_select`) or the interface is not the intuitive
 one. It looks at the first click's place (the crosshair's where one stands for the pointer), and
 at most `RING_MAX` objects deep.
+
+**A device takes a turn only where the place is on it** (`ring_device_there()`): in its drawn box
+without its texts, widened by the distance a click reaches. A device with no pins (a frame, a
+title block, a logo) takes one only within that distance of the box's edge. A plain click asks
+every device whose box WITH its texts holds the place, and is not changed: inside a frame, or
+under a neighbour's long value, the second click would otherwise take the frame or the neighbour,
+and the Delete key after it would remove that. A device whose pin is in reach takes its turn after
+the pin whatever its box. Where the first click takes a device that gets no turn (a click on its
+text, or inside an empty frame), the clicks there keep taking it, as before.
 
 ## How
 
@@ -67,6 +78,6 @@ the switch says there.
 
 - On a sheet that can be edited, a click on a wire's end where no pin is offered begins a wire
   (issue 2330), as before; there is no round there.
-- A frame symbol whose box covers the sheet is one of the objects at every place.
+- A device WITH pins drawn around other devices has a turn at every place inside it.
 - The status line gives a device's or a wire's place and size as for any click. A pin has no such
   line; where the clicks came round to one, the pointer's own line stands there.

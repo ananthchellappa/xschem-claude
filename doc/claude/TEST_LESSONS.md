@@ -2348,6 +2348,10 @@ fullscreen <window>` acted on the current window whatever name it was given.
   wire's middle.
 - **`xschem new_schematic create {} <file>` with a file another tab shows waits for an answer.** Give
   the second tab a file of its own.
+- **A fixture of devices far apart does not meet a frame or a neighbour's text.** Every round was
+  right on such a sheet while, inside a title frame, each second click took the frame. A rule about
+  what lies at a place needs a sheet with a frame about it and a text that reaches over; and
+  `lrange` the words of `xschem instance_bbox`, a pattern for numbers finds the `e` of `Instance`.
 - **A row "as with the switch off" also says what that was.** The double click's row was green over a
   wire with no neighbour, where the grow takes nothing: it now counts what was selected.
 

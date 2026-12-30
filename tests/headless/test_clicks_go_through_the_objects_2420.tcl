@@ -9,6 +9,8 @@
 #   C*  the round: at a terminal, on a sheet that can be edited and on a read-only one, with the
 #       crosshair and without; where a wire, a line and a text lie; two devices on one point
 #   O*  what is no candidate: locked objects, pins with pin selection off; one object alone
+#   F*  a device takes a turn only where the place is on it: a frame about the sheet, a neighbour
+#       whose text reaches over, a block under a text and a wire inside a block; turned, flipped
 #   S*  the same place: a pixel or two beside; another place; the view, the selection, the
 #       sheet changed in between; another tab (a display)
 #   U*  what is not changed: a drag from an object the clicks came to, Shift and Ctrl and a
@@ -211,6 +213,19 @@ group S {
         [list $a [sel]] {V1.0 V1.0}
     start ; clicks 1 0 -30 ; xschem wire 1000 1000 1100 1000 ; xschem unselect_all ; xschem select pin V1 0 ; click 0 -30
     check "S6 a wire drawn in between, and the same pin selected again: a first click" [sel] V1.0
+    set got {}
+    foreach how {{ev key} {xschem escape}} {
+        start ; clicks 2 300 -30
+        if {$how eq {ev key}} { xschem callback .drw 2 {*}[scr 300 -30] 65307 0 0 0 } else { xschem escape }
+        lappend got [sel] ; click 300 -30 ; lappend got [sel]
+        start ; clicks 2 300 -30 ; set ::click_cycles_objects 0 ; click 300 -30 ; lappend got [sel]
+    }
+    check "S9 Escape after two clicks (the key; the command), the selection kept: the next click is a first one, what it takes with the switch off" \
+        [list [lindex $got 0] [lindex $got 3] [expr {[lindex $got 1] eq [lindex $got 2]}] [expr {[lindex $got 4] eq [lindex $got 5]}] [expr {[lindex $got 1] ne {R2.1}}]] {R1 R1 1 1 1}
+    start ; clicks 2 0 -30 ; xschem unselect_all ; xschem select instance V1 ; click 0 -30
+    check "S10 all let go and V1 selected again by a command: a first click" [sel] V1.0
+    start ; clicks 2 0 -30 ; ev move {*}[scr 200 200] ; ev move {*}[scr 0 -30] ; click 0 -30
+    check "S11 the pointer taken away and back: the clicks go on" [sel] $::UP
     start ; clicks 2 0 -30 ; xschem load $::SCH ; view 0.8 ; click 0 -30
     check "S7 the sheet loaded again: a first click" [sel] V1.0
     if {$::GUI && $::tabbed_interface} {
@@ -224,6 +239,55 @@ group S {
         catch {xschem new_schematic switch .drw} ; update
         check "S8 another tab in front in between: a first click" [list $a [expr {$t2 ne {.drw}}]] {V1.0 1}
     } else { puts "skip: S8 -- another tab: a display and tabs are needed" }
+}
+
+# F: the frame and a block of the devices library's kind, made here so that their sizes are known.
+# frame: no pins, 2000 by 1400 about its origin. blk: 200 by 120, a pin on each side.
+wfile [file join $scratch frame2420.sym] "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {type=logo\ntemplate=\"name=l1\"}\nV {}\nS {}\nE {}\nL 4 -1000 -700 1000 -700 {}\nL 4 1000 -700 1000 700 {}\nL 4 -1000 700 1000 700 {}\nL 4 -1000 -700 -1000 700 {}\n"
+wfile [file join $scratch blk2420.sym] "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {type=subcircuit\nformat=\"@name @pinlist @symname\"\ntemplate=\"name=x1\"}\nV {}\nS {}\nE {}\nL 4 -100 -60 100 -60 {}\nL 4 100 -60 100 60 {}\nL 4 -100 60 100 60 {}\nL 4 -100 -60 -100 60 {}\nB 5 -102.5 -2.5 -97.5 2.5 {name=A dir=inout}\nB 5 97.5 -2.5 102.5 2.5 {name=B dir=inout}\n"
+# `rot flip` of the frame, the block and R3 (whose long value lies over R4)
+proc fsheet {{frame 1} {rot 0} {flip 0}} {
+    set b {}
+    if {$frame} { append b "C {[file join $::scratch frame2420.sym]} 500 0 $rot $flip {name=FR}\n" }
+    append b "N 0 -100 0 -30 {lab=A}\nN 270 0 330 0 {lab=B}\nT {note} 270 30 0 0 0.6 0.6 {}\n"
+    append b "C {devices/res.sym} 0 0 0 0 {name=R1 value=1k}\nC {[file join $::scratch blk2420.sym]} 300 0 $rot $flip {name=x1}\n"
+    append b "C {devices/res.sym} 560 0 $rot $flip {name=R3 value=123456789012345678901234567890}\n"
+    set f [file join $::scratch f$frame$rot$flip.sch] ; wfile $f $::HEAD$b
+    start ; xschem load $f ; xschem unselect_all ; view 0.8
+}
+group F {
+    foreach {rot flip} {0 0 1 0 2 0 0 1 1 1} {
+        fsheet 1 $rot $flip ; set how "rotation $rot, flip $flip"
+        check "F1 $how: four clicks on R1's body in a frame: R1 every time" [clicks 4 0 0] {R1 R1 R1 R1}
+        fsheet 1 $rot $flip ; clicks 2 0 0 ; xschem delete
+        check "F2 $how: two clicks on R1's body, then Delete: R1 is gone, the frame is there" \
+            [list [regexp {R1:} [sheet]] [regexp {FR:} [sheet]]] {0 1}
+        fsheet 1 $rot $flip ; set r [clicks 5 300 0]
+        check "F3 $how: a wire inside a block in a frame: the wire, the block, the wire; no frame" $r \
+            {wire:270,0,330,0 x1 wire:270,0,330,0 x1 wire:270,0,330,0}
+        fsheet 1 $rot $flip ; set r [clicks 4 285 40]
+        check "F4 $how: a text over the block: the text, the block, the text; no frame" $r {text x1 text x1}
+    }
+    foreach {rot flip} {0 0 1 0 0 1} {
+        fsheet 0 $rot $flip
+        # R4 on the side where R3's texts reach furthest, 80 from R3
+        set box {lrange [lindex [split [xschem instance_bbox R3] \n] 0] 1 4}
+        lassign [eval $box] a b c d ; set far 0
+        foreach {len x y} [list [expr {560 - $a}] 480 0 [expr {$c - 560}] 640 0 [expr {-$b}] 560 -80 $d 560 80] {
+            if {$len > $far} { set far $len ; set at [list $x $y] }
+        }
+        lassign $at x y
+        xschem instance devices/res.sym $x $y 0 0 {name=R4 value=1} ; xschem unselect_all
+        lassign [eval $box] a b c d
+        check "F5 rotation $rot, flip $flip: (R3's texts reach over R4's middle)" [expr {$a < $x && $x < $c && $b <= $y && $y <= $d}] 1
+        check "F5b rotation $rot, flip $flip: four clicks on R4's body: R4 every time" [clicks 4 $x $y] {R4 R4 R4 R4}
+    }
+    # the frame's own upper edge, y -700, with R5 across it
+    fsheet 1 ; xschem instance devices/res.sym 100 -700 0 0 {name=R5 value=1k} ; xschem unselect_all
+    xschem origin 200 900 0.8 ; set r [clicks 4 100 -700]
+    check "F6 the frame's own edge with a device across it: both take their turn" \
+        [list [lsort [lrange $r 0 1]] [expr {[lrange $r 0 1] eq [lrange $r 2 3]}]] {{FR R5} 1}
+    check "F7 the frame's edge alone: the frame every time" [clicks 2 300 -700] {FR FR}
 }
 
 # the same steps with the switch on and off: `prep` selects what the clicks came to

@@ -132,6 +132,21 @@ static int ring_skip(int type, int c, int i, const char *prop)
   return !strboolcmp(get_tok_value(prop, "lock", 0), "true");
 }
 
+/* Is the place (mx,my) ON device i, for a turn in the round? The closest walk asks every device
+ * whose box WITH ITS TEXTS holds the place: a long value lying over a neighbour, and a frame
+ * about the whole sheet, would come up at places a designer does not take for them. In the
+ * round a device is asked by its drawn box without the texts, widened by the distance a click
+ * reaches; and a device with no pins (a frame, a title block, a logo) by that box's EDGE alone.
+ * `d` is the square of the place's distance from the edge. */
+static int ring_device_there(int i, double mx, double my, double d)
+{
+  const xInstance *p = &xctx->inst[i];
+  double q = view_pick_dist();
+  if(!POINTINSIDE(mx, my, p->xx1 - q, p->yy1 - q, p->xx2 + q, p->yy2 + q)) return 0;
+  if(p->ptr >= 0 && !(p->ptr + xctx->sym)->rects[PINLAYER] && d > q * q) return 0;
+  return 1;
+}
+
 static void find_closest_wire(double mx, double my, int override_lock)
 /* returns the net that is closest to the mouse pointer */
 /* if there are nets and distance < CADWIREMINDIST */
@@ -586,6 +601,7 @@ static void find_closest_element(double mx, double my, int override_lock)
     {
       if(ring_on && ring_skip(ELEMENT, 0, i, xctx->inst[i].prop_ptr)) continue;
       tmp=dist_from_rect(mx, my, xctx->inst[i].xx1, xctx->inst[i].yy1, xctx->inst[i].xx2, xctx->inst[i].yy2);
+      if(ring_on && !ring_device_there(i, mx, my, tmp)) continue;
       if(tmp < d)
       {
         r = i; d = tmp;
