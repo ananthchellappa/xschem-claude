@@ -255,6 +255,11 @@ set rd [safe veriloga_read $D/pp/pp11.va]
 set m [lindex [safe veriloga_modules [dg $rd text] [dg $rd marks] [dg $rd std]] 0]
 check {V2405-P13 a string in the arguments of a macro call is one piece: a comma, a lone closing bracket, a lone opening bracket and an escaped quote inside it cut and count nothing; every parameter behind such a call is read} \
   [list [dg $rd bad] [dg $m params] [dg $m bad]] [list {} {ra rb rc rd re} {}]
+put $D/pp/pp17.va "`define PP17_BUS(msb, lsb) \[msb:lsb\]\n`define PP17_P(nam, def) parameter real nam = def;\nmodule pp17(d);\n  output `PP17_BUS(010, 00) d; electrical `PP17_BUS(010, 00) d;\n  `PP17_P(g, 1.50)\n  analog V(d\[0\]) <+ g;\nendmodule\n"
+set rd [safe veriloga_read $D/pp/pp17.va]
+set m [lindex [safe veriloga_modules [dg $rd text] [dg $rd marks] [dg $rd std]] 0]
+check {V2405-P19 an argument of a macro call is put in as it is written: a range written 010 is ten, and 1.50 stays 1.50 in the text} \
+  [list [dg $rd bad] [dg $m ports] [dg $m params] [regexp {parameter real g = 1\.50;} [dg $rd text]]] [list {} {{d output 10 0}} g 1]
 # R520: a string is read before a directive is looked for
 put $D/pp/pp12.va "module pp12(a);\n  inout a; electrical a;\n  (* desc = \"set by `define PP12_X in the deck\" *) parameter real g = 1.0;\n`ifdef PP12_X\n  parameter real x = 1.0;\n`endif\n  analog begin\n    \$strobe(\"to see more, uncomment \\\"`define PP12_Y\\\" in the file\");\n    I(a) <+ g*V(a);\n  end\nendmodule\n"
 set rd [safe veriloga_read $D/pp/pp12.va]
@@ -968,7 +973,7 @@ if {!$have_cc} {
 check {V2405-K8 the fixture folder of the tree holds what it held: no compiled file, no simulator output} \
   [expr {[tree_of $F] eq $tree_before}] 1
 
-set floor 51
+set floor 52
 if {$have_to} { incr floor 2 }
 if {$have_cc} { incr floor 48 ; incr floor [expr {14 * [llength $sims]}] ; if {[auto_execok ngspice] ne {}} { incr floor 2 } }
 if {$npass + $fail < $floor} {

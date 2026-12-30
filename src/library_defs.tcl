@@ -1499,7 +1499,8 @@ proc veriloga_pp_expand {text file ln depth} {
           continue
         }
         set w [string range $body $ma $mb]
-        append res [expr {[dict exists $map $w] ? [dict get $map $w] : $w}]
+        ## (the argument's text as written: no `expr` here, which would hand `010` on as 8)
+        if {[dict exists $map $w]} { append res [dict get $map $w] } else { append res $w }
         set p [expr {$mb + 1}]
       }
       append res [string range $body $p end]
