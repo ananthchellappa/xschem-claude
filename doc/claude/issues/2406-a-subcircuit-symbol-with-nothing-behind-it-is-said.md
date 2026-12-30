@@ -146,7 +146,11 @@ answers this issue does not change), `H3` (no block is written there), `G1`.
    what they do: `src/netlist.c` is one of the files whose Tcl variables the capture of a
    fluid case must record (row `V1` of `tests/headless/test_fluid_capture_1817.tcl`), and
    the read of `lvs_netlist` there reddened that row. The netlister's code is no road of a
-   move; it now stands where that fence does not look.
+   move; it now stands where that fence does not look. The file it moved into has a fence
+   of its own: row `P3` of `tests/headless/test_vhdl_component_index_1611.tcl` reads every
+   `check_lib(1,` line of the four sibling netlisters and asks that it names the index of
+   its symbol. The line of `erc_empty_blocks()` spells `xctx->sym[i]` for it, and the row
+   now expects that fourth line.
 2. **The sentence** names `<format>_sym_def` beside `<format>_primitive=true`, and the
    tEDAx line says that `default_schematic=ignore` takes the block out of every format
    (row `W8`).

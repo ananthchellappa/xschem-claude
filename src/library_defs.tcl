@@ -1478,6 +1478,14 @@ proc veriloga_pp_file {file} {
   for {set k 0} {$k < $n} {incr k} {
     set line [lindex $lines $k] ; set ln [expr {$k + 1}]
     if {[regexp {^\s*`(ifdef|ifndef|elsif|else|endif)\M\s*([A-Za-z_][A-Za-z0-9_$]*)?} $line -> d name]} {
+      ## the directive stands alone on its line, or the line is not read as the compiler reads it
+      ## (`ifdef X parameter real g = 1; `endif` on one line would lose the parameter and the end)
+      if {$d in {else endif}} { set name {} ; regexp {^\s*`[a-z]+(.*)$} $line -> rest } \
+      else { set rest {} ; regexp {^\s*`[a-z]+\s*[A-Za-z_][A-Za-z0-9_$]*(.*)$} $line -> rest }
+      if {[string trim $rest] ne {} || ($d ni {else endif} && $name eq {})} {
+        veriloga_pp_bad $file $ln "holds other text behind the directive `$d (or no name for it): the\
+ netlister does not read that line as the compiler does" "Put the directive on a line of its own"
+      }
       switch -- $d {
         ifdef - ifndef {
           set def [veriloga_pp_defined $name $file $ln $active]
@@ -1528,13 +1536,21 @@ proc veriloga_pp_file {file} {
       append veriloga_pp(out) \n
       continue
     }
-    if {[regexp {^\s*`undef\s+([A-Za-z_][A-Za-z0-9_$]*)} $line -> name]} {
+    if {[regexp {^\s*`undef\s+([A-Za-z_][A-Za-z0-9_$]*)(.*)$} $line -> name rest]} {
+      if {[string trim $rest] ne {}} {
+        veriloga_pp_bad $file $ln "holds other text behind the directive `undef: the netlister does not\
+ read that line as the compiler does" "Put the directive on a line of its own"
+      }
       if {[dict exists $veriloga_pp(defs) $name]} { dict unset veriloga_pp(defs) $name }
       lappend veriloga_pp(undef) $name
       append veriloga_pp(out) \n
       continue
     }
-    if {[regexp {^\s*`include\s*["<]([^">]*)[">]} $line -> inc]} {
+    if {[regexp {^\s*`include\s*["<]([^">]*)[">](.*)$} $line -> inc rest]} {
+      if {[string trim $rest] ne {}} {
+        veriloga_pp_bad $file $ln "holds other text behind the directive `include: the netlister does\
+ not read that line as the compiler does" "Put the directive on a line of its own"
+      }
       set found {}
       foreach d [list [file dirname $file] $veriloga_pp(viewdir)] {
         set cand [file join $d $inc]

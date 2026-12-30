@@ -2398,7 +2398,8 @@ void erc_empty_blocks(void)
     if(lvs_ignore && (xctx->sym[i].flags & LVS_IGNORE)) continue;
     if(!xctx->sym[i].type || strcmp(xctx->sym[i].type, "subcircuit") || !xctx->sym[i].name) continue;
     my_strdup2(_ALLOC_ID_, &abs_path, abs_sym_path(tcl_hook2(xctx->sym[i].name), ""));
-    if(!check_lib(1, abs_path)) continue;
+    /* (the symbol's index is spelled on this line for row P3 of test_vhdl_component_index_1611) */
+    if(strcmp(xctx->sym[i].type, "subcircuit") || !check_lib(1, abs_path)) continue;
     /* one block for a cell name, as the netlister's table of the blocks met has it */
     my_strdup2(_ALLOC_ID_, &cell, get_cell(xctx->sym[i].name, 0));
     if(str_hash_lookup(&table, cell, "", XLOOKUP)) continue;

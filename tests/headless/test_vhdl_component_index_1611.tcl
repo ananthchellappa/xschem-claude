@@ -672,10 +672,13 @@ foreach f $PEERS {
 ## this row to read). Since issue 2094 it has a third, between them in the file:
 ## netlist_one_level_note() walks the INSTANCES with `i` and asks about the
 ## symbol of instance `i`, whose own index it calls `sym_i` (spelled on the line
-## for this row too). A line this row reads as `?` names no symbol index at all.
+## for this row too). Since the repair pass of issue 2406 it has a fourth, the
+## last in the file: erc_empty_blocks() walks the SYMBOLS with `i` for Check and
+## Save (its functions moved here from netlist.c, which this row does not read).
+## A line this row reads as `?` names no symbol index at all.
 check "P3 every `check_lib(1,` line in the four sibling netlisters, comments stripped, names the index of the symbol it is about: `i` where the loop walks the symbols, `sym_i` where netlist_one_level_note() walks the instances -- none needs `j`, because none has a second symbol index in scope" \
   $peer_sites \
-  {{spice_netlist.c {i sym_i i}} {spectre_netlist.c i} {verilog_netlist.c i} {tedax_netlist.c i}}
+  {{spice_netlist.c {i sym_i i i}} {spectre_netlist.c i} {verilog_netlist.c i} {tedax_netlist.c i}}
 
 set peer_comp {}
 foreach f $PEERS {

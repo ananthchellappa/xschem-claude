@@ -217,6 +217,12 @@ put $D/pp/pp2.va "module pp2(a);\n  inout a; electrical a;\n`ifdef __OPENVAF__\n
 check {V2405-P8 a test of a macro that only the compiler knows cannot be read: the file, the line and the cure} \
   [dg [safe veriloga_read $D/pp/pp2.va] bad] \
   [list $D/pp/pp2.va 3 "tests the macro `__OPENVAF__, which only the compiler knows: the netlister cannot tell which lines the compiler reads" "Write `define __OPENVAF__ or `undef __OPENVAF__ before that line"]
+put $D/pp/pp5.va "module pp5(a);\n  inout a; electrical a;\n`ifdef PP5_MORE parameter real g = 1.0; `endif\n  analog I(a) <+ V(a);\nendmodule\n"
+put $D/pp/pp6.va "`include \"pp1_decl.vams\" module pp6(a);\n  inout a; electrical a;\n  analog I(a) <+ V(a);\nendmodule\n"
+check {V2405-P10 other text behind a directive on its line (an `ifdef with its lines and its end on one line; a module behind an `include) is not read: the file, the line and the cure} \
+  [list [dg [safe veriloga_read $D/pp/pp5.va] bad] [lrange [dg [safe veriloga_read $D/pp/pp6.va] bad] 0 1] [lindex [dg [safe veriloga_read $D/pp/pp6.va] bad] 3]] \
+  [list [list $D/pp/pp5.va 3 "holds other text behind the directive `ifdef (or no name for it): the netlister does not read that line as the compiler does" "Put the directive on a line of its own"] \
+        [list $D/pp/pp6.va 1] "Put the directive on a line of its own"]
 put $D/pp/pp3.va "module pp3(a);\n  inout a; electrical a;\n  `NOWHERE\n  analog I(a) <+ V(a);\nendmodule\n"
 set rd [safe veriloga_read $D/pp/pp3.va]
 set m [lindex [safe veriloga_modules [dg $rd text] [dg $rd marks] [dg $rd std]] 0]
@@ -743,7 +749,7 @@ if {!$have_cc} {
 check {V2405-K8 the fixture folder of the tree holds what it held: no compiled file, no simulator output} \
   [expr {[tree_of $F] eq $tree_before}] 1
 
-set floor 43
+set floor 44
 if {$have_to} { incr floor 2 }
 if {$have_cc} { incr floor 38 ; incr floor [expr {11 * [llength $sims]}] ; if {[auto_execok ngspice] ne {}} { incr floor 2 } }
 if {$npass + $fail < $floor} {

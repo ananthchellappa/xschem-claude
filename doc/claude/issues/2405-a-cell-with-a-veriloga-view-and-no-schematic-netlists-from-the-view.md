@@ -222,8 +222,9 @@ repaired, and what holds now. Measured on `/usr/bin/ngspice` and on PATH's `ngsp
    own name: `gain={g}`); the declarations inside an `analog function` are no ports of the
    module. Where a port or a parameter can be declared and the text cannot be read exactly
    the view is REFUSED with the file, the line and a cure: a macro no file defines, a macro
-   called without its arguments, a directive behind other text of its line, a file that is
-   not found, and a test of a macro that only the compiler knows (a name of two leading
+   called without its arguments, a directive behind other text of its line or other text
+   behind a directive (`ifdef X parameter real g = 1; `endif` on one line; row `P10`), a
+   file that is not found, and a test of a macro that only the compiler knows (a name of two leading
    underscores that the text neither defines nor undefines). The warning for a parameter
    the module lacks is said only where the parameters were read whole. Rows `P6` to `P9`,
    `N18`, `R20` to `R23`, `S10`.

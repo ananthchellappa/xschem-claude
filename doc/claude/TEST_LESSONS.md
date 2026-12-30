@@ -4895,6 +4895,11 @@ binding ran under the box and freed what the netlister had just allocated.
   `src/netlist.c` is read by row `V1` of `test_fluid_capture_1817` as a variable a move
   depends on. Run the suites that scan a file's text for every file a change touches,
   not only the suites of the feature.
+- **Code moved off one fence's file lands under the fences of the file it moves into.**
+  The functions moved to `src/spice_netlist.c`, where row `P3` of
+  `test_vhdl_component_index_1611` reads every `check_lib(1,` line: red in the neighbours'
+  run, after both suites of the feature and the first fence were green. The move is
+  gated by the suites that name the NEW file, before the commit.
 
 ### One preference for a whole Tcl expression, and a body cut by position (issue 2414)
 
