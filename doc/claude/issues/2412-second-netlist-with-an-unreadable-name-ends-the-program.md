@@ -111,14 +111,22 @@ ran. The row stays for what it reads (the text of the box); the B rows hold the 
    `prepare_netlist_structs()`. It is held by a recorded run of a changed program, in which
    `expandlabel_box_post` raises the box at once (from inside the parser again), on the
    road of row B1: without the guard `FATAL: signal 11` at the second netlist, with the
-   guard ten netlists in a row, ten boxes, the program goes on. Records:
-   `/home/analog/gbs15/R15/B11/b/repair/m1_without_guard.txt` and `m1_with_guard.txt`
-   there, of 2026-12-29.
+   guard ten netlists in a row, ten boxes, the program goes on. The changed program and
+   both records, and the closing read's repeat of both runs on the committed program:
+   `doc/claude/left_1915_batch/receipts/B11b-guard.md`.
 2. While the mark stands a second caller gets the structures as far as the first call has
    made them. `scan_animating_hilights()` does not read them then; every other caller that
    could come from a binding or a timer inside a preparation would. None is known.
 3. The keyboard goes back to the widget that had it when the name was met. Where the
    program did not have the keyboard then, the box does as any box does.
+4. The mark is per sheet; the function's own state (`for_netlist`, the table of unnamed
+   nodes, the pass-through table) is one for the whole program. A second call for ANOTHER
+   window's sheet is not kept out. Read, not shown by a run (the closing read's one try
+   gave the same netlists with and without the ask).
+5. The mark is cleared through the current context at the function's end. Were the
+   current window changed inside the function, the other sheet's mark would be cleared and
+   this sheet's would stand: every later netlist of that window would do nothing. No road
+   of the program as it is gets there. Read only.
 
 ## Still open
 

@@ -1,6 +1,6 @@
 # 2415 — an instance name with a colon and a long text behind it wrote past a block of the size of a pointer: a long one ended the program at the load of the sheet
 
-**STAMP:** `v1 claim=fixed tree=b8a460b4f stamped=2026-12-29 fix=taken open=2`
+**STAMP:** `v1 claim=fixed tree=6cbc318fe stamped=2026-12-29 fix=taken open=3`
 
 ## What a designer saw
 
@@ -16,9 +16,9 @@ A slotted device takes its pin's number by the slot behind the colon of its name
 on a pin with `pinnumber=a:b:c:d` is `c`. Wherever a pin's number is asked, the text behind
 the first colon of the instance name was read with `sscanf("%s")` into a block of
 `sizeof(xctx->inst[...].instname)` bytes: the size of a POINTER, not of the name. Seven
-places: `get_pin_attr()`, `format_part_wrapper()`, `print_spice_element()`,
-`print_spectre_element()`, twice in `print_tedax_element()` (`src/token.c`), and the
-command `xschem instance_pin_coord` (`src/scheduler.c`). `get_pin_attr()` is reached at the
+places: `get_pin_attr()`, `print_vhdl_primitive()`, `print_spice_element()`,
+`print_spectre_element()`, `print_tedax_element()`, `print_verilog_primitive()`
+(`src/token.c`), and the command `xschem instance_pin_coord` (`src/scheduler.c`). `get_pin_attr()` is reached at the
 load of a sheet (the text of a symbol that shows a pin's number), so the write happened
 before anything was asked of the sheet.
 
@@ -47,3 +47,7 @@ also run under valgrind: no error.
    netlist line, and `xschem instance_pin_coord` does not find its pin by that name: as it
    was, not looked into.
 2. The seven places are seven copies of the same lines; one function would hold them.
+3. An eighth place of the slotted lines only READS: `xschem getprop instance_pin`
+   (`xschem_cmds_g`, `src/scheduler.c`) takes the slot with `sscanf("%d")` and uses it
+   unset where the text behind the colon is no number. Nothing is written; the answer may
+   be any piece of the pin's number. As it was (the closing read's S2), not cured here.

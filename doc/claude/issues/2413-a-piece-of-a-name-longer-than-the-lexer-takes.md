@@ -1,6 +1,6 @@
 # 2413 — a piece of a name longer than the lexer takes ended the program: it is refused with a line that says so
 
-**STAMP:** `v1 claim=fixed tree=abf432f5f stamped=2026-12-29 fix=taken open=3`
+**STAMP:** `v1 claim=fixed tree=98e4789a2 stamped=2026-12-29 fix=taken open=3`
 
 ## What a designer saw
 
