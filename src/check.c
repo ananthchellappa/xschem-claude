@@ -24,11 +24,16 @@
 #ifdef __unix__
 #include <sys/select.h> /* select() */
 #endif
+/* does wire a hold the whole of wire b? trim_wires() deletes b then.
+ * issue 2435: parallel and inside the box of a says it of a level and of an upright a only. A slanted a has
+ * parallel wires beside it in its box, wires of their own: b has to begin on the line of a, asked exactly
+ * as check_breaks() asks it. */
 static int check_includes(double x1a, double y1a, double x2a, double y2a,
                    double x1b, double y1b, double x2b, double y2b)
 {
   if( x1b >= x1a && x2b <= x2a && y1b >= y1a && y2b <= y2a &&
-      ( (x2a-x1a)*(y2b-y1b) == (x2b-x1b)*(y2a-y1a) ) /* parallel */
+      ( (x2a-x1a)*(y2b-y1b) == (x2b-x1b)*(y2a-y1a) ) && /* parallel */
+      ( (x2a-x1a)*(y1b-y1a) == (x1b-x1a)*(y2a-y1a) )    /* on the same line */
   ) {
     return 1;
   }

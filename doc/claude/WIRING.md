@@ -118,6 +118,9 @@ heavy renumbering), `maintain_wire_segments` (= attach-split + trim, autotrim mo
 `check_collapsing_objects` (move.c:151, kills zero-length), `remove_move_orphan_wires`
 (move.c:1706; not a wire the user dragged too, nor one that the moved pin only landed on, issue 1825). `break_wires_at_point/at_pins` push their OWN undo — **never call
 mid-END-pipeline**. Save-time coalescer `merge_collinear_wires` works on a scratch copy.
+**The dedup asks the LINE (issue 2435)**: `check_includes()` compared box and direction only, so a slanted
+wire was deleted by a longer parallel one beside it, by every tidy, a load with autotrim included. A new
+"is it the same line" test needs a point of the one on the other, not only equal directions.
 **The weld of `trim_wires` keeps a change of thickness (issue 2390)**: two pieces in one line
 are welded only where their `bus` values are the same, so a thick piece (`bus=true`) drawn on
 from a plain one stays a wire of its own through every tidy (a piece drawn, a load, a
