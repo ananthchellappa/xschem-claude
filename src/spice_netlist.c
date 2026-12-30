@@ -30,6 +30,8 @@ static int veriloga_use_end(void);
 static void veriloga_use_drop(void);
 static int veriloga_use_again(void);
 static int veriloga_use_mark(const char *name);
+static void veriloga_cell_mark(int inst);
+static void veriloga_empty_say(void);
 
 static const char *hier_psprint_mtime(const char *file_name)
 {
@@ -1776,6 +1778,7 @@ static int spice_netlist(FILE *fd, int spice_stop )
          /* issue 2405 (R449): a placement that netlists from its symbol's own block */
          if(!strcmp(type, "subcircuit") && !get_tok_value(xctx->inst[i].prop_ptr, "schematic", 0)[0])
            err |= veriloga_use_mark(xctx->sym[xctx->inst[i].ptr].name);
+         if(!strcmp(type, "subcircuit")) veriloga_cell_mark(i); /* issue 2431 */
          /* hash device_model attribute if any */
          my_strdup2(_ALLOC_ID_, &val, get_tok_value(xctx->inst[i].prop_ptr, "device_model", 2));
          m = val;
@@ -2269,6 +2272,7 @@ int global_spice_netlist(int global, int alert)  /* netlister driver */
  auto_spec_end();
  my_free(_ALLOC_ID_, &place);
  xctx->netlist_count = 0;
+ if(global && !veriloga_use_again()) veriloga_empty_say(); /* issue 2431 */
  if(!(global && veriloga_use_again())) /* R521: the second pass says what there is to say */
    tclvareval("show_infotext ", my_itoa(err), NULL); /* critical error: force ERC window showing */
  exit_code = err ? 10 : 0;
@@ -2322,6 +2326,8 @@ static void empty_block_words(int fmt, const char **block, const char **def, con
 
 /* The cell's Verilog-A view, for a symbol whose schematic is not there: "" when it has none.
  * Asked only for such a symbol. */
+static const char *veriloga_use_name(const char *name);
+static void veriloga_empty_line(const char *name, const char *by);
 static const char *empty_block_view(const char *symname)
 {
   if(!interp || !symname || !symname[0]) return "";
@@ -2377,12 +2383,42 @@ void netlist_empty_block_say(int i, const char *filename, int fmt)
   my_free(_ALLOC_ID_, &view);
 }
 
+/* Issue 2431, for Check and Save: symbol i has a Verilog-A view and no schematic. The view is
+ * taken where a placement of THIS sheet netlists from the symbol; where none does and another
+ * one calls the subcircuit of that name, the netlister's own line (veriloga_empty_line()). */
+static void erc_empty_view_block(int i, const char *cell, int lvs_ignore)
+{
+  int j, k;
+  char *key = NULL, *by = NULL;
+  const char *sch;
+
+  my_strdup2(_ALLOC_ID_, &key, veriloga_use_name(xctx->sym[i].name));
+  for(j = 0; j < xctx->instances; ++j) {
+    k = xctx->inst[j].ptr;
+    if(k < 0 || !xctx->sym[k].type || strcmp(xctx->sym[k].type, "subcircuit") || skip_instance(j, 1, lvs_ignore)) continue;
+    sch = get_tok_value(xctx->inst[j].prop_ptr, "schematic", 0);
+    if(!sch[0]) {
+      if(!strcmp(veriloga_use_name(xctx->sym[k].name), key)) {
+        my_free(_ALLOC_ID_, &by);
+        break;
+      }
+      if(!by && !strcmp(get_cell(xctx->sym[k].name, 0), cell)) my_strdup2(_ALLOC_ID_, &by, xctx->sym[k].name);
+    } else if(!by) {
+      my_mstrcat(_ALLOC_ID_, &by, "schematic=", sch, NULL);
+      if(strcmp(get_sym_name(j, 0, 0, 0), cell)) my_free(_ALLOC_ID_, &by);
+    }
+  }
+  if(by) veriloga_empty_line(xctx->sym[i].name, by);
+  my_free(_ALLOC_ID_, &by);
+  my_free(_ALLOC_ID_, &key);
+}
+
 /* For `xschem check_schematic` (File > Check and Save): the same line for every symbol of
  * THIS sheet whose block the netlister of the sheet's format would write with nothing
  * inside. It asks what the loop over the symbols in global_*_netlist() and the head of the
  * format's block writer ask, in their order; the netlister itself is not run. A SPICE
  * netlist that is not for LVS takes a cell's Verilog-A view (issue 2405): nothing is
- * lacking there. Not seen from here: a block met only below this sheet, and a schematic
+ * lacking there, but for what erc_empty_view_block() says. Not seen from here: a block met only below this sheet, and a schematic
  * that one placement names for itself (the `schematic` attribute; the netlister makes a
  * symbol of its own for it). */
 void erc_empty_blocks(void)
@@ -2426,7 +2462,10 @@ void erc_empty_blocks(void)
     if(def && get_tok_value(prop, def, 0)[0]) continue;
     get_sch_from_sym(filename, xctx->sym + i, -1, 0);
     if(!block_schematic_missing(filename)) continue;
-    if(fmt == CAD_SPICE_NETLIST && !lvs_netlist && empty_block_view(xctx->sym[i].name)[0]) continue;
+    if(fmt == CAD_SPICE_NETLIST && !lvs_netlist && empty_block_view(xctx->sym[i].name)[0]) {
+      erc_empty_view_block(i, cell, lvs_ignore); /* issue 2431 */
+      continue;
+    }
     netlist_empty_block_say(i, filename, fmt);
   }
   str_hash_free(&table);
@@ -2458,6 +2497,9 @@ void erc_empty_blocks(void)
 static Str_hashtable veriloga_use = {NULL, 0};
 static Str_hashtable veriloga_empty = {NULL, 0};
 static Str_hashtable veriloga_known = {NULL, 0};
+/* issue 2431: the subcircuits the placements of this pass call, by name; the value: who calls
+ * it (veriloga_cell_mark()). And veriloga_empty's value: the symbol's name as the sheet has it. */
+static Str_hashtable veriloga_cell = {NULL, 0};
 static int veriloga_late = 0;   /* this pass met a placement of a block written with nothing inside */
 static int veriloga_second = 0; /* the pass under way (or about to start) is the second one */
 
@@ -2465,9 +2507,11 @@ static void veriloga_use_begin(void)
 {
   if(veriloga_use.table) str_hash_free(&veriloga_use);
   if(veriloga_empty.table) str_hash_free(&veriloga_empty);
+  if(veriloga_cell.table) str_hash_free(&veriloga_cell);
   if(!veriloga_second && veriloga_known.table) str_hash_free(&veriloga_known);
   str_hash_init(&veriloga_use, HASHSIZE);
   str_hash_init(&veriloga_empty, HASHSIZE);
+  str_hash_init(&veriloga_cell, HASHSIZE);
   veriloga_late = 0;
 }
 
@@ -2476,6 +2520,7 @@ static void veriloga_use_drop(void)
 {
   if(veriloga_use.table) str_hash_free(&veriloga_use);
   if(veriloga_empty.table) str_hash_free(&veriloga_empty);
+  if(veriloga_cell.table) str_hash_free(&veriloga_cell);
   if(veriloga_known.table) str_hash_free(&veriloga_known);
   veriloga_late = 0;
   veriloga_second = 0;
@@ -2497,6 +2542,7 @@ static int veriloga_use_end(void)
     veriloga_use.table = NULL;
     veriloga_use.size = 0;
     if(veriloga_empty.table) str_hash_free(&veriloga_empty);
+    if(veriloga_cell.table) str_hash_free(&veriloga_cell);
     veriloga_late = 0;
     veriloga_second = 1;
     return 1;
@@ -2510,13 +2556,17 @@ static int veriloga_use_end(void)
  * name changes DURING a netlist: the top sheet is written to the undo file and read back before
  * the blocks come up, and for a sheet of file version 1.0 (or with no version line) save_inst()
  * puts `.sym` on every name. The placement was marked as `lib/cell`, the block asked for
- * `lib/cell.sym`: it was written with nothing inside, as one that no placement uses. */
+ * `lib/cell.sym`: it was written with nothing inside, as one that no placement uses.
+ * ISSUE 2431: a name with a `./` or `../` in it is taken by the file it leads to, which
+ * abs_sym_path() finds from the working folder and the search path: the same all through a
+ * netlist, so one name never has two keys. */
 static const char *veriloga_use_name(const char *name)
 {
   static char key[PATH_MAX];
   size_t len;
 
-  my_strncpy(key, name, S(key));
+  if(strstr(name, "./")) my_strncpy(key, rel_sym_path(abs_sym_path(name, "")), S(key));
+  else my_strncpy(key, name, S(key));
   len = strlen(key);
   if(len > 4 && !strcmp(key + len - 4, ".sym")) key[len - 4] = '\0';
   return key;
@@ -2559,6 +2609,77 @@ static int veriloga_use_mark(const char *name)
   return 1;
 }
 
+/* ISSUE 2431: A CELL WITH A VERILOG-A VIEW IS NOT WRITTEN EMPTY WITHOUT A WORD.
+ * veriloga_use goes by the symbol, and a netlist holds ONE subcircuit of a name. So the block
+ * of `la/vamp`, whose placements name a schematic elsewhere, was written with nothing inside
+ * as one that nothing uses, and it was the block that a placement of `lb/vamp` called; the
+ * same where a placement's `schematic` attribute names the cell's own schematic, which is not
+ * there. The netlist stays what it was: filling the
+ * block could take the wrong library's model. One line says it, for a block that is empty,
+ * whose cell has a view and that something calls.
+ *
+ * who calls a subcircuit: "" for a placement of the symbol named, "schematic=<the attribute>"
+ * for one that names a schematic. The first one met is kept. */
+static void veriloga_cell_mark(int inst)
+{
+  char *cell = NULL, *by = NULL;
+  const char *sch;
+
+  if(!veriloga_cell.table) return;
+  sch = get_tok_value(xctx->inst[inst].prop_ptr, "schematic", 0);
+  if(sch[0]) {
+    my_mstrcat(_ALLOC_ID_, &by, "schematic=", sch, NULL);
+    my_strdup2(_ALLOC_ID_, &cell, get_sym_name(inst, 0, 0, 0));
+  } else {
+    my_strdup2(_ALLOC_ID_, &by, xctx->sym[xctx->inst[inst].ptr].name);
+    my_strdup2(_ALLOC_ID_, &cell, get_cell(xctx->sym[xctx->inst[inst].ptr].name, 0));
+  }
+  if(cell && cell[0]) str_hash_lookup(&veriloga_cell, cell, by, XINSERT_NOREPLACE);
+  my_free(_ALLOC_ID_, &cell);
+  my_free(_ALLOC_ID_, &by);
+}
+
+/* The line: `name` the symbol whose block is empty, `by` as above. No word `instance`: see
+ * netlist_empty_block_say(). */
+static void veriloga_empty_line(const char *name, const char *by)
+{
+  char *msg = NULL, *sch = NULL;
+  int missing = 0;
+
+  if(!strncmp(by, "schematic=", 10)) {
+    my_strdup2(_ALLOC_ID_, &sch, abs_sym_path(add_ext(by + 10, ".sch"), ""));
+    missing = block_schematic_missing(sch);
+    my_free(_ALLOC_ID_, &sch);
+  }
+  my_mstrcat(_ALLOC_ID_, &msg, "Warning: Symbol ", name, ": the netlist holds its subcircuit with nothing "
+    "inside, and a placement ", strncmp(by, "schematic=", 10) ? "of " : "with ", by, " uses it. ", NULL);
+  if(missing)
+    my_mstrcat(_ALLOC_ID_, &msg, "That schematic is not there. Take the schematic attribute off the "
+      "placement (the cell's Verilog-A view is netlisted then), or draw the schematic.", NULL);
+  else
+    my_mstrcat(_ALLOC_ID_, &msg, "A netlist holds one subcircuit of a name: rename one of the two cells.", NULL);
+  statusmsg(msg, 2);
+  my_free(_ALLOC_ID_, &msg);
+}
+
+/* at the end of a netlist */
+static void veriloga_empty_say(void)
+{
+  int i;
+  Str_hashentry *e, *by;
+  char *cell = NULL;
+
+  if(!veriloga_empty.table || !veriloga_cell.table) return;
+  for(i = 0; i < veriloga_empty.size; ++i) for(e = veriloga_empty.table[i]; e; e = e->next) {
+    /* used by a placement of its own: the second pass has said its `Error:` line */
+    if(str_hash_lookup(&veriloga_use, e->token, "", XLOOKUP)) continue;
+    my_strdup2(_ALLOC_ID_, &cell, get_cell(e->value, 0));
+    by = str_hash_lookup(&veriloga_cell, cell, "", XLOOKUP);
+    if(by) veriloga_empty_line(e->value, by->value);
+  }
+  my_free(_ALLOC_ID_, &cell);
+}
+
 /* ISSUE 2405: A CELL WITH A SYMBOL AND A VERILOG-A VIEW AND NO SCHEMATIC NETLISTS FROM THAT
  * VIEW. spice_block_netlist() wrote the `.subckt` line of such a cell, loaded a schematic that
  * is not there (an empty sheet) and wrote `.ends`: a box with nothing in it, and the simulator
@@ -2585,7 +2706,7 @@ static int veriloga_block_ask(int i, const char *filename)
   if(!veriloga_use_known(xctx->sym[i].name)) {
     /* R449: no placement netlists from this block: it is written as the code before wrote it */
     if(xctx->sym[i].name && veriloga_empty.table && empty_block_view(xctx->sym[i].name)[0])
-      str_hash_lookup(&veriloga_empty, veriloga_use_name(xctx->sym[i].name), "", XINSERT);
+      str_hash_lookup(&veriloga_empty, veriloga_use_name(xctx->sym[i].name), xctx->sym[i].name, XINSERT);
     return 0;
   }
   if(tcleval("info procs veriloga_block_netlist")[0] == '\0') return 0;

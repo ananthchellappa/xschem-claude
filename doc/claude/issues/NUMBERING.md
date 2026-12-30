@@ -5568,7 +5568,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2426** was TAKEN on 2026-12-30: the Cellview window (`Sch`, `Update`) in a read-only window and the Hierarchy window's `Upd` on an unsaved sheet ended in Tk's error box, the first with the symbol under the sheet's title, the second with its window gone; `Upd` of one row dropped the lines typed in the others. One sentence each now, the windows and the typed lines stay. File: `2426-the-cellview-and-hierarchy-windows-refuse-in-a-sentence-and-keep-what-was-typed.md`.
 
-**The next free number is 2431.**
+~~**The next free number is 2431.**~~
+
+- **2431** was TAKEN on 2026-12-30: a cell with a Verilog-A view and no schematic was written empty with no word where another placement called its block (two libraries with a cell of one name, a `schematic` attribute that names the cell's own missing schematic): one Warning line now, also from Check and Save. File: `2431-a-cell-with-a-verilog-a-view-is-not-written-empty-without-a-word.md`.
+
+**The next free number is 2432.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then
