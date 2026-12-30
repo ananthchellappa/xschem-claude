@@ -2365,7 +2365,8 @@ void netlist_empty_block_say(int i, const char *filename, int fmt)
   }
   my_mstrcat(_ALLOC_ID_, &msg, ": the netlist holds its ", block, " with nothing inside. "
     "Draw the schematic of the cell, or", NULL);
-  if(fmt == CAD_SPICE_NETLIST && !lvs && !(view && view[0]))
+  /* (not in a flat netlist, which refuses a cell that netlists from its view: issue 2405) */
+  if(fmt == CAD_SPICE_NETLIST && !lvs && !(view && view[0]) && !tclgetboolvar("flat_netlist"))
     my_mstrcat(_ALLOC_ID_, &msg, " give the cell a Verilog-A view, or", NULL);
   if(def)
     my_mstrcat(_ALLOC_ID_, &msg, " write the ", block, " into ", def, " on the symbol, or", NULL);

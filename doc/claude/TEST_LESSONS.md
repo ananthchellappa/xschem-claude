@@ -4928,6 +4928,10 @@ binding ran under the box and freed what the netlister had just allocated.
   bracket and a directive's word inside a string are text. A row for a macro call must hold
   a string with each of them, and a real text read through the compiler beside the reader
   is the check that finds what a made-up text does not.
+- **A fault of a family is looked for in the whole family before the row is written.** Row
+  `P19` fenced `expr` on a bare `010` in a macro's argument; the same `expr` on a sum
+  (`[010-1:0]`, `veriloga_range`) stood one proc away and was found by the next reader.
+  After a fault of one call, grep the file for every call of that kind and judge each.
 - **`expr` hands a text that reads as a number on as that number**, also through `?:`:
   `expr {$c ? $a : $b}` answers 8 for `010`, 16 for `0x10`, 1.5 for `1.50`. Where a text
   must stay as written, choose with `if` and `append` (row `P19` of issue 2405: a range

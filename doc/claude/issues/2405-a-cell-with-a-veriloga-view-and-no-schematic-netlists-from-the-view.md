@@ -262,7 +262,12 @@ repaired, and what holds now. Measured on `/usr/bin/ngspice` and on PATH's `ngsp
     the module's own `m` is not handed down and keeps the module's value. One `Warning:`
     line per such cell and netlist says all of it and the cure, to rename the parameter in
     the view. Rows `N25`, `N28`, and `S14` on both builds (a cell beside it keeps its
-    multiplier).
+    multiplier). Where the symbol of such a cell sets an `m` that is not a whole number
+    (`m=0.5`: a diode's grading coefficient), an older rule of `spice.awk` for every
+    `.subckt` line (it takes ` m=` and the digits behind it off; the same before this
+    issue) leaves `.5` on that line; the closing reader measured that both ngspice builds
+    read the deck without a word about it and simulate (no row). The cure is the warning's:
+    rename the parameter. `spice.awk` is not changed here.
 11. **Nothing is remembered from one netlist to the next.** Where a cell's own block comes
     up before the first placement that uses it, every netlist of that sheet walks the
     sheets twice (R521 below); the first pass's file is not kept and its messages are not
@@ -306,9 +311,16 @@ repaired, and what holds now. Measured on `/usr/bin/ngspice` and on PATH's `ngsp
     hierarchy!`, both builds). The multiplier of the sheets above is not overridden: a
     subcircuit placed with `m=2` around the cell multiplies once (row `S8`). Nothing takes
     that line of the simulator away.
-18. **In a flat netlist** the line said for a block with nothing inside (issue 2406) still
-    names "give the cell a Verilog-A view" among its cures; a flat netlist that uses such
-    a cell is refused (Limit 3). The cure holds for a netlist that is not flat.
+18. **In a flat netlist** the line said for a block with nothing inside (issue 2406) does
+    not name "give the cell a Verilog-A view" among its cures: a flat netlist that uses
+    such a cell is refused (Limit 3). Row `W9` of
+    `tests/headless/test_empty_block_said_2406.tcl`.
+19. **A number of a range is decimal**, with or without zeros in front, alone or in a sum
+    (`[010-1:0]` is ten bits, `[08-1:0]` eight): the zeros are taken off before the sum is
+    worked out (rows `P19`, `P20`, and `N32` against the compiler). A based number
+    (`8'd10`, `'h10`) is not worked out: the range is marked, and a symbol's bus on it is
+    refused with "is not written as two plain numbers". A division in a bound rounds as
+    Tcl rounds (down), which differs from the compiler only below zero (no row).
 
 ## The fourth pass (2026-12-29, after the closing read)
 
@@ -342,3 +354,7 @@ What the closing read found in the repair, and what holds now.
 6. **Rows for refusals that had none** (R524): a directive behind other text of its line
    (`P15`), other text behind an `undef` (`P16`), a file that includes a file that is being
    read already (`P17`), an included file that cannot be read (`P18`).
+7. **A width with a zero in front inside a sum** (R556, the second closing read):
+   `veriloga_range` handed `010-1` to Tcl's `expr`, which reads `010` as eight and ends on
+   `08`: the reader made eight terminals where the compiler makes ten, a true symbol was
+   refused, and `08` was refused for a reason that was not the reason. Limit 19.

@@ -1289,15 +1289,19 @@ proc veriloga_groups {text} {
 
 # A range as written between brackets: {msb lsb}. Each side is a number, or numbers and the
 # signs + - * / with parentheses (what a macro of the text expands to: `[4-1:0]`), worked out
-# here; {? ?} for anything else (a range worked out from a parameter cannot be read from the
-# text).
+# here; {? ?} for anything else (a range worked out from a parameter, a based number as
+# `8'd10`: such a range cannot be read from the text).
+# Every number is DECIMAL, as the compiler reads it: the zeros in front of a number are taken
+# off before Tcl works the side out (`expr` reads `010` as 8 and ends on `08`).
 proc veriloga_range {text} {
   set r {}
   foreach side [split $text :] {
     set side [string trim $side]
     if {[regexp {^-?[0-9]+$} $side]} { lappend r [scan $side %d] ; continue }
-    if {[regexp {^[-+*/() 0-9\t]+$} $side] && [regexp {[0-9]} $side] && ![catch {expr $side} v]
-        && [string is integer -strict $v]} { lappend r $v ; continue }
+    if {[regexp {^[-+*/() 0-9\t]+$} $side] && [regexp {[0-9]} $side]} {
+      regsub -all {(^|[^0-9])0+([0-9])} $side {\1\2} dec
+      if {![catch {expr $dec} v] && [string is integer -strict $v]} { lappend r $v ; continue }
+    }
     return [list ? ?]
   }
   if {[llength $r] != 2} { return [list ? ?] }

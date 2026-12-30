@@ -260,6 +260,27 @@ set rd [safe veriloga_read $D/pp/pp17.va]
 set m [lindex [safe veriloga_modules [dg $rd text] [dg $rd marks] [dg $rd std]] 0]
 check {V2405-P19 an argument of a macro call is put in as it is written: a range written 010 is ten, and 1.50 stays 1.50 in the text} \
   [list [dg $rd bad] [dg $m ports] [dg $m params] [regexp {parameter real g = 1\.50;} [dg $rd text]]] [list {} {{d output 10 0}} g 1]
+# R556: every number of a range is decimal, as the compiler reads it: a zero in front is no
+# octal mark. The texts are compiled further down (row N32).
+set WIDE {
+  w1 {`define W 010} {[`W-1:0]} 9
+  w4 {`define BUS(n) [n-1:0]} {`BUS(010)} 9
+  w8 {`define W 08} {[`W-1:0]} 7
+  w0 {} {[0010-1:0]} 9
+  wn {`define BUS(n) [n-1:0]} {`BUS(08)} 7
+}
+set got {} ; set want {}
+foreach {tag defs rng top} $WIDE {
+  put $D/pp/$tag.va "`include \"disciplines.vams\"\n$defs\nmodule ${tag}(d);\n  inout $rng d; electrical $rng d;\n  analog V(d\[0\]) <+ 1.0;\nendmodule\n"
+  set rd [safe veriloga_read $D/pp/$tag.va]
+  lappend got [lindex [dg [lindex [safe veriloga_modules [dg $rd text] [dg $rd marks] [dg $rd std]] 0] ports] 0]
+  lappend want [list d inout $top 0]
+}
+put $D/pp/wb.va "module wb(d);\n  inout \[8'd10-1:0\] d;\n  analog V(d\[0\]) <+ 1.0;\nendmodule\n"
+set rd [safe veriloga_read $D/pp/wb.va]
+lappend got [lindex [dg [lindex [safe veriloga_modules [dg $rd text] [dg $rd marks] [dg $rd std]] 0] ports] 0]
+lappend want {d inout ? ?}
+check {V2405-P20 a number of a range with zeros in front is decimal inside a sum too: 010-1 is nine, 08-1 is seven, 0010-1 is nine, from a macro's text and from a macro's argument; a based number (8'd10) is not worked out and the range is marked} $got $want
 # R520: a string is read before a directive is looked for
 put $D/pp/pp12.va "module pp12(a);\n  inout a; electrical a;\n  (* desc = \"set by `define PP12_X in the deck\" *) parameter real g = 1.0;\n`ifdef PP12_X\n  parameter real x = 1.0;\n`endif\n  analog begin\n    \$strobe(\"to see more, uncomment \\\"`define PP12_Y\\\" in the file\");\n    I(a) <+ g*V(a);\n  end\nendmodule\n"
 set rd [safe veriloga_read $D/pp/pp12.va]
@@ -488,7 +509,7 @@ if {$keep_cc eq {}} { unset -nocomplain ::veriloga_compiler } else { set ::veril
 
 # ================================================================================ N, S, D: with the compiler
 if {!$have_cc} {
-  skip {V2405-N1 to V2405-N31, V2405-S1 to V2405-S14, V2405-D1, V2405-D2, V2405-R12 to V2405-R15, V2405-R20 to V2405-R29, V2405-U9 to V2405-U12} \
+  skip {V2405-N1 to V2405-N32, V2405-S1 to V2405-S14, V2405-D1, V2405-D2, V2405-R12 to V2405-R15, V2405-R20 to V2405-R29, V2405-U9 to V2405-U12} \
     "the rows that compile a view need the compiler openvaf-r on PATH (or the one ::veriloga_compiler names)"
 } else {
   set r [netlist_of [bench vamp] spice]
@@ -771,6 +792,16 @@ if {!$have_cc} {
   check {V2405-N26 the view whose macro calls hold strings with a comma, a lone bracket and an escaped quote: the symbol's parameters reach the model line, none is said to be lost, and the compiled file holds every name the reader took (and not a name no parameter has)} \
     [list [lines_of [lindex $r 0] {.model *}] [llength [lines_of [lindex $r 2] {Warning: Symbol slib/vstr.sym*}]] [in_osdi $D/net/slib__vstr.osdi {ra rb rc rd re rf}] [lindex $r 1]] \
     {{{.model vstr_va vstr ra={ra} rd={rd}}} 0 {1 1 1 1 1 0} 0}
+  # R556: the widths of row P20, compiled: the reader's highest bit is the compiler's (a
+  # terminal's name stands in the compiled file as a string of its own), and the true symbol netlists
+  set got {} ; set want {}
+  foreach {tag defs rng top} $WIDE {
+    mkcell $tag [list [list "d\[$top:0\]" inout]] {} [get $D/pp/$tag.va]
+    set r [netlist_of [sbench $tag] spice]
+    lappend got [list [lindex $r 1] [llength [lindex [lines_of [lindex $r 0] {N1 *}] 0]] [in_osdi $D/net/slib__$tag.osdi [list "d\[$top\]" "d\[[expr {$top + 1}]\]"]]]
+    lappend want [list 0 [expr {$top + 4}] {1 0}]
+  }
+  check {V2405-N32 the widths written with zeros in front, compiled: for each the symbol with the compiler's own width netlists (answer 0, a device line with every bit), the compiled file holds the reader's highest bit and not the bit above it} $got $want
   # the compiler is ASKED which names it defines itself: a parameter on each side of a test of
   # every name of the list, and of two names that are not on it
   unset -nocomplain ::veriloga_compiler_macros
@@ -973,9 +1004,9 @@ if {!$have_cc} {
 check {V2405-K8 the fixture folder of the tree holds what it held: no compiled file, no simulator output} \
   [expr {[tree_of $F] eq $tree_before}] 1
 
-set floor 52
+set floor 53
 if {$have_to} { incr floor 2 }
-if {$have_cc} { incr floor 48 ; incr floor [expr {14 * [llength $sims]}] ; if {[auto_execok ngspice] ne {}} { incr floor 2 } }
+if {$have_cc} { incr floor 49 ; incr floor [expr {14 * [llength $sims]}] ; if {[auto_execok ngspice] ne {}} { incr floor 2 } }
 if {$npass + $fail < $floor} {
   puts "FAIL: V2405-FLOOR ran [expr {$npass + $fail}] checks, below the floor of $floor : FAIL"
   incr fail

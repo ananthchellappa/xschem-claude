@@ -173,3 +173,8 @@ answers this issue does not change), `H3` (no block is written there), `G1`.
    for the cell, not for that path. Naming the place a designer would save the schematic
    to needs one line for a cell and a second lookup; it is not built.
 
+## After the closing reads of issue 2405 (2026-12-29)
+
+In a FLAT SPICE netlist the line no longer names "give the cell a Verilog-A view" among
+its cures: a flat netlist refuses a cell that netlists from its view (issue 2405, Limit 3),
+so the cure was not one there. `netlist_empty_block_say()` reads `flat_netlist`; row `W9`.

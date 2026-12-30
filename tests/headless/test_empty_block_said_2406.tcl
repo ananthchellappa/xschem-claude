@@ -147,6 +147,11 @@ set r [netlist_of $TB spice]
 set ::lvs_netlist 0
 check {E2406-W7 a netlist for LVS: the line does not offer a Verilog-A view, which such a netlist does not use} \
   [said [lindex $r 2]] [list [sentence nobody.sym $NOSCH spice {} 1]]
+set ::flat_netlist 1
+set r [netlist_of $TB spice]
+set ::flat_netlist 0
+check {E2406-W9 a flat netlist: the line does not offer a Verilog-A view, which a flat netlist refuses for a cell that netlists from one} \
+  [said [lindex $r 2]] [list [sentence nobody.sym $NOSCH spice {} 1]]
 
 # ================================================================================ K: what does not move
 set k 0
@@ -279,7 +284,7 @@ xschem set netlist_type spice
 check {E2406-G1 the fixture folders of the tree hold what they held} \
   [expr {[concat [tree_of $F] [tree_of $V]] eq $tree_before}] 1
 
-set floor 33
+set floor 34
 if {$npass + $fail < $floor} {
   puts "FAIL: E2406-FLOOR ran [expr {$npass + $fail}] checks, below the floor of $floor : FAIL"
   incr fail
