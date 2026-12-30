@@ -4776,13 +4776,14 @@ static int   fltrace_enabled = -1;
 static char  fltrace_curpath[1024] = "";
 static long  fcase_off = 0;             /* issue 1817: where the recorded gesture starts in the file */
 
+static int move_trying = 0;   /* issue 2428: a trial is under way (move_trial()), its passes write no line */
 int fluid_trace_on(void)
 {
   if(fltrace_enabled < 0) {
     const char *e = getenv("FLUID_TRACE");
     fltrace_enabled = (e && *e && *e != '0') ? 1 : 0;
   }
-  return fltrace_enabled;
+  return fltrace_enabled && !move_trying;
 }
 /* Write a trace line to a DEDICATED file -- NOT stderr/dbg: a windowed (GUI) launch detaches and
  * freopen()s stderr to /dev/null (main.c), and --logdir points the action log elsewhere, so a shell
@@ -5059,24 +5060,18 @@ static void fcase_trace_lines(const char *txt)
  * is, or why there is none; nothing here can undo the verdict.
  * Issue 2352: a refusal is also said short in the status line of the sheet (xschem::short_say,
  * src/ciw.tcl), where the designer looks after a drag; and its sentence ends with what a designer
- * can do instead: a move made just before undone and the whole distance made in one drag; else
- * another distance, or the move that leaves the wires, named by the label of its entry in the
- * Edit menu (src/xschem.tcl), which is the same in both key sets. No one of them is the cure of
- * every refusal.
+ * can do instead, which move_advice() tries before it is named (issue 2428).
  * Issue 2355, nokiss: the move took the wires along and put none where a pin stands on a pin
- * (Control-M, the menu's stretching entry, a script's plain `stretch`). Its ending names the
- * plain drag first: that one lays a wire at such a place and is made where this one is refused.
- * Where all that was picked is net labels it names the move without its wires first: a plain
- * drag of a label that sits on a wire mostly leaves the label where it was. (A refusal has put
- * the selection back to what the designer picked before this is called.)
+ * (Control-M, the menu's stretching entry, a script's plain `stretch`): a plain drag lays a wire
+ * at such a place. Where all that was picked is net labels the move without its wires is named
+ * first: a plain drag of a label that sits on a wire mostly leaves the label where it was. (A
+ * refusal has put the selection back to what the designer picked before this is called.)
  * Issue 2394: 5 refused because a run through a moved pin would be left slanted in two pieces;
- * its ending names what is made at that place (two grids, one grid the other way, a move along
- * the wire) and not the move without its wires, which takes the pin off the run with no word.
+ * the move without its wires is not named: it takes the pin off the run with no word.
  * Issue 2396, through: a pin of a picked device stands on a wire that goes on past it (a bus tap
- * on its bus, a pin on a rail). The endings of 1 and 4 then do not name the move without its
- * wires either: followed on a tap it takes the tap off its bus and puts its other pin on it,
- * with no word, the change the refusal has just kept away. Not where all that was picked is
- * net labels: their ending is as it was. */
+ * on its bus, a pin on a rail). The move without its wires is not named there either: followed
+ * on a tap it takes the tap off its bus and puts its other pin on it, with no word, the change
+ * the refusal has just kept away. */
 static int sel_pin_on_through_wire(void)
 {
   int k, p, w, e, i, j, rects;
@@ -5106,7 +5101,8 @@ static int sel_pin_on_through_wire(void)
   return 0;
 }
 
-static void fluid_move_said(int said, int nokiss)
+static void move_advice(char **msg, int said, int nokiss, int labels, int through, double dx, double dy, int turned);
+static void fluid_move_said(int said, int nokiss, double dx, double dy, int turned)
 {
   static const char *kind[] = {"", "refused", "held", "part held", "refused", "refused"};
   char *msg = NULL, *where = NULL;
@@ -5139,29 +5135,16 @@ static void fluid_move_said(int said, int nokiss)
     }
   }
   if(has_x) {
-    if(said == 5) my_mstrcat(_ALLOC_ID_, &msg,       /* issue 2394 */
-      "move refused: a wire would be left slanted in two pieces, no straight one keeps the nets as they are "
-      "-- schematic left unchanged (set fluid_enforce_invariants 0 to override; ", where ? where :
-      "to save a test case: Help > Debug > Start FLUID trace, then repeat the move", ")"
-      ". Try another distance (two grids, or one grid the other way), or a move along the wire", NULL);
-    else if(said == 1 || said == 4) my_mstrcat(_ALLOC_ID_, &msg, said == 1 ?
-      "move refused: would short/merge nets -- schematic left unchanged " :
-      "move refused: would take a pin off its net -- schematic left unchanged ",
-      "(set fluid_enforce_invariants 0 to override; ", where ? where :
-      "to save a test case: Help > Debug > Start FLUID trace, then repeat the move", "). ",
-      labels ?
-      "Try to move it without its wires (Edit > Move objects: the wires stay where they are), "
-      "or a plain drag, or another distance" :
-      through ? (nokiss ?
-      "Try a plain drag, or another distance" :
-      "If you moved it just before: Undo that move, then make the whole distance in one drag. "
-      "Else try another distance") :
-      nokiss ?
-      "Try a plain drag, or another distance, or move it without its wires (Edit > Move objects: "
-      "the wires stay where they are)" :
-      "If you moved it just before: Undo that move, then make the whole distance in one drag. "
-      "Else try another distance, or move it without its wires (Edit > Move objects: the wires stay "
-      "where they are)", NULL);
+    if(said == 1 || said == 4 || said == 5) {
+      my_mstrcat(_ALLOC_ID_, &msg, said == 5 ?       /* issue 2394 */
+        "move refused: a wire would be left slanted in two pieces, no straight one keeps the nets as they are "
+        "-- schematic left unchanged " : said == 1 ?
+        "move refused: would short/merge nets -- schematic left unchanged " :
+        "move refused: would take a pin off its net -- schematic left unchanged ",
+        "(set fluid_enforce_invariants 0 to override; ", where ? where :
+        "to save a test case: Help > Debug > Start FLUID trace, then repeat the move", ")", NULL);
+      move_advice(&msg, said, nokiss, labels, through, dx, dy, turned);
+    }
     else my_mstrcat(_ALLOC_ID_, &msg, said == 2 ?
       "wire not moved: it cannot be laid there without running over a pin or another net" :
       "a wire was not moved: it cannot be laid there without running over a pin or another net",
@@ -12926,11 +12909,11 @@ static int fluid_own_parted(char **who)
  * (xctx->intuitive_interface off) or leaves the wires (`enable_stretch` off).
  * `lost`: the same END also took a drawn wire (fluid_lost_end_said(), said before this one): the
  * status line holds one short form, so it names both. */
-static void fluid_parted_said(int parted, const char *who, int lost, int turned)
+static void fluid_parted_said(int parted, const char *who, int lost, int turned, int plain)
 {
   char *msg = NULL, num[40], sh[100];
-  int k, labels = xctx->lastsel > 0;
-  int drag = !turned && (tclgetboolvar("cadence_compat") ||
+  int k, labels = xctx->lastsel > 0;     /* plain: the plain drag was tried and is made (issue 2428) */
+  int drag = plain && !turned && (tclgetboolvar("cadence_compat") ||
                          (xctx->intuitive_interface && tclgetboolvar("enable_stretch")));
   for(k = 0; labels && k < xctx->lastsel; ++k) {
     const xInstance *in = xctx->sel_array[k].type == ELEMENT ? &xctx->inst[xctx->sel_array[k].n] : NULL;
@@ -13136,6 +13119,351 @@ static void move_regrab_follow_set(void)
   xctx->movelastsel = xctx->lastsel;
 }
 
+/* ISSUE 2428 -- A MOVE THAT TAKES THE LAST ONE BACK LEAVES THE SHEET AS IT WAS.
+ * The routes a move lays depend on the sheet it finds. The way back finds the routes of the way
+ * there, so what it laid was another route: a step beside the pin, a wire with a free end, a label
+ * left behind; or it was refused. So the sheet before a move that takes wires along is kept, and a
+ * move of the same objects that brings them back to where they stood gives that sheet's wires and
+ * places again. Several moves count together (40 down, 20 up, 20 up). Any edit, undo or redo in
+ * between, another pick, a turn or a flip, and it is a move like any other.
+ * Only places and wires are taken from the kept sheet: symbols, texts and properties are those of
+ * now, so a symbol read again in between, or a graph's axes, stay. */
+void move_back_drop(void)
+{
+  Move_back *m = &xctx->move_back;
+  mem_snapshot_free(&m->snap);
+  my_free(_ALLOC_ID_, &m->home.id);
+  my_free(_ALLOC_ID_, &m->last.id);
+  my_free(_ALLOC_ID_, &m->after.id);
+  my_free(_ALLOC_ID_, &m->now.id);
+  m->on = m->armed = 0;
+  m->home.n = m->last.n = m->after.n = m->now.n = 0;
+}
+
+static int move_pick_cmp(const void *a, const void *b)
+{
+  const unsigned int *p = a, *q = b;
+  if(p[0] != q[0]) return p[0] < q[0] ? -1 : 1;
+  return p[1] < q[1] ? -1 : p[1] > q[1];
+}
+
+static int move_pick_same(const Move_pick *a, const Move_pick *b)
+{
+  return a->n > 0 && a->n == b->n && !memcmp(a->id, b->id, 2 * a->n * sizeof(unsigned int));
+}
+
+static void move_pick_copy(Move_pick *to, const Move_pick *from)
+{
+  to->n = from->n;
+  my_realloc(_ALLOC_ID_, &to->id, ((from->n > 0 ? from->n : 0) + 1) * 2 * sizeof(unsigned int));
+  if(from->n > 0) memcpy(to->id, from->id, 2 * from->n * sizeof(unsigned int));
+}
+
+/* What is selected. While a stretch is under way the wires it grabbed are not the user's pick and
+ * do not count. At START: called before connect_by_kissing() adds its short wires. `done` 1: after
+ * the END, where a wire that grew by its short one may be left selected by an end. */
+static void move_pick_note(Move_pick *p, int done)
+{
+  int k, n = 0;
+
+  my_realloc(_ALLOC_ID_, &p->id, (xctx->lastsel + 1) * 2 * sizeof(unsigned int));
+  for(k = 0; k < xctx->lastsel; ++k) {
+    int t = xctx->sel_array[k].type, i = xctx->sel_array[k].n, c = xctx->sel_array[k].col, sel = 0;
+    unsigned int id = 0;
+    switch(t) {
+      case WIRE:
+        if(xctx->stretch_select && !fluid_wire_is_user_selected(i)) continue;
+        sel = xctx->wire[i].sel; id = xctx->wire[i].id; break;
+      case ELEMENT: sel = xctx->inst[i].sel; id = xctx->inst[i].id; break;
+      case xTEXT:   sel = xctx->text[i].sel; id = xctx->text[i].id; break;
+      case xRECT:   sel = xctx->rect[c][i].sel; id = xctx->rect[c][i].id; break;
+      case LINE:    sel = xctx->line[c][i].sel; id = xctx->line[c][i].id; break;
+      case POLYGON: sel = xctx->poly[c][i].sel; id = xctx->poly[c][i].id; break;
+      case ARC:     sel = xctx->arc[c][i].sel; id = xctx->arc[c][i].id; break;
+      default: break;
+    }
+    if(sel != SELECTED && !done) { p->n = -1; return; }
+    p->id[2 * n] = t; p->id[2 * n + 1] = id; ++n;
+  }
+  p->n = n;
+  qsort(p->id, n, 2 * sizeof(unsigned int), move_pick_cmp);
+}
+
+/* the sheet holds the objects of the kept one, at the same indices (wires apart: they are laid anew) */
+static int move_back_same_objects(void)
+{
+  Undo_slot *s = &xctx->move_back.snap;
+  int c, i;
+  if(s->instances != xctx->instances || s->texts != xctx->texts) return 0;
+  for(i = 0; i < s->instances; ++i) if(s->iptr[i].id != xctx->inst[i].id) return 0;
+  for(i = 0; i < s->texts; ++i) if(s->tptr[i].id != xctx->text[i].id) return 0;
+  for(c = 0; c < cadlayers; ++c) {
+    if(s->lines[c] != xctx->lines[c] || s->rects[c] != xctx->rects[c] ||
+       s->arcs[c] != xctx->arcs[c] || s->polygons[c] != xctx->polygons[c]) return 0;
+    for(i = 0; i < s->lines[c]; ++i) if(s->lptr[c][i].id != xctx->line[c][i].id) return 0;
+    for(i = 0; i < s->rects[c]; ++i) if(s->bptr[c][i].id != xctx->rect[c][i].id) return 0;
+    for(i = 0; i < s->arcs[c]; ++i) if(s->aptr[c][i].id != xctx->arc[c][i].id) return 0;
+    for(i = 0; i < s->polygons[c]; ++i)
+      if(s->pptr[c][i].id != xctx->poly[c][i].id || s->pptr[c][i].points != xctx->poly[c][i].points) return 0;
+  }
+  return 1;
+}
+
+/* START, before anything of the move is put on the sheet or on the undo list */
+static void move_back_start(void)
+{
+  Move_back *m = &xctx->move_back;
+  m->armed = 0;
+  if(!xctx->stretch_select && xctx->connect_by_kissing != 2) {    /* it takes no wire along */
+    move_back_drop();
+    return;
+  }
+  move_pick_note(&m->now, 0);
+  m->armed = m->on && m->seq == xctx->modify_seq && m->undo == xctx->cur_undo_ptr &&
+             m->level == xctx->currsch && (move_pick_same(&m->now, &m->after) || move_pick_same(&m->now, &m->last)) &&
+             move_back_same_objects();
+  if(!m->armed) { mem_snapshot_free(&m->snap); m->on = 0; }
+}
+
+/* the move under way (a live step or its END) stands where the kept sheet has the set */
+static int move_back_is_home(void)
+{
+  Move_back *m = &xctx->move_back;
+  return m->armed && !xctx->move_rot && !xctx->move_flip &&
+         fabs(m->dx + xctx->deltax) < 1e-6 && fabs(m->dy + xctx->deltay) < 1e-6;
+}
+
+/* the places and the wires of a kept sheet s, without the short wires a press put there (ids above
+ * kiss0, up to kiss1); of the wires only those of the pick stay selected */
+static void sheet_back_apply(const Undo_slot *s, unsigned int kiss0, unsigned int kiss1, const Move_pick *pick)
+{
+  int c, i, k, n = 0;
+
+  for(i = 0; i < s->instances; ++i) {
+    xInstance *a = &xctx->inst[i], *b = &s->iptr[i];
+    if(a->x0 == b->x0 && a->y0 == b->y0 && a->rot == b->rot && a->flip == b->flip) continue;
+    a->x0 = b->x0; a->y0 = b->y0; a->rot = b->rot; a->flip = b->flip;
+    symbol_bbox(i, &a->x1, &a->y1, &a->x2, &a->y2);
+  }
+  for(i = 0; i < s->texts; ++i) {
+    xText *a = &xctx->text[i], *b = &s->tptr[i];
+    a->x0 = b->x0; a->y0 = b->y0; a->rot = b->rot; a->flip = b->flip;
+  }
+  for(c = 0; c < cadlayers; ++c) {
+    for(i = 0; i < s->lines[c]; ++i) {
+      xLine *a = &xctx->line[c][i], *b = &s->lptr[c][i];
+      a->x1 = b->x1; a->y1 = b->y1; a->x2 = b->x2; a->y2 = b->y2;
+    }
+    for(i = 0; i < s->rects[c]; ++i) {
+      xRect *a = &xctx->rect[c][i], *b = &s->bptr[c][i];
+      a->x1 = b->x1; a->y1 = b->y1; a->x2 = b->x2; a->y2 = b->y2;
+    }
+    for(i = 0; i < s->arcs[c]; ++i) {
+      xArc *a = &xctx->arc[c][i], *b = &s->aptr[c][i];
+      a->x = b->x; a->y = b->y; a->r = b->r; a->a = b->a; a->b = b->b;
+    }
+    for(i = 0; i < s->polygons[c]; ++i) {
+      memcpy(xctx->poly[c][i].x, s->pptr[c][i].x, s->pptr[c][i].points * sizeof(double));
+      memcpy(xctx->poly[c][i].y, s->pptr[c][i].y, s->pptr[c][i].points * sizeof(double));
+    }
+  }
+  wire_storage_reset();
+  if(s->wires > xctx->maxw) {
+    my_realloc(_ALLOC_ID_, &xctx->wire, s->wires * sizeof(xWire));
+    xctx->maxw = s->wires;
+  }
+  for(i = 0; i < s->wires; ++i) {
+    const xWire *b = &s->wptr[i];
+    xWire *a = &xctx->wire[n];
+    if(b->x1 == b->x2 && b->y1 == b->y2 && b->id > kiss0 && b->id <= kiss1) continue;  /* a short
+                                  * wire of the press, see wire_doomed_kiss_stub() */
+    *a = *b;
+    a->prop_ptr = NULL; a->node = NULL;
+    my_strdup(_ALLOC_ID_, &a->prop_ptr, b->prop_ptr);
+    a->sel = 0;
+    for(k = 0; k < pick->n; ++k) if(pick->id[2 * k] == WIRE && pick->id[2 * k + 1] == a->id) a->sel = SELECTED;
+    ++n;
+  }
+  xctx->wires = n;
+  xctx->prep_hash_inst = xctx->prep_hash_wires = 0;
+  xctx->prep_net_structs = xctx->prep_hi_structs = 0;
+  update_conn_cues(WIRELAYER, 0, 0);
+  xctx->need_reb_sel_arr = 1; rebuild_selected_array();
+  xctx->movelastsel = xctx->lastsel;
+}
+
+static void move_back_apply(void)
+{
+  Move_back *m = &xctx->move_back;
+  sheet_back_apply(&m->snap, m->kiss0, m->kiss1, &m->home);
+}
+
+/* the END of such a move: what move_objects(END) does after its routes, for a sheet that is laid.
+ * The undo step of the move is on the list already. */
+static void move_back_end(void)
+{
+  static const char *const v[] = {"lost_ends", "pins_left", "violations", "label_strands", "disconnects",
+                                  "dev_merges", "net_change", "failsafes"};
+  char name[60];
+  int i;
+
+  move_back_apply();
+  fluid_gesture_free();
+  if(tclgetboolvar("fluid_editing")) for(i = 0; i < (int)(sizeof(v) / sizeof(v[0])); ++i) {
+    my_snprintf(name, S(name), "fluid_last_move_%s", v[i]);
+    tclsetvar(name, "0");
+  }
+  label_ride_free();                           /* the labels stand where the kept sheet has them */
+  xctx->stretch_select = xctx->stretch_grab_sel = xctx->stretch_grabbed_n = 0;
+  my_free(_ALLOC_ID_, &xctx->stretch_grabbed_xy);
+  xctx->fluid_startsel_nid = 0;
+  my_free(_ALLOC_ID_, &xctx->fluid_startsel_id);
+  xctx->kissing = 0;
+  xctx->ui_state &= ~STARTMOVE;
+  xctx->x1 = xctx->y1 = xctx->x2 = xctx->y2 = xctx->deltax = xctx->deltay = 0.0;
+  xctx->rotatelocal = 0;
+  pin_views_reconcile_after_move();
+  move_back_drop();
+  if(xctx->hilight_nets) propagate_hilights(1, 1, XINSERT_NOREPLACE);
+  set_modify(1);
+  if(fcase_ctx) fcase_end();
+  draw();
+}
+
+/* ISSUE 2428 -- AN ADVICE IS GIVEN ONLY WHERE IT WORKS.
+ * After a refusal the engine tries the moves the sentence could name, on the sheet itself with
+ * nothing drawn, said, logged or put on the undo list, and puts the sheet back. A trial is one
+ * more move of the same objects; it is asked for only by a refusal (and by the sentence of a pin
+ * that left its net) that somebody reads, and trials stop after TRIAL_MAX seconds. */
+#define TRIAL_MAX 0.4
+static int move_try_bad = 0;       /* its END's verdict: refused, held, a pin parted, a drawn end lost */
+static void trial_push_undo(void) { }
+
+/* the move of what is selected by dx, dy with its wires, kiss 1: as a plain drag, a short wire put
+ * where a pin stands on a pin. from: the sheet it starts on (NULL: this one), with its press's
+ * short wires' ids and the pick. Answers 1 where it is made with every pin on its net. */
+static int move_trial(double dx, double dy, int kiss, const Undo_slot *from, unsigned int kiss0,
+                      unsigned int kiss1, const Move_pick *pick)
+{
+  Undo_slot now;
+  Move_back back = xctx->move_back;
+  Xschem_ctx *fc = fcase_ctx;
+  void (*push)(void) = xctx->push_undo;
+  unsigned int ui = xctx->ui_state, wid = xctx->wire_id_counter, iid = xctx->inst_id_counter;
+  unsigned int gid = xctx->gfx_id_counter, tid = xctx->text_id_counter;
+  unsigned int k0 = xctx->kiss_id_before, k1 = xctx->kiss_id_after;
+  int cur = xctx->cur_undo_ptr, head = xctx->head_undo_ptr, tail = xctx->tail_undo_ptr;
+  int gk = xctx->gest_undo_kind, gc = xctx->gest_undo_cur, gh = xctx->gest_undo_head, gt = xctx->gest_undo_tail;
+  int preview_n = xctx->preview_sel_n, ml = xctx->manhattan_lines, hil = xctx->hilight_nets;
+  int nodraw = xctx->no_draw, x = has_x, dbgv = debug_var, fs = fluid_move_failsafes;
+  int drag = xctx->drag_elements;            /* a button's drag of no way returns early at its END */
+  int i, ok, n = -1;
+  double x0 = 0.0, y0 = 0.0;
+
+  memset(&now, 0, sizeof(now));
+  mem_snapshot_alloc(&now); mem_serialize_slot(&now);
+  tcleval("apply {{} {foreach v [info globals fluid_last_move_*] {set ::move_trial_was($v) [set ::$v]}}}");
+  if(from) sheet_back_apply(from, kiss0, kiss1, pick);   /* from and pick may be parts of move_back */
+  memset(&xctx->move_back, 0, sizeof(xctx->move_back));
+  xctx->push_undo = trial_push_undo;
+  xctx->modify_hold++;
+  xctx->hilight_nets = 0;
+  xctx->no_draw = 1;
+  has_x = 0;
+  debug_var = -10;                           /* no line of a trial on the terminal */
+  fcase_ctx = NULL;
+  move_trying = 1; move_try_bad = 0;
+  xctx->drag_elements = 0;
+
+  for(i = 0; i < xctx->lastsel && n < 0; ++i) if(xctx->sel_array[i].type == ELEMENT) n = xctx->sel_array[i].n;
+  if(n >= 0) { x0 = xctx->inst[n].x0; y0 = xctx->inst[n].y0; }
+  xctx->connect_by_kissing = kiss ? 2 : 0;
+  select_attached_nets();
+  move_objects(START, 0, 0, 0);
+  if(xctx->ui_state & STARTMOVE) move_objects(END, 0, dx, dy);
+  else move_try_bad = 1;
+  /* a label on a wire may stay where it is, and the move counts as made */
+  ok = !move_try_bad && n >= 0 && n < xctx->instances &&
+       fabs(xctx->inst[n].x0 - x0 - dx) < 1e-6 && fabs(xctx->inst[n].y0 - y0 - dy) < 1e-6;
+
+  move_back_drop();
+  xctx->move_back = back;
+  mem_restore_slot(&now, 0);
+  mem_snapshot_free(&now);
+  move_trying = 0;
+  fcase_ctx = fc;
+  debug_var = dbgv;
+  has_x = x;
+  xctx->no_draw = nodraw;
+  xctx->hilight_nets = hil;
+  xctx->modify_hold--;
+  xctx->push_undo = push;
+  xctx->ui_state = ui;
+  xctx->preview_sel_n = preview_n;
+  xctx->manhattan_lines = ml;
+  xctx->wire_id_counter = wid; xctx->inst_id_counter = iid;
+  xctx->gfx_id_counter = gid;  xctx->text_id_counter = tid;
+  xctx->kiss_id_before = k0;   xctx->kiss_id_after = k1;
+  xctx->cur_undo_ptr = cur; xctx->head_undo_ptr = head; xctx->tail_undo_ptr = tail;
+  xctx->gest_undo_kind = gk; xctx->gest_undo_cur = gc; xctx->gest_undo_head = gh; xctx->gest_undo_tail = gt;
+  xctx->kissing = 0;
+  xctx->drag_elements = drag;
+  fluid_move_failsafes = fs;
+  tcleval("apply {{} {foreach {v x} [array get ::move_trial_was] {set ::$v $x}; unset -nocomplain ::move_trial_was}}");
+  xctx->need_reb_sel_arr = 1; rebuild_selected_array();
+  xctx->movelastsel = xctx->lastsel;
+  return ok;
+}
+
+/* The distance next to dx, dy that the same move is made at: one, two or three grid steps more or
+ * less along the way it went. 1 found (*dx, *dy); 0 none of them is made; -1 no time to try all. */
+static int move_trial_near(double *dx, double *dy, int kiss, clock_t t0)
+{
+  double g = tclgetcadsnap(), tx, ty;
+  int k, s, a;
+  for(k = 1; k <= 3; ++k) for(s = 1; s >= -1; s -= 2) for(a = 0; a < 2; ++a) {
+    tx = *dx; ty = *dy;
+    if(a == 0) { if(tx == 0.0) continue; tx += (tx > 0.0 ? 1 : -1) * s * k * g; }
+    else       { if(ty == 0.0) continue; ty += (ty > 0.0 ? 1 : -1) * s * k * g; }
+    if(fabs(tx) < 1e-6 && fabs(ty) < 1e-6) continue;
+    /* the other way only for a move of one step */
+    if((tx * *dx < 0.0 && fabs(*dx) > 1.5 * g) || (ty * *dy < 0.0 && fabs(*dy) > 1.5 * g)) continue;
+    if((double)(clock() - t0) / CLOCKS_PER_SEC > TRIAL_MAX) return -1;
+    if(move_trial(tx, ty, kiss, NULL, 0, 0, NULL)) { *dx = tx; *dy = ty; return 1; }
+  }
+  return 0;
+}
+
+/* What the sentence of a refused move (fluid_move_said(): said, nokiss, labels, through) names to do
+ * instead, each tried above but the move without its wires, which is never refused. turned: the
+ * move turned or flipped the pick; it is not tried again. */
+static void move_advice(char **msg, int said, int nokiss, int labels, int through, double dx, double dy, int turned)
+{
+  Move_back *m = &xctx->move_back;
+  const char *part[4], *wires = "move it without its wires (Edit > Move objects: the wires stay where they are)";
+  char undo[120], dist[120];
+  double nx = dx, ny = dy;
+  int n = 0, i, near = -1;
+  clock_t t0 = clock();
+
+  if(!nokiss && !turned && m->on && m->armed && m->count > 0 &&
+     move_trial(m->dx + dx, m->dy + dy, 1, &m->snap, m->kiss0, m->kiss1, &m->home)) {
+    if(m->count == 1) my_snprintf(undo, S(undo), "to undo the move before it and make the whole distance in one drag");
+    else my_snprintf(undo, S(undo), "to undo the %d moves before it and make the whole distance in one drag", m->count);
+    part[n++] = undo;
+  }
+  if(labels) part[n++] = wires;
+  if(nokiss && !turned && move_trial(dx, dy, 1, NULL, 0, 0, NULL)) part[n++] = "a plain drag";
+  if(!turned) near = move_trial_near(&nx, &ny, !nokiss, t0);
+  if(near == 1) {
+    my_snprintf(dist, S(dist), "another distance (dx %g dy %g is made)", nx, ny);
+    part[n++] = dist;
+  }
+  if(!labels && !through && said != 5) part[n++] = wires;
+  for(i = 0; i < n; ++i) my_mstrcat(_ALLOC_ID_, msg, i ? ", or " : part[i] == wires ? ". Try to " : ". Try ", part[i], NULL);
+  if(!n && near == 0) my_mstrcat(_ALLOC_ID_, msg, ". No distance up to three grid steps from it is made either", NULL);
+}
+
 /* merge param unused, RFU */
 void move_objects(int what, int merge, double dx, double dy)
 {
@@ -13188,6 +13516,7 @@ void move_objects(int what, int merge, double dx, double dy)
     * connect_by_kissing() so kissed stubs are still included in the move. */
    xctx->movelastsel = xctx->lastsel;
    update_symbol_bboxes(0, 0);
+   move_back_start();                                               /* issue 2428 */
    /* if connect_by_kissing==2 it was set in callback.c ('M' command) */
    if(xctx->connect_by_kissing == 2) {
      xctx->kiss_id_before = xctx->wire_id_counter;                  /* issue 2352: read by a refusal */
@@ -13412,6 +13741,10 @@ void move_objects(int what, int merge, double dx, double dy)
    int enf_cur = 0, enf_head = 0, enf_tail = 0;   /* pre-push undo counters, to exactly invert the push on refuse */
    int enf_short_base = 0;   /* issue 0123: absolute label-short count at gesture START (pristine) */
    unsigned int enf_wid = 0, enf_iid = 0, enf_gid = 0, enf_tid = 0;
+   int back_want = 0;        /* issue 2428: the sheet before this move is kept, if the move is made */
+   int back_snapped = 0;
+   double back_dx = 0.0, back_dy = 0.0;
+   Undo_slot back_snap;
    int mod_held = 0;         /* issue 1716: this block holds xctx->modify_hold (see below) */
    /* issue 2326: how many wires remove_move_orphan_wires() took out of the result that is kept
     * (orph: the attempt under way, over its legs; orph_j, orph_alt: the results put aside with
@@ -13421,6 +13754,8 @@ void move_objects(int what, int merge, double dx, double dy)
    /* --- END-only pre-commit finalizers; a live fluid RUBBER step (commit_now) skips them and
     * jumps straight to the shared geometry commit below. --- */
    if(!commit_now) {
+   int wires_along = xctx->stretch_select || xctx->kissing;
+   int placing = xctx->ui_state & (START_SYMPIN | STARTMERGE | PLACE_SYMBOL | PLACE_TEXT);
    int end_was_dirty = xctx->fluid_reroute_active && xctx->fluid_reroute_dirty;
    /* incremental_wire_reroute.md Phase II: on a fluid stretch, RUBBER steps committed intermediate
     * routes into the live geometry. Roll back to the pristine snapshot BEFORE push_undo, so the undo
@@ -13562,6 +13897,18 @@ void move_objects(int what, int merge, double dx, double dy)
      xctx->deltay = dy;
    }
    if(fluid_trace_on()) fcase_totals(dx, dy);           /* issue 1817 */
+   /* issue 2428: the move that takes the last one back, see move_back_drop() */
+   if(wires_along && !placing && move_back_is_home()) {
+     if(enf_snapped) mem_snapshot_free(&enf_snap);
+     move_back_end();
+     return;
+   }
+   back_want = wires_along && !placing && !xctx->move_rot && !xctx->move_flip && xctx->move_back.now.n > 0;
+   back_dx = xctx->deltax; back_dy = xctx->deltay;
+   if(back_want && !xctx->move_back.armed && !enf_snapped) {
+     memset(&back_snap, 0, sizeof(back_snap));
+     mem_snapshot_alloc(&back_snap); mem_serialize_slot(&back_snap); back_snapped = 1;
+   }
    } /* end if(!commit_now): END-only pre-commit finalizers */
 
    /* issue 1716: HOLD every set_modify() the commit pipeline below makes, on the two paths where
@@ -13583,6 +13930,9 @@ void move_objects(int what, int merge, double dx, double dy)
     * Every other END (no fluid stretch, enforcement off, a merge or a place) is unheld. A move whose
     * press put short wires at its pins (xctx->kissing) is refusable since issue 2352, and held. */
    if(commit_now || enf_snapped) { xctx->modify_hold++; mod_held = 1; }
+
+   /* issue 2428: the same under the pointer: the live step shows what the release will leave */
+   if(commit_now && move_back_is_home()) { move_back_apply(); goto live_step_laid; }
 
    /* incremental_wire_reroute.md §10.10 / issue 0081: DIAGONAL fluid stretch decomposition.
     * A diagonal drag (both Dx,Dy != 0) gets NO aesthetic slide/shove -- compute_wire_slide() and
@@ -14699,6 +15049,7 @@ void move_objects(int what, int merge, double dx, double dy)
        int enforce = tclgetboolvar("fluid_enforce_invariants");
        int said = 0;            /* issue 1817: which message the verdict gives, see fluid_move_said() */
        int netchg = 0;          /* issue 2352: a pin off its net, or a join that is not the user's */
+       int plain_ok = 0;        /* issue 2428: a plain drag of the same distance is made */
        int lost = 0;            /* issue 2352: free ends of the START that have no wire on them now */
        double lost_x = 0.0, lost_y = 0.0;
        int parted = 0;          /* issue 2360: pins that the gesture's own change left on another net */
@@ -14718,6 +15069,7 @@ void move_objects(int what, int merge, double dx, double dy)
                 "no straight route keeps the nets as they are\n");
          if(!netchg) tclsetvar("fluid_last_move_net_change", "3");
        }
+       if(move_trying) move_try_bad = p2bad || netchg || relay_slant || junc_frozen_end || lost || parted;
        /* issue 1716: the verdict is in -- stop holding, so the accept arm's set_modify(1) declares
         * the edit (flag, modify_seq, backup of the FINAL geometry, title) exactly as before. */
        if(mod_held) { xctx->modify_hold--; mod_held = 0; }
@@ -14785,8 +15137,30 @@ void move_objects(int what, int merge, double dx, double dy)
          tclsetvar("fluid_last_move_pins_left", "0");   /* issue 2360: the sheet is back, no pin left its net */
        } else {
          if(junc_frozen_end) said = 3;                 /* held, but something else did move */
+         if(parted && has_x && enf_snapped && !enf_turned)              /* issue 2428 */
+           plain_ok = move_trial(back_dx, back_dy, 1, &enf_snap, 0, 0, &xctx->move_back.now);
          if(said && fcase_ctx == xctx) fcase_sheet(1, "attempted");   /* issue 1817 */
          set_modify(1); /* must be before draw() if floaters present, to force cached-value update */
+         /* issue 2428: the sheet before this move, for the move that takes it back. In a run of
+          * such moves the sheet before the first one stays. */
+         if(back_want) {
+           Move_back *m = &xctx->move_back;
+           if(!m->armed) {
+             mem_snapshot_free(&m->snap);
+             if(enf_snapped) { m->snap = enf_snap; enf_snapped = 0; }
+             else { m->snap = back_snap; back_snapped = 0; }
+             m->kiss0 = m->kiss1 = 0;
+             if(xctx->kissing) { m->kiss0 = xctx->kiss_id_before; m->kiss1 = xctx->kiss_id_after; }
+             move_pick_copy(&m->home, &m->now);
+             m->dx = m->dy = 0.0; m->count = 0;
+             m->on = 1;
+           }
+           m->dx += back_dx; m->dy += back_dy;
+           ++m->count;
+           move_pick_copy(&m->last, &m->now);
+           move_pick_note(&m->after, 1);
+           m->seq = xctx->modify_seq; m->undo = xctx->cur_undo_ptr; m->level = xctx->currsch;
+         } else move_back_drop();
          /* What remove_move_orphan_wires() takes out is otherwise invisible: the user is told
           * that a redundant wire was auto-removed, and how many (issue 0040). Issue 2326: told
           * HERE, once, where the move is made, with the count of the result that is kept; not
@@ -14807,14 +15181,16 @@ void move_objects(int what, int merge, double dx, double dy)
           * refused (a refused move says its refusal alone, above). */
          if(lost && has_x) fluid_lost_end_said(lost, lost_x, lost_y);
          /* issue 2360: the move is made and its own change left a pin on another net: said */
-         if(parted && has_x) fluid_parted_said(parted, parted_who, lost, enf_turned);
+         if(parted && has_x) fluid_parted_said(parted, parted_who, lost, enf_turned, plain_ok);
        }
        my_free(_ALLOC_ID_, &parted_who);
-       if(said) fluid_move_said(said, enf_nokiss);
+       if(said) fluid_move_said(said, enf_nokiss, back_dx, back_dy, enf_turned);
        if(fcase_ctx || fluid_trace_on()) fcase_end();
      }
      draw();
      if(enf_snapped) mem_snapshot_free(&enf_snap);
+     if(back_snapped) mem_snapshot_free(&back_snap);
+     xctx->move_back.armed = 0;
      my_free(_ALLOC_ID_, &ref_uid);
      xctx->rotatelocal=0;
    } else {
@@ -14824,7 +15200,9 @@ void move_objects(int what, int merge, double dx, double dy)
       * around the redraw (draw_selection paints at coord+delta -> would double-offset) and RESTORE
       * it after: the interactive END is move_objects(END,0,0,0) and consumes xctx->deltax/deltay as
       * the accumulated total, so leaving it zeroed would snap the whole move back to the origin. */
-     double sdx = xctx->deltax, sdy = xctx->deltay;
+     double sdx, sdy;
+     live_step_laid:
+     sdx = xctx->deltax; sdy = xctx->deltay;
      xctx->fluid_reroute_dirty = 1;
      /* Deliberately NO set_modify() here: like a non-fluid drag preview, the buffer's modified flag
       * is set only at the REAL END, so a fluid drag that is aborted or returns to the origin stays

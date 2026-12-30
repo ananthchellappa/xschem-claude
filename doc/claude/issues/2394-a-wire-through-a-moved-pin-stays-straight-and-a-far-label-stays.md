@@ -178,7 +178,8 @@ the figures are in the receipt):
   taken out after the label has gone
   (`doc/claude/issues/2397-a-label-on-a-fed-pin-leaves-no-loose-wire-end.md`, with what stays
   refused).
-- **The sentence of issue 2360 names a plain drag where the plain drag is refused.** By the
+- **The sentence of issue 2360 names a plain drag where the plain drag is refused.** (CURED by
+  issue 2428: the plain drag is tried before it is named.) By the
   way that adds no wire, the transistor `M1` of `ngspice/comp_65nm`, `inst_sch_select/comp3`
   and `ngspice/opamp_65nm` moved 40 up (alone, with its neighbour, or as a second move) is
   made now and says `move made, and 1 pin left its net: ... Undo, then try a plain drag: it

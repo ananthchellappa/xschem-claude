@@ -1317,6 +1317,29 @@ typedef struct
   xSymbol *symptr;
 } Undo_slot;
 
+typedef struct { unsigned int *id; int n; } Move_pick;  /* see Move_back */
+
+/* issue 2428: the sheet as it was before the last move that took wires along, kept so that the
+ * move which takes that one back leaves the sheet as it was (move_back_*(), move.c) */
+typedef struct
+{
+  Undo_slot snap;             /* the sheet before the first of the moves */
+  int on;                     /* snap is filled */
+  int armed;                  /* the move under way began on the sheet the last one left, with the same set */
+  double dx, dy;              /* how far the set stands now from where snap has it */
+  int count;                  /* moves made since snap */
+  unsigned int seq;           /* modify_seq and cur_undo_ptr after the last of the moves: any edit, */
+  int undo;                   /* undo or redo in between changes one of them */
+  int level;                  /* currsch */
+  unsigned int kiss0, kiss1;  /* ids of the short wires the first press put at its pins, held by snap */
+  /* what the user had picked: type and id of each object, in pairs, sorted; n: how many, -1 a
+   * pick this memory is not made for (a part of an object) */
+  Move_pick home;             /* at the first of the moves: what is selected again when all is back */
+  Move_pick last;             /* at the last of them */
+  Move_pick after;            /* after its END: a wire that was cut or joined has another id there */
+  Move_pick now;              /* at the start of the move under way */
+} Move_back;
+
 /* Side-channel snapshot of the session-stable object ids for ONE disk-undo slot.
  * Disk undo serializes via write_xschem_file / read_xschem_file, and the store
  * funnels re-stamp FRESH ids on the read -- which would silently break the
@@ -2727,6 +2750,7 @@ typedef struct {
   char fluid_reroute_sch[PATH_MAX]; /* sch[currsch] at START */
   int fluid_reroute_settled;      /* 1: an orphaned gesture's committed geometry is accounted for --
                                    * declared, saved, or gone with a document a load replaced */
+  Move_back move_back;            /* issue 2428, see the type */
   int select_attached_nodraw;     /* 1 => select_attached_nets() re-derives the follow SET only, no
                                      highlight draw (between-legs regrab: the intermediate leg-A
                                      geometry must NOT be stroked into the pixmap -- issue 0117 ghost) */
@@ -4539,6 +4563,7 @@ extern void move_objects(int what,int merge, double dx, double dy);
 /* incremental_wire_reroute Phase II: free any armed fluid-reroute snapshot + clear its flags.
  * Called by clear_schematic() so a buffer teardown/reload mid-gesture can't resurrect/leak it. */
 extern void fluid_reroute_discard(void);
+extern void move_back_drop(void);
 /* ISSUE 1716 (D-verify F1): declare a live fluid stretch's committed geometry when the gesture lost
  * STARTMOVE without an END/ABORT and its document is still in place. Called by xschem()
  * (scheduler.c) as the OUTERMOST xschem command returns. */

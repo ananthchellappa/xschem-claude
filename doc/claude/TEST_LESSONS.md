@@ -4961,6 +4961,15 @@ binding ran under the box and freed what the netlister had just allocated.
   "nothing is compiled"** once the note names the compiler: give the compiled file a time
   and read that it kept it (`N17`), and count the runs of a stand-in that hands on (`N29`).
 
+- **A row that moves a device away and back tests one route only since issue 2428.** The way back
+  gives the kept sheet (`move_back_is_home()`), so a row about what the passes leave on the second
+  move has to break the chain first: an edit, another pick, or another distance. And a suite that
+  counts moves, sentences or trace lines sees nothing of the trials a refusal makes
+  (`move_trial()`); it does see their time where a sheet is large.
+- **`run_suites.sh` prints verdict and `FAIL:`/`skip:` lines only**: a crash is `NORESULT` with no
+  reason. Run the script once with `gated_xschem.sh` and `XSCHEM=` a wrapper that calls `gdb -batch
+  -ex run -ex bt --args` for the place (issue 2428: a pointer into a struct that had been set aside).
+
 ## 5. Registration, gates and flakes
 
 - **An issue number can be taken between the mint check and the commit.** The checks of

@@ -480,17 +480,17 @@ startup_quiz::add move-refused-slanted-two-pieces {
   q   {You move a bus tap one grid across its bus with Edit > Move objects stretching attached
        wires, and the Command window says "move refused: a wire would be left slanted in two
        pieces". What does the sentence tell you to try?}
-  a   {{Another distance (two grids, or one grid the other way), or a move along the wire}
+  a   {{Another distance near it, one that the tool has just tried and found to be made}
        {The same move once more: the second time it is made}
        {The move without its wires}}
   ok  0
   why {At that one place no straight wire keeps the nets as they are: both halves of the wire
        that runs through the pin would be left slanted, so the move is refused and the sheet
-       stays as it was. Two grids, one grid the other way, and any move along the wire are
-       made with straight wires. The move without its wires is no cure: it takes the pin off
+       stays as it was. The tool then tries the distances next to it and names one that is
+       made with straight wires (two grids, as a rule). The move without its wires is no cure: it takes the pin off
        the wire and says nothing.}
   proof {[P_has src/move.c {move refused: a wire would be left slanted in two pieces, no straight one keeps the nets as they are }]
-         && [P_has src/move.c {. Try another distance (two grids, or one grid the other way), or a move along the wire}]
+         && [P_has src/move.c {another distance (dx %g dy %g is made)}]
          && [P_has src/xschem.tcl {Move objects stretching attached wires}]}
 }
 startup_quiz::add rotate-in-place {
@@ -8542,6 +8542,22 @@ startup_quiz::add free-end-stays-when-its-device-is-dragged {
          && [P_has src/select.c {xctx->stretch_grabbed_nfree++;}]
          && [P_has src/move.c {if(orph && has_x) }]}
 }
+startup_quiz::add drag-there-and-back {
+  type mc  kind howto  topic {Moving with the wires}
+  q   {You drag a block 40 down, its wires bend to follow, and you do not like it. You drag the
+       same block 40 back up. What do the wires look like now?}
+  a   {{As they were before the first drag, every one of them}
+       {They bend once more, from where the first drag left them}
+       {The wires stay below and the pins leave them}}
+  ok  0
+  why {A drag that brings the same objects back to where they stood gives the wires of before
+       again, also in several steps (40 down, 20 up, 20 up), as long as nothing else was
+       changed in between. You see it under the pointer when you are back at the place. The
+       drag back is one more undo step.}
+  proof {[P_has src/move.c {static int move_back_is_home(void)}]
+         && [P_has src/move.c {if(commit_now && move_back_is_home()) { move_back_apply(); goto live_step_laid; }}]
+         && [P_has src/move.c {if(wires_along && !placing && move_back_is_home()) }]}
+}
 startup_quiz::add drag-that-would-change-the-nets-is-refused {
   type mc  kind howto  topic {Wires on a dragged device}
   q   {You drag a block down by the pitch of its pins, and the wires on its pins bend to
@@ -8563,7 +8579,7 @@ startup_quiz::add drag-that-would-change-the-nets-is-refused {
          && [P_has src/move.c {enf_armed = (xctx->connect_by_kissing != 0) || (xctx->stretch_select && xctx->stretch_grab_sel);}]
          && [P_has src/move.c {static void fluid_own_partition(void)}]
          && [P_has src/move.c {xschem::short_say {Move refused: it would change the nets}}]
-         && [P_has src/move.c {Undo that move, then make the whole distance in one drag}]
+         && [P_has src/move.c {to undo the move before it and make the whole distance in one drag}]
          && [P_has src/move.c {Edit > Move objects: the wires stay}]
          && [P_has src/xschem.tcl {add command -label "Move objects" -command "xschem move_objects"}]
          && [P_body ::xschem::short_say {see the Command window}]

@@ -191,9 +191,9 @@ set TOLD [expr {$GUI ? 1 : 0}]
 # the sentence of a refusal: a pin would leave its net. With no wire added by the door, a
 # plain drag is named first; where all that was picked is net labels, the move without its
 # wires; where the door adds wires too, the one drag for the whole distance
-set SAID_PLAIN57 {move refused: would take a pin off its net -- schematic left unchanged (*). Try a plain drag, or another distance, or move it without its wires (Edit > Move objects: the wires stay where they are)}
-set SAID_LABEL57 {move refused: would take a pin off its net -- schematic left unchanged (*). Try to move it without its wires (Edit > Move objects: the wires stay where they are), or a plain drag, or another distance}
-set SAID_ADDS57 {move refused: would take a pin off its net -- schematic left unchanged (*). If you moved it just before: Undo that move, then make the whole distance in one drag. Else try another distance, or move it without its wires (Edit > Move objects: the wires stay where they are)}
+set SAID_PLAIN57 {move refused: would take a pin off its net -- schematic left unchanged (*). Try *move it without its wires (Edit > Move objects: the wires stay where they are)}
+set SAID_LABEL57 {move refused: would take a pin off its net -- schematic left unchanged (*). Try to move it without its wires (Edit > Move objects: the wires stay where they are), or a plain drag*}
+set SAID_ADDS57 {move refused: would take a pin off its net -- schematic left unchanged (*). Try *move it without its wires (Edit > Move objects: the wires stay where they are)}
 proc said_is {pat} { expr {!$::TOLD || [string match $pat [lindex [refusals] 0]]} }
 # a count the END published for the last move, or `none`
 proc lmv57 {what} { expr {[info exists ::fluid_last_move_$what] ? [set ::fluid_last_move_$what] : {none}} }
@@ -401,8 +401,8 @@ group S {
     xschem instance devices/lab_pin.sym 1170 260 2 0 {name=l98 lab=XW}
     xschem unselect_all ; xschem set_modify 0 ; xschem zoom_full ; update idletasks
     typedmove b9 {xschem move_objects 20 0 stretch}
-    check "D2360-S7 (the user's settings) the block moved 20 right so that pin Z comes down ON the label of another net (XW), by the designer's own move: made; Z is on XW now, it left XZ, and that is said: the count 1, the sentence once" \
-        [list [at_of b9] [netof b9 Z] [llength [refusals]] [told60 $SENT_Z60]] [list {1020 300} XW 0 [list 1 $TOLD 1 1]]
+    check "D2360-S7 (the user's settings) the block moved 20 right so that pin Z comes down ON the label of another net (XW), by the designer's own move: made; Z is on XW now, it left XZ, and that is said: the count 1, the sentence once, without the plain drag, which is refused there (issue 2428)" \
+        [list [at_of b9] [netof b9 Z] [llength [refusals]] [told60 "move made, and 1 pin left its net: pin Z of b9 (it was on XZ). $END_BARE60"]] [list {1020 300} XW 0 [list 1 $TOLD 1 1]]
     tidy
     # a pin on a pin with no net label: the net has no name of the designer's
     set r {}

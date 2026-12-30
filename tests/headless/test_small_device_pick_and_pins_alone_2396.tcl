@@ -719,7 +719,7 @@ group S {
         set r [said {move refused*}]
         if {$GUI} {
             check "A2396-S1-cut$cut (the bus [expr {$cut ? {in two wires that end on the tap's pin} : {one wire through the tap's pin}}]) the tap moved one step onto its bus the way the key `m` moves (`kissing stretch`): refused, the sheet as loaded, ONE sentence, which ends with another distance and does NOT name the move without its wires" \
-                [list [expr {[snap] eq $s0}] [llength $r] [string match {move refused: would * -- schematic left unchanged (*). If you moved it just before: Undo that move, then make the whole distance in one drag. Else try another distance} [lindex $r 0]] [string match {*without its wires*} [lindex $r 0]]] {1 1 1 0}
+                [list [expr {[snap] eq $s0}] [llength $r] [string match {move refused: would * -- schematic left unchanged (*). Try another distance (dx * dy * is made)} [lindex $r 0]] [string match {*without its wires*} [lindex $r 0]]] {1 1 1 0}
         } else {
             check "A2396-S1-cut$cut (no display: the sentence is not made here) the tap moved one step onto its bus the way the key `m` moves: refused, the sheet as loaded" [expr {[snap] eq $s0}] 1
         }
@@ -740,7 +740,7 @@ group S {
     set r [said {move refused*}]
     if {$GUI} {
         check "A2396-S3 CONTROL a resistor whose pins stand on wire ENDS, moved 20 to the left onto the end of another net's wire the way the key `m` moves: refused, the sheet as loaded, and the sentence names the move without its wires, as before" \
-            [list [expr {[snap] eq $s0}] [llength $r] [string match {*Else try another distance, or move it without its wires (Edit > Move objects: the wires stay where they are)} [lindex $r 0]]] {1 1 1}
+            [list [expr {[snap] eq $s0}] [llength $r] [string match {*Try another distance (dx * dy * is made), or move it without its wires (Edit > Move objects: the wires stay where they are)} [lindex $r 0]]] {1 1 1}
     } else {
         puts "skip: A2396-S3 the sentence of a refusal at a wire's end -- no display here (the sentence is made for the Command window); the row runs on the display arm"
     }
@@ -758,7 +758,7 @@ group S {
         set what [expr {$form eq {user} ? {the user's form} : {the stock form: pin selection, the Cadence mode, the wire tool that stays, the trimming and the orthogonal wiring off; fluid editing is on there too}}]
         if {$GUI} {
             check "A2396-S4-$form ($what) a RESISTOR whose upper pin stands inside a wire that goes on past it, moved 20 to the left with its wires (`kissing stretch`) so that its lower pin lands on the end of another net's wire: refused, the sheet as loaded, ONE sentence, which ends with another distance and does NOT name the move without its wires" \
-                [list [expr {[snap] eq $s0}] [llength $r] [string match {move refused: would short/merge nets -- schematic left unchanged (*). If you moved it just before: Undo that move, then make the whole distance in one drag. Else try another distance} [lindex $r 0]] [string match {*without its wires*} [lindex $r 0]]] {1 1 1 0}
+                [list [expr {[snap] eq $s0}] [llength $r] [string match {move refused: would short/merge nets -- schematic left unchanged (*). Try another distance (dx * dy * is made)} [lindex $r 0]] [string match {*without its wires*} [lindex $r 0]]] {1 1 1 0}
         } else {
             check "A2396-S4-$form ($what; no display: the sentence is not made here) a RESISTOR whose upper pin stands inside a wire that goes on past it, moved 20 to the left with its wires so that its lower pin lands on the end of another net's wire: refused, the sheet as loaded" [expr {[snap] eq $s0}] 1
         }

@@ -9032,6 +9032,7 @@ void clear_schematic(int cancel, int symbol)
          * the deep copy / grabbed-coord array would leak. Frees the reroute snapshot (fluid_reroute_
          * discard) and the stretch scope (stretch_grabbed_xy, allocated by select_attached_nets). */
         fluid_reroute_discard();
+        move_back_drop();      /* issue 2428 */
         fluid_gesture_free();  /* D1 (Track D): close the Fluid_gesture START snapshot too (clear
                                 * is a legitimate 3rd gesture-close point beside move END/ABORT) */
         xctx->stretch_select = 0;

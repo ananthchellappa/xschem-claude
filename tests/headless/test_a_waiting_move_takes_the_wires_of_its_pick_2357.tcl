@@ -152,9 +152,9 @@ set TOLD [expr {$GUI ? 1 : 0}]
 # the sentence of a refusal: a pin would leave its net. With no wire added by the door, a
 # plain drag is named first; where all that was picked is net labels, the move without its
 # wires; where the door adds wires too, the one drag for the whole distance
-set SAID_PLAIN57 {move refused: would take a pin off its net -- schematic left unchanged (*). Try a plain drag, or another distance, or move it without its wires (Edit > Move objects: the wires stay where they are)}
-set SAID_LABEL57 {move refused: would take a pin off its net -- schematic left unchanged (*). Try to move it without its wires (Edit > Move objects: the wires stay where they are), or a plain drag, or another distance}
-set SAID_ADDS57 {move refused: would take a pin off its net -- schematic left unchanged (*). If you moved it just before: Undo that move, then make the whole distance in one drag. Else try another distance, or move it without its wires (Edit > Move objects: the wires stay where they are)}
+set SAID_PLAIN57 {move refused: would take a pin off its net -- schematic left unchanged (*). Try another distance (dx * dy * is made), or move it without its wires (Edit > Move objects: the wires stay where they are)}
+set SAID_LABEL57 {move refused: would take a pin off its net -- schematic left unchanged (*). Try to move it without its wires (Edit > Move objects: the wires stay where they are), or a plain drag*}
+set SAID_ADDS57 {move refused: would take a pin off its net -- schematic left unchanged (*). Try another distance (dx * dy * is made), or move it without its wires (Edit > Move objects: the wires stay where they are)}
 proc said_is {pat} { expr {!$::TOLD || [string match $pat [lindex [refusals] 0]]} }
 # a count the END published for the last move, or `none`
 proc lmv57 {what} { expr {[info exists ::fluid_last_move_$what] ? [set ::fluid_last_move_$what] : {none}} }

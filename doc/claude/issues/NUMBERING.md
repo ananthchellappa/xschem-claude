@@ -5584,6 +5584,8 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 **The next free number is 2431.**
 - **2427** was TAKEN on 2026-12-30: with a wire selected, a drag from the terminal it touches took the wire's end off the pin and nothing said so; with the Cadence-style settings that drag is the drag of the whole wire now, and the pins stay on it. File: `2427-a-drag-from-a-terminal-keeps-the-selected-wire-on-it.md`.
 
+- **2428** was TAKEN on 2026-12-30: a block dragged away and back left a wire of one grid step with a free end, or could not go back; a move back to where the objects stood gives the wires of before now, and a refused move names only the ways out that were tried and are made. File: `2428-a-drag-there-and-back-leaves-the-sheet-as-it-was.md`.
+
 **The next free number is 2425.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**

@@ -188,7 +188,8 @@ on the tree of the stamp and on this one.
    "nothing with the refusal off" narrowed to a walk that can never end on a pin of the moving
    device; that issue measured what went wrong when it ran there (its rows `F2397-A3`, `B7`,
    `D2`, `D8`). Not built.
-2. A drag of that block 40 down and 40 back leaves a wire of one snap step from a fed pin into
+2. (CURED by issue 2428 where nothing is edited in between, with Open 3; row `H2386-C4b`
+   turned.) A drag of that block 40 down and 40 back leaves a wire of one snap step from a fed pin into
    the block's body, its far end free: with the label and the drawn wire, with the label
    alone, and with neither. The nets are those of before, the netlist is the same bytes; the
    sheet is not the loaded one. Not about a label, and the order of the feeds in the file is

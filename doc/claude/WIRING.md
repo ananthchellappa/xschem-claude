@@ -615,6 +615,21 @@ path must keep the clean-up BEFORE the lines that free `fluid_startsel_id`. The 
 of the END verdict restores a snapshot taken after the grab, so it needs the same clean-up;
 it runs after the ids were freed and works from a copy (`ref_uid`) taken just before.
 
+**The way back, and the trials of a refusal (issue 2428).** `xctx->move_back` keeps the sheet of
+before a move that took wires along (END, accept arm: the enforcement snapshot is handed over, or
+one is taken where there is none, fluid editing off included), what was picked, the way gone since
+and `modify_seq` with `cur_undo_ptr`. `move_back_start()` arms it at the next START only if
+nothing was declared, undone or redone since and the pick is the same; a live step or an END whose
+total brings the set home (`move_back_is_home()`) takes the kept places and wires
+(`sheet_back_apply()`) in place of the whole pipeline. So a pass sees no such move, and
+release == stepwise holds because both ask the same. Texts, properties and symbols are never taken
+from the kept sheet. `clear_schematic()` and the end of a window drop it.
+After a refusal `move_advice()` runs further moves by `move_trial()`: `move_objects()` calls itself
+from its own END with `has_x` 0, no draw, a dummy `push_undo`, `modify_hold`, the trace and the
+case off, and puts back the sheet, the four id counters, the undo triple, the START notes and the
+`fluid_last_move_*` answers. `drag_elements` is down in a trial: with it up, the END of a button's
+drag returns before it reads the distance it was given. State added to a gesture that outlives its END belongs in that list.
+
 **A run through a moved pin, by the door that adds no wire (issue 2394).** The ELEMENT arm's
 through-run skip (`wire_through_tap_arm()`) is the armed doors' alone, because only they put a
 short wire at the pin in exchange (`connect_by_kissing()`). The door that takes the wires
@@ -2683,8 +2698,9 @@ declaring any wiring feature done, convert to xfail tests when touching the area
     receipt. Such a joint is made only by the wire's `Thick` option or by hand in a wire's
     properties.
 22. **A drag there and back can leave a wire of one snap step from a fed pin into its block's
-    body, one end free** (issue 2386, its Open 2 and 3; OPEN, older than issue 2352: the code
-    of 18 December 2026 has it). A block with three or more fed pins in one column, dragged
+    body, one end free** (issue 2386, its Open 2 and 3; older than issue 2352). CURED by issue
+    2428 where nothing is edited between the two drags: the way back gives the kept sheet
+    (§2.2, "the way back"). OPEN with an edit in between. A block with three or more fed pins in one column, dragged
     along that column by two pin pitches where the rigid relay is the move kept, let go, and
     dragged back. The order of the feeds in the file is no condition: it only decides which
     way the first drag is made. The cause, from the trace: in the FIRST drag
@@ -2699,7 +2715,7 @@ declaring any wiring feature done, convert to xfail tests when touching the area
     kept and the netlist is the same bytes; nothing says it. One gesture that goes and comes
     back before the button is let go leaves nothing. With a label on a pin of the other side
     and no wire drawn from it (the label stays there on three pieces, §7 item 24) a second such
-    step is left at the label. Row `H2386-C4b` holds the first as it is.
+    step is left at the label. Row `H2386-C4b` holds the cure of the first.
 23. **With one leg of a drawn corner picked, a rest of a label's short wire stays with a free
     end** (issue 2386, its Limits and Open 4; OPEN, not cured there). A wire drawn from the
     labelled pin up and then sideways to a free end, the first leg picked with the device, the

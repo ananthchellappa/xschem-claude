@@ -32,8 +32,7 @@
 #      and a flip in the middle of the drag
 #   C  what is as it was: no drawn wire (three wires join the pin to the label, which stays), the
 #      wire not picked, a picked wire whose own free end comes to stand where the label stood, the
-#      drag there and back (and the wire of one snap step it leaves on the other side, held as it
-#      is), a drag that is refused, and the refusal switched off (there the hook is left, as issue
+#      drag there and back (since issue 2428 the whole sheet as loaded), a drag that is refused, and the refusal switched off (there the hook is left, as issue
 #      2397 leaves every move with that setting)
 #   L  (with --logdir) the road's lines of the session log, given again on the sheet as loaded
 #
@@ -624,8 +623,8 @@ group C {
         {b9@1000,300,0,0 lz@1150,260,2,0 1150,260-1230,260 1230,260 1}
     set new {} ; foreach w [wires] { if {$w ni [lindex $s0 0]} { lappend new $w } }
     set gone {} ; foreach w [lindex $s0 0] { if {$w ni [wires]} { lappend gone $w } }
-    check "H2386-C4b A LIMIT, HELD AS IT IS: AFTER THAT DRAG THERE AND BACK THE WHOLE SHEET HAS ONE WIRE MORE THAN THE LOADED ONE, on the other side of the block: a wire of one snap step from the second of the fed pins toward the box, its far end free. Every wire of the loaded sheet is there, the nets are those of before. It is older than the label's ride and is not taken out here; this row says when that changes (the wires that the loaded sheet did not have; the wires of the loaded sheet that are gone; every free end of the sheet)" \
-        [list $new $gone [free_ends]] {850,280-860,280 {} {1230,260 860,280}}
+    check "H2386-C4b AFTER THAT DRAG THERE AND BACK THE WHOLE SHEET IS THE LOADED ONE, on the other side of the block too. Until issue 2428 it had one wire more there: a wire of one snap step from the second of the fed pins toward the box, its far end free (the wires that the loaded sheet did not have; the wires of the loaded sheet that are gone; every free end of the sheet)" \
+        [list $new $gone [free_ends]] {{} {} 1230,260}
     sheet [scene 1 lab_pin 1] ; set s0 [state]
     picks ; dragby 1000 300 0 -40 ; xschem unselect_all
     check "H2386-C5 A DRAG THAT IS REFUSED LEAVES THE SHEET AS IT WAS: the same block and wire dragged 40 UP (a pin would leave its net): the wires, where everything stands and the nets are those of before, and the refusal is counted (the sheet as it was; a net change counted)" \

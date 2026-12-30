@@ -254,7 +254,7 @@ group R {
         set r [gesture b9 $n0 [list door_$door b9 $px $py 0 40]]
         set said [lindex [refusals] 0]
         check "D2355-R$tag (the user's settings) the block with nothing on its right pin and its wires drawn top to bottom, picked and moved 40 down, two pitches of its pins, by [door_words $door]: REFUSED: b9 where it was, every pin of the sheet on the net it had, one refusal told, the sheet the one of before; `fluid_last_move_net_change` is 1 (a pin would leave its net); the sentence begins `move refused: would take a pin off its net` and ends with what works by this door" \
-            [list [lrange $r 0 3] [lmv55 net_change] [expr {!$TOLD || [string match {move refused: would take a pin off its net -- schematic left unchanged (*). Try a plain drag, or another distance, or move it without its wires (Edit > Move objects: the wires stay where they are)} $said]}]] [list [list {1000 300} 1 $TOLD 1] 1 1]
+            [list [lrange $r 0 3] [lmv55 net_change] [expr {!$TOLD || [string match {move refused: would take a pin off its net -- schematic left unchanged (*). Try another distance (dx * dy * is made), or move it without its wires (Edit > Move objects: the wires stay where they are)} $said]}]] [list [list {1000 300} 1 $TOLD 1] 1 1]
         tidy
     }
 }
@@ -321,9 +321,9 @@ proc label_on_pin {elsewhere} {
     set ::CIW {}
 }
 # the sentence of a refusal by these doors where all that was picked is net labels
-set SAID_LABEL55 {move refused: would take a pin off its net -- schematic left unchanged (*). Try to move it without its wires (Edit > Move objects: the wires stay where they are), or a plain drag, or another distance}
+set SAID_LABEL55 {move refused: would take a pin off its net -- schematic left unchanged (*). Try to move it without its wires (Edit > Move objects: the wires stay where they are), or a plain drag*}
 # and where anything else was picked too
-set SAID_BLOCK55 {move refused: would take a pin off its net -- schematic left unchanged (*). Try a plain drag, or another distance, or move it without its wires (Edit > Move objects: the wires stay where they are)}
+set SAID_BLOCK55 {move refused: would take a pin off its net -- schematic left unchanged (*). Try another distance (dx * dy * is made), or move it without its wires (Edit > Move objects: the wires stay where they are)}
 group N {
     foreach {tag door} {1 typed 2 ctm} {
         begin_case ; set ::escape_deselects 0
@@ -381,7 +381,7 @@ group N {
     xschem move_objects 20 0 stretch ; update idletasks
     set said [lindex [refusals] 0]
     check "D2355-N8 (the user's settings) the label of row N1 and the resistor r7 picked TOGETHER and moved 20 to the right by a typed `xschem move_objects 20 0 stretch`: refused as the label alone is (Z would leave the net XZ): both where they were, the sheet the one of before, every pin on the net it had, `fluid_last_move_net_change` 1, the two still picked. Not ALL that was picked is a net label, so the sentence has the ending of a block: a plain drag first" \
-        [list [expr {[nets] eq $n0}] [list [at_of l96] [at_of r7]] [expr {[sheet55] eq $s0}] [llength [refusals]] [lmv55 net_change] [list [lsort [selnames]] [nsel]] [expr {!$TOLD || [string match $SAID_BLOCK55 $said]}]] \
+        [list [expr {[nets] eq $n0}] [list [at_of l96] [at_of r7]] [expr {[sheet55] eq $s0}] [llength [refusals]] [lmv55 net_change] [list [lsort [selnames]] [nsel]] [expr {!$TOLD || [string match {move refused: would take a pin off its net -- schematic left unchanged (*). Try a plain drag, or move it without its wires (Edit > Move objects: the wires stay where they are)} $said]}]] \
         [list 1 {{1150 260} {1400 330}} 1 $TOLD 1 {{l96 r7} 2} 1]
     tidy
 }

@@ -2485,7 +2485,7 @@ void select_attached_nets(void)
    * move. A regrab pass (move_regrab_follow_set, all sel==0) rebuilds an empty set -- its caller
    * saves/restores the count and this set, so the real snapshot survives. */
   { int wi, kk = 0; xctx->fluid_startsel_nid = 0;
-    if(tclgetboolvar("fluid_editing") && xctx->fluid_startsel_wires > 0) {
+    if(xctx->fluid_startsel_wires > 0) {      /* issue 2428: with fluid editing off, too (Move_back) */
       my_realloc(_ALLOC_ID_, &xctx->fluid_startsel_id,
                  xctx->fluid_startsel_wires * sizeof(unsigned int));
       for(wi = 0; wi < xctx->wires; ++wi) if(xctx->wire[wi].sel)
