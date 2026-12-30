@@ -5523,7 +5523,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 ~~**The next free number is 2416.**~~
 
-**The next free number is 2417.**
+~~**The next free number is 2417.**~~
+
+- **2417** was TAKEN on 2026-12-29: the search for a new instance name has an end. A second device placed, copied or pasted under a used name of several pieces (`RA,RB`) stopped the program: `new_prop_string()` (`src/token.c`) tried `RA,RB1`, `RA,RB2`, and `RA` was held under every number. Such a name is now made new piece by piece (`RA1,RB1`), every search has a bound, and a name for which no number helps (`a*2`) is kept and said. Suite `test_new_name_search_ends_2417`.
+
+**The next free number is 2418.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

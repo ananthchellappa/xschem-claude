@@ -55,7 +55,7 @@ unsigned int str_hash(const char *tok)
   return hash;
 }
 
-static char *find_bracket(char *s)
+static const char *find_bracket(const char *s)
 {
  while(*s!='['&& *s!='\0') s++;
  return s;
@@ -1671,6 +1671,173 @@ static int name_is_used(char *name, const char *old_basename, const char *brkt, 
   return used;
 }
 
+/* ISSUE 2417: THE SEARCH FOR A NEW INSTANCE NAME HAS AN END.
+ * new_prop_string() makes a used name new by a number: the text before the first digit or
+ * bracket, a number, the text from the first bracket on (`R5`: R1, R2, ...; `x[1:0]`:
+ * x1[1:0], x2[1:0], ...), the first of them that no instance holds. A name of several pieces
+ * (`RA,RB`) keeps, under every number, a piece that the number does not reach (`RA,RB1`,
+ * `RA,RB2`: RA), and where an instance holds that piece no number is free: the search had no
+ * end and the program stood still.
+ *  - new_name_number_stuck() says so before the search starts: a single name that the
+ *    candidates of two numbers share is in the candidate of every number, and if an instance
+ *    holds it no number is free.
+ *  - such a name is made new piece by piece (new_name_by_pieces()): each piece between commas
+ *    that stand outside brackets and parentheses the way a name of one piece is, a piece that
+ *    nothing holds kept as it is, the pieces chosen before it counted as held (`RA,RB` becomes
+ *    RA1,RB1: two devices stay two devices).
+ *  - a search stops when it has tried more numbers than the table of names has entries
+ *    (new_name_search_over()): every number that is taken is taken by an entry of its own.
+ *  - where no new name is found (`A*2`: the number is a count there, A is in every candidate)
+ *    the old name stays and new_prop_string() says one line; the two instances then share a
+ *    name, which erc_duplicate_names() (netlist.c) names at the next netlist.
+ * A name for which the search by one number ends gets the name it got before. */
+
+/* the single names of an instance name as the table of names keeps them, a comma before and
+ * behind each: ",RA,RB,". The caller frees the text. */
+static char *single_names(const char *name)
+{
+  int xmult;
+  char *s = NULL;
+  my_mstrcat(_ALLOC_ID_, &s, ",", expandlabel(name, &xmult), ",", NULL);
+  return strtoupper(s);
+}
+
+/* 1 if the single name `single` is one of the names of `list` (a text of single_names()) */
+static int in_single_names(const char *list, const char *single)
+{
+  size_t len = strlen(single);
+  const char *t = list;
+  if(!list || !len) return 0;
+  while( (t = strchr(t, ',')) ) {
+    ++t;
+    if(!strncmp(t, single, len) && t[len] == ',') return 1;
+  }
+  return 0;
+}
+
+/* 1 if `name` holds a single name of `taken` (a text of single_names(), or NULL: nothing taken) */
+static int name_is_taken(const char *name, const char *taken)
+{
+  int found = 0;
+  char *list, *ptr, *state, *single;
+  if(!taken) return 0;
+  list = single_names(name);
+  ptr = list;
+  while(!found && (single = my_strtok_r(ptr, ",", "", 0, &state)) ) {
+    ptr = NULL;
+    found = in_single_names(taken, single);
+  }
+  my_free(_ALLOC_ID_, &list);
+  return found;
+}
+
+/* 1 if no number makes base + number + brkt a free name: a single name that the candidates of
+ * the numbers q and q + 1 share is held by an instance. `cand` is room for a candidate. */
+static int new_name_number_stuck(const char *base, const char *brkt, int q, char *cand, size_t size)
+{
+  int stuck = 0;
+  char *one, *two, *ptr, *state, *single;
+  my_snprintf(cand, size, "%s%d%s", base, q, brkt);
+  one = single_names(cand);
+  my_snprintf(cand, size, "%s%d%s", base, q + 1, brkt);
+  two = single_names(cand);
+  ptr = two;
+  while(!stuck && (single = my_strtok_r(ptr, ",", "", 0, &state)) ) {
+    ptr = NULL;
+    stuck = in_single_names(one, single) &&
+            int_hash_lookup(&xctx->inst_name_table, single, 1, XLOOKUP) != NULL;
+  }
+  my_free(_ALLOC_ID_, &one);
+  my_free(_ALLOC_ID_, &two);
+  return stuck;
+}
+
+/* 1 if a search that has tried `tries` numbers cannot end any more: it tried more numbers than
+ * the table of names has entries. The entries are counted (into *entries, -1 before) only by a
+ * search longer than the sheet has instances. */
+static int new_name_search_over(int tries, int *entries)
+{
+  int i;
+  Int_hashentry *entry;
+  if(tries <= xctx->instances) return 0;
+  if(*entries < 0) {
+    *entries = 0;
+    if(xctx->inst_name_table.table) for(i = 0; i < xctx->inst_name_table.size; ++i) {
+      for(entry = xctx->inst_name_table.table[i]; entry; entry = entry->next) ++*entries;
+    }
+  }
+  return tries > *entries;
+}
+
+/* A new name for the used name `name` by one number, as new_prop_string() always made it:
+ * the first of base + number + brkt that no instance holds and that holds no name of `taken`.
+ * Returns 1 with the name in *new_name, 0 if there is none. */
+static int new_name_by_number(const char *name, const char *taken, char **new_name)
+{
+  size_t size = strlen(name) + 40;
+  char *base = my_malloc(_ALLOC_ID_, size);
+  const char *brkt;
+  int q, tries = 0, entries = -1, found = 0;
+
+  /* there may be no basename (like in "[3:0]" or "12"): empty string then */
+  if(sscanf(name, "%[^[0-9]", base) != 1) base[0] = '\0';
+  brkt = find_bracket(name); /* if no bracket found will point to end of string ('\0') */
+  my_realloc(_ALLOC_ID_, new_name, size);
+  q = get_last_used_index(base, brkt);
+  if(!new_name_number_stuck(base, brkt, q, *new_name, size)) {
+    for(;; ++q) {
+      my_snprintf(*new_name, size, "%s%d%s", base, q, brkt);
+      if(name_is_used(*new_name, base, brkt, q) == -1 && !name_is_taken(*new_name, taken)) {
+        found = 1;
+        break;
+      }
+      if(new_name_search_over(++tries, &entries)) break;
+    }
+  }
+  my_free(_ALLOC_ID_, &base);
+  return found;
+}
+
+/* A new name for a used name of several pieces: each piece between commas that stand outside
+ * brackets and parentheses is kept if nothing holds it, or made new by a number of its own.
+ * Returns 1 with the name in *new_name, 0 if the name is one piece or a piece finds no name. */
+static int new_name_by_pieces(const char *name, char **new_name)
+{
+  const char *s, *start = name;
+  char *piece = NULL, *new_piece = NULL, *taken = NULL, *list;
+  int depth = 0, pieces = 0, ok = 1;
+
+  my_strdup2(_ALLOC_ID_, new_name, "");
+  my_strdup2(_ALLOC_ID_, &taken, ",");
+  for(s = name; ok; ++s) {
+    if(*s == '[' || *s == '(') ++depth;
+    else if((*s == ']' || *s == ')') && depth > 0) --depth;
+    if(*s != '\0' && (*s != ',' || depth > 0)) continue;
+    my_realloc(_ALLOC_ID_, &piece, (size_t)(s - start) + 1);
+    memcpy(piece, start, (size_t)(s - start));
+    piece[s - start] = '\0';
+    /* an empty piece (`a,,b`) is no name: nothing is asked of the table for it */
+    if(!piece[0] || (name_is_used(piece, "", "", -1) == -1 && !name_is_taken(piece, taken)) ) {
+      my_strdup2(_ALLOC_ID_, &new_piece, piece);
+    } else {
+      ok = new_name_by_number(piece, taken, &new_piece);
+    }
+    if(ok) {
+      if(pieces++) my_strcat2(_ALLOC_ID_, new_name, ",");
+      my_strcat2(_ALLOC_ID_, new_name, new_piece);
+      list = single_names(new_piece);
+      my_strcat2(_ALLOC_ID_, &taken, list + 1);
+      my_free(_ALLOC_ID_, &list);
+    }
+    if(*s == '\0') break;
+    start = s + 1;
+  }
+  my_free(_ALLOC_ID_, &piece);
+  my_free(_ALLOC_ID_, &new_piece);
+  my_free(_ALLOC_ID_, &taken);
+  return ok && pieces > 1;
+}
+
 /* given a old_prop property string, return a new
  * property string in xctx->inst[i].prop_ptr such that the element name is
  * unique in current design (that is, element name is changed
@@ -1681,12 +1848,7 @@ static int name_is_used(char *name, const char *old_basename, const char *brkt, 
 void new_prop_string(int i, const char *old_prop, int dis_uniq_names)
 {
   char *old_name=NULL, *new_name=NULL;
-  const char *brkt;
   const char *new_prop;
-  size_t old_name_len;
-  int n, q, qq;
-  char *old_name_base = NULL;
-  char *up_new_name = NULL;
   int is_used;
 
   dbg(1, "new_prop_string(): i=%d, old_prop=%s\n", i, old_prop);
@@ -1695,7 +1857,7 @@ void new_prop_string(int i, const char *old_prop, int dis_uniq_names)
    my_free(_ALLOC_ID_, &xctx->inst[i].prop_ptr);
    return;
   }
-  old_name_len = my_strdup(_ALLOC_ID_, &old_name,get_tok_value(old_prop,"name",0) ); /* added old_name_len */
+  my_strdup(_ALLOC_ID_, &old_name,get_tok_value(old_prop,"name",0) );
 
   if(old_name==NULL) {
    my_strdup(_ALLOC_ID_, &xctx->inst[i].prop_ptr, old_prop);  /* changed to copy old props if no name */
@@ -1712,33 +1874,30 @@ void new_prop_string(int i, const char *old_prop, int dis_uniq_names)
    my_free(_ALLOC_ID_, &old_name);
    return;
   }
-  /* old_name is not unique. Find another unique name */
-  old_name_base = my_malloc(_ALLOC_ID_, old_name_len+1);
-  n = sscanf(old_name, "%[^[0-9]",old_name_base);
-  if(!n) old_name_base[0] = '\0'; /* there is no basename (like in "[3:0]" or "12"), set to empty string */
-  brkt=find_bracket(old_name); /* if no bracket found will point to end of string ('\0') */
-  my_realloc(_ALLOC_ID_, &new_name, old_name_len + 40);
-
-
-  qq = get_last_used_index(old_name_base, brkt); /*  */
-  for(q = qq;; ++q) {
-    my_snprintf(new_name, old_name_len + 40, "%s%d%s", old_name_base, q, brkt);
-    is_used = name_is_used(new_name, old_name_base, brkt, q);
-    if(is_used == -1 ) break;
+  /* old_name is not unique. Find another unique name (issue 2417: or keep it and say so) */
+  if(new_name_by_number(old_name, NULL, &new_name) || new_name_by_pieces(old_name, &new_name)) {
+    dbg(1, "new_prop_string(): new_name=%s\n", new_name);
+    new_prop = subst_token(old_prop, "name", new_name);
+    dbg(1, "new_prop_string(): old_prop=|%s|\n", old_prop);
+    dbg(1, "new_prop_string(): new_prop=|%s|\n", new_prop);
+    if(strcmp(new_prop, old_prop) ) {
+      my_strdup(_ALLOC_ID_, &xctx->inst[i].prop_ptr, new_prop);
+      my_strdup2(_ALLOC_ID_, &xctx->inst[i].instname, new_name);
+    }
+    text_unworked_forget_name(new_name); /* issue 1972: an instance under this name now */
+  } else {
+    char *msg = NULL;
+    my_mstrcat(_ALLOC_ID_, &msg, "Instance name ", old_name,
+      " is in use and no free name was found for it: the name is kept, rename one of the two instances", NULL);
+    dbg(0, "%s\n", msg);
+    statusmsg_hold(msg, 1);
+    my_free(_ALLOC_ID_, &msg);
+    my_strdup(_ALLOC_ID_, &xctx->inst[i].prop_ptr, old_prop);
+    my_strdup2(_ALLOC_ID_, &xctx->inst[i].instname, old_name);
+    text_unworked_forget_name(old_name); /* issue 1972: an instance under this name now */
   }
-  my_free(_ALLOC_ID_, &old_name_base);
-  dbg(1, "new_prop_string(): new_name=%s\n", new_name);
-  new_prop = subst_token(old_prop, "name", new_name);
-  dbg(1, "new_prop_string(): old_prop=|%s|\n", old_prop);
-  dbg(1, "new_prop_string(): new_prop=|%s|\n", new_prop);
-  if(strcmp(new_prop, old_prop) ) {
-    my_strdup(_ALLOC_ID_, &xctx->inst[i].prop_ptr, new_prop);
-    my_strdup2(_ALLOC_ID_, &xctx->inst[i].instname, new_name);
-  }
-  text_unworked_forget_name(new_name); /* issue 1972: an instance under this name now */
   my_free(_ALLOC_ID_, &old_name);
   my_free(_ALLOC_ID_, &new_name);
-  my_free(_ALLOC_ID_, &up_new_name);
 }
 
 void check_unique_names(int rename)
