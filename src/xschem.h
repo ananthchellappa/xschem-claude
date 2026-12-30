@@ -4881,9 +4881,9 @@ extern void print_tedax_element(FILE *fd, int inst);
 extern int print_spice_element(FILE *fd, int inst);
 extern void print_spice_subckt_nodes(FILE *fd, int symbol);
 extern char *spice_subckt_nodes(int symbol);
-extern int block_schematic_missing(const char *filename); /* issue 2406: netlist.c */
-extern void netlist_empty_block_say(int i, const char *filename, int fmt); /* issue 2406: netlist.c; a block written with nothing inside is said */
-extern void erc_empty_blocks(void); /* issue 2406: netlist.c; the same lines for `xschem check_schematic` */
+extern int block_schematic_missing(const char *filename); /* issue 2406: spice_netlist.c */
+extern void netlist_empty_block_say(int i, const char *filename, int fmt); /* issue 2406: spice_netlist.c; a block written with nothing inside is said */
+extern void erc_empty_blocks(void); /* issue 2406: spice_netlist.c; the same lines for `xschem check_schematic` */
 extern int print_spectre_element(FILE *fd, int inst);
 extern void print_spectre_subckt_nodes(FILE *fd, int symbol);
 extern void print_tedax_subckt(FILE *fd, int symbol);

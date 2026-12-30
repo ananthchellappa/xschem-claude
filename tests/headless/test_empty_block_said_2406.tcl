@@ -1,5 +1,5 @@
 # issue 2406: a subcircuit symbol with nothing behind it is said (block_schematic_missing(),
-# netlist_empty_block_say() and erc_empty_blocks() in src/netlist.c; the five block writers
+# netlist_empty_block_say() and erc_empty_blocks() in src/spice_netlist.c; the five block writers
 # call the second right before they load the block's schematic; `xschem check_schematic`
 # calls the third).
 #
@@ -62,9 +62,10 @@ set FMTS {spice spectre verilog vhdl tedax}
 array set BLOCK {spice subcircuit spectre subckt verilog module vhdl entity tedax block}
 array set ATTR {spice spice_primitive=true spectre spectre_primitive=true verilog verilog_primitive=true
                 vhdl vhdl_primitive=true tedax default_schematic=ignore}
+array set DEF {spice spice_sym_def spectre spectre_sym_def verilog verilog_sym_def vhdl vhdl_sym_def tedax {}}
 # the line, as the netlister of format $fmt says it
 proc sentence {sym file fmt {view {}} {lvs 0}} {
-  global BLOCK ATTR
+  global BLOCK ATTR DEF
   set s "Warning: Symbol $sym: its schematic is not there ($file)"
   if {$view ne {}} {
     if {$fmt eq {spice}} { append s " and a netlist for LVS does not use the cell's Verilog-A view ($view)" } \
@@ -72,7 +73,8 @@ proc sentence {sym file fmt {view {}} {lvs 0}} {
   }
   append s ": the netlist holds its $BLOCK($fmt) with nothing inside. Draw the schematic of the cell, or"
   if {$fmt eq {spice} && $view eq {} && !$lvs} { append s " give the cell a Verilog-A view, or" }
-  append s " set $ATTR($fmt) on the symbol if the cell is described in a file that the netlist includes (no $BLOCK($fmt) is written then)."
+  if {$DEF($fmt) ne {}} { append s " write the $BLOCK($fmt) into $DEF($fmt) on the symbol, or" }
+  append s " set $ATTR($fmt) on the symbol if the cell is described in a file that the netlist includes (no $BLOCK($fmt) is written then[expr {$DEF($fmt) eq {} ? {, in any format} : {}}])."
   return $s
 }
 
@@ -124,9 +126,12 @@ if {$gold_out ne {}} {
 }
 
 # ================================================================================ W: the line
-check {E2406-W1 a SPICE netlist: ONE line for the symbol that is placed twice; it names the symbol, the file looked for and three things to do} \
+check {E2406-W1 a SPICE netlist: ONE line for the symbol that is placed twice; it names the symbol, the file looked for and four things to do} \
   [said [lindex [dict get $nets spice] 2]] \
-  [list "Warning: Symbol nobody.sym: its schematic is not there ($NOSCH): the netlist holds its subcircuit with nothing inside. Draw the schematic of the cell, or give the cell a Verilog-A view, or set spice_primitive=true on the symbol if the cell is described in a file that the netlist includes (no subcircuit is written then)."]
+  [list "Warning: Symbol nobody.sym: its schematic is not there ($NOSCH): the netlist holds its subcircuit with nothing inside. Draw the schematic of the cell, or give the cell a Verilog-A view, or write the subcircuit into spice_sym_def on the symbol, or set spice_primitive=true on the symbol if the cell is described in a file that the netlist includes (no subcircuit is written then)."]
+check {E2406-W8 a tEDAx netlist: the attribute it names takes the block out of every format, and the line says so; no attribute of a definition is offered, there is none} \
+  [said [lindex [dict get $nets tedax] 2]] \
+  [list "Warning: Symbol nobody.sym: its schematic is not there ($NOSCH): the netlist holds its block with nothing inside. Draw the schematic of the cell, or set default_schematic=ignore on the symbol if the cell is described in a file that the netlist includes (no block is written then, in any format)."]
 set k 1
 foreach f {spectre verilog vhdl tedax} {
   check "E2406-W[incr k] a $f netlist: one line, with that format's word for the block and its own attribute" \
@@ -224,6 +229,29 @@ set r [netlist_of $tb spice]
 check {E2406-N4 a symbol that carries its own definition (spice_sym_def): the definition is in the netlist and nothing is said} \
   [list [llength [said [lindex $r 2]]] [llength [checked $tb spice]] [regexp {\nR1 a b 1k\n} [lindex $r 0]]] {0 0 1}
 
+# two symbols of ONE cell name (two folders): one block in the netlist, one line, one row
+put $D/var/one/twin.sym [get $F/nobody.sym]
+put $D/var/two/twin.sym [get $F/nobody.sym]
+set t [get $F/tb_nobody.sch]
+set t [string map [list "C {nobody.sym} 200 -100" "C {one/twin.sym} 200 -100" "C {nobody.sym} 200 0" "C {two/twin.sym} 200 0"] $t]
+put $D/var/tb_twin.sch $t
+set got {}
+foreach f $FMTS {
+  set r [netlist_of $D/var/tb_twin.sch $f]
+  lappend got [llength [said [lindex $r 2]]] [llength [checked $D/var/tb_twin.sch $f]]
+}
+check {E2406-N5 two symbols of one cell name on a sheet: the netlister writes one block and says one line, and Check and Save says one, in each format} \
+  $got {1 1 1 1 1 1 1 1 1 1}
+# a symbol made by a generator has no schematic file and lacks nothing
+set gen [file normalize [file join [file dirname [info script]] .. .. xschem_library generators test_symbolgen.sch]]
+set got {}
+foreach f {spice spectre} {
+  set r [netlist_of $gen $f]
+  lappend got [llength [said [lindex $r 2]]] [llength [checked $gen $f]]
+}
+check {E2406-N6 the tree's sheet of generated symbols: no line from the netlister or from Check and Save (a generated symbol has no schematic to lack)} \
+  [list [file isfile $gen] $got] {1 {0 0 0 0}}
+
 # ================================================================================ V: a Verilog-A view
 set VTB $V/vlib/tb_vamp/schematic/tb_vamp.sch
 set VSYM vlib/vamp.sym
@@ -251,7 +279,7 @@ xschem set netlist_type spice
 check {E2406-G1 the fixture folders of the tree hold what they held} \
   [expr {[concat [tree_of $F] [tree_of $V]] eq $tree_before}] 1
 
-set floor 30
+set floor 33
 if {$npass + $fail < $floor} {
   puts "FAIL: E2406-FLOOR ran [expr {$npass + $fail}] checks, below the floor of $floor : FAIL"
   incr fail

@@ -4,8 +4,9 @@
 #
 # Such a cell was written into a SPICE netlist as its `.subckt` line followed at once by
 # `.ends`, with no word, and the simulator ran the empty box.
-#   V2405-P*  the view's text is read: the module, its ports with ranges and directions, its
-#             parameters; comments, strings and attributes are no code
+#   V2405-P*  the view's text is read as the compiler reads it: the module, its ports with
+#             ranges and directions, its parameters; comments, strings and attributes are no
+#             code; included files, macros, `ifdef, aliasparam, a function's own arguments
 #   V2405-L*  the view is found: a nested library of a registry file, a flat folder of the
 #             search path, a `.vams` file, a view folder that holds another file too
 #   V2405-N*  the netlist: the `.subckt` line as before, one device, one model, the load line
@@ -20,6 +21,9 @@
 #   V2405-K*  what does not move: a cell that has a schematic, the four other formats, a
 #             netlist made for LVS (byte for byte what the code before wrote); the tree's
 #             fixture folder holds no new file
+#   V2405-U*  a block that no placement netlists from (every placement names a schematic of
+#             its own, or is left out) is what the code before wrote, hierarchical and flat;
+#             a block that came up before its use was met is cured by a second netlist
 # Run: tests/headless/run_suites.sh [--nogui|--logdir] test_veriloga_view_netlist_2405
 #
 # The golden netlists were written by the code before this issue: V2405_GOLD_OUT=<folder>
@@ -38,6 +42,8 @@ proc skip {names why} { global nskip ; incr nskip ; puts "skip: $names -- $why" 
 # a call of a proc that the code before does not have answers {ERR <message>}: each row fails on its own
 proc safe {args} { if {[catch {uplevel 1 $args} r]} { return [list ERR $r] } ; return $r }
 # the same for a whole script: what it reads from an answer of such a proc fails with it
+# a key of a dict; {} where there is no such dict or key (the code before has no such reader)
+proc dg {d k} { if {[catch {dict get $d $k} r]} { return {} } ; return $r }
 proc try_ {script} { if {[catch {uplevel 1 $script} r]} { return [list ERR $r] } ; return $r }
 proc put {f text} { file mkdir [file dirname $f] ; set fd [open $f w] ; puts -nonewline $fd $text ; close $fd }
 # a file's text ({} for a file that is not there), its time (0), and a time given to it
@@ -195,6 +201,31 @@ check {V2405-P5 two modules in one text, and a range that is no two numbers is m
   [try_ {list [dict get [lindex $m 0] name] [dict get [lindex $m 1] name] [dict get [lindex $m 1] ports]}] \
   {one two {{b input ? ?} {c output {} {}}}}
 
+# ---- the text as the compiler reads it (R448): an included file, macros, `ifdef, aliasparam,
+# a function of the module
+put $D/pp/pp1.va "`include \"disciplines.vams\"\n`include \"pp1_decl.vams\"\n`define W 1\nmodule pp1(in, d);\n  input in; output \[`W:0\] d;\n  electrical in; electrical \[`W:0\] d;\n  `PP1_PARAMS\n`ifdef PP1_MORE\n  parameter real more = 1.0;\n`else\n  parameter real less = 1.0;\n`endif\n  aliasparam gain = g;\n  analog function real twice;\n    input in; real in;\n    begin twice = 2*in; end\n  endfunction\n  analog begin V(d\[0\]) <+ g*V(in); V(d\[1\]) <+ twice(h)*V(in); end\nendmodule\n"
+put $D/pp/pp1_decl.vams "`define PP1_PARAMS parameter real g = 2.0; parameter real h = 1.0;\n"
+set rd [safe veriloga_read $D/pp/pp1.va]
+set m [lindex [safe veriloga_modules [dg $rd text] [dg $rd marks] [dg $rd std]] 0]
+check {V2405-P6 parameters from a macro of an included file, a range written with a macro, the branch of an `ifdef the compiler takes, a second name of a parameter; a function's own `input` is no direction of a port} \
+  [list [dg $rd bad] [dg $m name] [dg $m ports] [dg $m params] [dg $m alias] [dg $m bad]] \
+  [list {} pp1 {{in input {} {}} {d output 1 0}} {g h less} {gain g} {}]
+check {V2405-P7 the files that were read, each with its size: the view, the standard header that is not beside it (passed over), the included file} \
+  [lmap f [dg $rd files] {list [file tail [lindex $f 0]] [lindex $f 1] [regexp {^([0-9a-f]{8}|-)$} [lindex $f 2]]}] \
+  [list [list pp1.va [file size $D/pp/pp1.va] 1] {disciplines.vams -1 1} [list pp1_decl.vams [file size $D/pp/pp1_decl.vams] 1]]
+put $D/pp/pp2.va "module pp2(a);\n  inout a; electrical a;\n`ifdef __OPENVAF__\n  parameter real g = 1.0;\n`endif\n  analog I(a) <+ V(a);\nendmodule\n"
+check {V2405-P8 a test of a macro that only the compiler knows cannot be read: the file, the line and the cure} \
+  [dg [safe veriloga_read $D/pp/pp2.va] bad] \
+  [list $D/pp/pp2.va 3 "tests the macro `__OPENVAF__, which only the compiler knows: the netlister cannot tell which lines the compiler reads" "Write `define __OPENVAF__ or `undef __OPENVAF__ before that line"]
+put $D/pp/pp3.va "module pp3(a);\n  inout a; electrical a;\n  `NOWHERE\n  analog I(a) <+ V(a);\nendmodule\n"
+set rd [safe veriloga_read $D/pp/pp3.va]
+set m [lindex [safe veriloga_modules [dg $rd text] [dg $rd marks] [dg $rd std]] 0]
+put $D/pp/pp4.va "module pp4(a);\n  inout a; electrical a;\n  analog I(a) <+ `NOWHERE * V(a);\nendmodule\n"
+set rd4 [safe veriloga_read $D/pp/pp4.va]
+set m4 [lindex [safe veriloga_modules [dg $rd4 text] [dg $rd4 marks] [dg $rd4 std]] 0]
+check {V2405-P9 a macro no file defines: marked where a port or a parameter can be declared (file and line), not inside the analog block} \
+  [list [lrange [dg $m bad] 0 1] [dg $m4 bad]] [list [list $D/pp/pp3.va 3] {}]
+
 # ================================================================================ L: the view
 check {V2405-L1 a nested library of a registry file: the view of the symbol vlib/vamp.sym} \
   [safe cellview_sibling_path vlib/vamp.sym veriloga] $F/vlib/vamp/veriloga/vamp.va
@@ -244,10 +275,41 @@ foreach g $golds {
   check "V2405-K$kn the netlist $gname is byte for byte what the code before wrote ([string length $want] bytes)" \
     [expr {$want ne {} && $txt eq $want}] 1
 }
+# ---- R449: a block that NO placement netlists from is written as the code before wrote it,
+# hierarchical and flat: a cell with a Verilog-A view and no schematic whose only placement
+# names a schematic of its own (kia), or is left out of the netlist (kig); the same with a
+# view that does not compile (kic). The compiler is never asked.
+mkcell kbody {{in in} {out out}} {{gain 2}} {}
+put $D/slib/kbody/schematic/kbody.sch $t
+mkcell kia {{in in} {out out}} {{gain 2}} [string map {vamp kia} $VAMP] schematic=slib/kbody.sch
+mkcell kig {{in in} {out out}} {{gain 2}} [string map {vamp kig} $VAMP] spice_ignore=true
+mkcell kic {{in in} {out out}} {{gain 2}} "module kic(in, out);\n  this is no Verilog-A\n" schematic=slib/kbody.sch
+set usaid {}
+set un 0
+foreach c {kia kig kic} {
+  foreach flat {0 1} {
+    set gname tb_${c}_[expr {$flat ? {flat} : {hier}}]
+    incr un
+    set ::flat_netlist $flat
+    set r [netlist_of [sbench $c] spice $D/ugold $gname.net]
+    set ::flat_netlist 0
+    set txt [plain [lindex $r 0]]
+    lappend usaid [list $gname [lindex $r 1] [plain [lsearch -all -inline -regexp [split [lindex $r 2] \n] {^(Error|Warning: Symbol)}]]]
+    if {$gold_out ne {}} { put $gold_out/$gname.net $txt ; continue }
+    set want {}
+    catch {set want [get $GOLD/$gname.net]}
+    check "V2405-U$un the netlist $gname, whose cell's own block no placement uses, is byte for byte what the code before wrote ([string length $want] bytes)" \
+      [expr {$want ne {} && $txt eq $want}] 1
+  }
+}
 if {$gold_out ne {}} {
+  put $gold_out/unused_said.txt "[join $usaid \n]\n"
   puts "V2405_GOLD_OUT: the netlists of this build are in $gold_out ; nothing was compared"
   exit 0
 }
+check {V2405-U7 and for each the netlister answers and says what the code before answered and said} \
+  [expr {"[join $usaid \n]\n" eq [get $GOLD/unused_said.txt]}] 1
+check {V2405-U8 nothing was compiled for them, and no compiler's words were kept} [glob -nocomplain -tails -directory $D/ugold *.osdi*] {}
 check {V2405-K7 the cell that has a schematic too is netlisted from it: no compiled device, no load line, nothing compiled} \
   [list [llength [lines_of [get $D/gold/tb_vboth_spice.net] {N1 *}]] [llength [lines_of [get $D/gold/tb_vboth_spice.net] {pre_osdi*}]] \
         [llength [lines_of [get $D/gold/tb_vboth_spice.net] {R1 in out 1k*}]] [llength [glob -nocomplain $D/gold/*.osdi]]] {0 0 1 0}
@@ -321,11 +383,20 @@ set ::veriloga_compiler $D/bin/failcc
 set r [netlist_of [bench vamp] spice $D/failcc]
 set msg [split [lindex $r 2] \n]
 set k [lsearch -glob $msg "Error: *"]
-check {V2405-R9 a compile that fails: one Error line that names the cell and the cure, then the compiler's first six lines of nine, indented} \
+check {V2405-R9 a compile that fails: one Error line that names the cell, the cure and the file of the compiler's whole words, then its first six lines of nine, indented} \
   [list [lindex $msg $k] [lrange $msg [expr {$k + 1}] [expr {$k + 6}]] [llength [lsearch -all -glob $msg {*stand-in error line*}]] \
         [llength [lines_of [lindex $r 0] {.subckt vamp *}]] [lindex $r 1]] \
-  [list "$VPRE that does not compile. Correct the view, then netlist again. [format $END vamp] The compiler ($D/bin/failcc) said:" \
+  [list "$VPRE that does not compile. Correct the view, then netlist again. [format $END vamp] The compiler ($D/bin/failcc) said (all of it: $D/failcc/vlib__vamp.osdi.log):" \
      [list {    stand-in error line 1} {    stand-in error line 2} {    stand-in error line 3} {    stand-in error line 4} {    stand-in error line 5} {    stand-in error line 6}] 6 0 1]
+check {V2405-R18 the file it names holds all nine lines, and nothing of Tcl's own} \
+  [list [llength [lsearch -all -glob [split [get $D/failcc/vlib__vamp.osdi.log] \n] {stand-in error line ?}]] [regexp {child process} [get $D/failcc/vlib__vamp.osdi.log]] [regexp {child process} [lindex $r 2]]] {9 0 0}
+# a compiler that leaves a part of its file and fails (R451)
+put $D/bin/partcc "#!/bin/sh\necho part > \"\$3\"\necho \"stand-in: gave up\" >&2\nexit 1\n"
+catch {file attributes $D/bin/partcc -permissions 0755}
+set ::veriloga_compiler $D/bin/partcc
+set r [netlist_of [bench vamp] spice $D/partcc]
+check {V2405-R19 a compiler that fails after it wrote a part of its file: no part and no compiled file is left, the answer is 1} \
+  [list [lsort [glob -nocomplain -tails -directory $D/partcc *]] [lindex $r 1]] {{tb_vamp_spice.net vlib__vamp.osdi.log} 1}
 if {$have_to} {
   set ::veriloga_compiler $D/bin/slowcc
   set ::veriloga_compile_timeout 1
@@ -343,50 +414,193 @@ if {$keep_cc eq {}} { unset -nocomplain ::veriloga_compiler } else { set ::veril
 
 # ================================================================================ N, S, D: with the compiler
 if {!$have_cc} {
-  skip {V2405-N1 to V2405-N15, V2405-S1 to V2405-S7, V2405-D1, V2405-D2, V2405-R12 to V2405-R15} \
+  skip {V2405-N1 to V2405-N21, V2405-S1 to V2405-S11, V2405-D1, V2405-D2, V2405-R12 to V2405-R15, V2405-R20 to V2405-R29, V2405-U9, V2405-U10} \
     "the rows that compile a view need the compiler openvaf-r on PATH (or the one ::veriloga_compiler names)"
 } else {
   set r [netlist_of [bench vamp] spice]
   lassign $r text ans msg
   set body [lrange [split $text \n] [lsearch -glob [split $text \n] {.subckt vamp *}] end]
-  check {V2405-N1 the bench of vamp: the .subckt line as before, the view's comment, ONE device, ONE model with the symbol's parameters that the module has, .ends} \
+  check {V2405-N1 the bench of vamp: the .subckt line with the multiplier's 1, the view's comment, ONE device that takes the multiplier, ONE model with the symbol's parameters that the module has, .ends} \
     [lrange $body 0 4] \
-    [list {.subckt vamp in out  gain=2 offset=0} "* the Verilog-A view of cell vamp: $F/vlib/vamp/veriloga/vamp.va" \
-       {N1 in out vamp_va} {.model vamp_va vamp gain={gain} offset={offset}} {.ends}]
+    [list {.subckt vamp in out  gain=2 offset=0 m={1}} "* the Verilog-A view of cell vamp: $F/vlib/vamp/veriloga/vamp.va" \
+       {N1 in out vamp_va m={m}} {.model vamp_va vamp gain={gain} offset={offset}} {.ends}]
   check {V2405-N2 the load line stands once, between the marker lines, with the whole path of the compiled file in the netlist folder} \
     [list [lines_of $text {pre_osdi*}] [string first "**** begin user architecture code\n.control\npre_osdi $D/net/vlib__vamp.osdi\n.endc\n**** end user architecture code\n" $text] ] \
     [list [list "pre_osdi $D/net/vlib__vamp.osdi"] [expr {[string first {**** begin user architecture code} $text]}]]
   check {V2405-N3 the netlist answers 0 and no Error line is said} [list $ans [llength [lines_of $msg {Error:*}]]] {0 0}
   check {V2405-N4 the instance lines are what they were: a value set on an instance, and the symbol's own} \
     [lines_of $text {x? in o? vamp *}] {{x1 in o1 vamp gain=3 offset=0} {x2 in o2 vamp gain=2 offset=0}}
-  check {V2405-N5 the compiled file and the note of its view are in the netlist folder} \
-    [list [file isfile $D/net/vlib__vamp.osdi] [string trim [get $D/net/vlib__vamp.osdi.from]]] [list 1 $F/vlib/vamp/veriloga/vamp.va]
-  # made again only when it must be
-  setmt $D/net/vlib__vamp.osdi [expr {[mt $F/vlib/vamp/veriloga/vamp.va] + 10}]
+  set vv $F/vlib/vamp/veriloga/vamp.va
+  check {V2405-N5 the compiled file and its note are in the netlist folder: the note holds the view with its size and a sum of its text, and the standard header it passed over} \
+    [list [file isfile $D/net/vlib__vamp.osdi] [regexp "^[string map {. \\.} $vv]\t[file size $vv]\t\[0-9a-f\]{8}\ndisciplines.vams\t-1\t-\n\$" [get $D/net/vlib__vamp.osdi.from]]] {1 1}
+  # made again only when it must be (R447): by what the files hold, not by their times
+  setmt $D/net/vlib__vamp.osdi [expr {[mt $vv] - 10}]
   set t1 [mt $D/net/vlib__vamp.osdi]
   netlist_of [bench vamp] spice
-  check {V2405-N6 a compiled file newer than its view is not made again} [expr {$t1 > 0 && [mt $D/net/vlib__vamp.osdi] == $t1}] 1
-  setmt $D/net/vlib__vamp.osdi [expr {[mt $F/vlib/vamp/veriloga/vamp.va] - 10}]
-  set t1 [mt $D/net/vlib__vamp.osdi]
-  netlist_of [bench vamp] spice
-  check {V2405-N7 a compiled file older than its view is made again} [expr {[mt $D/net/vlib__vamp.osdi] > $t1}] 1
-  put $D/net/vlib__vamp.osdi.from "/another/folder/vamp.va\n"
-  setmt $D/net/vlib__vamp.osdi [expr {[mt $F/vlib/vamp/veriloga/vamp.va] + 10}]
+  check {V2405-N6 a compiled file whose view holds what it held is not made again, whatever the two files' times} [expr {$t1 > 0 && [mt $D/net/vlib__vamp.osdi] == $t1}] 1
+  put $D/net/vlib__vamp.osdi.from "/another/folder/vamp.va\t[file size $vv]\t00000000\ndisciplines.vams\t-1\t-\n"
+  setmt $D/net/vlib__vamp.osdi [expr {[mt $vv] + 10}]
   set t1 [mt $D/net/vlib__vamp.osdi]
   netlist_of [bench vamp] spice
   check {V2405-N8 a compiled file made from another file of that name is made again} \
-    [list [expr {[mt $D/net/vlib__vamp.osdi] != $t1}] [string trim [get $D/net/vlib__vamp.osdi.from]]] [list 1 $F/vlib/vamp/veriloga/vamp.va]
+    [list [expr {[mt $D/net/vlib__vamp.osdi] != $t1}] [lindex [split [get $D/net/vlib__vamp.osdi.from] \t] 0]] [list 1 $vv]
+  # a view that takes a value from a file it includes
+  set VINC "`include \"disciplines.vams\"\n`include \"vinc_k.vams\"\nmodule vinc(in, out);\n  input in; output out; electrical in, out;\n  parameter real gain = 2.0;\n  analog V(out) <+ `VINC_K * gain * V(in);\nendmodule\n"
+  mkcell vinc {{in in} {out out}} {{gain 2}} $VINC
+  set vk $D/slib/vinc/veriloga/vinc_k.vams
+  set vo $D/net/slib__vinc.osdi
+  put $vk "`define VINC_K 10.0\n"
+  set r [netlist_of [sbench vinc] spice]
+  set vinc_first [list [lindex $r 1] [file isfile $vo]]
+  file copy -force $vo $D/vinc_10.osdi
+  put $vk "`define VINC_K 100.0\n"
+  setmt $vo [expr {[clock seconds] + 1000}]
+  set t1 [mt $vo]
+  set r [netlist_of [sbench vinc] spice]
+  set vinc_net [lindex $r 0]
+  check {V2405-N7 an included file changed, the view untouched and the compiled file newer than both: made again, and the note holds the file as it is now} \
+    [list $vinc_first [expr {[mt $vo] != $t1}] [lindex [split [string trim [get $vo.from]] \n] 2] [lindex $r 1]] \
+    [list {0 1} 1 "$vk\t[file size $vk]\t[safe veriloga_sum [get $vk]]" 0]
+  # the view put back as an older file of the same size
+  put $D/slib/vinc/veriloga/vinc.va [string map {{gain = 2.0} {gain = 4.0}} $VINC]
+  setmt $D/slib/vinc/veriloga/vinc.va 1000000000
+  setmt $vo [expr {[clock seconds] + 1000}]
+  set t1 [mt $vo]
+  set r [netlist_of [sbench vinc] spice]
+  check {V2405-N16 the view put back as an older file of the same size and another text: made again} \
+    [list [expr {[mt $vo] != $t1}] [lindex $r 1]] {1 0}
+  # nothing changed: nothing is compiled (a compiler that fails would be heard)
+  set keep2 {} ; catch {set keep2 $::veriloga_compiler}
+  set ::veriloga_compiler $D/bin/failcc
+  set t1 [mt $vo]
+  set a3 {}
+  foreach k {1 2 3} { lappend a3 [lindex [netlist_of [sbench vinc] spice] 1] }
+  check {V2405-N17 three netlists with nothing changed compile nothing: with a compiler that can only fail each answers 0 and the compiled file is the file it was} \
+    [list $a3 [expr {[mt $vo] == $t1}]] {{0 0 0} 1}
+  # the included file gone: refused with the file and the line
+  file rename -force $vk $vk.away
+  check {V2405-R20 an included file that is gone: one Error line that names the file, the line and the cure; no subcircuit} \
+    [lrange [refusal [sbench vinc] vinc] 0 3] \
+    [list "[pre vinc], and $D/slib/vinc/veriloga/vinc.va, line 2, includes the file \"vinc_k.vams\", which is not found beside it or beside the view. Put the file there, then netlist again. [format $END vinc]" 1 0 1]
+  file rename -force $vk.away $vk
+  if {$keep2 eq {}} { unset -nocomplain ::veriloga_compiler } else { set ::veriloga_compiler $keep2 }
+  set r [netlist_of [sbench vinc] spice]
+  check {V2405-R21 the cure followed (the file put back): the subcircuit is written and the answer is 0} \
+    [list [llength [lines_of [lindex $r 0] {.subckt vinc *}]] [lindex $r 1]] {1 0}
+  # R448: parameters from a macro of an included file, a second name, a range of a macro
+  mkcell vpp {{in in} {{d[1:0]} out}} {{gain 3} {h 2}} [string map {pp1 vpp PP1 VPP} [get $D/pp/pp1.va]]
+  put $D/slib/vpp/veriloga/vpp_decl.vams [string map {PP1 VPP} [get $D/pp/pp1_decl.vams]]
+  set r [netlist_of [sbench vpp] spice]
+  set vpp_net [lindex $r 0]
+  check {V2405-N18 the cell whose parameters come from a macro of an included file: both reach the model, `gain` by the module's own name `g`; nothing is said to be lost; the bus of a range written with a macro is on its bits} \
+    [list [lines_of [lindex $r 0] {.model *}] [lines_of [lindex $r 0] {N1 *}] [llength [lines_of [lindex $r 2] {Warning: Symbol*}]] [lindex $r 1]] \
+    {{{.model vpp_va vpp g={gain} h={h}}} {{N1 in d[0] d[1] vpp_va m={m}}} 0 0}
+  mkcell rown {{in in} {out out}} {{gain 2}} [string map {vamp rown {parameter real offset} "`ifdef __OPENVAF__\n  parameter real extra = 1.0;\n`endif\n  parameter real offset"} $VAMP]
+  check {V2405-R22 a view that tests a macro only the compiler knows, where a parameter is declared: one Error line that names the file, the line and the cure; no subcircuit} \
+    [lrange [refusal [sbench rown] rown] 0 3] \
+    [list "[pre rown], and $D/slib/rown/veriloga/rown.va, line 12, tests the macro `__OPENVAF__, which only the compiler knows: the netlister cannot tell which lines the compiler reads. Write `define __OPENVAF__ or `undef __OPENVAF__ before that line, then netlist again. [format $END rown]" 1 0 1]
+  put $D/slib/rown/veriloga/rown.va "`undef __OPENVAF__\n[get $D/slib/rown/veriloga/rown.va]"
+  set r [netlist_of [sbench rown] spice]
+  check {V2405-R23 the cure followed (`undef before that line): the subcircuit is written and the answer is 0} \
+    [list [llength [lines_of [lindex $r 0] {.subckt rown *}]] [lindex $r 1]] {1 0}
+  # R450: the sentences
+  mkcell rstr {{in in} {out out}} {{gain 2} {label abc}} [string map {vamp rstr {parameter real offset} "parameter string label = \"x\";\n  parameter real offset"} $VAMP]
+  check {V2405-R24 a string parameter that the symbol sets: one Error line (a subcircuit cannot hand a string down) with the cure; no subcircuit} \
+    [lrange [refusal [sbench rstr] rstr] 0 3] \
+    [list "[pre rstr], and parameter 'label' of module 'rstr' is a string: a SPICE subcircuit cannot hand a string down, and ngspice ends on the symbol's 'label'. Take 'label' off the symbol (the module's own value then holds), then netlist again. [format $END rstr]" 1 0 1]
+  mkcell rcp {{in in} {out out}} {{gain 2} {GAIN 5}} [string map {vamp rcp {parameter real offset} "parameter real GAIN = 1.0;\n  parameter real offset"} $VAMP]
+  check {V2405-R25 two parameters that differ only in the case of their letters: one Error line that names both; no subcircuit} \
+    [lrange [refusal [sbench rcp] rcp] 0 3] \
+    [list "[pre rcp], and the parameters 'gain' and 'GAIN' of module 'rcp' differ only in the case of their letters: ngspice reads the two as ONE name, and one value would be lost. Rename one of them in the view and on the symbol, then netlist again. [format $END rcp]" 1 0 1]
+  mkcell rcpin {{IN in} {out out}} {{gain 2}} [string map {vamp rcpin} $VAMP]
+  set r [netlist_of [sbench rcpin] spice]
+  check {V2405-R26 a pin and a port that differ only in the case of their letters: the Error line names both spellings} \
+    [list [lindex [lines_of [lindex $r 2] {Error: Symbol*}] 0] [llength [lines_of [lindex $r 2] {Error: Symbol*}]] [llength [lines_of [lindex $r 0] {.subckt rcpin *}]] [lindex $r 1]] \
+    [list "[pre rcpin], and port 'in' of module 'rcpin' is no pin of the symbol (the symbol has the pin 'IN': names are compared as written, and 'in' is another name). Give the symbol a pin of that name and width, or take the port out of the view, then netlist again. [format $END rcpin]" 1 0 1]
+  mkcell vcase {{in in} {out out}} {{Gain 3}} [string map {vamp vcase} $VAMP]
+  set r [netlist_of [sbench vcase] spice]
+  check {V2405-N19 a parameter of the symbol that the module has in other letters: the Warning names both spellings} \
+    [list [lines_of [lindex $r 2] {Warning: Symbol*}] [lindex $r 1]] \
+    [list [list "Warning: Symbol slib/vcase.sym: Gain is a parameter of the symbol and no parameter of module 'vcase' ($D/slib/vcase/veriloga/vcase.va): a value set for it on an instance reaches nothing. The module has 'gain' (the symbol writes 'Gain'): names are compared as written."] 0]
+  mkcell vfun {{in in} {out out}} {{gain 2}} [string map {vamp vfun {analog begin} "analog function real twice;\n    input out; real out;\n    begin twice = 2*out; end\n  endfunction\n  analog begin"} $VAMP]
+  set r [netlist_of [sbench vfun] spice]
+  check {V2405-N20 a function of the module whose argument has the name of a port: its `input` is no direction of the port, nothing is said} \
+    [list [llength [lines_of [lindex $r 2] {Warning: Symbol*}]] [llength [lines_of [lindex $r 0] {N1 in out vfun_va m=*}]] [lindex $r 1]] {0 1 0}
+  # a pin that the symbol's format leaves out: the sentence, and its cure followed
+  set st [string map [list "@name @pinlist @symname" "@name @@in @@out @symname"] [symbol_text {{in in} {out out} {aux inout}} {{gain 2}}]]
+  put $D/slib/rfmt/symbol/rfmt.sym $st
+  put $D/slib/rfmt/veriloga/rfmt.va [string map {vamp rfmt} $VAMP]
+  put $D/slib/tb_rfmt/schematic/tb_rfmt.sch [bench_text rfmt {{in in} {out out}} {}]
+  check {V2405-R27 a pin that the symbol's format leaves off the subcircuit line: one Error line that names the pin and two cures; no subcircuit} \
+    [lrange [refusal [sbench rfmt] rfmt] 0 3] \
+    [list "[pre rfmt], and the symbol's pin 'aux' is not on the subcircuit line (the symbol's 'format' leaves it out), so it cannot reach the module. Give the pin spice_ignore=true if it is to stay out of the netlist, or put it into the symbol's 'format' and give the module a port of its name, then netlist again. [format $END rfmt]" 1 0 1]
+  put $D/slib/rfmt/symbol/rfmt.sym [string map {{name=aux dir=inout} {name=aux dir=inout spice_ignore=true}} $st]
+  set r [netlist_of [sbench rfmt] spice]
+  set rfmt_net [lindex $r 0]
+  check {V2405-R28 its first cure followed (spice_ignore=true on the pin): the subcircuit is written and the answer is 0} \
+    [list [lines_of [lindex $r 0] {N1 *}] [lindex $r 1]] {{{N1 in out rfmt_va m={m}}} 0}
+  # a netlist folder whose path the simulator cannot read in the load line
+  check {V2405-R29 a netlist folder with an apostrophe in its path: one Error line that names the folder and the cure; no subcircuit} \
+    [lrange [refusal [bench vamp] vamp "$D/it's"] 0 3] \
+    [list "$VPRE, and the netlist folder's path ($D/it's) holds a character that ngspice cannot read in the line that loads the compiled file (an apostrophe, a dollar, a semicolon; a bracket together with a blank). Set a netlist folder without it (Simulation > Set netlist Dir), then netlist again. [format $END vamp]" 1 0 1]
+  # R449: the cell's own block comes up before a placement that uses it is met (the top sheet
+  # places it only with a schematic of its own; a subcircuit placed after it holds a plain one)
+  mkcell klate {{in in} {out out}} {{gain 2}} [string map {vamp klate} $VAMP]
+  put $D/slib/kwrapl/symbol/kwrapl.sym [symbol_text {{in in} {out out}} {}]
+  put $D/slib/kwrapl/schematic/kwrapl.sch "${HEAD}C {devices/ipin.sym} -300 0 0 0 {name=p1 lab=in}\nC {devices/opin.sym} -300 40 0 0 {name=p2 lab=out}\nC {slib/klate.sym} 0 0 0 0 {name=x1}\nC {devices/lab_pin.sym} -80 0 0 0 {name=l1 lab=in}\nC {devices/lab_pin.sym} -80 20 0 0 {name=l2 lab=out}\n"
+  set t "${HEAD}C {devices/vsource.sym} -300 0 0 0 {name=V1 value=1.5}\nC {devices/gnd.sym} -300 30 0 0 {name=l0 lab=0}\nC {devices/lab_pin.sym} -300 -30 0 0 {name=l1 lab=in}\n"
+  append t "C {slib/klate.sym} 0 0 0 0 {name=x1 schematic=slib/kbody.sch}\nC {devices/lab_pin.sym} -80 0 0 0 {name=l2 lab=in}\nC {devices/lab_pin.sym} -80 20 0 0 {name=l3 lab=o1}\n"
+  append t "C {slib/kwrapl.sym} 0 200 0 0 {name=x2}\nC {devices/lab_pin.sym} -80 200 0 0 {name=l4 lab=in}\nC {devices/lab_pin.sym} -80 220 0 0 {name=l5 lab=o2}\n"
+  put $D/slib/tb_late/schematic/tb_late.sch $t
+  xschem load $D/slib/tb_late/schematic/tb_late.sch
+  file mkdir $D/late
+  set ::netlist_dir $D/late
+  xschem set netlist_type spice
+  xschem set netlist_name tb_late.net
+  set a1 [safe xschem netlist -noalert]
+  set e1 [lines_of [xschem get infowindow_text] {Error: Symbol slib/klate.sym*}]
+  xschem set netlist_name tb_late.net
+  set a2 [safe xschem netlist -noalert]
+  set late_net [get $D/late/tb_late.net]
+  check {V2405-U9 the cell's own block came up before a placement that uses it was met: that netlist answers 1 with one Error line whose cure is to netlist again} \
+    [list $a1 $e1] \
+    [list 1 [list "Error: Symbol slib/klate.sym: the cell has no schematic and a Verilog-A view, and its subcircuit was written with nothing inside before a placement that uses it was met (the sheets read first place it only with a schematic of their own, or leave it out). Netlist again: the netlister now knows that the cell's own block is used."]]
+  check {V2405-U10 the cure followed (the netlist made again): it answers 0 and the cell's subcircuit holds the device} \
+    [list $a2 [llength [lines_of $late_net {N1 in out klate_va m={m}}]] [llength [lines_of $late_net {.subckt klate *}]]] {0 1 1}
+  # ---- R446: the multiplier of a placement
+  set VG "`include \"disciplines.vams\"\nmodule CELL(a);\n  inout a; electrical a;\n  parameter real gg = 1e-3;\n  analog I(a) <+ gg*V(a);\nendmodule\n"
+  foreach {c ps} {vg {{gg 1e-3} {m 1}} vgu {{gg 1e-3} {M 1}} vgn {{gg 1e-3}}} { mkcell $c {{a inout}} $ps [string map [list CELL $c] $VG] }
+  put $D/slib/vgw/symbol/vgw.sym [symbol_text {{a inout}} {{m 1}}]
+  put $D/slib/vgw/schematic/vgw.sch "${HEAD}C {devices/iopin.sym} -200 0 0 0 {name=p1 lab=a}\nC {slib/vg.sym} 0 0 0 0 {name=x1}\nC {devices/lab_pin.sym} -80 0 0 0 {name=l1 lab=a}\n"
+  set t "${HEAD}C {devices/vsource.sym} -600 0 0 0 {name=V1 value=1}\nC {devices/gnd.sym} -600 30 0 0 {name=l0 lab=0}\nC {devices/lab_pin.sym} -600 -30 0 0 {name=l1 lab=in}\n"
+  set x 0 ; set k 1
+  foreach {net sym inst} {m1 vg {name=x1} m2 vg {name=x2 m=2} m3 vg {name=x3 m=3} mu vgu {name=x4 M=2} mw vgw {name=x5 m=2} mv vg {name=x6[1..0] m=2} mn vgn {name=x7}} {
+    append t "C {devices/res.sym} $x 0 0 0 {name=R[incr k] value=1k}\n"
+    append t "C {devices/lab_pin.sym} $x -30 0 0 {name=l[incr k] lab=in}\n"
+    append t "C {devices/lab_pin.sym} $x 30 0 0 {name=l[incr k] lab=$net}\n"
+    append t "C {slib/$sym.sym} $x 200 0 0 {$inst}\n"
+    append t "C {devices/lab_pin.sym} [expr {$x - 80}] 200 0 0 {name=l[incr k] lab=$net}\n"
+    incr x 200
+  }
+  put $D/slib/tb_vmul/schematic/tb_vmul.sch $t
+  set r [netlist_of [sbench vmul] spice]
+  set vmul_net [lindex $r 0]
+  set got {}
+  foreach l [split $vmul_net \n] { if {[regexp {^(x[0-9]+ m|\.subckt vg|N1 a )} $l]} { lappend got [string trimright $l] } }
+  check {V2405-N21 a multiplier on a placement (m, M, on a vector, on the subcircuit around the cell, none): the placements' lines as they were, every subcircuit of a view declares m={1} and its device takes m={m}} \
+    [list $got [lindex $r 1]] \
+    [list {{x1 m1 vg gg=1e-3} {x2 m2 vg gg=1e-3 m=2} {x3 m3 vg gg=1e-3 m=3} {x4 mu vgu gg=1e-3 M=2} {x5 mw vgw m=2} {x61 mv vg gg=1e-3 m=2} {x60 mv vg gg=1e-3 m=2} {x7 mn vgn gg=1e-3} {.subckt vg a  gg=1e-3 m={1}} {N1 a vg_va m={m}} {.subckt vgu a  gg=1e-3 m={1}} {N1 a vgu_va m={m}} {.subckt vgw a} {.subckt vgn a  gg=1e-3 m={1}} {N1 a vgn_va m={m}}} 0]
   set r [netlist_of [bench vcode] spice]
   check {V2405-N9 the bench of vcode: every bus port lowest index first on the device line, whichever way pin and range are written} \
     [list [lines_of [lindex $r 0] {.subckt vcode *}] [lines_of [lindex $r 0] {N1 *}]] \
-    {{{.subckt vcode in D[3] D[2] D[1] D[0] E[0] E[1] E[2]  step=1}} {{N1 in D[0] D[1] D[2] D[3] E[0] E[1] E[2] vcode_va}}}
+    {{{.subckt vcode in D[3] D[2] D[1] D[0] E[0] E[1] E[2]  step=1 m={1}}} {{N1 in D[0] D[1] D[2] D[3] E[0] E[1] E[2] vcode_va m={m}}}}
   set vcode_net [lindex $r 0]
   set ::bus_replacement_char {<>}
   set r [netlist_of [bench vcode] spice $D/busrep]
   set ::bus_replacement_char {}
   check {V2405-N14 with other characters for the brackets of a bus the device line names the nodes of the .subckt line} \
     [list [lines_of [lindex $r 0] {.subckt vcode *}] [lines_of [lindex $r 0] {N1 *}]] \
-    {{{.subckt vcode in D<3> D<2> D<1> D<0> E<0> E<1> E<2>  step=1}} {{N1 in D<0> D<1> D<2> D<3> E<0> E<1> E<2> vcode_va}}}
+    {{{.subckt vcode in D<3> D<2> D<1> D<0> E<0> E<1> E<2>  step=1 m={1}}} {{N1 in D<0> D<1> D<2> D<3> E<0> E<1> E<2> vcode_va m={m}}}}
   set r [netlist_of [bench vwrap] spice]
   check {V2405-N10 the cell inside another subcircuit that is used twice: one subcircuit of it and ONE load line} \
     [list [llength [lines_of [lindex $r 0] {.subckt vamp *}]] [llength [lines_of [lindex $r 0] {pre_osdi *}]] [lindex $r 1]] {1 1 0}
@@ -395,7 +609,7 @@ if {!$have_cc} {
   netlist_of [bench vwrap] spice $D/split
   set ::split_files 0
   check {V2405-N15 with a file for each block the cell's own file holds its subcircuit and its load line} \
-    [list [llength [lines_of [get $D/split/vamp.spice] {N1 in out vamp_va}]] [lines_of [get $D/split/vamp.spice] {pre_osdi *}]] \
+    [list [llength [lines_of [get $D/split/vamp.spice] {N1 in out vamp_va m={m}}]] [lines_of [get $D/split/vamp.spice] {pre_osdi *}]] \
     [list 1 [list "pre_osdi $D/split/vlib__vamp.osdi"]]
   mkcell vmore {{in in} {out out}} {{gain 2} {offset 0} {color 7} {m 1}} [string map {vamp vmore} $VAMP]
   set r [netlist_of [sbench vmore] spice]
@@ -406,13 +620,13 @@ if {!$have_cc} {
   set r [netlist_of $D/flat/tb_famp.sch spice]
   check {V2405-N12 a flat folder of the search path: the same body, the compiled file named after the folder and the cell} \
     [list [lines_of [lindex $r 0] {N1 *}] [lines_of [lindex $r 0] {pre_osdi *}] [lindex $r 1]] \
-    [list {{N1 in out famp_va}} [list "pre_osdi $D/net/flat__famp.osdi"] 0]
+    [list {{N1 in out famp_va m={m}}} [list "pre_osdi $D/net/flat__famp.osdi"] 0]
   set famp_net [lindex $r 0]
   set r [netlist_of [sbench vext] spice]
-  set vext_ok [list [llength [lines_of [lindex $r 0] {N1 in out vext_va}]] [lindex $r 1]]
+  set vext_ok [list [llength [lines_of [lindex $r 0] {N1 in out vext_va m={m}}]] [lindex $r 1]]
   set r [netlist_of [sbench vtwo] spice]
   check {V2405-N13 a .vams view and a view folder with another file in it netlist the same way} \
-    [list $vext_ok [llength [lines_of [lindex $r 0] {N1 in out vtwo_va}]] [lindex $r 1]] {{1 0} 1 0}
+    [list $vext_ok [llength [lines_of [lindex $r 0] {N1 in out vtwo_va m={m}}]] [lindex $r 1]] {{1 0} 1 0}
   # a compile error of the compiler itself, and the cure followed
   mkcell rsyn {{in in} {out out}} {{gain 2}} [string map {vamp rsyn {V(out) <+} {V(out) <+ <+}} $VAMP]
   set r [netlist_of [sbench rsyn] spice $D/rsyn]
@@ -421,12 +635,12 @@ if {!$have_cc} {
   check {V2405-R12 a view that does not compile: one Error line that names the cell and the cure, the compiler's own lines after it, no subcircuit, the answer 1} \
     [list [lindex $msg $k] [regexp {^    \S} [lindex $msg [expr {$k + 1}]]] [llength [lines_of [lindex $r 2] {Error: *}]] \
           [llength [lines_of [lindex $r 0] {.subckt rsyn *}]] [lindex $r 1]] \
-    [list "[pre rsyn] that does not compile. Correct the view, then netlist again. [format $END rsyn] The compiler ([expr {[info exists ::veriloga_compiler] && $::veriloga_compiler ne {} ? $::veriloga_compiler : {openvaf-r}}]) said:" 1 1 0 1]
-  check {V2405-R13 and it leaves no compiled file and no part of one} [lsort [glob -nocomplain -tails -directory $D/rsyn *]] {tb_rsyn_spice.net}
+    [list "[pre rsyn] that does not compile. Correct the view, then netlist again. [format $END rsyn] The compiler ([expr {[info exists ::veriloga_compiler] && $::veriloga_compiler ne {} ? $::veriloga_compiler : {openvaf-r}}]) said (all of it: $D/rsyn/slib__rsyn.osdi.log):" 1 1 0 1]
+  check {V2405-R13 and it leaves no compiled file and no part of one: the netlist and the compiler's words} [lsort [glob -nocomplain -tails -directory $D/rsyn *]] {slib__rsyn.osdi.log tb_rsyn_spice.net}
   put $D/slib/rsyn/veriloga/rsyn.va [string map {vamp rsyn} $VAMP]
   set r [netlist_of [sbench rsyn] spice $D/rsyn]
-  check {V2405-R14 the cure followed (the view corrected, the netlist made again): the subcircuit is written and the answer is 0} \
-    [list [llength [lines_of [lindex $r 0] {.subckt rsyn *}]] [llength [lines_of [lindex $r 0] {N1 in out rsyn_va}]] [lindex $r 1]] {1 1 0}
+  check {V2405-R14 the cure followed (the view corrected, the netlist made again): the subcircuit is written, the answer is 0 and the file of the compiler's words is gone} \
+    [list [llength [lines_of [lindex $r 0] {.subckt rsyn *}]] [llength [lines_of [lindex $r 0] {N1 in out rsyn_va m={m}}]] [lindex $r 1] [file exists $D/rsyn/slib__rsyn.osdi.log]] {1 1 0 0}
   # the compiled file cannot be written
   file mkdir $D/nowrite/vlib__vamp.osdi
   check {V2405-R15 the compiled file cannot be written into the netlist folder: one Error line that names the file and the cure} \
@@ -436,7 +650,7 @@ if {!$have_cc} {
 
   # ------------------------------------------------------------------------------ S
   if {![llength $sims]} {
-    skip {V2405-S1 to V2405-S7} {the rows that simulate need ngspice (on PATH or /usr/bin/ngspice)}
+    skip {V2405-S1 to V2405-S11} {the rows that simulate need ngspice (on PATH or /usr/bin/ngspice)}
   }
   set sn 0
   foreach ngs $sims {
@@ -460,6 +674,16 @@ if {!$have_cc} {
     set d [op_of $ngs $refused_net refused$sn]
     check "V2405-S7 ($ngs) a netlist whose view was refused is not simulated as an empty box: the simulator stops at the instance" \
       [list [vals $d {o1 o2}] [regexp -nocase {unknown subckt|could not find a valid modelname|no such subcircuit|unknown subcircuit} [dict get $d :out]]] {{- -} 1}
+    set d [op_of $ngs $vmul_net vmul$sn]
+    check "V2405-S8 ($ngs) the multiplier reaches the compiled device, once: a conductance of 1 mS behind 1 k from 1 V; no m, m=2, m=3, M=2, inside a subcircuit placed with m=2, a vector of two with m=2, a cell no placement gives an m" \
+      [vals $d {m1 m2 m3 mu mw mv mn}] {0.5 0.333333 0.25 0.333333 0.333333 0.2 0.5}
+    set d [op_of $ngs $vinc_net vinc$sn]
+    check "V2405-S9 ($ngs) the compiled file follows the included file: 1.5 V, gain 2, the file's factor now 100" [vals $d {out}] {300}
+    set d [op_of $ngs $vpp_net vpp$sn]
+    check "V2405-S10 ($ngs) parameters from a macro of an included file reach the module: gain=3 by its second name, h=2 through the function that doubles it, at 1.5 V" \
+      [vals $d {d[0] d[1]}] {4.5 6}
+    set d [op_of $ngs $rfmt_net rfmt$sn]
+    check "V2405-S11 ($ngs) the cell whose pin stays out of the netlist (spice_ignore=true) simulates: gain 2 at 1.5 V" [vals $d {out}] {3}
   }
 
   # ------------------------------------------------------------------------------ D
@@ -508,9 +732,9 @@ if {!$have_cc} {
 check {V2405-K8 the fixture folder of the tree holds what it held: no compiled file, no simulator output} \
   [expr {[tree_of $F] eq $tree_before}] 1
 
-set floor 29
+set floor 43
 if {$have_to} { incr floor 2 }
-if {$have_cc} { incr floor 19 ; incr floor [expr {7 * [llength $sims]}] ; if {[auto_execok ngspice] ne {}} { incr floor 2 } }
+if {$have_cc} { incr floor 37 ; incr floor [expr {11 * [llength $sims]}] ; if {[auto_execok ngspice] ne {}} { incr floor 2 } }
 if {$npass + $fail < $floor} {
   puts "FAIL: V2405-FLOOR ran [expr {$npass + $fail}] checks, below the floor of $floor : FAIL"
   incr fail

@@ -11608,8 +11608,8 @@ startup_quiz::add empty-block-is-said {
        spice_primitive=true on the symbol when the cell is described in a file the netlist
        includes. A click on the row of Check and Save selects every placement of the symbol
        (issue 2406).}
-  proof {[P_has src/netlist.c {: its schematic is not there (}]
-         && [P_has src/netlist.c {with nothing inside. }]
+  proof {[P_has src/spice_netlist.c {: its schematic is not there (}]
+         && [P_has src/spice_netlist.c {with nothing inside. }]
          && [P_has src/scheduler.c {erc_empty_blocks();}]
          && [P_has src/spice_netlist.c {netlist_empty_block_say(i, filename, CAD_SPICE_NETLIST);}]}
 }

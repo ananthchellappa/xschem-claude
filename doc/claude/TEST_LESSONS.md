@@ -4867,6 +4867,35 @@ binding ran under the box and freed what the netlister had just allocated.
   SPICE, a true line in the four other formats. The fixture then got a row for such a
   symbol (`E2406-N4`), and the rule went into the issue file.
 
+### What a second reading of a netlister that reads a text found (issues 2405, 2406)
+
+- **A reader of a text reads what the tool behind it reads, or refuses.** The first reader
+  of a Verilog-A view took the file's own text; the compiler takes the files it includes,
+  its macros and the branches of its `ifdef`. Rows written from views of one plain file
+  were green while a value set on the symbol was dropped. The rows now hold a view whose
+  parameters come from a macro of an included file (`V2405-P6`, `N18`) and read the result
+  from a simulation (`S10`).
+- **A file made from other files is stale by what they hold, not by their times.** "Newer
+  than its source" missed an included file that changed and a source put back as an older
+  file. The note beside the compiled file holds every file read with its size and a sum
+  (`N5`, `N7`, `N16`), and "nothing is compiled" is read with a compiler that can only
+  fail (`N17`): a time under a bound would pass on a fast machine and fail on a busy one.
+- **A row that asks for "no part left" needs a tool that leaves a part.** The stand-in
+  compiler that fails wrote nothing, so the removal of the part file could be taken out
+  unseen; the row now has one that writes its file and then fails (`R19`).
+- **A parameter the simulator owns is measured, not assumed.** `m` on a subcircuit line
+  reaches the devices ngspice knows and not a compiled one; and `spice.awk` takes a plain
+  `m=1` off a `.subckt` line, so a default written there is gone before the simulator
+  reads it. Seen only by simulating (`S8`), on both builds.
+- **A new row may have to survive on the code before.** The golden files are written by
+  the code before running this suite; a row that calls a proc of the new code outside
+  `safe`, or reads a key of its answer with `dict get`, ends that run with a Tcl error
+  and no golden file (`dg` in `test_veriloga_view_netlist_2405.tcl`).
+- **A variable read in a file a fence covers reddens the fence.** `tclgetboolvar` in
+  `src/netlist.c` is read by row `V1` of `test_fluid_capture_1817` as a variable a move
+  depends on. Run the suites that scan a file's text for every file a change touches,
+  not only the suites of the feature.
+
 ## 5. Registration, gates and flakes
 
 - **An issue number can be taken between the mint check and the commit.** The checks of

@@ -24,6 +24,11 @@
 
 static Str_hashtable model_table = {NULL, 0}; /* safe even with multiple schematics */
 
+/* issue 2405 (R449): the blocks a placement netlists from; defined beside veriloga_block_ask() */
+static void veriloga_use_begin(void);
+static void veriloga_use_end(void);
+static int veriloga_use_mark(const char *name);
+
 static const char *hier_psprint_mtime(const char *file_name)
 {
   static char date[200];
@@ -1766,6 +1771,9 @@ static int spice_netlist(FILE *fd, int spice_stop )
          if(print_spice_element(fd, i)) {
            fprintf(fd, "**** end_element\n");
          }
+         /* issue 2405 (R449): a placement that netlists from its symbol's own block */
+         if(!strcmp(type, "subcircuit") && !get_tok_value(xctx->inst[i].prop_ptr, "schematic", 0)[0])
+           err |= veriloga_use_mark(xctx->sym[xctx->inst[i].ptr].name);
          /* hash device_model attribute if any */
          my_strdup2(_ALLOC_ID_, &val, get_tok_value(xctx->inst[i].prop_ptr, "device_model", 2));
          m = val;
@@ -1917,6 +1925,7 @@ int global_spice_netlist(int global, int alert)  /* netlister driver */
    undo_shield_pop(undo_saved); /* issue 0498: every exit path, I6 */
    return 1;
  }
+ if(global) veriloga_use_begin(); /* R449: the blocks a placement netlists from, from here on */
  fprintf(fd, "** sch_path: %s\n", xctx->sch[xctx->currsch]);
  if(!global) netlist_one_level_note(fd, lvs_ignore); /* issue 2094: a netlist of one level says what it is */
 
@@ -2260,8 +2269,225 @@ int global_spice_netlist(int global, int alert)  /* netlister driver */
   * push_undo() made above is taken off here (undo_push_drop(), netlist.c): the user's next
   * Undo takes their last edit, and what they had undone can still be redone */
  if(!global) undo_push_drop(undo_ptrs);
+ if(global) veriloga_use_end(); /* R449: what this netlist used is what the next one starts from */
  undo_shield_pop(undo_saved); /* issue 0498: every exit path, I6 */
  return err;
+}
+
+/* ISSUE 2406: A BLOCK WRITTEN WITH NOTHING INSIDE IS SAID. A symbol of type subcircuit whose
+ * schematic is not there was written as its header and its end (`.subckt x a b` and `.ends`
+ * at once; a module, an entity, a tEDAx block the same way) with no word: load_schematic()
+ * of a file that is not there gives an empty sheet. Only the editor's own Netlist showed a
+ * box (`Unable to open file`), once for a block; a netlist asked with -noalert (ASE-L,
+ * every script) said nothing at all.
+ *
+ * 1 when the file a block writer is about to load is a local file that is not there. A
+ * generator and a sheet from the web are made or fetched by the load itself. */
+int block_schematic_missing(const char *filename)
+{
+  struct stat buf;
+
+  if(!xctx || !filename || !filename[0]) return 0;
+  if(is_generator(filename) || is_from_web(filename) || is_from_web(xctx->current_dirname)) return 0;
+  return stat(filename, &buf) ? 1 : 0;
+}
+
+/* What the five formats call the block, the attribute of the symbol that carries the block's
+ * own text, and the one that leaves the block out of that format's netlist (the cure for a
+ * cell that is described elsewhere). tEDAx has neither: default_schematic=ignore leaves the
+ * block out of EVERY format, and the sentence says so. */
+static void empty_block_words(int fmt, const char **block, const char **def, const char **attr)
+{
+  switch(fmt) {
+    case CAD_SPECTRE_NETLIST: *block = "subckt"; *def = "spectre_sym_def"; *attr = "spectre_primitive=true"; break;
+    case CAD_VERILOG_NETLIST: *block = "module"; *def = "verilog_sym_def"; *attr = "verilog_primitive=true"; break;
+    case CAD_VHDL_NETLIST:    *block = "entity"; *def = "vhdl_sym_def"; *attr = "vhdl_primitive=true"; break;
+    case CAD_TEDAX_NETLIST:   *block = "block"; *def = NULL; *attr = "default_schematic=ignore"; break;
+    default:                  *block = "subcircuit"; *def = "spice_sym_def"; *attr = "spice_primitive=true"; break;
+  }
+}
+
+/* The cell's Verilog-A view, for a symbol whose schematic is not there: "" when it has none.
+ * Asked only for such a symbol. */
+static const char *empty_block_view(const char *symname)
+{
+  if(!interp || !symname || !symname[0]) return "";
+  tclsetvar("veriloga_block(symbol)", symname);
+  return tcleval("if {[catch {cellview_sibling_path $veriloga_block(symbol) veriloga} veriloga_block(view)] "
+                 "|| ![file isfile $veriloga_block(view)]} {set veriloga_block(view) {}}; "
+                 "set veriloga_block(view)");
+}
+
+/* Called by each of the five block writers right before it loads the block's schematic
+ * (`fmt`: the format that writer writes), and by erc_empty_blocks() for Check and Save. ONE
+ * line for a symbol: the symbol, the file looked for, what a designer can do. The netlist
+ * and the netlister's answer are what they were. The sentence holds no word `instance`:
+ * Check and Save reads the word after it as a name (chksave::erc_findings), and takes the
+ * symbol's own name from the line's start to select every instance of it. */
+void netlist_empty_block_say(int i, const char *filename, int fmt)
+{
+  const char *block, *def, *attr, *name;
+  char *view = NULL, *msg = NULL;
+  int lvs;
+
+  if(!xctx || i < 0 || i >= xctx->symbols || !block_schematic_missing(filename)) return;
+  lvs = (fmt == CAD_SPICE_NETLIST && tclgetboolvar("lvs_netlist"));
+  empty_block_words(fmt, &block, &def, &attr);
+  name = xctx->sym[i].name ? xctx->sym[i].name : "";
+  my_strdup2(_ALLOC_ID_, &view, empty_block_view(name));
+  if(fmt == CAD_SPICE_NETLIST && !lvs && view && view[0]) {
+    /* a SPICE netlist takes the cell's Verilog-A view for a block that a placement netlists
+     * from (issue 2405). This block is written as it always was because NO placement does
+     * (each names a schematic of its own, or is left out of the netlist): nothing is lacking */
+    my_free(_ALLOC_ID_, &view);
+    return;
+  }
+  my_mstrcat(_ALLOC_ID_, &msg, "Warning: Symbol ", name, ": its schematic is not there (", filename, ")", NULL);
+  if(view && view[0]) {
+    /* a view that this netlist does not use: issue 2405 uses it in a SPICE netlist only, and
+     * not in one made for LVS */
+    my_mstrcat(_ALLOC_ID_, &msg, fmt == CAD_SPICE_NETLIST ?
+      " and a netlist for LVS does not use the cell's Verilog-A view (" :
+      " and only a SPICE netlist uses the cell's Verilog-A view (", view, ")", NULL);
+  }
+  my_mstrcat(_ALLOC_ID_, &msg, ": the netlist holds its ", block, " with nothing inside. "
+    "Draw the schematic of the cell, or", NULL);
+  if(fmt == CAD_SPICE_NETLIST && !lvs && !(view && view[0]))
+    my_mstrcat(_ALLOC_ID_, &msg, " give the cell a Verilog-A view, or", NULL);
+  if(def)
+    my_mstrcat(_ALLOC_ID_, &msg, " write the ", block, " into ", def, " on the symbol, or", NULL);
+  my_mstrcat(_ALLOC_ID_, &msg, " set ", attr, " on the symbol if the cell is described in a file "
+    "that the netlist includes (no ", block, " is written then", def ? "" : ", in any format", ").", NULL);
+  statusmsg(msg, 2);
+  my_free(_ALLOC_ID_, &msg);
+  my_free(_ALLOC_ID_, &view);
+}
+
+/* For `xschem check_schematic` (File > Check and Save): the same line for every symbol of
+ * THIS sheet whose block the netlister of the sheet's format would write with nothing
+ * inside. It asks what the loop over the symbols in global_*_netlist() and the head of the
+ * format's block writer ask, in their order; the netlister itself is not run. A SPICE
+ * netlist that is not for LVS takes a cell's Verilog-A view (issue 2405): nothing is
+ * lacking there. Not seen from here: a block met only below this sheet, and a schematic
+ * that one placement names for itself (the `schematic` attribute; the netlister makes a
+ * symbol of its own for it). */
+void erc_empty_blocks(void)
+{
+  int i, fmt, lvs_ignore, lvs_netlist;
+  unsigned int ign;
+  const char *prim, *def, *prop;
+  char filename[PATH_MAX];
+  char *abs_path = NULL, *cell = NULL;
+  Str_hashtable table = {NULL, 0};
+
+  if(!xctx || !interp) return;
+  fmt = xctx->netlist_type;
+  switch(fmt) {
+    case CAD_SPICE_NETLIST:   ign = SPICE_IGNORE | SPICE_SHORT; prim = "spice_primitive"; def = "spice_sym_def"; break;
+    case CAD_SPECTRE_NETLIST: ign = SPECTRE_IGNORE | SPECTRE_SHORT; prim = "spectre_primitive"; def = "spectre_sym_def"; break;
+    case CAD_VERILOG_NETLIST: ign = VERILOG_IGNORE | VERILOG_SHORT; prim = "verilog_primitive"; def = "verilog_sym_def"; break;
+    case CAD_VHDL_NETLIST:    ign = VHDL_IGNORE | VHDL_SHORT; prim = "vhdl_primitive"; def = "vhdl_sym_def"; break;
+    case CAD_TEDAX_NETLIST:   ign = TEDAX_IGNORE | TEDAX_SHORT; prim = NULL; def = NULL; break;
+    default: return;
+  }
+  lvs_ignore = tclgetboolvar("lvs_ignore");
+  lvs_netlist = tclgetboolvar("lvs_netlist");
+  str_hash_init(&table, HASHSIZE);
+  for(i = 0; i < xctx->symbols; ++i) {
+    if(xctx->sym[i].flags & ign) continue;
+    if(lvs_ignore && (xctx->sym[i].flags & LVS_IGNORE)) continue;
+    if(!xctx->sym[i].type || strcmp(xctx->sym[i].type, "subcircuit") || !xctx->sym[i].name) continue;
+    my_strdup2(_ALLOC_ID_, &abs_path, abs_sym_path(tcl_hook2(xctx->sym[i].name), ""));
+    if(!check_lib(1, abs_path)) continue;
+    /* one block for a cell name, as the netlister's table of the blocks met has it */
+    my_strdup2(_ALLOC_ID_, &cell, get_cell(xctx->sym[i].name, 0));
+    if(str_hash_lookup(&table, cell, "", XLOOKUP)) continue;
+    prop = xctx->sym[i].prop_ptr;
+    if(!strcmp(get_tok_value(prop, "default_schematic", 0), "ignore")) continue;
+    str_hash_lookup(&table, cell, "", XINSERT);
+    if(prim && !strboolcmp(get_tok_value(prop, prim, 0), "true")) continue;
+    if((fmt == CAD_SPICE_NETLIST || fmt == CAD_SPECTRE_NETLIST) &&
+       !strcmp(get_tok_value(prop, "format", 0), "")) continue;
+    if(def && get_tok_value(prop, def, 0)[0]) continue;
+    get_sch_from_sym(filename, xctx->sym + i, -1, 0);
+    if(!block_schematic_missing(filename)) continue;
+    if(fmt == CAD_SPICE_NETLIST && !lvs_netlist && empty_block_view(xctx->sym[i].name)[0]) continue;
+    netlist_empty_block_say(i, filename, fmt);
+  }
+  str_hash_free(&table);
+  my_free(_ALLOC_ID_, &abs_path);
+  my_free(_ALLOC_ID_, &cell);
+}
+
+
+/* ISSUE 2405, the repair pass (R449): THE VIEW IS ASKED ONLY FOR A BLOCK THAT A PLACEMENT
+ * NETLISTS FROM. A symbol's own block is written for every symbol a sheet holds, also when
+ * each of its placements names a schematic of its own (`schematic=` on the placement) or is
+ * left out of the netlist: then nothing uses the block, the code before wrote it with nothing
+ * inside, and so it is written now, with no compile, no refusal and no word.
+ * veriloga_use: the symbols a placement of THIS netlist netlists from (spice_netlist() marks
+ *   one at the placement's own line, so a sheet's placements are known before the turn of the
+ *   symbols it brought in).
+ * veriloga_hint: the same of the last netlist of the same top sheet. A symbol's turn can come
+ *   before the first placement that uses it (a sheet above places it only with a schematic of
+ *   its own, a sheet read later places it plainly): its block is then written with nothing
+ *   inside, the placement's line says one `Error:` sentence (veriloga_use_mark()), and the
+ *   next netlist of that sheet knows from here that the block is used.
+ * veriloga_empty: the symbols with a view whose block was written unasked in this netlist. */
+static Str_hashtable veriloga_use = {NULL, 0};
+static Str_hashtable veriloga_hint = {NULL, 0};
+static Str_hashtable veriloga_empty = {NULL, 0};
+static char *veriloga_hint_top = NULL;
+static char *veriloga_use_top = NULL;
+
+static void veriloga_use_begin(void)
+{
+  if(veriloga_use.table) str_hash_free(&veriloga_use);
+  if(veriloga_empty.table) str_hash_free(&veriloga_empty);
+  str_hash_init(&veriloga_use, HASHSIZE);
+  str_hash_init(&veriloga_empty, HASHSIZE);
+  my_strdup2(_ALLOC_ID_, &veriloga_use_top, (xctx && xctx->sch[xctx->currsch]) ? xctx->sch[xctx->currsch] : "");
+}
+
+/* the netlist is whole: what it used is what the next netlist of that sheet starts from */
+static void veriloga_use_end(void)
+{
+  if(veriloga_hint.table) str_hash_free(&veriloga_hint);
+  veriloga_hint = veriloga_use;
+  veriloga_use.table = NULL;
+  veriloga_use.size = 0;
+  my_strdup2(_ALLOC_ID_, &veriloga_hint_top, veriloga_use_top ? veriloga_use_top : "");
+  if(veriloga_empty.table) str_hash_free(&veriloga_empty);
+}
+
+static int veriloga_use_known(const char *name)
+{
+  if(!name || !veriloga_use.table) return 1; /* no netlist of the whole hierarchy under way: ask */
+  if(str_hash_lookup(&veriloga_use, name, "", XLOOKUP)) return 1;
+  if(veriloga_hint.table && veriloga_hint_top && veriloga_use_top &&
+     !strcmp(veriloga_hint_top, veriloga_use_top) &&
+     str_hash_lookup(&veriloga_hint, name, "", XLOOKUP)) return 1;
+  return 0;
+}
+
+/* a placement that netlists from the symbol's own block. Answers 1 (and says the sentence)
+ * when that block was written with nothing inside before this placement was met. */
+static int veriloga_use_mark(const char *name)
+{
+  char *msg = NULL;
+
+  if(!name || !veriloga_use.table) return 0;
+  if(str_hash_lookup(&veriloga_use, name, "", XLOOKUP)) return 0;
+  str_hash_lookup(&veriloga_use, name, "", XINSERT);
+  if(!veriloga_empty.table || !str_hash_lookup(&veriloga_empty, name, "", XLOOKUP)) return 0;
+  my_mstrcat(_ALLOC_ID_, &msg, "Error: Symbol ", name, ": the cell has no schematic and a Verilog-A view, "
+    "and its subcircuit was written with nothing inside before a placement that uses it was met (the sheets "
+    "read first place it only with a schematic of their own, or leave it out). Netlist again: the netlister "
+    "now knows that the cell's own block is used.", NULL);
+  statusmsg(msg, 2);
+  my_free(_ALLOC_ID_, &msg);
+  tcleval("lappend ::veriloga_refused {a cell with a Verilog-A view was met too late: netlist again}");
+  return 1;
 }
 
 /* ISSUE 2405: A CELL WITH A SYMBOL AND A VERILOG-A VIEW AND NO SCHEMATIC NETLISTS FROM THAT
@@ -2287,6 +2513,12 @@ static int veriloga_block_ask(int i, const char *filename)
 
   if(!interp || !filename || !filename[0] || tclgetboolvar("lvs_netlist")) return 0;
   if(!block_schematic_missing(filename)) return 0;
+  if(!veriloga_use_known(xctx->sym[i].name)) {
+    /* R449: no placement netlists from this block: it is written as the code before wrote it */
+    if(xctx->sym[i].name && veriloga_empty.table && empty_block_view(xctx->sym[i].name)[0])
+      str_hash_lookup(&veriloga_empty, xctx->sym[i].name, "", XINSERT);
+    return 0;
+  }
   if(tcleval("info procs veriloga_block_netlist")[0] == '\0') return 0;
   Tcl_DStringInit(&ds);
   for(j = 0; j < xctx->sym[i].rects[PINLAYER]; ++j) {
@@ -2308,6 +2540,9 @@ static int veriloga_block_ask(int i, const char *filename)
   my_free(_ALLOC_ID_, &extra);
   tclsetvar("veriloga_block(symbol)", xctx->sym[i].name ? xctx->sym[i].name : "");
   tclsetvar("veriloga_block(dir)", tclgetvar("netlist_dir"));
+  /* the schematic that was looked for, and the one the symbol names itself (or none) */
+  tclsetvar("veriloga_block(sch)", filename);
+  tclsetvar("veriloga_block(schattr)", get_tok_value(xctx->sym[i].prop_ptr, "schematic", 0));
   answer = tcleval("if {[catch {veriloga_block_netlist} veriloga_block(answer)]} {"
                    "set veriloga_block(say) [list \"Error: Symbol $veriloga_block(symbol): its Verilog-A "
                    "view could not be worked out: $veriloga_block(answer). No subcircuit is written for it.\"]; "
@@ -2415,7 +2650,12 @@ int spice_block_netlist(FILE *fd, int i, int alert)
      */
 
     /* 20081206 new get_sym_template does not return token=value pairs where token listed in extra */
-    fprintf(fd, "%s", get_sym_template(xctx->sym[i].templ, extra));
+    /* issue 2405 (R446): the compiled device takes the placement's multiplier as the
+     * subcircuit's parameter `m`, and ngspice knows that parameter only in a subcircuit that
+     * some line calls with one: the line of a Verilog-A block declares it, as `m={1}` (spice.awk
+     * takes a plain `m=1` off a `.subckt` line; veriloga_block_netlist wrote the parameters) */
+    if(va == 1) fprintf(fd, "%s", tclgetvar("veriloga_block(subparams)"));
+    else fprintf(fd, "%s", get_sym_template(xctx->sym[i].templ, extra));
     my_free(_ALLOC_ID_, &extra);
     fprintf(fd, "\n");
 

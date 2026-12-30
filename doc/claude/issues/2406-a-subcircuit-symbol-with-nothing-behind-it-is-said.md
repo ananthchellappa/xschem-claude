@@ -28,20 +28,24 @@ asked with its alert; read from the code, not driven on a screen here).
 Each of the five block writers (`spice_block_netlist()`, `spectre_block_netlist()`,
 `verilog_block_netlist()`, `vhdl_block_netlist()`, `tedax_block_netlist()`) says ONE line
 for such a symbol right before it loads the block's schematic (`netlist_empty_block_say()`,
-`src/netlist.c`), when that schematic is a local file that is not there
+`src/spice_netlist.c`), when that schematic is a local file that is not there
 (`block_schematic_missing()`):
 
 ```text
 Warning: Symbol nobody.sym: its schematic is not there (<folder>/nobody.sch): the netlist
 holds its subcircuit with nothing inside. Draw the schematic of the cell, or give the cell
-a Verilog-A view, or set spice_primitive=true on the symbol if the cell is described in a
-file that the netlist includes (no subcircuit is written then).
+a Verilog-A view, or write the subcircuit into spice_sym_def on the symbol, or set
+spice_primitive=true on the symbol if the cell is described in a file that the netlist
+includes (no subcircuit is written then).
 ```
 
 (one line; folded here). It names the symbol, the file that was looked for, and what a
 designer can do. The words follow the format: `subckt` and `spectre_primitive=true`,
 `module` and `verilog_primitive=true`, `entity` and `vhdl_primitive=true`, `block` and
-`default_schematic=ignore` for tEDAx, which has no attribute of its own. Only a SPICE
+`default_schematic=ignore` for tEDAx, which has no attribute of its own: its line says
+that this one takes the block out of every format (`... (no block is written then, in any
+format).`). Each format but tEDAx also names the attribute that carries the block's own
+text (`<format>_sym_def`), the way the two shipped cells of the scan below give theirs. Only a SPICE
 netlist that is not made for LVS offers the Verilog-A view (issue 2405).
 
 * **One line for a symbol**, whatever the number of its placements and however deep it is
@@ -73,11 +77,13 @@ code before and by this code, with `-noalert -messages`: every netlist is byte f
 the same, and every answer of `-messages` is the same once the new lines are taken out.
 
 The line is said on nine sheets, for two cells, in the four formats other than SPICE and
-in no SPICE netlist:
+in no SPICE netlist (counted again in the repair pass of 2026-12-29: one line a sheet in
+Verilog, where the netlist of `0_examples_top` names `comp3_read.sym` and not `ne555.sym`;
+in VHDL, Spectre and tEDAx `0_examples_top` gets a line for each of the two):
 
 | symbol | sheets | what the cell is |
 |---|---|---|
-| `ne555.sym` of `xschem_library/examples` and its three copies in the nested libraries (`examples/ne555`) | `test_ne555` and `0_examples_top`, four copies each | a cell whose body is a SPICE file: `spice_sym_def="tcleval(.include ...)"`, no schematic |
+| `ne555.sym` of `xschem_library/examples` and its three copies in the nested libraries (`examples/ne555`) | `test_ne555` and `0_examples_top`, four copies each (`0_examples_top` not in Verilog) | a cell whose body is a SPICE file: `spice_sym_def="tcleval(.include ...)"`, no schematic |
 | `comp3_read.sym` of `xschem_library/inst_sch_select` | `inst_sch_select`, and the four `0_examples_top` above it | the same: `spice_sym_def`, no schematic |
 
 **The rule these two show:** a symbol whose body is given for SPICE only (`spice_sym_def`)
@@ -118,7 +124,9 @@ the netlists and the answers (golden files written by the code before), `H` belo
 sheet, `C` Check and Save and its click, `N` nothing lacking, `V` a Verilog-A view.
 
 Seen red: on the code before `W1` to `W7`, `H1`, `H4`, `C1` to `C3`, `V1` to `V4`; by a
-mutant of `src/netlist.c` `N1` to `N4`. Not seen red: `K1` to `K7` and `H2` (bytes and
+mutant of the C `N1` to `N6` (`N5` by the lookup by cell name of `erc_empty_blocks()`
+taken out, `N6` by the exemption of a generated symbol taken out of
+`block_schematic_missing()`). Not seen red: `K1` to `K7` and `H2` (bytes and
 answers this issue does not change), `H3` (no block is written there), `G1`.
 
 ## Still open
@@ -131,3 +139,33 @@ answers this issue does not change), `H3` (no block is written there), `G1`.
 4. A symbol whose body is given for SPICE only gets the line in the four other formats;
    whether such a symbol should be passed over there is the user's to say.
 5. The editor's box `Unable to open file` for the same block is still shown (limit 4).
+
+## The repair pass (2026-12-29, after a second reading)
+
+1. **The functions moved** from `src/netlist.c` to `src/spice_netlist.c`, unchanged in
+   what they do: `src/netlist.c` is one of the files whose Tcl variables the capture of a
+   fluid case must record (row `V1` of `tests/headless/test_fluid_capture_1817.tcl`), and
+   the read of `lvs_netlist` there reddened that row. The netlister's code is no road of a
+   move; it now stands where that fence does not look.
+2. **The sentence** names `<format>_sym_def` beside `<format>_primitive=true`, and the
+   tEDAx line says that `default_schematic=ignore` takes the block out of every format
+   (row `W8`).
+3. **A SPICE netlist says nothing for a cell that has a Verilog-A view** where the block is
+   written empty because no placement netlists from it (each names a schematic of its own,
+   or is left out): that netlist is what the code before wrote, and nothing is lacking
+   (issue 2405, rows `V2405-U1` to `U8`).
+4. **Rows** `N5` (two symbols of one cell name: one block, one line, one row of Check and
+   Save) and `N6` (the tree's sheet of generated symbols gets no line).
+
+## Limits added by the repair pass
+
+6. **A sheet read from the web** (`is_from_web()`) is exempt as a generated symbol is; no
+   row holds that exemption, because a row would have to fetch a file.
+7. **The file the line names** is what `get_sch_from_sym()` answers, as the netlist's own
+   `** sch_path:` comment names it. For a placement or a symbol whose `schematic=` names a
+   file that is not there, that is a path under the folder xschem was started in and a
+   symbol name the netlister made up; in a nested library it is `<cell>/symbol/<cell>.sch`,
+   where a schematic never lives. The cure "draw the schematic of the cell" is to be read
+   for the cell, not for that path. Naming the place a designer would save the schematic
+   to needs one line for a cell and a second lookup; it is not built.
+

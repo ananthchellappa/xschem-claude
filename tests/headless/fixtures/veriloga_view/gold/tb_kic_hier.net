@@ -1,0 +1,23 @@
+** sch_path: <D>/slib/tb_kic/schematic/tb_kic.sch
+**.subckt tb_kic
+V1 in 0 1.5
+x1 in out kbody gain=2
+**.ends
+
+* expanding   symbol:  slib/kic.sym # of pins=2
+** sym_path: <D>/slib/kic/symbol/kic.sym
+** sch_path: <D>/slib/kic/symbol/kic.sch
+.subckt kic in out  gain=2
+.ends
+
+
+* expanding   symbol:  slib/kbody.sym # of pins=2
+** sym_path: <D>/slib/kic/symbol/kic.sym
+** sch_path: <D>/slib/kbody/schematic/kbody.sch
+.subckt kbody in out  gain=2
+*.ipin in
+*.opin out
+R1 in out 1k
+.ends
+
+.end

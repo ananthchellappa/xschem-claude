@@ -1,0 +1,6 @@
+tb_kia_hier 0 {}
+tb_kia_flat 0 {}
+tb_kig_hier 1 {{Error: undriven node: out}}
+tb_kig_flat 1 {{Error: undriven node: out}}
+tb_kic_hier 0 {}
+tb_kic_flat 0 {}

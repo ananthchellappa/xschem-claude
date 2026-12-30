@@ -1,0 +1,12 @@
+** sch_path: <D>/slib/tb_kig/schematic/tb_kig.sch
+**.subckt tb_kig
+V1 in 0 1.5
+**.ends
+
+* expanding   symbol:  slib/kig.sym # of pins=2
+** sym_path: <D>/slib/kig/symbol/kig.sym
+** sch_path: <D>/slib/kig/symbol/kig.sch
+.subckt kig in out  gain=2
+.ends
+
+.end

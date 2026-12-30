@@ -1,0 +1,8 @@
+** TB_KIA flat netlist
+V1 IN 0 1.5
+*--------BEGIN_X1->KBODY
+*.IPIN IN
+*.OPIN OUT
+R1_X1 IN OUT 1K
+*--------END___X1->KBODY
+.end

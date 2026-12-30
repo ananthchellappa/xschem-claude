@@ -1,0 +1,23 @@
+** sch_path: <D>/slib/tb_kia/schematic/tb_kia.sch
+**.subckt tb_kia
+V1 in 0 1.5
+x1 in out kbody gain=2
+**.ends
+
+* expanding   symbol:  slib/kia.sym # of pins=2
+** sym_path: <D>/slib/kia/symbol/kia.sym
+** sch_path: <D>/slib/kia/symbol/kia.sch
+.subckt kia in out  gain=2
+.ends
+
+
+* expanding   symbol:  slib/kbody.sym # of pins=2
+** sym_path: <D>/slib/kia/symbol/kia.sym
+** sch_path: <D>/slib/kbody/schematic/kbody.sch
+.subckt kbody in out  gain=2
+*.ipin in
+*.opin out
+R1 in out 1k
+.ends
+
+.end
