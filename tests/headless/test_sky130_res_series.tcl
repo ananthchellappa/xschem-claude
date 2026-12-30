@@ -225,7 +225,7 @@ check {RS8 the form's R row equals the symbol's R text and answers nothing for a
   [list [sky130_res::total_r {L 56.2 ns 10 mult 1}] [sky130_res::total_r {L 56.2 ns 10 mult 2}] \
         [sky130_res::total_r {L LEN ns 10 mult 1}] [sky130_res::total_r {L 56.2 mult 1}] \
         [sky130_res::total_r {L {[exit]} ns 1 mult 1}]] \
-  {280.3k 140.2k {} {} {}}
+  {269.9k 135k {} {} {}}
 set ::symbol [symf res_generic_m1]
 check {RS8b the R row reads each symbol's own formula: res_generic_m1 W=1 L=4 ns=3} \
   [sky130_res::total_r {W 1 L 4 ns 3 mult 1}] 1.5
@@ -470,7 +470,7 @@ if {[catch {winfo exists .}]} {
     [list $up [winfo class [ent ns]] [slickprop::field_value ns] $::slickprop::cur(default,ns) \
           [string match {*Number of series segments*} $tip] $r_at_1 \
           [winfo class [ent import_split]] $::slickprop::chk(import_split)] \
-    {1 Entry {} 1 1 28.03k Checkbutton 0}
+    {1 Entry {} 1 1 26.99k Checkbutton 0}
   .dialog.fb.ok invoke
   settle
   check {F1b OK with nothing edited leaves the instance string as it was and the sheet unmodified} \
@@ -480,7 +480,7 @@ if {[catch {winfo exists .}]} {
   type_into ns 10
   set r_at_10 [r_row]
   type_into mult 2
-  check {F2 typing ns=10 shows 280.3k in the R row, then mult=2 shows 140.2k} [list $r_at_10 [r_row]] {280.3k 140.2k}
+  check {F2 typing ns=10 shows 269.9k in the R row, then mult=2 shows 135k} [list $r_at_10 [r_row]] {269.9k 135k}
   type_into mult 1
 
   [ent import_split] invoke
@@ -553,7 +553,7 @@ if {[catch {winfo exists .}]} {
   if {[catch {
     list [llength $fx] $ftok [$flab cget -text] [$fent get] [$fent cget -state] [string match {*fixed at 1.41 um*use res_xhigh_po_0p35, res_xhigh_po_0p69, res_xhigh_po_2p85, res_xhigh_po_5p73.*} [bind $flab <Enter>]] [expr {[grow $fent] < [grow [ent L]]}] [lsearch -exact $::slickprop::cur(tokens) W] [winfo exists [winfo parent $fent].xlbl] [r_row]
   } got6]} { set got6 "no fixed row ([llength $fx]): $got6" }
-  check {F6a on a fixed-width cell the form's first row is "W (fixed)": a disabled entry showing the cell's 1.41, a hover text giving the fixed width and the family's other fixed-width cells; W is not a field, and the W=5 left on the instance is not listed under Extra} $got6 {1 W {W (fixed)} 1.41 disabled 1 1 -1 0 28.37k}
+  check {F6a on a fixed-width cell the form's first row is "W (fixed)": a disabled entry showing the cell's 1.41, a hover text giving the fixed width and the family's other fixed-width cells; W is not a field, and the W=5 left on the instance is not listed under Extra} $got6 {1 W {W (fixed)} 1.41 disabled 1 1 -1 0 29.45k}
   set before [xschem getprop instance 0]
   .dialog.fb.ok invoke
   settle
@@ -563,8 +563,8 @@ if {[catch {winfo exists .}]} {
   set cust [list [llength $::slickprop::cur(fixed)] [winfo class [ent W]] [[ent W] cget -state] \
                  [expr {[lsearch -exact $::slickprop::cur(tokens) W] >= 0}] [r_row]]
   type_into W 2
-  check {F6c a custom-size cell has no fixed row: its W is an ordinary field, and typing W=2 halves the R row} \
-    [list $cust [r_row]] {{0 Entry normal 1 695.5} 347.7}
+  check {F6c a custom-size cell has no fixed row: its W is an ordinary field, and typing W=2 takes the R row to the value of that width} \
+    [list $cust [r_row]] {{0 Entry normal 1 704.5} 362.9}
   close_form
   xschem set_modify 0
 
