@@ -9329,3 +9329,114 @@ freed its stack; the lines that free a refused name free it (`a0602394e`).
 - **Side by side on a quiet machine.** On the user's word the repair, the closing read, the rehearsal and
   an early gate ran at one time, each in a linked copy of its own built by a serial make. The early gate's
   green was known before the last pass came in; the final gate ran again on the head that lands.
+
+## Batch 11b: a second Netlist with a name the parser cannot read no longer ends xschem; a piece of a name longer than the lexer takes is refused; the block behind an instance name's colon is as long as the name
+
+Six commits on the head `8517d37d6` (five of the program, built on `e46ec3a25` as `abf432f5f`, `93718bc0a`,
+`7445690ad`, `b8a460b4f`, `00ab7bd22` and picked onto the head that holds batch 11's section; one of
+papers), three issues (2412, 2413, 2415), one builder in the copy `/home/analog/g15q0` beside a built copy
+of the landed code (`/home/analog/g15qk`). Nobody asked for it by name: the faults were met by the readers
+and the rehearsal of batch 11, on the road the user is to walk for that batch's look card (no text in an
+instance name is to end xschem), and the standing instruction of 11 December covers it (cards 1359, 1361 and 1369 of the live page of decisions, for the user to overrule).
+The gate is a targeted set and no whole regression, as for batch 11: no netlist byte moves, which the
+comparison of 4985 netlists shows at both hand-backs.
+
+### What is built
+
+- **Issue 2412** (`98e4789a2`, with `6cbc318fe`): the rehearsal of batch 11's look card met `FATAL: signal 11`
+  at the SECOND Netlist of a sheet with an instance name the parser refuses. The cause, with debugger
+  frames: `expandlabel()` raised its box from inside `prepare_netlist_structs()`; the box's event loop ran
+  the window's `<Visibility>` binding, which asks `xschem get net_hilight_animated`, which came through
+  `scan_animating_hilights()` to a second `prepare_netlist_structs()`, whose `delete_netlist_structs()`
+  freed the node names under the first. The fault is older than batch 11 (the same with `RA[3..` on
+  `3237d1fca`). The cure: the parser never runs the event loop. `expandlabel_box()` hands the text to Tcl
+  (`expandlabel_box_post`), which raises the box when the program is idle (`expandlabel_box_show`), once,
+  over the window that met the name. After the closing read: the keyboard goes back to the widget that had
+  it when the name was MET (a netlist with an ERC error shows the Info window before the box comes, and
+  the box gave the keyboard back to that window: the Netlist key then did nothing); and a mark
+  `netlist_prep_running` in the sheet's context: a second `prepare_netlist_structs()` while one is at work
+  returns before its first statement, and `scan_animating_hilights()` answers 0 meanwhile.
+- **Issue 2413** (`be50ff40c`, with `d3958878c`): a piece of a name (a word, a number, a run of spaces) longer
+  than the lexer's array ended the program (`token too large, exceeds YYLMAX`, exit status 2).
+  `expandlabel_token_too_long()` reads a long text once by the lexer alone, with the lexer's fatal error
+  turned into a jump back, and `expandlabel_refuse_long()` answers it as a name that cannot be read, with
+  one more line that says what is too long. The bound is the lexer's own; after the closing read the test
+  sits one character lower, where the lexer counts the end of the text in.
+- **Issue 2415** (`f6e5bb6ea`): for an instance name with a colon the netlist formats and the command that
+  reads a pin copied the text behind the colon into a block the size of a pointer (the lines date from the
+  original program). An ordinary vector name wrote past it; a long one ended the program at the load of
+  the sheet. The block is as long as the name, in the six places of `src/token.c` and the one of
+  `src/scheduler.c`. Slotted devices (`U1:2`) pick their pin number as before.
+- Rows, all in `tests/headless/test_label_parser_ends_2404.tcl` and its child (no new suite, no list
+  change): the B rows (a second and later netlists with the name still on the sheet, the box each time,
+  answered by its own button, a second window), the W rows (the long piece and its edge), Y1 (the real key
+  twice, the keyboard and the netlist file's time), the S rows (the names with a colon, the slotted pick).
+
+### The readings
+
+- **The closing read of the first two commits** (2 high, 1 medium, 1 low, one older fault): a name of
+  exactly the array's length less one in one piece still ended the program (the test was off by one, and
+  no row held the edge); the keyboard after the box (above); the box raised when idle can come up inside
+  a later `update` of the same command (seen inside `new_schematic()`, nothing died: a Limits line of
+  issue 2412); the older fault is issue 2415. Its verdict on the other boxes raised from C during a
+  netlist: no road found that brings a second naming pass under the first (its own debugger script over
+  166 netlists: no event loop, no second entry).
+- **The repair pass** (three commits, 19 minutes): rulings R469 to R472. The guard has no row in the
+  program as shipped: it is held by a recorded run of a changed program that raises the box from inside
+  the parser again (signal 11 at the second Netlist without the guard, ten netlists alive with it).
+- **The short closing read of the repair pass**: nothing high. It ran the changed program on the committed
+  one (ten netlists alive; a segmentation fault at the second with the guard's two tests taken out), found
+  the keyboard as before the batch on six roads (keys, the menu entry, the toolbar button, a destroyed
+  widget, a second window, the Command window; keys typed ahead are now served where the box used to
+  swallow the second), the edge held by its rows, and no invalid write under valgrind for the three names
+  with a colon. Its findings are papers: issue 2415 named the wrong functions (my brief carried the first
+  read's list), and the guard's limits (the mark is per sheet, the function's own state is one for the
+  program; the mark is cleared through the current context). Cured in the papers commit `07e5fb8c3`, which
+  also keeps the guard's record in the tree (`receipts/B11b-guard.md`).
+- **The look card** of issue 2404, held back at batch 11's landing, was typed again on `00ab7bd22` at
+  1366x768 and at 1920x1080 with a second and a third Netlist in it and a sheet whose netlist brings up
+  the Info window: xschem lived, and the Netlist key worked after every box with no click on the sheet.
+- **My own read** of the repair pass's diff under `src/`: as ruled, no finding.
+
+### The gate and the landing
+
+- An early gate on `93718bc0a` in two lanes: 112 suites without a display, 101 on a private display, 4
+  with a log folder, green, 26 minutes.
+- After the user's "why is load on the PC *so* low?" (18:21) the gate got a runner of its own,
+  `/home/analog/gbs15/R15/par_pc.sh`: eight linked copies of the tree built side by side, one queue of
+  jobs, a private display range per copy, the regression's own 900 s a suite. Its trial on the same commit
+  and lists: the same verdicts in 4 minutes 39 seconds.
+- The gate on `00ab7bd22` through that runner: 102 runs on a private display, 113 without a display, 4
+  with a log folder, all green, 4 minutes 33 seconds. The same lists again on the commit that landed
+  (`07e5fb8c3`; no file under `src/` or `tests/` differs): 102, 112 and 4, all green, with
+  `test_issue_stamp` on both arms.
+- Landed on `fluid-editing` by fast-forward at 19:19 on 29 December 2026, not pushed. The user's tree was
+  rebuilt (`make` 0, `make -q -C src` 0, the program names the commit). In the landed tree: the parser's
+  suite on a private display and without one, the suites of issues 2340 and 2401, the stamps: green.
+
+### Older faults met beside
+
+- Tests that end the program on purpose (the reproductions of issues 2412 and 2415, the changed
+  programs) leave emergency-save folders under `/tmp`. None was listed, counted or removed.
+- `atof_eng()` (`src/editprop.c`) reads a text of any length into 100 characters: a graph whose `x1` is a
+  number and some hundreds of letters ends the program at the draw (the closing read's O2). Not cured
+  here; an issue of its own.
+- `xschem getprop instance_pin` uses a slot it never set where the text behind a name's colon is no
+  number; nothing is written (an open line of issue 2415).
+- The other boxes raised from C in the middle of work (`alert_` in the netlist formats, the box for a
+  block whose schematic is not there) and a net label the parser refuses (nearly silent: ruling R442, with
+  batch 13; the rehearsal saw a wrong label typed as the first thing of a start bring no box until the
+  next netlist) stay as they were.
+
+### What the driver learned
+
+- A box raised from C runs the event loop where it stands. Inside a pass that holds pointers into
+  structures it is rebuilding, every binding and timer of the program is then a road back into the pass.
+  The cure is to hand the words out and raise the box when the command has ended; the guard is the second
+  line, not the first.
+- A box that comes later than the work that asked for it finds the keyboard where the work left it. Note
+  the keyboard's place when the reason for the box is met.
+- A gate of some two hundred suite runs is a matter of minutes on this PC when each lane has a copy of the
+  tree of its own. The agents' reading takes no processor here; the test runs I schedule do.
+- An issue stamp that names a commit of the builder's own line does not survive a pick onto a moved head.
+  A brief says: `tree=` names the landed commit the item is built on.
