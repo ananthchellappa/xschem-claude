@@ -31,38 +31,48 @@ the file it leads to (`veriloga_use_name()`), and the netlist holds the device.
 
 **In the other two** the netlist is what it was. Filling the block could take the wrong library's model, so it is
 said instead. For every block written with nothing inside whose cell has a view and that a
-placement calls, one line (`veriloga_cell_mark()`, `veriloga_empty_say()`):
+placement calls, one line (`veriloga_cell_mark()`, `veriloga_empty_one()`):
 
 ```text
-Warning: Symbol la/vamp.sym: the netlist holds its subcircuit with nothing inside, and a
-placement of lb/vamp.sym uses it. A netlist holds one subcircuit of a name: rename one of the
-two cells.
+Warning: Symbol la/vamp.sym: its subcircuit 'vamp' has nothing inside, and x2 of lb/vamp.sym on
+the sheet t.sch calls it. A netlist holds one subcircuit of a name: rename one of the two cells.
+
+Warning: Symbol la/vamp.sym: its subcircuit 'vamp' has nothing inside, and x1 of la/vamp.sym with
+schematic=la/vamp.sch on the sheet t.sch calls it. That schematic is not there. Take the schematic
+attribute off x1 (the cell's Verilog-A view is netlisted then), or draw the schematic.
 ```
 
-and, where the `schematic` attribute names a file that is not there:
+The first sentence is always said: what is empty, which placement calls it, on which sheet. The
+advice is said only where following it is enough and leads to no other fault: every call is a
+plain placement of ONE other cell (the first line), or a placement of this symbol that names a
+schematic that is not there (the second). Else the facts stand alone (rows `D`): a placement with
+its own `spice_sym_def`, another cell's placement that names a missing schematic, two other
+cells of the name, one symbol under a second name through a symbolic link, a flat netlist (which
+takes no Verilog-A view).
 
-```text
-Warning: Symbol la/vamp.sym: the netlist holds its subcircuit with nothing inside, and a
-placement with schematic=la/vamp.sch uses it. That schematic is not there. Take the schematic
-attribute off the placement (the cell's Verilog-A view is netlisted then), or draw the
-schematic.
-```
+A call counts only where the block it stands in is called itself, from the top sheet down: a
+block that a switched-off placement brings in is written and used by nothing (row `Q6`).
 
 File > `Check and Save` has the same lines for the sheet in the window
-(`erc_empty_view_block()`). The netlister's answer and the Netlist button are what they were, as
+(`erc_empty_blocks()`). The netlister's answer and the Netlist button are what they were, as
 for the lines of issue 2406. A netlist that is right gains no line, and neither does an empty
 block that nothing calls.
 
 ## Limits
 
-- One line for a block, naming the first placement met, however many call it.
+- One line for a block, naming one placement (one of another cell first), however many call it.
+- Where the line gives no advice, the cure is the designer's to find: each case needs more than
+  one step.
 - `Check and Save` looks at the sheet in the window only: it does not see `lb/vamp` a level
   down, and where a sheet below places `la/vamp` itself (the block is filled then) it still
   says the line.
 - Names that differ only in the case of their letters are two names here; ngspice takes them
   for one.
 - Where the block is filled from `la/vamp`'s view and `lb/vamp` is placed too, both call it,
-  with no line about it. Older, and not this issue: the block is not empty.
+  with no line about it, and `lb/vamp` runs with the other library's model. Older, and not this
+  issue: the block is not empty. The advice above never leads there.
+- One symbol under a second name through a symbolic link is two symbols to the netlister: the
+  block stays empty, and the line says it.
 
 ## Open (the user's to decide)
 
@@ -72,5 +82,5 @@ block that nothing calls.
 ## Tests
 
 `tests/headless/test_veriloga_empty_block_said_2431.tcl` (both arms): `A` two libraries, `B` two
-names, `C` the schematic that is not there, `S` Check and Save, `Q` what gains no line; each
+names, `C` the schematic that is not there, `S` Check and Save, `D` no advice where one would not do, `Q` what gains no line; each
 cure the lines name is followed.

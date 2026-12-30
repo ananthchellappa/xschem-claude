@@ -5,6 +5,7 @@
 #   VE2431-A*  two libraries with a cell of one name
 #   VE2431-B*  one symbol under two names (lib/cell and a relative path): one symbol, its device
 #   VE2431-C*  the only placement names the cell's own schematic, which is not there
+#   VE2431-D*  the facts without an advice, where following one would not do
 #   VE2431-S*  the same lines from Check and Save (`xschem check_schematic`)
 #   VE2431-Q*  a netlist that is right, or whose empty block nothing calls, gains no line
 # The compiler is a stand-in that copies its input: no row simulates.
@@ -69,28 +70,66 @@ proc ve_net {{cell vamp}} {
   return [list $a [ve_block [ve_get $::D/net/t.net] $cell] [ve_lines [xschem get infowindow_text]]]
 }
 proc ve_checked {} { xschem set netlist_type spice ; return [ve_lines [xschem check_schematic]] }
-proc ve_two {sym by} { return "Warning: Symbol $sym: the netlist holds its subcircuit with nothing inside, and a placement of $by uses it. A netlist holds one subcircuit of a name: rename one of the two cells." }
-proc ve_miss {sym sch} { return "Warning: Symbol $sym: the netlist holds its subcircuit with nothing inside, and a placement with schematic=$sch uses it. That schematic is not there. Take the schematic attribute off the placement (the cell's Verilog-A view is netlisted then), or draw the schematic." }
+# the facts: the symbol whose block is empty, and the placement that calls it
+proc ve_fact {sym who {sheet t.sch}} { return "Warning: Symbol $sym: its subcircuit 'vamp' has nothing inside, and $who on the sheet $sheet calls it." }
+proc ve_two {sym who {sheet t.sch}} { return "[ve_fact $sym $who $sheet] A netlist holds one subcircuit of a name: rename one of the two cells." }
+proc ve_gone {sym who} { return "[ve_fact $sym $who] That schematic is not there." }
+proc ve_miss {sym sch} { return "[ve_gone $sym "x1 of $sym with schematic=$sch"] Take the schematic attribute off x1 (the cell's Verilog-A view is netlisted then), or draw the schematic." }
 
 # ---- A
 set own schematic=la/body.sch
 ve_bench la/vamp.sym $own lb/vamp.sym {}
 check {VE2431-A1 la/vamp placed with a schematic of its own, lb/vamp placed plainly: the netlist is what it was and ONE line names both and what to do} \
-  [ve_net] [list 0 EMPTY [list [ve_two la/vamp.sym lb/vamp.sym]]]
-check {VE2431-S1 Check and Save says the same line} [ve_checked] [list [ve_two la/vamp.sym lb/vamp.sym]]
+  [ve_net] [list 0 EMPTY [list [ve_two la/vamp.sym {x2 of lb/vamp.sym}]]]
+check {VE2431-S1 Check and Save says the same line} [ve_checked] [list [ve_two la/vamp.sym {x2 of lb/vamp.sym}]]
 ve_bench la/vamp.sym $own la/wrap.sym {}
-check {VE2431-A2 lb/vamp placed a level down} [ve_net] [list 0 EMPTY [list [ve_two la/vamp.sym lb/vamp.sym]]]
+check {VE2431-A2 lb/vamp placed a level down: the line names that sheet} [ve_net] [list 0 EMPTY [list [ve_two la/vamp.sym {x1 of lb/vamp.sym} wrap.sch]]]
 ve_bench la/vamp.sym $own lc/vamp.sym {}
 check {VE2431-A3 the second cell has a real schematic: its body is not in the netlist either, and the line says so} \
-  [list [ve_net] [ve_checked]] [list [list 0 EMPTY [list [ve_two la/vamp.sym lc/vamp.sym]]] [list [ve_two la/vamp.sym lc/vamp.sym]]]
+  [list [ve_net] [ve_checked]] [list [list 0 EMPTY [list [ve_two la/vamp.sym {x2 of lc/vamp.sym}]]] [list [ve_two la/vamp.sym {x2 of lc/vamp.sym}]]]
 ve_bench la/vamp.sym $own lb/vamp.sym {} lb/vamp.sym {} lc/vamp.sym {}
 check {VE2431-A4 three placements call the empty block: one line} [llength [lindex [ve_net] 2]] 1
 ve_bench la/vamp.sym $own lb/vother.sym {}
 check {VE2431-A5 the cure followed, one of the two renamed: its device is in the netlist, no line} [list [ve_net vother] [ve_checked]] {{0 device {}} {}}
 
 ve_bench la/vamp.sym schematic=lc/vamp.sch
-check {VE2431-A6 the only placement names the schematic of a cell of the same name in another library: the line} \
-  [list [ve_net] [ve_checked]] [list [list 0 EMPTY [list [string map {{of schematic} {with schematic}} [ve_two la/vamp.sym schematic=lc/vamp.sch]]]] [list [string map {{of schematic} {with schematic}} [ve_two la/vamp.sym schematic=lc/vamp.sch]]]]
+set l [list [ve_fact la/vamp.sym {x1 of la/vamp.sym with schematic=lc/vamp.sch}]]
+check {VE2431-A6 the only placement names the schematic of a cell of the same name in another library: the line, with no advice (a new name alone would not do)} \
+  [list [ve_net] [ve_checked]] [list [list 0 EMPTY $l] $l]
+ve_bench la/vamp.sym $own lb/vother.sym schematic=la/wrap.sch
+check {VE2431-A7 the block that calls it is itself called by a `schematic` attribute: the line} [ve_net] [list 0 EMPTY [list [ve_two la/vamp.sym {x1 of lb/vamp.sym} wrap.sch]]]
+
+# ---- D: no advice where following it is not enough
+proc ve_said {want} { return [list [list 0 EMPTY [list $want]] [list $want]] }
+ve_bench la/vamp.sym {schematic=vamp spice_sym_def=".subckt vamp in out gain=1 offset=0
+R1 in out 1k
+.ends"}
+check {VE2431-D1 the placement brings its own subcircuit text under the cell's own name: the facts only (it said to draw the schematic)} \
+  [list [ve_net] [ve_checked]] [ve_said [ve_fact la/vamp.sym {x1 of la/vamp.sym with schematic=vamp}]]
+ve_bench la/vamp.sym $own lb/vamp.sym schematic=lb/vamp.sch
+check {VE2431-D2 the OTHER cell's placement names a schematic that is not there: the facts only (taking the attribute off leaves the block empty)} \
+  [list [ve_net] [ve_checked]] [ve_said [ve_gone la/vamp.sym {x2 of lb/vamp.sym with schematic=lb/vamp.sch}]]
+ve_bench la/vamp.sym schematic=la/vamp.sch lb/vamp.sym {}
+check {VE2431-D3 a missing schematic on the first cell and a plain placement of the second: the facts only (the attribute taken off, the second cell would get the first one's view)} \
+  [list [ve_net] [ve_checked]] [ve_said [ve_fact la/vamp.sym {x2 of lb/vamp.sym}]]
+ve_bench la/vamp.sym $own lb/vamp.sym {} lc/vamp.sym {}
+check {VE2431-D4 two other cells of the name: the facts only (one new name leaves two)} \
+  [list [ve_net] [ve_checked]] [ve_said [ve_fact la/vamp.sym {x2 of lb/vamp.sym}]]
+file mkdir $D/ld/vamp/symbol
+if {![catch {file link -symbolic $D/ld/vamp/symbol/vamp.sym $D/la/vamp/symbol/vamp.sym}]} {
+  ve_put $D/library.defs "DEFINE la la\nDEFINE lb lb\nDEFINE lc lc\nDEFINE ld ld\n"
+  ve_bench la/vamp.sym $own ld/vamp.sym {}
+  check {VE2431-D5 one symbol, the second name through a symbolic link: the facts only (there is one cell to rename)} \
+    [list [ve_net] [ve_checked]] [ve_said [ve_fact la/vamp.sym {x2 of ld/vamp.sym}]]
+} else { puts "skip: VE2431-D5 -- no symbolic link can be made here" }
+set flat_netlist 1
+ve_bench la/vamp.sym schematic=la/vamp.sch
+set r [lindex [ve_net] 2]
+ve_bench la/vamp.sym $own lb/vamp.sym {}
+set r2 [lindex [ve_net] 2]
+set flat_netlist 0
+check {VE2431-D6 a flat netlist takes no Verilog-A view: the facts only} [list $r $r2] \
+  [list [list [ve_gone la/vamp.sym {x1 of la/vamp.sym with schematic=la/vamp.sch}]] [list [ve_fact la/vamp.sym {x2 of lb/vamp.sym}]]]
 
 # ---- B (a relative name is looked up from the working folder)
 set rel ../la/vamp/symbol/vamp.sym
@@ -106,7 +145,7 @@ check {VE2431-B2 one symbol under two names, the first placement with a schemati
   [lsort -unique $r] {{} {0 device {}}}
 ve_bench la/vamp.sym $own ../lb/vamp/symbol/vamp.sym {}
 check {VE2431-B3 the OTHER library's cell by a relative path: it is not taken for this one, the line} \
-  [list [ve_net] [ve_checked]] [list [list 0 EMPTY [list [ve_two la/vamp.sym ../lb/vamp/symbol/vamp.sym]]] [list [ve_two la/vamp.sym ../lb/vamp/symbol/vamp.sym]]]
+  [list [ve_net] [ve_checked]] [list [list 0 EMPTY [list [ve_two la/vamp.sym {x2 of ../lb/vamp/symbol/vamp.sym}]]] [list [ve_two la/vamp.sym {x2 of ../lb/vamp/symbol/vamp.sym}]]]
 cd $pwd0
 
 # ---- C
@@ -133,6 +172,8 @@ ve_bench lb/vamp.sym {} la/vamp.sym $own
 check {VE2431-Q3 the plain placement comes first: the netlist is right, no line} [list [ve_net] [ve_checked]] {{0 device {}} {}}
 ve_bench la/vamp.sym $own lb/vamp.sym spice_ignore=true
 check {VE2431-Q4 the other placement is switched off: no line} [list [lindex [ve_net] 2] [ve_checked]] {{} {}}
+ve_bench la/vamp.sym $own la/wrap.sym spice_ignore=true
+check {VE2431-Q6 the block that calls it is switched off (its text is written, nothing uses it): no line} [list [lindex [ve_net] 2] [ve_checked]] {{} {}}
 ve_bench la/vamp.sym $own lb/vamp.sym {}
 ve_net
 ve_bench la/vamp.sym {}
