@@ -1388,6 +1388,32 @@ proc veriloga_pp_mark {file line what name} {
 
 # Is the macro $name defined at this place? A name with two leading underscores that the text
 # neither defines nor undefines is one of the compiler's own: the netlister cannot know it.
+# R496: the lines from a test of a macro that only the compiler knows (line index $k of $lines)
+# to its `endif: the index of that `endif when the reader loses nothing by passing ALL of them
+# over, whichever branch the compiler takes; -1 when a declaration the reader needs stands
+# among them (a module's head or end, a port, a parameter, an alias, a discipline), or a
+# macro is defined, undefined or a file included there, or a line cannot be read, or a branch
+# opens a block it does not close (the reader cuts the analog block by its begin and end).
+proc veriloga_pp_region {lines k file} {
+  set n [llength $lines] ; set depth 0 ; set bal 0
+  for {set q [expr {$k + 1}]} {$q < $n} {incr q} {
+    set l [lindex $lines $q]
+    if {[regexp {^\s*`(ifdef|ifndef|elsif|else|endif)\M} $l -> d]} {
+      if {$d in {ifdef ifndef}} { incr depth ; continue }
+      if {$depth == 0 && $bal != 0} { return -1 }
+      if {$d eq {endif}} { if {$depth == 0} { return $q } ; incr depth -1 }
+      continue
+    }
+    if {[regexp {`(define|undef|include)\M} $l]} { return -1 }
+    set x [veriloga_pp_expand $l $file [expr {$q + 1}] 0]
+    if {[regexp {\x02} $x]} { return -1 }
+    if {[regexp {\m(module|macromodule|endmodule|input|output|inout|parameter|aliasparam|function|endfunction|analog|electrical|voltage|current|magnetic|thermal|kinematic|kinematic_v|rotational|rotational_omega|ddiscrete|wire|wreal|ground)\M} $x]} { return -1 }
+    incr bal [regexp -all {\m(begin|case|casex|casez)\M} $x]
+    incr bal -[regexp -all {\m(end|endcase)\M} $x]
+  }
+  return -1
+}
+
 proc veriloga_pp_defined {name file ln active} {
   global veriloga_pp
   if {[dict exists $veriloga_pp(defs) $name]} { return 1 }
@@ -1493,6 +1519,14 @@ proc veriloga_pp_file {file} {
       }
       switch -- $d {
         ifdef - ifndef {
+          ## a macro only the compiler knows, around lines the reader does not need: passed over
+          if {$active && $name ne {} && ![dict exists $veriloga_pp(defs) $name] && [string match __* $name]
+              && $name ni $veriloga_pp(undef) && $name ni $veriloga_pp(owndefs)
+              && [set e [veriloga_pp_region $lines $k $file]] >= 0} {
+            for {set q $k} {$q <= $e} {incr q} { append veriloga_pp(out) \n }
+            set k $e
+            continue
+          }
           set def [veriloga_pp_defined $name $file $ln $active]
           set on [expr {$d eq {ifdef} ? $def : !$def}]
           lappend cond [list $active $on]
@@ -2039,6 +2073,9 @@ proc veriloga_block_netlist {} {
       }
     }
   }
+  ## a parameter of the module named as the simulator's multiplier (ngspice folds the case)
+  set mnamed {}
+  foreach p $mp { if {[string equal -nocase $p m]} { lappend mnamed $p } }
   ## the line that loads the compiled file: ngspice takes a path with a blank in single quotes
   ## and cannot take these at all (measured on both builds)
   set osdi [veriloga_compiled_file $view [file normalize $veriloga_block(dir)]]
@@ -2103,6 +2140,11 @@ proc veriloga_block_netlist {} {
     foreach pn $lost { foreach n [veriloga_near $pn [concat $mp [dict keys $alias]]] { lappend near "'$n' (the symbol writes '$pn')" } }
     if {[llength $near]} { append l " The module has [join $near {, }]: names are compared as written." }
     lappend say $l
+  }
+  foreach p $mnamed {
+    lappend say "Warning: Symbol $sym: module '$cell' has a parameter named '$p' ($view). On a\
+ subcircuit's line that name is the simulator's multiplier: the parameter is not handed down\
+ and keeps the module's own value. Rename the parameter in the view if a placement is to set it."
   }
   if {[info exists wrongsaid] && [llength $wrongsaid]} {
     lappend say "Warning: Symbol $sym: [join $wrongsaid {; }] ($view). The netlist is written;\

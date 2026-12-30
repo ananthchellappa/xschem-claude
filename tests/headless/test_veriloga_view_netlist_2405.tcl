@@ -232,6 +232,12 @@ set rd8 [safe veriloga_read $D/pp/pp8.va]
 set m8 [lindex [safe veriloga_modules [dg $rd8 text] [dg $rd8 marks] [dg $rd8 std]] 0]
 check {V2405-P11 the guard of an included file (a name of two underscores that the file itself defines) is the text's own, and a constant of a standard header that was passed over is a number in a localparam too; without that header the same constant is a macro no file defines} \
   [list [dg $rd bad] [dg $m params] [dg $m bad] [lrange [dg $m8 bad] 0 1] [lindex [dg $m8 bad] 3]] [list {} r {} [list $D/pp/pp8.va 4] P_K]
+put $D/pp/pp9.va "module pp9(a);\n  inout a; electrical a;\n  parameter real g = 1.0;\n  analog begin\n`ifdef __VAMS_COMPACT_MODELING__\n    I(a) <+ g*V(a);\n`else\n    I(a) <+ g*V(a);\n`endif\n  end\nendmodule\n"
+set rd [safe veriloga_read $D/pp/pp9.va]
+set m [lindex [safe veriloga_modules [dg $rd text] [dg $rd marks] [dg $rd std]] 0]
+put $D/pp/pp10.va "module pp10(a);\n  inout a; electrical a;\n  analog begin\n`ifdef __VAMS_COMPACT_MODELING__\n    if (V(a) > 0) begin\n`else\n    begin\n`endif\n      I(a) <+ V(a);\n    end\n  end\nendmodule\n"
+check {V2405-P12 a test of a macro only the compiler knows around lines that declare nothing (a statement of the analog block) is passed over, whichever branch the compiler takes; around a branch that opens a block it does not close it is refused with file and line} \
+  [list [dg $rd bad] [dg $m params] [dg $m bad] [lrange [dg [safe veriloga_read $D/pp/pp10.va] bad] 0 1]] [list {} g {} [list $D/pp/pp10.va 4]]
 put $D/pp/pp3.va "module pp3(a);\n  inout a; electrical a;\n  `NOWHERE\n  analog I(a) <+ V(a);\nendmodule\n"
 set rd [safe veriloga_read $D/pp/pp3.va]
 set m [lindex [safe veriloga_modules [dg $rd text] [dg $rd marks] [dg $rd std]] 0]
@@ -429,7 +435,7 @@ if {$keep_cc eq {}} { unset -nocomplain ::veriloga_compiler } else { set ::veril
 
 # ================================================================================ N, S, D: with the compiler
 if {!$have_cc} {
-  skip {V2405-N1 to V2405-N23, V2405-S1 to V2405-S12, V2405-D1, V2405-D2, V2405-R12 to V2405-R15, V2405-R20 to V2405-R29, V2405-U9, V2405-U10} \
+  skip {V2405-N1 to V2405-N25, V2405-S1 to V2405-S13, V2405-D1, V2405-D2, V2405-R12 to V2405-R15, V2405-R20 to V2405-R29, V2405-U9, V2405-U10} \
     "the rows that compile a view need the compiler openvaf-r on PATH (or the one ::veriloga_compiler names)"
 } else {
   set r [netlist_of [bench vamp] spice]
@@ -601,6 +607,18 @@ if {!$have_cc} {
   set vcst_net [lindex $r 0]
   check {V2405-N23 a view with the standard headers, an included file guarded by a name of two underscores and a constant of the header in a localparam: netlisted, the parameter of the included file on the model line, nothing refused} \
     [list [lines_of [lindex $r 0] {.model *}] [llength [lines_of [lindex $r 2] {Error:*}]] [lindex $r 1]] {{{.model vcst_va vcst gain={gain}}} 0 0}
+  # R496: a test of a macro only the compiler knows, around a statement of the analog block
+  mkcell vown {{in in} {out out}} {{gain 2}} [string map [list vamp vown "    V(out) <+ inside * gain * V(in) + offset;\n" "`ifdef __VAMS_COMPACT_MODELING__\n    V(out) <+ inside * gain * V(in) + offset;\n`else\n    V(out) <+ inside * gain * V(in) + offset;\n`endif\n"] $VAMP]
+  set r [netlist_of [sbench vown] spice]
+  set vown_net [lindex $r 0]
+  check {V2405-N24 a view that tests a macro only the compiler knows around a statement of its analog block: netlisted, nothing refused} \
+    [list [regexp {`ifdef __VAMS_COMPACT_MODELING__} [get $D/slib/vown/veriloga/vown.va]] [llength [lines_of [lindex $r 0] {N1 in out vown_va m={m}}]] [llength [lines_of [lindex $r 2] {Error:*}]] [lindex $r 1]] {1 1 0 0}
+  # R497: a parameter of the module named as the simulator's multiplier
+  mkcell vmp {{in in} {out out}} {{gain 2} {m 1}} "`include \"disciplines.vams\"\nmodule vmp(in, out);\n  input in; output out; electrical in, out;\n  parameter real gain = 2.0;\n  parameter real m = 1.0;\n  analog V(out) <+ m * gain * V(in);\nendmodule\n"
+  set r [netlist_of [sbench vmp] spice]
+  check {V2405-N25 a module with a parameter named m: ONE Warning that the multiplier takes the name and the parameter is not handed down; the model line holds no m} \
+    [list [lines_of [lindex $r 2] {Warning: Symbol slib/vmp.sym*}] [lines_of [lindex $r 0] {.model *}] [lindex $r 1]] \
+    [list [list "Warning: Symbol slib/vmp.sym: module 'vmp' has a parameter named 'm' ($D/slib/vmp/veriloga/vmp.va). On a subcircuit's line that name is the simulator's multiplier: the parameter is not handed down and keeps the module's own value. Rename the parameter in the view if a placement is to set it."] {{.model vmp_va vmp gain={gain}}} 0]
   # ---- R446: the multiplier of a placement
   set VG "`include \"disciplines.vams\"\nmodule CELL(a);\n  inout a; electrical a;\n  parameter real gg = 1e-3;\n  analog I(a) <+ gg*V(a);\nendmodule\n"
   foreach {c ps} {vg {{gg 1e-3} {m 1}} vgu {{gg 1e-3} {M 1}} vgn {{gg 1e-3}}} { mkcell $c {{a inout}} $ps [string map [list CELL $c] $VG] }
@@ -684,7 +702,7 @@ if {!$have_cc} {
 
   # ------------------------------------------------------------------------------ S
   if {![llength $sims]} {
-    skip {V2405-S1 to V2405-S12} {the rows that simulate need ngspice (on PATH or /usr/bin/ngspice)}
+    skip {V2405-S1 to V2405-S13} {the rows that simulate need ngspice (on PATH or /usr/bin/ngspice)}
   }
   set sn 0
   foreach ngs $sims {
@@ -718,6 +736,8 @@ if {!$have_cc} {
       [vals $d {d[0] d[1]}] {4.5 6}
     set d [op_of $ngs $vcst_net vcst$sn]
     check "V2405-S12 ($ngs) that view simulates: gain 2 at 1.5 V" [vals $d {out}] {3}
+    set d [op_of $ngs $vown_net vown$sn]
+    check "V2405-S13 ($ngs) the view that tests a compiler's macro around a statement simulates: gain 2 at 1.5 V" [vals $d {out}] {3}
     set d [op_of $ngs $rfmt_net rfmt$sn]
     check "V2405-S11 ($ngs) the cell whose pin stays out of the netlist (spice_ignore=true) simulates: gain 2 at 1.5 V" [vals $d {out}] {3}
   }
@@ -768,9 +788,9 @@ if {!$have_cc} {
 check {V2405-K8 the fixture folder of the tree holds what it held: no compiled file, no simulator output} \
   [expr {[tree_of $F] eq $tree_before}] 1
 
-set floor 45
+set floor 46
 if {$have_to} { incr floor 2 }
-if {$have_cc} { incr floor 39 ; incr floor [expr {12 * [llength $sims]}] ; if {[auto_execok ngspice] ne {}} { incr floor 2 } }
+if {$have_cc} { incr floor 41 ; incr floor [expr {13 * [llength $sims]}] ; if {[auto_execok ngspice] ne {}} { incr floor 2 } }
 if {$npass + $fail < $floor} {
   puts "FAIL: V2405-FLOOR ran [expr {$npass + $fail}] checks, below the floor of $floor : FAIL"
   incr fail

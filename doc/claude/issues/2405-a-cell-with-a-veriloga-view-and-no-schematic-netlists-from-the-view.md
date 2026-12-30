@@ -151,8 +151,7 @@ otherwise.
 8. **Names are compared as written**: a pin `IN` is not the port `in`, a parameter `Gain`
    not `gain` (ngspice itself folds case). The refusal or the warning says which name.
 9. **One compiled file for a netlist folder, library and cell.** Two libraries that hold a
-   cell of one name get two files; two netlist folders compile twice (about 30 ms for the
-   fixtures here).
+   cell of one name get two files; two netlist folders compile twice.
 
 ## Fenced
 
@@ -211,8 +210,7 @@ repaired, and what holds now. Measured on `/usr/bin/ngspice` and on PATH's `ngsp
    a sum of the text (`zlib crc32`); the file is made again when the note is not what the
    files are now, whatever their times. A standard header that is not beside the view
    (`disciplines.vams`, `constants.vams`) is noted as passed over. A netlist with nothing
-   changed compiles nothing (rows `N6`, `N17`; 10 to 12 ms for the bench of one cell here,
-   as before). Rows `N5`, `N7`, `N8`, `N16`, `S9`.
+   changed compiles nothing (rows `N6`, `N17`). Rows `N5`, `N7`, `N8`, `N16`, `S9`.
 3. **Ports and parameters that come from an included file or a macro were not read**, so a
    value the symbol set was dropped with an untrue warning, or a true symbol was refused.
    The view is now read as the compiler reads it (`veriloga_read`): `include` beside the
@@ -224,8 +222,9 @@ repaired, and what holds now. Measured on `/usr/bin/ngspice` and on PATH's `ngsp
    the view is REFUSED with the file, the line and a cure: a macro no file defines, a macro
    called without its arguments, a directive behind other text of its line or other text
    behind a directive (`ifdef X parameter real g = 1; `endif` on one line; row `P10`), a
-   file that is not found, and a test of a macro that only the compiler knows (a name of two leading
-   underscores that the text neither defines nor undefines). The warning for a parameter
+   file that is not found, and a test of a macro that only the compiler knows (a name of
+   two leading underscores that the text neither defines nor undefines) around a line the
+   reader needs (Limits 12). The warning for a parameter
    the module lacks is said only where the parameters were read whole. Rows `P6` to `P9`,
    `N18`, `R20` to `R23`, `S10`.
 4. **The view was asked for a block that no placement netlists from** (a cell whose every
@@ -257,24 +256,34 @@ repaired, and what holds now. Measured on `/usr/bin/ngspice` and on PATH's `ngsp
 
 ## Limits added by the repair pass
 
-10. **A module parameter named `m`** is not handed down: `m` is the simulator's multiplier.
+10. **A module parameter named `m`** (or `M`: ngspice folds the case) is not handed down:
+    on a subcircuit's line that name is the simulator's multiplier. One `Warning:` line
+    says so and names the cure, to rename the parameter in the view (row `N25`).
 11. **The cells one netlist used are remembered for the next netlist of that top sheet
-    only in the running program.** After a sheet stops using a cell's own block, the first
+    only in the running program** (a Tcl variable; nothing of it is left in C between two
+    netlists, row `V2` of `tests/headless/test_own_hilight_stays_1918.tcl`). After a sheet stops using a cell's own block, the first
     netlist still asks the view for it (a compile, or a refusal, for a block that is not
     used); the one after is right again.
-12. **A test of a macro that only the compiler knows** (`ifdef __X__`: a name of two leading
-    underscores that no file read defines or undefines) is refused where the netlister
-    meets it, also where both branches declare the same ports and parameters. The cure
-    named works: `define or `undef the name before that line (in the view, or in a view of
-    three lines that includes the model's file). A name the same file defines itself, as
-    the guard of an included file does, is the text's own and is read (rows `P11`, `N23`).
+12. **A test of a macro that only the compiler knows** (`ifdef __X__`, `ifndef __X__`: a
+    name of two leading underscores that no file read defines or undefines) is passed over
+    with all the lines up to its `endif` where none of them is one the reader needs: a
+    statement of the analog block, in either branch (rows `P12`, `N24`, `S13`). It is
+    REFUSED, with the file, the line and the cure, where a module's head or end, a port, a
+    parameter, an alias, a discipline, a function or an analog block stands among those
+    lines, or a macro is defined or undefined or a file included there, or a line there
+    cannot be read, or a branch opens a block that it does not close (rows `P8`, `P12`,
+    `R22`); also where both branches declare the same, and for an `elsif` of such a name.
+    The cure named works (row `R23`): `define or `undef the name before that line, in the
+    view or in a view of three lines that includes the model's file. A name the same file
+    defines itself, as the guard of an included file does, is the text's own and is read
+    (rows `P11`, `N23`).
 13. **A macro whose name looks like a constant of the standard headers** (`M_PI`, `P_Q`),
     used while a standard header was passed over, is taken as that header's number,
     wherever it stands (a `parameter`, a `localparam`; rows `P11`, `N23`, `S12`). The
     netlister does not read the compiler's own headers. Without such a header the same
     name is a macro no file defines, and is refused where a declaration can stand.
-14. **A view of megabytes** is read again at every netlist (115 ms for a text of 2 MB here,
-    its compile included once).
+14. **A view of megabytes** is read again, whole, at every netlist: the time of a netlist
+    grows with the text of its views.
 15. **A value in quotes that holds a blank** (`m="2 * k"`) on the symbol's template is not
     taken whole off the `.subckt` line.
 

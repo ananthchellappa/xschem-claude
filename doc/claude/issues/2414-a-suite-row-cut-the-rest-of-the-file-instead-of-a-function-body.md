@@ -26,17 +26,15 @@ things follow.
 * **The rows did not measure the function.** `SP6b` (the branch calls `is_generator` with
   the null guard ahead of it) and `SP6c` (no copy of that predicate's expression) were
   asked of the rest of the file.
-* **The match is quadratic in the text.** Measured on 2026-12-29 in plain `tclsh` on
-  `src/actions.c` at the tree of the stamp: 293.6 s, and the body it cut was 506734
-  characters of a file of 540649.
+* **The match is quadratic in the text**: minutes in plain `tclsh` on `src/actions.c`, and
+  the body it cut was nearly the whole file.
 
 ## What it does now
 
 The body is cut by position: `string first` at the function's head, at its opening brace
 (with nothing but blanks between the two, so that a declaration is passed over) and at
 the first line after it that is `}` alone. `SP6a` asks that the body was found AND that it
-is under 2000 characters. The same file, the same machine, the same day: 0.9 ms, a body
-of 309 characters.
+is under 2000 characters; the cut takes no time one could notice.
 
 ## Fenced
 
