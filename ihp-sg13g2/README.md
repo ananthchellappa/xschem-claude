@@ -32,10 +32,10 @@ or pick it from the GUI launcher, which fills in the flags for you:
 
 ## What you get
 
-- **10 libraries in the Library Manager**: the three migrated PDK libraries —
+- **11 libraries in the Library Manager**: the three migrated PDK libraries —
   `sg13g2_pr` (41 primitives), `sg13g2_stdcells` (80), `sg13g2_tests` (49 testbenches) —
-  plus `sg13g2_tests_ase` (48 ASE-L testbenches, see below), `devices` and the five
-  general libraries, which are **shared** with the rest of the repo
+  plus `sg13g2_tests_ase` (48 ASE-L testbenches, see below), `devices`, `os_ahdl`
+  (Verilog-A cells, netlisted from their view) and the five general libraries, which are **shared** with the rest of the repo
   (`../xschem_libs_newsym/<lib>`) rather than duplicated here.
 - **The IHP menu**, inserted before `Netlist`: create a FET/BIP `.save` file, add the
   ngspice models symbol, add a FET or BIP parameter annotator.

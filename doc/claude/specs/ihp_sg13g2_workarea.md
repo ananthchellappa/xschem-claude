@@ -51,10 +51,10 @@ ihp-sg13g2/
 └── README.md
 ```
 
-`devices` and the five general libs are NOT copied: `library.defs` registers them
+`devices`, `os_ahdl` and the five general libs are NOT copied: `library.defs` registers them
 repo-relative against the repo's already-migrated newsym tree
 (`DEFINE devices ../../xschem_libs_newsym/devices`, etc.), so the Library Manager lists
-**10 libraries**. Repo-relative links are valid while `ihp-sg13g2/` lives inside the repo.
+**11 libraries**. Repo-relative links are valid while `ihp-sg13g2/` lives inside the repo.
 
 ## Regeneration
 

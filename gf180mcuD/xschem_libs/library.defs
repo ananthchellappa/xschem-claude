@@ -6,6 +6,7 @@
 # two PDK libs (gf180mcu_pr, gf180mcu_tests) are local to this workarea, built
 # by tools/migrate/xschem_libmigrate.py from the open_pdks gf180mcuD xschem tree.
 DEFINE devices ../../xschem_libs_newsym/devices
+DEFINE os_ahdl ../../xschem_libs_newsym/os_ahdl
 DEFINE analyses ../../xschem_libs_newsym/analyses
 DEFINE examples ../../xschem_libs_newsym/examples
 DEFINE ngspice ../../xschem_libs_newsym/ngspice

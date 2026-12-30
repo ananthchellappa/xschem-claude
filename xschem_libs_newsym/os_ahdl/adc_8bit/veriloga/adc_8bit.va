@@ -1,0 +1,69 @@
+// adc_8bit: ideal 8-bit analog-to-digital converter, the counterpart of ahdlLib's adc_8bit.
+//
+// Same job and the same parameter names (vref, vlogic_high, vlogic_low, trise, tfall, tdel).
+// Two deliberate differences, both so that a DC sweep of the input steps the code:
+//   1. No clock. The ahdlLib part samples on a clock edge, so it holds one code through a
+//      DC sweep. This one converts continuously.
+//   2. It rounds to the nearest code instead of truncating, so an input of exactly
+//      N * vref/256 gives code N, with half an LSB of margin on either side.
+//      With vref = 256 the input is the code in volts: 13 V in gives code 13.
+// The output is one bus, D[7:0], D[7] the most significant bit. Levels are referred to
+// the simulator's ground.
+//
+// Use, in one of two ways:
+//   directly: place the symbol and netlist. This xschem netlists a cell that has a symbol,
+//     a Verilog-A view and no schematic from the view: it compiles this file with openvaf-r
+//     into the netlist folder and writes the line that loads it. Nothing to set up.
+//   with a config view, in a program that does not do that: the bench needs a config view
+//     (view list schematic spice veriloga), named in the bench's state; the netlister then
+//     compiles this file with openvaf-r.
+// For a trim-code sweep: a voltage source on VIN holding the code, vref = 256,
+// vlogic_high = the supply, and a dc sweep of that source in steps of 1.
+//
+// In a transient (measured with openvaf-r and ngspice 55, 2026-12-29): the outputs do not
+// follow the standard's transition(). They settle as a first-order lag of time constant
+// trise (10 % to 90 % in 2.2 x trise) and tdel has no effect; tfall was not tested.
+// In op and dc the outputs are exact.
+`include "disciplines.vams"
+
+module adc_8bit(VIN, D);
+  input VIN;
+  output [7:0] D;
+  electrical VIN;
+  electrical [7:0] D;
+
+  parameter real vref        = 256.0 from (0:inf);   // full scale, V: one LSB is vref/256
+  parameter real vlogic_high = 5.0;                  // output level of a 1, V
+  parameter real vlogic_low  = 0.0;                  // output level of a 0, V
+  parameter real trise       = 1n from (0:inf);      // output rise time, s
+  parameter real tfall       = 1n from (0:inf);      // output fall time, s
+  parameter real tdel        = 0.0 from [0:inf);     // output delay, s
+
+  integer code, rest;
+  real b0, b1, b2, b3, b4, b5, b6, b7;
+
+  analog begin
+    code = floor(256.0 * V(VIN) / vref + 0.5);
+    if (code < 0)   code = 0;
+    if (code > 255) code = 255;
+
+    rest = code;
+    b0 = rest % 2;  rest = rest / 2;
+    b1 = rest % 2;  rest = rest / 2;
+    b2 = rest % 2;  rest = rest / 2;
+    b3 = rest % 2;  rest = rest / 2;
+    b4 = rest % 2;  rest = rest / 2;
+    b5 = rest % 2;  rest = rest / 2;
+    b6 = rest % 2;  rest = rest / 2;
+    b7 = rest % 2;
+
+    V(D[0]) <+ transition(vlogic_low + (vlogic_high - vlogic_low) * b0, tdel, trise, tfall);
+    V(D[1]) <+ transition(vlogic_low + (vlogic_high - vlogic_low) * b1, tdel, trise, tfall);
+    V(D[2]) <+ transition(vlogic_low + (vlogic_high - vlogic_low) * b2, tdel, trise, tfall);
+    V(D[3]) <+ transition(vlogic_low + (vlogic_high - vlogic_low) * b3, tdel, trise, tfall);
+    V(D[4]) <+ transition(vlogic_low + (vlogic_high - vlogic_low) * b4, tdel, trise, tfall);
+    V(D[5]) <+ transition(vlogic_low + (vlogic_high - vlogic_low) * b5, tdel, trise, tfall);
+    V(D[6]) <+ transition(vlogic_low + (vlogic_high - vlogic_low) * b6, tdel, trise, tfall);
+    V(D[7]) <+ transition(vlogic_low + (vlogic_high - vlogic_low) * b7, tdel, trise, tfall);
+  end
+endmodule

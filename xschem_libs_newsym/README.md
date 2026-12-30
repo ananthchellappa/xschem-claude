@@ -28,6 +28,12 @@ Migrated (12 standard cell/design libraries): **devices, examples, ngspice,
 ngspice_verilog_cosim, logic, xschem_simulator, binto7seg, pcb, rom8k, analyses,
 xTAG, rulz-r8c33**.
 
+Written here, not migrated: **os_ahdl**, a library of Verilog-A cells (a symbol and a
+`veriloga` view, no schematic). It has no flat original in `../xschem_library/`, and `make
+install` does not ship it. This copy is the master: add cells here, and let another workarea
+name this folder in its own `library.defs`. A regeneration of this tree must keep the folder
+and its `DEFINE` line (issue 2418).
+
 Intentionally **left flat** (they rely on mechanisms that do not map cleanly to
 cell/view; they keep working from the flat tree via the legacy search path):
 

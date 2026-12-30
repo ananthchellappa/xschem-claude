@@ -33,6 +33,7 @@ crosshair, `cadence_compat`, connected stretch/move, and the custom forms
 | `mips_cpu`        | 12  | MIPS CPU verilog-port example |
 | `stdcells`        | 76  | process-agnostic digital draft (used by a couple of tests) |
 | `devices`         | —   | standard xschem device lib — referenced from `../xschem_libs_newsym/devices` (not duplicated) |
+| `os_ahdl`         | —   | Verilog-A cells (symbol + `veriloga` view, no schematic; netlisted from the view) — the master copy is `../xschem_libs_newsym/os_ahdl` (not duplicated) |
 | `analyses`, `examples`, `ngspice`, `ngspice_verilog_cosim`, `xschem_simulator` | — | the repo's migrated general-purpose libraries — referenced from `../xschem_libs_newsym/<lib>` (not duplicated) |
 
 All cross-references are lib-qualified (`C {sky130_fd_pr/nfet_01v8}`, `C {devices/vsource}`),

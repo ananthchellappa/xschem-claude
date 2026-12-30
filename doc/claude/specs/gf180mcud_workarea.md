@@ -42,9 +42,9 @@ gf180mcuD/
 └── README.md
 ```
 
-`devices` and the 5 general libs are NOT copied: `library.defs` registers them repo-relative against
+`devices`, `os_ahdl` and the 5 general libs are NOT copied: `library.defs` registers them repo-relative against
 the repo's already-migrated newsym tree (`DEFINE devices ../../xschem_libs_newsym/devices`, etc.), so
-the Library Manager lists **8 libraries** total (devices, analyses, examples, ngspice,
+the Library Manager lists **9 libraries** total (devices, os_ahdl, analyses, examples, ngspice,
 ngspice_verilog_cosim, xschem_simulator, gf180mcu_pr, gf180mcu_tests). All 9 device cells referenced
 by the testbenches (code_shown, title, launcher, lab_pin, vsource, gnd, vdd, res, ammeter) confirmed
 present in newsym/devices. Repo-relative links are valid while `gf180mcuD/` lives inside the repo.

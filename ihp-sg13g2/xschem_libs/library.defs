@@ -1,7 +1,8 @@
 # ihp-sg13g2 workarea registry (cds.lib analog).
-# Paths are relative to THIS file. The five general libs + devices are shared
+# Paths are relative to THIS file. The five general libs, devices and os_ahdl are shared
 # with the rest of the repo rather than duplicated here.
 DEFINE devices ../../xschem_libs_newsym/devices
+DEFINE os_ahdl ../../xschem_libs_newsym/os_ahdl
 DEFINE analyses ../../xschem_libs_newsym/analyses
 DEFINE examples ../../xschem_libs_newsym/examples
 DEFINE ngspice ../../xschem_libs_newsym/ngspice

@@ -32,6 +32,7 @@ menu is added to each window (drop the models block, show the models path).
 | `gf180mcu_pr`    | 66  | analog device primitives (nfet/pfet/cap/res/diode/npn/pnp) — symbol-only leaves |
 | `gf180mcu_tests` | 59  | example testbenches + `0_top` device gallery (symbol + schematic views) |
 | `devices`        | —   | standard xschem device lib — referenced from `../xschem_libs_newsym/devices` (not duplicated) |
+| `os_ahdl`        | —   | Verilog-A cells (symbol + `veriloga` view, no schematic; netlisted from the view) — the master copy is `../xschem_libs_newsym/os_ahdl` (not duplicated) |
 | `analyses`, `examples`, `ngspice`, `ngspice_verilog_cosim`, `xschem_simulator` | — | the repo's migrated general-purpose libraries — referenced from `../xschem_libs_newsym/<lib>` (not duplicated) |
 
 All cross-references are lib-qualified (`C {gf180mcu_pr/nfet_03v3}`, `C {devices/vsource}`),
@@ -173,6 +174,7 @@ python3 tools/migrate/migrate_pin_names.py -r --no-backup "$DST/gf180mcu_tests"
 rm -rf "$DST/devices"
 cat > "$DST/library.defs" <<'DEFS'
 DEFINE devices ../../xschem_libs_newsym/devices
+DEFINE os_ahdl ../../xschem_libs_newsym/os_ahdl
 DEFINE analyses ../../xschem_libs_newsym/analyses
 DEFINE examples ../../xschem_libs_newsym/examples
 DEFINE ngspice ../../xschem_libs_newsym/ngspice

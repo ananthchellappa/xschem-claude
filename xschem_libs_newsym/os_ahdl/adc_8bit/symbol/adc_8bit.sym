@@ -1,0 +1,25 @@
+v {xschem version=3.4.8RC file_version=1.3}
+G {}
+K {type=subcircuit
+format="@name @pinlist @symname vref=@vref vlogic_high=@vlogic_high vlogic_low=@vlogic_low trise=@trise tfall=@tfall tdel=@tdel"
+template="name=x1 vref=256 vlogic_high=5 vlogic_low=0 trise=1n tfall=1n tdel=0"
+}
+V {}
+S {}
+F {}
+E {}
+L 4 -80 -50 80 -50 {}
+L 4 -80 50 80 50 {}
+L 4 -80 -50 -80 50 {}
+L 4 80 -50 80 50 {}
+T {8 bit, no clock} -76 -28 0 0 0.15 0.15 {}
+T {1 LSB = @vref V / 256} -76 14 0 0 0.15 0.15 {}
+T {@vlogic_low .. @vlogic_high V} -76 30 0 0 0.15 0.15 {}
+L 4 -100 0 -80 0 {}
+T {VIN} -76 -6 0 0 0.15 0.15 {}
+B 5 -102.5 -2.5 -97.5 2.5 {name=VIN dir=in}
+L 4 80 0 100 0 {}
+T {D[7:0]} 76 -6 0 1 0.15 0.15 {}
+B 5 97.5 -2.5 102.5 2.5 {name=D[7:0] dir=out}
+T {adc_8bit} -75 -48 0 0 0.2 0.2 {}
+T {@name} 75 -48 0 1 0.2 0.2 {}

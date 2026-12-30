@@ -48,10 +48,10 @@ set names [lsort $names]
 # library); this expectation was left at the pre-15bb25ef set of 11.
 # sky130_hvl_stdcells (the 5 V sky130_fd_sc_hvl cells) joined it with the
 # vendored hvl deck (sky130A/models/libs.ref/sky130_fd_sc_hvl).
-set expect [lsort {devices sky130_fd_pr sky130_stdcells sky130_tests mips_cpu stdcells \
+set expect [lsort {devices os_ahdl sky130_fd_pr sky130_stdcells sky130_tests mips_cpu stdcells \
                    sky130_tests_ase sky130_hvl_stdcells \
                    analyses examples ngspice ngspice_verilog_cosim xschem_simulator}]
-check "library_list = exactly the 13 intended libs" $names $expect
+check "library_list = exactly the 14 intended libs" $names $expect
 
 # --- devices wired to the repo's already-migrated newsym copy (not duplicated) ---
 check_true "devices -> xschem_libs_newsym/devices" \
@@ -70,7 +70,7 @@ check_true "devices/vsource symbol resolves (cross-lib -> newsym)" \
 check_true "stdcells/AND2 symbol resolves (draft lib)" \
   [file isfile [symfile $libpath(stdcells) AND2]]
 # the extra migrated newsym libraries the workarea also exposes
-foreach L {analyses examples ngspice ngspice_verilog_cosim xschem_simulator} {
+foreach L {os_ahdl analyses examples ngspice ngspice_verilog_cosim xschem_simulator} {
   check_true "$L registered from newsym (outside sky130A/)" \
     [expr {[info exists libpath($L)] && [string match *xschem_libs_newsym/$L $libpath($L)] \
            && ![string match */sky130A/* $libpath($L)]}]

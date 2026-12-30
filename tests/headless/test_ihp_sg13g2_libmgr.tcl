@@ -69,13 +69,13 @@ set names [lsort $names]
 # which went 11 -> 12 for sky130_tests_ase in 15bb25ef. The tree is the correct
 # side here, not the golden -- issue 0690, and see the executable confirmation of
 # that further down ("sg13g2_tests_ase is a real migrated library ...").
-set expect [lsort {devices sg13g2_pr sg13g2_stdcells sg13g2_tests \
+set expect [lsort {devices os_ahdl sg13g2_pr sg13g2_stdcells sg13g2_tests \
                    sg13g2_tests_ase \
                    analyses examples ngspice ngspice_verilog_cosim xschem_simulator}]
-check "library_list = exactly the 10 intended libs" $names $expect
+check "library_list = exactly the 11 intended libs" $names $expect
 
 # --- general libs wired to the repo's already-migrated newsym copy (not duplicated) ---
-foreach L {devices analyses examples ngspice ngspice_verilog_cosim xschem_simulator} {
+foreach L {devices os_ahdl analyses examples ngspice ngspice_verilog_cosim xschem_simulator} {
   set p [lp $L]
   check_true "$L -> xschem_libs_newsym/$L (outside ihp-sg13g2/)" \
     [expr {$p ne {} && [string match *xschem_libs_newsym/$L $p] \

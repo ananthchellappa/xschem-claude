@@ -11613,3 +11613,18 @@ startup_quiz::add empty-block-is-said {
          && [P_has src/scheduler.c {erc_empty_blocks();}]
          && [P_has src/spice_netlist.c {netlist_empty_block_say(i, filename, CAD_SPICE_NETLIST);}]}
 }
+
+# issue 2418: os_ahdl, the library of Verilog-A cells every shipped workarea lists.
+startup_quiz::add os-ahdl-adc-in-every-workarea {
+  type tf  kind shipped  topic {Verilog-A views}
+  q   {The sky130A, gf180mcuD and ihp-sg13g2 workareas list a library os_ahdl whose adc_8bit turns
+       a DC voltage into an 8-bit code, so a DC sweep can step a trim code.}
+  ok  true
+  why {adc_8bit is a Verilog-A cell with no clock: put a source on VIN that holds the code in
+       volts (vref is 256), set vlogic_high to the supply, and sweep that source in steps of 1.
+       The netlister compiles the view by itself; nothing has to be set up (issue 2418).}
+  proof {[P_has sky130A/xschem_libs/library.defs {DEFINE os_ahdl ../../xschem_libs_newsym/os_ahdl}]
+         && [P_has gf180mcuD/xschem_libs/library.defs {DEFINE os_ahdl ../../xschem_libs_newsym/os_ahdl}]
+         && [P_has ihp-sg13g2/xschem_libs/library.defs {DEFINE os_ahdl ../../xschem_libs_newsym/os_ahdl}]
+         && [P_has xschem_libs_newsym/os_ahdl/adc_8bit/veriloga/adc_8bit.va {parameter real vref        = 256.0}]}
+}

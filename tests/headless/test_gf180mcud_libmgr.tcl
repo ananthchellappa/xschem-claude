@@ -45,12 +45,12 @@ foreach pair [library_list] {
   set libpath($nm) $pth
 }
 set names [lsort $names]
-set expect [lsort {devices gf180mcu_pr gf180mcu_tests \
+set expect [lsort {devices os_ahdl gf180mcu_pr gf180mcu_tests \
                    analyses examples ngspice ngspice_verilog_cosim xschem_simulator}]
-check "library_list = exactly the 8 intended libs" $names $expect
+check "library_list = exactly the 9 intended libs" $names $expect
 
 # --- general libs wired to the repo's already-migrated newsym copy (not duplicated) ---
-foreach L {devices analyses examples ngspice ngspice_verilog_cosim xschem_simulator} {
+foreach L {devices os_ahdl analyses examples ngspice ngspice_verilog_cosim xschem_simulator} {
   check_true "$L -> xschem_libs_newsym/$L (outside gf180mcuD/)" \
     [expr {[info exists libpath($L)] && [string match *xschem_libs_newsym/$L $libpath($L)] \
            && ![string match */gf180mcuD/* $libpath($L)]}]
