@@ -8558,6 +8558,23 @@ startup_quiz::add drag-there-and-back {
          && [P_has src/move.c {if(commit_now && move_back_is_home()) { move_back_apply(); goto live_step_laid; }}]
          && [P_has src/move.c {if(wires_along && !placing && move_back_is_home()) }]}
 }
+startup_quiz::add label-on-a-slanted-wire {
+  type mc  kind howto  topic {Moving with the wires}
+  q   {With the stock settings and "Enable stretch" on you drag a resistor up, and the level wire
+       on its pin becomes slanted. A net label sits in the middle of that wire. Where is the
+       label after the drag?}
+  a   {{On a grid point of the slanted wire, or on one of its ends: the net keeps its name}
+       {Where it was, beside the wire: the net loses its name}
+       {Between grid points, as near to its old place on the wire as can be}}
+  ok  0
+  why {A label names a net only while its pin is exactly on the wire. A slanted wire passes few
+       grid points, or none, so the label goes to the nearest one it does pass, and with none
+       to an end of the wire. Turn on orthogonal wiring to have wires laid level and
+       upright instead.}
+  proof {[P_has src/move.c {static void label_ride_settle(}]
+         && [P_has src/move.c {if(found && !(tx == nx && ty == ny)) label_ride_settle(}]
+         && [P_file tests/headless/test_label_on_a_slanted_wire_2434.tcl]}
+}
 startup_quiz::add drag-that-would-change-the-nets-is-refused {
   type mc  kind howto  topic {Wires on a dragged device}
   q   {You drag a block down by the pitch of its pins, and the wires on its pins bend to

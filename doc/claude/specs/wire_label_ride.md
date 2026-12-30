@@ -377,9 +377,10 @@ delta is decomposed against the owner wire's direction:
 - **Owner never changes.** If the projected anchor happens to land on a different wire, that
   is irrelevant — the label stays bound to the wire it started on. No re-attachment, ever.
 
-Projection handles any wire orientation, including diagonals. Note that the projection of a
-snapped point onto a diagonal wire is generally **off** the snap grid; that is accepted, since
-the alternative (re-snapping after projection) can push the anchor back off the wire.
+Projection handles any wire orientation, including diagonals. The projection of a snapped point
+onto a diagonal wire is generally **off** the snap grid, and by the rounding a hair beside the wire,
+so the net could lose its name. Until issue 2434 that was accepted. Now `label_ride_settle()`
+takes the grid point of the wire nearest to it; with none the label stays, or goes to an end of the wire.
 
 **This clamp must be applied live, during the drag, not only at release.** With clamping as the
 permanent model the user would otherwise watch the label track the cursor perpendicular for the

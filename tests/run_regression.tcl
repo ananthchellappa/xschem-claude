@@ -742,6 +742,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_veriloga_empty_block_said_2431" \
                  "headless/test_wire_end_on_a_terminal_2427" \
                  "headless/test_drag_there_and_back_2428" \
+                 "headless/test_label_on_a_slanted_wire_2434" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_undo_move_keep_selection` IS IN BOTH LISTS (issue 2275; the check is of
 ## issue 0095: an undo after a move keeps the selection). It had been in no list and could
@@ -2777,6 +2778,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_ctrl_s_over_a_graph_saves_2421" \
                  "headless/test_wire_end_on_a_terminal_2427" \
                  "headless/test_drag_there_and_back_2428" \
+                 "headless/test_label_on_a_slanted_wire_2434" \
                  "headless/test_rotate_stretch_short_0104" \
                  "headless/test_no_untitled_litter"]
 ## `headless/test_undo_move_keep_selection` IS ALSO IN `hcases` (issue 2275; see the note

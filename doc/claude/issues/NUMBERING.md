@@ -5585,8 +5585,9 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2429** was TAKEN on 2026-12-30: a device turned by 180 degrees in a drag with its wires could leave a hook of wire with a free end at its pin's old place; it is taken out now, and the suite of issue 0104, red in no list, is in the regression. File: `2429-no-hook-at-the-old-place-of-a-turned-devices-pin.md`.
 
+- **2434** was TAKEN on 2026-12-30: a move that laid a wire slanted (the stock settings with stretching on) put a net label on it between grid points and often a hair beside the wire, and the net lost its name with no word; the label goes to a grid point of the wire, stays, or goes to the wire's end. File: `2434-a-label-on-a-wire-laid-slanted-stays-on-its-net.md`.
 
-**The next free number is 2433.**
+**The next free number is 2435.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

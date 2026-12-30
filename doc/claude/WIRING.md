@@ -2156,6 +2156,15 @@ spec digest). Enforcement TODAY:
   relay's wires kept): those rows hold it. A label ON the held end still goes with the pin, a wire carried
   whole (`SELECTED`) still carries its label, and the label a move itself carries (LEASH) is
   not touched. Rows L of `test_through_wire_stays_and_far_label_stays_2394.tcl`.
+- P1 **label ride, a slanted wire (issue 2434)**: `label_ride_project()` onto a slanted run gives a
+  place between grid points that `touch()` (exact) finds on the wire or beside it by the rounding.
+  `label_ride_settle()` takes it from there, for the ride, the leash and `label_ride_lost()`: a grid
+  point of the run that no other net's wire passes, else the label's old place, else a wire's end.
+  One case is left as it was ON PURPOSE: orthogonal wiring with fluid editing (the refusal
+  on or off), a wire that was straight and that the rigid relay slanted, the place beside the wire. The END
+  refuses many such moves for that very label (the rows of 2352, 2355 and 2357 that hold "refused");
+  settled, the block would move and leave slanted wires. Where the END does not refuse it, the
+  label stands beside its wire, as before. Rows of `test_label_on_a_slanted_wire_2434.tcl`.
 - P1 **label strand, `cadence_compat` regression as of S2**: `wire_label_ride.md` S2 (2026-08-06)
   stops a `type=label` pin splitting a wire (`break_wires_at_attach_points`) and stops it blocking
   the collinear rejoin (`any_inst_pin_at`'s new skip-labels arg), behind

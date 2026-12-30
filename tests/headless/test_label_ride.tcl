@@ -240,15 +240,16 @@ xschem move_objects 100 0 kissing
 check "M1 vertical owner: label projected back"      [lp] {0 100}
 check "M2 ... and no copper extruded"                [xschem get wires] 1
 
-# M3: diagonal owner.  The projection of a snapped point onto a diagonal span is generally
-#     OFF the snap grid; that is accepted (spec §5.4) -- re-snapping could push it off copper.
+# M3: diagonal owner.  The projection of the snapped point is (75,75), off the snap grid of 10:
+#     the label takes a grid point of the wire (issue 2434; spec §5.4 accepted the other place before).
+#     (70,70) and (80,80) are as near; the one farther from where it stood is taken.
 scene
 xschem wire 0 0 200 200
 xschem instance {lab_pin.sym} 100 100 0 0 {name=l1 lab=VOUT}
 xschem unselect_all
 xschem select instance 0
 xschem move_objects 0 -50 kissing
-check "M3 diagonal owner: projected onto the span"   [lp] {75 75}
+check "M3 diagonal owner: the grid point of the span nearest to it"   [lp] {70 70}
 check "M4 ... and no copper extruded"                [xschem get wires] 1
 
 # ---------------------------------------------------------------------------
