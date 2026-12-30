@@ -107,9 +107,13 @@ No netlist changes: nothing here is on the netlister's road.
   count. The code is the text the netlisters write out with the sheet: its attribute
   blocks of every netlist language, and the attributes of the code symbols on it (the
   types `netlist_commands`, `architecture` and their sisters). The test is the word,
-  whatever its case: `U` in `assign U = ...;` covers `U[4:0]`. The rows that the code
-  before had for a net of one bit (`Net CK has one connection`) are said as they were,
-  named in the code or not.
+  whatever its case: `U` in `assign U = ...;` covers `U[4:0]`. A word is a NAME there
+  (ruling R506): what stands right behind a digit or a dot is a unit, an exponent or a
+  dot command (`1n`, `10u`, `1e-4`, `.tran`) and what stands right before `(` is a
+  function (the `v` of `v(out)`); neither is taken, so a bus named `N`, `U`, `E`, `V` or
+  `I` is still said on a bench that holds `.tran 1n 10u` or `.save v(out)`. The rows that
+  the code before had for a net of one bit (`Net CK has one connection`) are said as they
+  were, named in the code or not.
 - The bits of a global label with a bus-like name (`VP[3:0]` on a supply symbol) are
   global nets, each of them.
 - A bus net that carries a label with `verilog_type=reg` is not said as an input that is
@@ -156,11 +160,17 @@ netlister and one ERROR row of Check and Save whose click selects it:
   whole.
 - The word test for the sheet's code is coarse on purpose: a net named `in` or `a` is
   passed over on a sheet whose code holds that word anywhere, a comment included. Code
-  that sits in another file the sheet includes is not read.
+  that sits in another file the sheet includes is not read. A net that the code names
+  only right before `(` (an index written with round brackets, as VHDL does: `q(3)`) or
+  only right behind a dot (`x1.out`) is not taken as named, and its row is said.
 - R445 looks at the net name of a label or a sheet pin (`lab=`) and at the pin names of
   the symbols that the netlist takes. A net name given to a wire as an attribute, the
   `lab` of a bus tap and an instance name (issue 2403 and the parser's own line) are not
-  looked at. A name that expands to nothing (`0*a`) is not a refused name.
+  looked at. A name that expands to nothing (`0*a`) is not a refused name, and neither is
+  a name whose range holds a parameter, a word between its brackets (`DIN[width-1:0]`,
+  `A[max:0]`: the generics of the tree's own `ram` and `nd2`): the parser refuses it as
+  well, but it is meant, and no line is said of it (row `F2407-Q10`). A range that does
+  not end (`B[x..`) holds no parameter and is said.
 - With a `bus_replacement_char` in effect (a `netlist_options` instance; it stays in
   effect for the next sheet loaded in the window, which is older) the bits are named
   `DIN_Ax7x` and not `DIN_A[7]`: such names are not written as ranges, and a bus of 64

@@ -20866,6 +20866,10 @@ proc chksave::lonely_finding {inst pin net lonely {code {}} {reg {}}} {
 # with the sheet (its global attribute blocks of every netlist language) and the attributes of
 # the code symbols on it (the types the netlisters print as text: netlist_commands,
 # architecture and their sisters). A net named there may be set or read by that code.
+# Ruling R506: a word is a NAME there. What stands right behind a digit or a dot is a unit or
+# an exponent (`1n`, `10u`, `1e-4`), and what stands right before `(` is a function (the `v`
+# of `v(out)`): neither is taken, or a bus named N, U, V or E would never be said on a bench
+# that holds `.tran 1n 10u` or `.save v(out)`.
 proc chksave::code_words {} {
   set text {}
   foreach k {schprop schvhdlprop schverilogprop schspectreprop schsymbolprop schtedaxprop} {
@@ -20882,7 +20886,9 @@ proc chksave::code_words {} {
     if {$type in $kinds} { catch {append text "\n" [xschem getprop instance $i]} }
   }
   set w [dict create]
-  foreach x [regexp -all -inline {[A-Za-z_][A-Za-z0-9_]*} $text] { dict set w [string tolower $x] 1 }
+  foreach {all x} [regexp -all -inline {(?:^|[^A-Za-z0-9_.])([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_(])} $text] {
+    dict set w [string tolower $x] 1
+  }
   return $w
 }
 
@@ -20906,20 +20912,27 @@ proc chksave::code_words {} {
 # no name to be taken from).
 #
 # A net written `~name` (the inverted connection of a digital port) is the net `name` for
-# the count: no line comes from the `~` alone. A no-connect is counted as any pin, whatever
-# its width (issue 2409: one of another width than its net is said once, by the netlister,
-# and still waives its bits).
-proc chksave::connectivity_findings {} {
+# the count: no line comes from the `~` alone.
+#
+# issue 2409 (ruling R509): A NO-CONNECT WAIVES BY WIDTH. A no-connect is counted as any pin,
+# so the net it sits on has a second connection and is not said. One that is of another width
+# than its net (a plain one on the three bits `T[7:5]`) waives nothing: the netlister says so
+# in a `width mismatch` line of its own (erc_noconn(), netlist.c), and such a no-connect,
+# named in $nowaive, is not counted here, as traverse_node_hash() does not count it: its
+# error row AND the row of what floats under it. On a net nothing else is on it is the one
+# connection it always was (`Net sig has one connection`, the netlister's `open net`).
+proc chksave::connectivity_findings {{nowaive {}}} {
   variable bitcache [dict create]
   set count [dict create]
   set where [dict create]
   set ports [dict create]
-  ## the bits of the global labels, as a dict: no search here is a list search (a name of
-  ## 65536 bits is counted in about a second)
+  ## the bits of the global labels, as a dict: no search here is a list search (row F2407-W1
+  ## times a name of 65536 bits)
   set globals [dict create]
   set reg [dict create]
   set labels {}
   set taps {}
+  set late {}
   foreach i [chksave::instances] {
     lassign $i name sym type
     if {$type eq {label}} {
@@ -20937,6 +20950,9 @@ proc chksave::connectivity_findings {} {
     set map [lrange [xschem instance_nodemap $name] 1 end]
     ## issue 2408: a bus tap is a connector, not a connection: neither of its ends counts
     if {$type eq {bus_tap}} { lappend taps [list $name $map] ; continue }
+    ## issue 2409: a no-connect of another width than its net waives nothing: it is counted
+    ## last, and only on a net nothing else is on (the row such a net always had)
+    if {$type eq {noconn} && $name in $nowaive} { lappend late [list $name $map] ; continue }
     foreach {pin net} $map {
       if {$net eq {}} continue
       set seen [dict create]
@@ -20948,6 +20964,18 @@ proc chksave::connectivity_findings {} {
         dict incr count $key
         dict lappend where $key [list $name $pin $net $bit]
         if {$type in {ipin opin iopin}} { dict set ports $key 1 }
+      }
+    }
+  }
+  foreach t $late {
+    lassign $t name map
+    foreach {pin net} $map {
+      if {$net eq {}} continue
+      foreach bit [chksave::bits $net] {
+        set key [string trimleft $bit ~]
+        if {[dict exists $count $key]} continue
+        dict set count $key 1
+        dict lappend where $key [list $name $pin $net $bit]
       }
     }
   }
@@ -21185,15 +21213,14 @@ proc chksave::run {} {
   set own [chksave::own_symbol_findings $sch]
   set erc [chksave::erc_findings [xschem check_schematic]]
   ## issue 2402: the names the netlister says are used twice are said by its lines alone
-  ## issue 2409: a bus tap that has the netlister's line (`the bus this tap is on has no
-  ## name`) is not said a second time by the warning of issue 2408
-  set said {} ; set tapsaid {}
+  ## issue 2409 (ruling R509): the no-connects its `width mismatch` lines name waive nothing
+  set said {} ; set nowaive {}
   foreach d $erc {
     if {![dict exists $d inst]} continue
     if {[string first {: name used twice: } [dict get $d text]] >= 0} {
       lappend said {*}[dict get $d inst]
-    } elseif {[string first {: width mismatch: the bus this tap is on has no name} [dict get $d text]] >= 0} {
-      lappend tapsaid {*}[dict get $d inst]
+    } elseif {[string first {: width mismatch: the no-connect is } [dict get $d text]] >= 0} {
+      lappend nowaive [lindex [dict get $d inst] 0]
     }
   }
   set all [concat \
@@ -21202,11 +21229,9 @@ proc chksave::run {} {
     [chksave::symbol_findings] \
     [chksave::name_findings $said] \
     [chksave::unreadable_findings] \
-    [chksave::connectivity_findings]]
+    [chksave::connectivity_findings $nowaive]]
   set e {} ; set w {} ; set seen [dict create]
   foreach d $all {
-    if {[llength $tapsaid] && [dict exists $d inst] && [lindex [dict get $d inst] 0] in $tapsaid
-        && [string match {Bus tap *: its bus end is on an unnamed net} [dict get $d text]]} continue
     set key [list [dict get $d sev] [dict get $d text]]
     if {[dict exists $seen $key]} continue
     dict set seen $key 1

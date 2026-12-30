@@ -36,8 +36,9 @@ The first is said where no wire and no pin is at the tap's `tap` end. The second
 said where the tap's `bus` end stands on a net with no name: the bits it would take
 have no name to be taken from, and the netlist then writes a net of one for whatever
 is wired there (a load's five inputs on one unnamed net). Where a pin of several bits is
-on that net the netlist is wrong, and the tap has an ERROR in place of this warning, with
-the cure in it (`Give the bus a label 5 wide`: issue 2409); where only pins of one bit
+on that net the netlist is wrong, and that PIN has an ERROR row beside this warning, with
+the cure in it (`Give the bus a label 5 wide`: issue 2409, ruling R508; a click on it
+selects the pin's instance, a click on the warning the tap); where only pins of one bit
 are, the netlist is right and the warning is all that is said.
 
 ## The rule
@@ -93,7 +94,8 @@ net, and the line is a warning in both.
 - A tap on a bus with no name: the netlist run judges the unnamed net of the bus end
   without the tap, as every other net, but the name it had first given the tapped
   end's own wire can keep a count of the tap. Check and Save says `its bus end is on an
-  unnamed net` for every such tap, or the tap's width error (issue 2409). The tapped
+  unnamed net` for every such tap, beside the width error of each pin of several bits
+  on that net (issue 2409). The tapped
   end of such a tap is a net of its own in the netlist (`net1[4]` ... `net1[0]`): a
   load on it is `undriven node` at a netlist run, which is true of the netlist as
   written, and the answer of `xschem netlist` is then 1 (ruling R493: as it is; no

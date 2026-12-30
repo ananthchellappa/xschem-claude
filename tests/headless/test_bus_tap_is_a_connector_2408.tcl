@@ -128,11 +128,12 @@ check {T2408-A1 a bus of eight, a tap that takes five to a load: ONE warning, fo
   [list [found tap] [found label]] [list [list $OUT3] [list $OUT3]]
 check {T2408-A2 a netlist run of that sheet calls T[5], T[6] and T[7] open, as on the sheet wired by name (it said nothing)} \
   [list [said tap] [said label]] [list [each {Warning: open net: } {T[5] T[6] T[7]}] [each {Warning: open net: } {T[5] T[6] T[7]}]]
-check {T2408-A3 the bus stops short of the tap and the load is wired to the tap's bus end: the load's five inputs are not driven on this sheet, all eight outputs drive nothing, and the tap's tapped end connects to nothing (of its bus end the width row of issue 2409 speaks, and the warning is not said beside it)} \
+check {T2408-A3 the bus stops short of the tap and the load is wired to the tap's bus end: the load's five inputs are not driven on this sheet, all eight outputs drive nothing, and the tap has its two warnings: its tapped end connects to nothing, its bus end is on an unnamed net (ruling R508: the tap keeps that warning beside the width row of the load's pin, which issue 2409 says)} \
   [found detached] [list \
     {WARNING: Output D[7:0] of xadc drives nothing (net T[7:0])} \
     {WARNING: Input T[4:0] of xload is not driven on this sheet} \
-    {WARNING: Bus tap ltap: its tapped end connects to nothing}]
+    {WARNING: Bus tap ltap: its tapped end connects to nothing} \
+    {WARNING: Bus tap ltap: its bus end is on an unnamed net}]
 check {T2408-A5 a tap on a net with no name between two pins of one bit: the tap's warning of its bus end, and no other row} \
   [found tap_unnamed_one] [list {WARNING: Bus tap ltap: its bus end is on an unnamed net}]
 check {T2408-A4 a netlist run of that sheet: the unnamed net of the load's inputs is undriven (it was not said), the eight outputs and the tapped end of the tap are open as they were} \
@@ -213,11 +214,11 @@ if {$display} {
   if {$st} { set fs {} }
   set txt {}
   catch {set txt [.chksave.t get 1.0 end]}
-  check {T2408-D1 File > Check and Save on a display: the report holds the tap's line and the load's line as WARNING lines, and the sheet is saved} \
+  check {T2408-D1 File > Check and Save on a display: the report holds the tap's two lines and the load's line as WARNING lines, and the sheet is saved} \
     [list $st [winfo exists .chksave] \
           [regexp -all -line {^WARNING: Bus tap ltap: its (tapped end connects to nothing|bus end is on an unnamed net)$} $txt] \
           [regexp -all -line {^WARNING: Input T\[4:0\] of xload is not driven on this sheet$} $txt] \
-          [xschem get modified] [regexp {name=R79 } [get $D/detached.sch]]] {0 1 1 1 0 1}
+          [xschem get modified] [regexp {name=R79 } [get $D/detached.sch]]] {0 1 2 1 0 1}
   set k 0 ; set tag {}
   foreach d $fs {
     if {[dict get $d text] eq {Bus tap ltap: its tapped end connects to nothing}} { set tag f$k }

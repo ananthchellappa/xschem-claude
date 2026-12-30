@@ -1863,9 +1863,10 @@ static int erc_nets_of(const char *node, char **netname, char **nets)
  * in the node table as any pin, on EVERY net its net name stands for, so the nets have a
  * second connection and are not said to be open. One bussed no-connect covers a bus if it is
  * as wide as the bus: `lnc[2:0]` on `T[7:5]`, a plain one on a net of one. A no-connect of
- * another width is ONE error line with its cure, and it still waives the bits it sits on: no
- * bit is said again for it, and no count of traverse_node_hash() changes (one fault, one
- * line; the tree's own sheets put one plain no-connect on a whole bus).
+ * another width is an error line with its cure, and it waives NOTHING (ruling R509): the
+ * nets it sits on are judged without it (noconn_waives_nothing(), asked by
+ * traverse_node_hash() and, through the line, by Check and Save), so what floats under it
+ * is said beside the error.
  * erc_noconn() answers 1 for a no-connect that does not fit, with its own width in *t and
  * its net's in *w and the net's name in *netname. A width that is not known here (a name or
  * a net that holds a parameter or does not parse, a name with a line end: issue 2403) fits.
@@ -1897,6 +1898,46 @@ static int erc_noconn(int i, int *t, int *w, char **netname)
   my_free(_ALLOC_ID_, &nets);
   *t = im * pm;
   return *w > 0 && *w != *t;
+}
+
+/* is instance `i` a no-connect that waives nothing, being of another width than its net?
+ * (issue 2409, ruling R509; asked by traverse_node_hash(), node_hash.c) */
+int noconn_waives_nothing(int i)
+{
+  int t, w, r;
+  int saved_parse_error = yyparse_error;
+  char *netname = NULL;
+  const char *type;
+
+  if(i < 0 || i >= xctx->instances || xctx->inst[i].ptr < 0) return 0;
+  type = xctx->sym[xctx->inst[i].ptr].type;
+  if(!type || strcmp(type, "noconn")) return 0;
+  yyparse_error = -1; /* no box: see erc_width_mismatch() */
+  r = erc_noconn(i, &t, &w, &netname);
+  yyparse_error = saved_parse_error;
+  my_free(_ALLOC_ID_, &netname);
+  return r;
+}
+
+/* is the net bundle `node` on a pin other than pin `pin` of instance `self`? A label, a pin
+ * of the sheet and a bus tap are no pins here: they name the net or take bits off it. */
+static int erc_net_shared(const char *node, int self, int pin)
+{
+  xInstance * const inst = xctx->inst;
+  int k, j, rects;
+  const char *type;
+
+  for(k = 0; k < xctx->instances; ++k) {
+    if(inst[k].ptr < 0 || !inst[k].node) continue;
+    type = xctx->sym[inst[k].ptr].type;
+    if(type && (IS_LABEL_SH_OR_PIN(type) || !strcmp(type, "bus_tap"))) continue;
+    rects = xctx->sym[inst[k].ptr].rects[PINLAYER];
+    for(j = 0; j < rects; ++j) {
+      if(k == self && j == pin) continue;
+      if(inst[k].node[j] && !strcmp(inst[k].node[j], node)) return 1;
+    }
+  }
+  return 0;
 }
 
 /* the instance of a plain no-connect (a name of one element) that sits on the unnamed net
@@ -1956,17 +1997,28 @@ static int erc_tap_on(const char *node)
  * the bundle that only DIVIDES the pin, which issue 2401 passed over as "the same nets for
  * every group of elements": eight elements on a bundle of two, a pin of five bits on a rail
  * (written `5*LO`; the netlist is the same, the sheet says what is meant), `3*VCC` on four
- * elements. The cure the sentence names is what is right. For a rail on a pin of ONE
- * element it is a label of the pin's own: a wire has one name, so a source of one bit and a
- * pin of five bits on one wire labelled `LO` (or `5*LO`) cannot both fit; the pin of five
- * is taken off that wire and gets a label `5*LO`, the source stays on `LO`.
+ * elements. The cure the sentence names is what is right, AND IT WORKS WHERE THE WIRE IS
+ * SHARED (ruling R505): a wire has one name, so a source of one bit and a pin of five bits
+ * on one wire labelled `LO` (or `5*LO`) cannot both fit, and 256 elements on the 32 nets
+ * that a pin of 32 bits is on cannot be cured by a new width of that wire (the error only
+ * moves to the other pin). Three wordings, on a net with a name:
+ *   - the pin takes k times the nets of its net (the nets repeat whole; a rail is the case
+ *     of one net): `put this pin on a net of its own, with the label k*<net>` (`5*LO`,
+ *     `8*S2[31:0]`); the netlist is the same and the sheet says what is meant;
+ *   - else, the net is on no other pin: `Make the net N wide` (on a vector: or as wide as
+ *     the pin, every element then shares it);
+ *   - else: `put this pin on a net of its own, with ...` a label N wide (for a pin of one
+ *     net: the first net of the bundle, the one the netlist hands it).
  * A no-connect is asked by its own rule (erc_noconn()): it fits only a net of its own width.
  * TWO CASES ON A NET WITH NO NAME, which is as wide as the narrowest pin on it:
  *   - a bus tap's `bus` pin is one wide. A tap on a bus with no name makes the bus ONE net,
- *     and the netlist puts every bit of the pins on that bus on it. The pins are not said one
- *     by one (`Make the pins on this net the same width` cannot be followed: the tap cannot
- *     be widened); the TAP gets one line, once, whose cure works: the bus gets a label.
- *     Where no pin on that net is wider than it, the netlist is right and nothing is said.
+ *     and the netlist puts every bit of the pins on that bus on it. Each such PIN has its
+ *     line (ruling R508: one row per pin, as every other width row; a click selects the
+ *     instance), and the cure it names is the one that works: the bus gets a label
+ *     (`Make the pins on this net the same width` cannot be followed: the tap cannot be
+ *     widened). The tap keeps its own warning in Check and Save (`its bus end is on an
+ *     unnamed net`). Where no pin on that net is wider than it, the netlist is right and
+ *     nothing is said.
  *   - a plain no-connect put straight on a pin of a vector instance makes a net of one that
  *     every element is then on. "As wide as the pin itself" is right on a vector where the
  *     elements are MEANT to share (a rail, a net with other pins); a net that only the pin
@@ -2008,7 +2060,6 @@ static void erc_width_mismatch(void)
   xInstance * const inst = xctx->inst;
   int const instances = xctx->instances;
   int i, j, k, rects, im, pm, t, w, exact, left, pos, rail;
-  char *tapsaid = NULL; /* the bus taps that have their line */
   int saved_parse_error = yyparse_error;
   int const tedax = (xctx->netlist_type == CAD_TEDAX_NETLIST);
   char *pins = NULL, *elems = NULL, *bits = NULL, *nets = NULL, *netname = NULL;
@@ -2077,18 +2128,19 @@ static void erc_width_mismatch(void)
       if(im > 1 && w == pm && !(node[0] == '#' && w == 1 && erc_plain_noconn_on(node, i, 0) >= 0)) continue;
       left = (w > t);
       if(node[0] == '#' && !left && (k = erc_tap_on(node)) >= 0) {
-        /* a tap on a bus with no name: ONE line, for the tap, with the cure that works */
-        if(!tapsaid) tapsaid = my_calloc(_ALLOC_ID_, instances, sizeof(char));
-        if(tapsaid[k]) continue;
-        tapsaid[k] = 1;
+        /* ruling R508: a tap on a bus with no name: the PIN's line, with the cure that works */
         pinname = get_tok_value(xctx->sym[inst[i].ptr].rect[PINLAYER][j].prop_ptr, "name", 0);
         my_free(_ALLOC_ID_, &msg);
-        my_mstrcat(_ALLOC_ID_, &msg, "Error: instance: ", inst[k].instname ? inst[k].instname : "",
-          ": width mismatch: the bus this tap is on has no name, so the netlist writes it as ONE net (",
-          netname, ") and puts every bit of pin ", pinname, " of ", inst[i].instname, " on it. ", NULL);
+        my_mstrcat(_ALLOC_ID_, &msg, "Error: instance: ", inst[i].instname, ": width mismatch: pin ",
+          pinname, " takes ", my_itoa(t), " nets (", NULL);
+        my_mstrcat(_ALLOC_ID_, &msg, my_itoa(im), im == 1 ? " element of " : " elements of ", NULL);
+        my_mstrcat(_ALLOC_ID_, &msg, my_itoa(pm), pm == 1 ? " bit) and " : " bits) and ", NULL);
+        my_mstrcat(_ALLOC_ID_, &msg, "the bus on it has no name: with the bus tap ",
+          inst[k].instname ? inst[k].instname : "", " on it the netlist writes the bus as ONE net (",
+          netname, ") and connects all of them to it. ", NULL);
         my_mstrcat(_ALLOC_ID_, &msg, "Give the bus a label ", my_itoa(t), " wide", NULL);
         statusmsg(msg, 2);
-        inst[k].color = -PINLAYER;
+        inst[i].color = -PINLAYER;
         xctx->hilight_nets = 1;
         continue;
       }
@@ -2153,11 +2205,9 @@ static void erc_width_mismatch(void)
             inst[k].instname, "[", my_itoa(t - 1), ":0]", NULL);
         }
       } else {
-        /* the cure names what is right: t wide, or, on a vector, as wide as the pin */
+        /* the cure names what is right, and works on a wire another pin is on (ruling R505) */
         my_mstrcat(_ALLOC_ID_, &msg, ". Make the net ", my_itoa(t), " wide", NULL);
-        if(im > 1) {
-          my_mstrcat(_ALLOC_ID_, &msg, ", or ", my_itoa(pm), " wide (every element then shares it)", NULL);
-        } else if(rail) {
+        if(rail) {
           /* a rail (`LO`, `5*LO`) on a pin of another width: one wire has one name, so the pin
            * comes off that wire and gets a label of its own that is as wide as it is (`5*LO`
            * on five bits, `LO` on one). A label put on the pin while the wire still ends on it
@@ -2166,6 +2216,34 @@ static void erc_width_mismatch(void)
           my_mstrcat(_ALLOC_ID_, &msg, ": put this pin on a net of its own, with the label ", NULL);
           if(t > 1) my_mstrcat(_ALLOC_ID_, &msg, my_itoa(t), "*", NULL);
           my_mstrcat(_ALLOC_ID_, &msg, one, NULL);
+          if(im > 1) {
+            /* on a vector the elements may share the rail: a label as wide as the pin */
+            my_mstrcat(_ALLOC_ID_, &msg, ", or ", NULL);
+            if(pm > 1) my_mstrcat(_ALLOC_ID_, &msg, my_itoa(pm), "*", NULL);
+            my_mstrcat(_ALLOC_ID_, &msg, one, " (every element then shares it)", NULL);
+          }
+        } else if(!left && t % w == 0) {
+          /* the nets repeat whole, k times: the label that says so, on a net of the pin's own */
+          my_mstrcat(_ALLOC_ID_, &msg, ": put this pin on a net of its own, with the label ",
+            my_itoa(t / w), "*", NULL);
+          if(strpbrk(netname, ",*")) my_mstrcat(_ALLOC_ID_, &msg, "(", netname, ")", NULL);
+          else my_mstrcat(_ALLOC_ID_, &msg, netname, NULL);
+        } else if(!erc_net_shared(node, i, j)) {
+          if(im > 1) {
+            my_mstrcat(_ALLOC_ID_, &msg, ", or ", my_itoa(pm), " wide (every element then shares it)", NULL);
+          }
+        } else {
+          /* the net is on another pin too: a new width of it would only move the error */
+          my_mstrcat(_ALLOC_ID_, &msg, ": put this pin on a net of its own, with ", NULL);
+          if(t == 1) {
+            erc_nth(nets, 0, &one);
+            my_mstrcat(_ALLOC_ID_, &msg, "the label ", one, NULL);
+          } else {
+            my_mstrcat(_ALLOC_ID_, &msg, "a label ", my_itoa(t), " wide", NULL);
+            if(im > 1) {
+              my_mstrcat(_ALLOC_ID_, &msg, ", or ", my_itoa(pm), " wide (every element then shares it)", NULL);
+            }
+          }
         }
       }
       statusmsg(msg, 2);
@@ -2176,7 +2254,6 @@ static void erc_width_mismatch(void)
     }
   }
   yyparse_error = saved_parse_error;
-  if(tapsaid) my_free(_ALLOC_ID_, &tapsaid);
   my_free(_ALLOC_ID_, &pins);
   my_free(_ALLOC_ID_, &elems);
   my_free(_ALLOC_ID_, &bits);
@@ -2203,8 +2280,24 @@ static void erc_width_mismatch(void)
  * click selects that instance (chksave::erc_findings).
  * The line is NOT counted among the netlister's errors, as the width lines are not, and it
  * raises no box: the parser's own box comes as it did (issue 2412), not once more.
- * A name that expands to nothing (`0*a`, issue 0182) is not a refused name. */
+ * A name that expands to nothing (`0*a`, issue 0182) is not a refused name, and neither is
+ * one whose range holds a PARAMETER (`D[width-1:0]`, `A[max:0]`): the parser refuses it too,
+ * but it is meant, the width being set where the cell is used (a generic of the tree's own
+ * `ram` and `nd2`). It is passed over here as erc_width_mismatch() passes it over. */
 extern const char *expandlabel_why; /* parselabel.l */
+
+/* does a range of the name hold a parameter, a word between its brackets? */
+static int erc_has_parameter(const char *s)
+{
+  const char *p, *q;
+
+  for(p = strchr(s, '['); p; p = strchr(q + 1, '[')) {
+    q = strchr(p + 1, ']');
+    if(!q) return 0; /* a range that does not end is no parameter */
+    for(++p; p < q; ++p) if(isalpha((unsigned char)*p) || *p == '_') return 1;
+  }
+  return 0;
+}
 
 /* 1 where the label parser refuses the name s (the caller holds the parser's box down) */
 static int erc_refused(const char *s)
@@ -2213,7 +2306,7 @@ static int erc_refused(const char *s)
 
   if(!s || !s[0] || s[0] == '$' || !strpbrk(s, "*,.:")) return 0; /* nothing to parse */
   expandlabel(s, &m);
-  return m == -1 && !expandlabel_collapsed;
+  return m == -1 && !expandlabel_collapsed && !erc_has_parameter(s);
 }
 
 /* the name as the line writes it: cut where it is very long */

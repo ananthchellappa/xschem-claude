@@ -256,6 +256,21 @@ check {F2407-N6 the word a bit comes from is the longest word of the written net
   $lf {0 0 1 1 0}
 check {F2407-N5 a pin of four bits on the supply symbol VP[3:0], a global label: each of its four bits is a global net, and none is said as having one connection} \
   [found global_bus] {}
+set cw2 {}
+foreach s {code_units code_func} {
+  xschem load $F/$s.sch
+  set w [safe {chksave::code_words}]
+  lappend cw2 [lmap k {n u e v i tran options reltol save out vcode} {dict exists $w $k}]
+}
+check {F2407-N7 (ruling R506) a word of the code is a name: what stands right behind a digit or a dot (the n and u of `.tran 1n 10u`, the e of `1e-4`, tran and options themselves) and what stands right before `(` (the v and i of `.save v(out) i(vcode)`) is none; reltol, out and vcode are} \
+  $cw2 {{0 0 0 0 0 0 0 1 0 0 0} {0 0 0 0 0 0 0 0 0 1 1}}
+check {F2407-N8 so the buses N, E and U on a bench with `.tran 1n 10u` and `reltol=1e-4` are said: three outputs of each converter drive nothing, five inputs are not driven} \
+  [found code_units] [list {WARNING: Output D[7:5] of xadc drives nothing (net N[7:5])} \
+    {WARNING: Output D[7:5] of xadc2 drives nothing (net E[7:5])} \
+    {WARNING: Input T[4:0] of xload3 is not driven on this sheet (net U[4:0])}]
+check {F2407-N9 and the buses V and I on a bench with `.save v(out) i(vcode)`} \
+  [found code_func] [list {WARNING: Output D[7:5] of xadc drives nothing (net V[7:5])} \
+    {WARNING: Input T[4:0] of xload3 is not driven on this sheet (net I[4:0])}]
 
 # ---- W: a name of very many bits
 put $D/wide.sch "${HEAD}C {bb_adc8.sym} 0 0 0 0 {name=xd}\nC {devices/lab_pin.sym} 100 0 2 0 {name=l1 lab=a\[65535:0\]}\nC {devices/noconn.sym} -100 0 0 0 {name=l2}\n"
@@ -331,6 +346,9 @@ set q {}
 foreach s {label elem rail_ok ranges io} { lappend q [llength [refused_lines $s]] [llength [lsearch -all -glob [all_rows $s] {*name the parser cannot read*}]] }
 check {F2407-Q5 names the parser reads (ranges, lists, repeats, vectors) on five sheets: no such line and no such row} \
   $q {0 0 0 0 0 0 0 0 0 0}
+set UX {instance: l9: name the parser cannot read: the net label B[x.. (the netlist writes it as it stands, as one net). Correct the label (and 1 more label with this name)}
+check {F2407-Q10 a range that holds a parameter (DIN[width-1:0], A[max:0], the generics of the tree's own ram and nd2) is refused by the parser too, and is meant: no line and no row; a range that does not end, B[x.., on the same sheet has its line and its row} \
+  [list [refused_lines param_range] [all_rows param_range]] [list [list "Error: $UX"] [list "ERROR: $UX"]]
 check {F2407-Q6 a click on the row selects the label; on the pin's row, the first instance of the symbol} \
   [list [click_row unread_label $UL] [click_row unread_pin $UP]] {{error l1} {error x1}}
 check {F2407-Q7 the line is said in every format, once (Verilog, VHDL, Spectre, tEDAx)} \
@@ -425,7 +443,7 @@ if {$display} {
   puts "skip: F2407-D1, F2407-D2, F2407-D3, F2407-D4 -- 4 rows need a display (the report of Check and Save, the parser's box); the armed spelling is: tests/headless/run_suites.sh test_floating_bus_bits_2407"
 }
 
-set floor [expr {$display ? 48 : 44}]
+set floor [expr {$display ? 52 : 48}]
 if {$npass + $fail < $floor} {
   puts "FAIL: F2407-FLOOR ran [expr {$npass + $fail}] checks, below the floor of $floor : FAIL"
   incr fail

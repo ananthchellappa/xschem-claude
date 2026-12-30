@@ -143,7 +143,7 @@ set A2 {Error: instance: RE[1..0]: width mismatch: pin P takes 2 nets (2 element
 set A3 {Error: instance: RG: width mismatch: pin P takes 1 net (1 element of 1 bit) and its net h[1..0] has 2; the last one, h0, is not connected to this pin. Make the net 1 wide}
 set A4 {Error: instance: RH[5..0]: width mismatch: pin P takes 6 nets (6 elements of 1 bit) and its net k[3..0] has 4; the nets repeat from the first, so RH1 gets k3. Make the net 6 wide, or 1 wide (every element then shares it)}
 # issue 2409: a bundle that only divides the pin (two nets on eight elements) is said too
-set A6 {Error: instance: RD[7..0]: width mismatch: pin P takes 8 nets (8 elements of 1 bit) and its net e[1..0] has 2; the nets repeat from the first, so RD5 gets e1. Make the net 8 wide, or 1 wide (every element then shares it)}
+set A6 {Error: instance: RD[7..0]: width mismatch: pin P takes 8 nets (8 elements of 1 bit) and its net e[1..0] has 2; the nets repeat from the first, so RD5 gets e1. Make the net 8 wide: put this pin on a net of its own, with the label 4*e[1..0]}
 check {W2401-A1 three nets on four elements: the nets repeat, and the sentence names the element that gets the first net again} \
   [expr {[lsearch -exact $L $A1] >= 0}] 1
 check {W2401-A2 five nets on two elements: the last three never reach the pin} [expr {[lsearch -exact $L $A2] >= 0}] 1
@@ -200,7 +200,7 @@ set B3 {Error: instance: x6[1..0]: width mismatch: pin D[3..0] takes 8 nets (2 e
 set B4 {Error: instance: x8[1..0]: width mismatch: pin D[3..0] takes 8 nets (2 elements of 4 bits) and its net h[9..0] has 10; the last 2 (h1, h0) are not connected to this pin. Make the net 8 wide, or 4 wide (every element then shares it)}
 set B5 {Error: instance: x8[1..0]: width mismatch: pin Q takes 2 nets (2 elements of 1 bit) and its net q8[2..0] has 3; the last one, q80, is not connected to this pin. Make the net 2 wide, or 1 wide (every element then shares it)}
 # issue 2409: two nets on a pin of four bits of ONE element, which issue 2401 passed over
-set B6 {Error: instance: x4: width mismatch: pin D[3..0] takes 4 nets (1 element of 4 bits) and its net d[1..0] has 2; the nets repeat from the first, so bit D1 of x4 gets d1. Make the net 4 wide}
+set B6 {Error: instance: x4: width mismatch: pin D[3..0] takes 4 nets (1 element of 4 bits) and its net d[1..0] has 2; the nets repeat from the first, so bit D1 of x4 gets d1. Make the net 4 wide: put this pin on a net of its own, with the label 2*d[1..0]}
 check {W2401-B1 three nets on a pin of four bits: the bit that gets the first net again} [expr {[lsearch -exact $L $B1] >= 0}] 1
 check {W2401-B2 five nets on a pin of four bits} [expr {[lsearch -exact $L $B2] >= 0}] 1
 check {W2401-B3 six nets on two elements of four bits: the bit of the element} [expr {[lsearch -exact $L $B3] >= 0}] 1
@@ -381,7 +381,7 @@ set OALL {{{instance: RA[3..0]}} {{instance: RG}} {{instance: RC[3..0]}}}
 set OS [checked]
 check {W2401-O1 three times VCC on four elements, twice VSS on one and VCC,VCC,VDD on four are said in all four formats (issue 2409: only four nets, or one, are right on four elements). SPICE says the rail in its own words, `the netlist connects all of them to VCC`, and for twice VSS on one bit `connects it to VSS`, with the cure of a label of the pin's own; in Verilog, where the line writes both nets on that one bit, the sentence of the two widths} \
   [list $o \
-    [expr {[lsearch -exact $OS {Error: instance: RA[3..0]: width mismatch: pin P takes 4 nets (4 elements of 1 bit) and its net 3*VCC has 3; the netlist connects all of them to VCC. Make the net 4 wide, or 1 wide (every element then shares it)}] >= 0}] \
+    [expr {[lsearch -exact $OS {Error: instance: RA[3..0]: width mismatch: pin P takes 4 nets (4 elements of 1 bit) and its net 3*VCC has 3; the netlist connects all of them to VCC. Make the net 4 wide: put this pin on a net of its own, with the label 4*VCC, or VCC (every element then shares it)}] >= 0}] \
     [expr {[lsearch -exact $OS {Error: instance: RG: width mismatch: pin P takes 1 net (1 element of 1 bit) and its net 2*VSS has 2; the netlist connects it to VSS. Make the net 1 wide: put this pin on a net of its own, with the label VSS}] >= 0}] \
     [expr {[lsearch -exact [checked verilog] {Error: instance: RG: width mismatch: pin P takes 1 net (1 element of 1 bit) and its net 2*VSS has 2; the netlist does not connect the two bit for bit. Make the net 1 wide: put this pin on a net of its own, with the label VSS}] >= 0}]] \
   [list [list $OALL $OALL $OALL $OALL] 1 1 1]

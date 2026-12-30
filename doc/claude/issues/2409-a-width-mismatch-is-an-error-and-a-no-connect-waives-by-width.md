@@ -11,8 +11,9 @@ Issue 2401 said a bundle that does not fit its pin as a warning, and passed over
 bundle whose width divides the pin's (one net on five bits, two nets on eight elements).
 This issue replaces that rule, by the user's ruling.
 
-(The title is the first cut's. By ruling R437 a no-connect of the wrong width is SAID, in
-one line with its cure, and still waives the bits it sits on: see "The no-connect".)
+(By ruling R509, which replaces R437 and R466, a no-connect of the wrong width is SAID,
+in one line with its cure, and waives NOTHING: what floats under it is said beside the
+error. See "The no-connect".)
 
 ## The rule
 
@@ -31,11 +32,13 @@ and Save whose click selects the instance.
 | on the sheet | the line ends |
 |---|---|
 | a pin of five bits on the net `LO` | `; the netlist connects all of them to LO. Make the net 5 wide: put this pin on a net of its own, with the label 5*LO` |
-| eight resistors `RD[7..0]` on two nets `e[1..0]` | `; the nets repeat from the first, so RD5 gets e1. Make the net 8 wide, or 1 wide (every element then shares it)` |
-| a pin `D[3..0]` of ONE element on two nets `d[1..0]` | `; the nets repeat from the first, so bit D1 of x4 gets d1. Make the net 4 wide` |
-| `3*VCC` on four resistors | `; the netlist connects all of them to VCC. Make the net 4 wide, or 1 wide (every element then shares it)` |
+| eight resistors `RD[7..0]` on two nets `e[1..0]` | `; the nets repeat from the first, so RD5 gets e1. Make the net 8 wide: put this pin on a net of its own, with the label 4*e[1..0]` |
+| a pin `D[3..0]` of ONE element on two nets `d[1..0]` | `; the nets repeat from the first, so bit D1 of x4 gets d1. Make the net 4 wide: put this pin on a net of its own, with the label 2*d[1..0]` |
+| `3*VCC` on four resistors | `; the netlist connects all of them to VCC. Make the net 4 wide: put this pin on a net of its own, with the label 4*VCC, or VCC (every element then shares it)` |
+| a pin of five bits on a wire `a[7:0]` that eight outputs are on | `; the last 3 (a[2] to a[0]) are not connected to this pin. Make the net 5 wide: put this pin on a net of its own, with a label 5 wide` |
+| a pin of five bits alone on the net `c[2:0]` | `; the nets repeat from the first, so bit T[1] of xload gets c[2]. Make the net 5 wide` |
 | a pin of five bits on an unnamed net that a narrower pin is on too | `the unnamed net on it is as wide as the narrowest pin on it, 1; ... Make the pins on this net the same width` |
-| a bus with no name from eight outputs to eight inputs, and a bus tap on it | ONE line, for the tap: `the bus this tap is on has no name, so the netlist writes it as ONE net (net1) and puts every bit of pin D[7:0] of xadc on it. Give the bus a label 8 wide` |
+| a bus with no name from eight outputs to eight inputs, and a bus tap on it | a line for each of the two pins: `the bus on it has no name: with the bus tap ltap on it the netlist writes the bus as ONE net (net1) and connects all of them to it. Give the bus a label 8 wide` |
 
 The lines issue 2401 already said (a bundle that runs out in the middle of the pin, a bundle
 with nets left over) are `Error:` lines now, and their cure names the widths that are right
@@ -57,16 +60,39 @@ that ends on the pin selected with a click and removed with the Delete key, a la
 the removed piece, so the source is then on a net with no name (`Pin p of VLO is
 unconnected`) until it has its label again; the fixture `rail_ok` is the finished sheet.
 
+### A cure that works on a wire another pin is on (ruling R505)
+
+The same holds for every width row: a new width of a wire that another pin is on only
+moves the error to that pin. `sky130_tests/test_carry_lookahead` has 256 capacitors
+`C3[255:0]` on the wire `S2[31:0]` that the pin `S[31:0]` of the adder is on: labelled
+`8*S2[31:0]` the wire no longer fits the adder, labelled `S2` neither. So the cure the
+line names is one of three, on a net with a name:
+
+- the pin takes k times the nets of its net (the nets repeat whole; a rail is the case of
+  one net): `put this pin on a net of its own, with the label 8*S2[31:0]`. The netlist is
+  the same, and the sheet says what is meant. On a vector on a rail the line names the
+  second right width too (`4*VCC, or VCC (every element then shares it)`).
+- else, where the net is on no other pin: `Make the net 5 wide` (on a vector: `or 1 wide
+  (every element then shares it)`), which is a new name for that net's label.
+- else: `put this pin on a net of its own, with a label 5 wide`; for a pin of ONE net
+  the line names the label, the first net of the bundle, which is the one the netlist
+  hands the pin (`with the label a[7]`).
+
+"On no other pin" is asked of the net's name: a label, a pin of the sheet and a bus tap
+are not pins here. Rows `E2409-S1` to `E2409-S6` hold the three wordings, each cure
+followed to the letter on a second fixture (`share_wire_own`, `share_left_own`,
+`own_label_ok`), and what a new width of the shared wire does (`E2409-S3`).
+
 ### A bus tap on a bus with no name
 
 A bus tap takes its bits BY NAME, and a wire with no label has none: the netlist writes
 the whole bus as one net (`net1`), puts every bit of every bus pin on it, and the tapped
-end on nets of its own (`net1[4]` ... `net1[0]`) that nothing else is on. That is ONE
-error, said for the tap, with the cure that works: the bus gets a label as wide as its
-pins. The pins on that net are not said beside it, and Check and Save does not repeat the
-tap's warning `its bus end is on an unnamed net` (issue 2408) under its error. Where the
-pins on the unnamed net are one bit wide the netlist is right and there is no error (the
-warning stays).
+end on nets of its own (`net1[4]` ... `net1[0]`) that nothing else is on. Each PIN of
+several bits on that bus has its error row (ruling R508, which changes R464: one row per
+pin, as every other width row; a click selects the pin's instance), with the cure that
+works: the bus gets a label as wide as the pin. The tap keeps its warning `its bus end is
+on an unnamed net` (issue 2408) beside it. Where the pins on the unnamed net are one bit
+wide the netlist is right and there is no error (the warning stays).
 
 ## The no-connect
 
@@ -75,10 +101,16 @@ plain one on a net of one. One of another width is said, in ONE line with its cu
 
     Error: instance: lnc: width mismatch: the no-connect is 1 wide and its net T[7:5] has 3. Make the no-connect 3 wide: name it lnc[2:0]
 
-It still waives every bit it sits on (ruling R437): no bit is said again, in Check and
-Save or at a netlist run, and no answer of `xschem netlist` changes. A wrong no-connect
-that is ALONE on a net gets that line beside what was always said of it (`Net sig has one
-connection (lnc[2:0] p)`, `Warning: open net: sig`), nothing more.
+It waives NOTHING (ruling R509, which replaces R437 and R466; the user's words: "One
+bussed no-connect covers a bus if the width is correct"): the nets it sits on are judged
+without it, in Check and Save and at a netlist run, so what floats under it is said
+beside the error: `Output D[7:5] of xadc drives nothing (net T[7:5])` and `Warning: open
+net: T[5]` ... `T[7]` for the plain no-connect on three output bits. Under a wrong
+no-connect on inputs that nothing drives the netlist run says `Error: undriven node`,
+an error the netlister counts: the answer of `xschem netlist` is then 1 where the
+no-connect made it 0 (row `E2409-X1`). A wrong no-connect that is ALONE on a net gets
+its line beside what was always said of it (`Net sig has one connection (lnc[2:0] p)`,
+`Warning: open net: sig`), nothing more.
 
 On a net with no name the net is as wide as the narrowest pin on it, the no-connect among
 them. A plain no-connect put straight on a pin of eight bits makes a net of ONE: the
@@ -119,10 +151,12 @@ counts (`undriven node`) shows no difference.
 ## The netlist is what it was
 
 `erc_width_mismatch()` and `erc_noconn()` (`src/netlist.c`) read what the netlister has
-named and write nothing but their lines; `erc_tap_on()` finds the tap of an unnamed bus
-and `erc_plain_noconn_on()` the plain no-connect of an unnamed net. A no-connect is a pin
-for the counts that `traverse_node_hash()` judges a net by, whatever its width.
-`chksave::run` (`src/xschem.tcl`) leaves a tap's warning out where the tap has its error.
+named and write nothing but their lines; `erc_tap_on()` finds the tap of an unnamed bus,
+`erc_plain_noconn_on()` the plain no-connect of an unnamed net and `erc_net_shared()`
+whether a net is on another pin. `noconn_waives_nothing()` tells `traverse_node_hash()`
+(`src/node_hash.c`) which no-connect to leave out of the counts it judges a net by, and
+`chksave::run` (`src/xschem.tcl`) hands the no-connects that have a width line to
+`chksave::connectivity_findings`, which leaves them out of its count in the same way.
 
 ## What the tree's own sheets get
 
@@ -130,8 +164,9 @@ Every sheet git tracks was netlisted in five formats (SPICE, Verilog, VHDL, Spec
 tEDAx) by the program before the three issues and by this one, and Check and Save was
 asked on each (the builder's records hold the counts; none is repeated here).
 
-- No netlist differs by a byte, in any format, on any sheet, and no answer of `xschem
-  netlist` differs.
+- No netlist differs by a byte, in any format, on any sheet. The answer of `xschem
+  netlist` differs only on the sheets of the no-connect idiom below and on the sheets
+  that hold them.
 - THE PIN RULE. The six pins of `logic/testbench.sch` (and its copies) that issue 2401
   said as warnings are errors. The capacitors `C3[255:0]` of
   `sky130_tests/test_carry_lookahead` (and its copy under `sky130_tests_ase`) are on the
@@ -139,15 +174,25 @@ asked on each (the builder's records hold the counts; none is repeated here).
   `adder_32bit`, `adder_64bit` and `adder_256bit` put ONE plain no-connect straight on
   the carry output `COUT` of a vector of adders, and the netlist puts the carry outputs
   of all its elements on one net: these rows are TRUE and stay (ruling R490); the sheets
-  are a library's own and are not edited here.
+  are a library's own and are not edited here. The cures are the ones ruling R505 asks:
+  for the capacitors a net of their own with the label `8*S2[31:0]`; for the pins `d` of
+  the testbench's bridges, whose nets other pins are on, a net of their own with the first
+  net of the bundle; the pins `s`, whose nets are on no other pin, keep `Make the net 1
+  wide`.
 - THE NO-CONNECT RULE meets an idiom the tree's own sheets use: ONE plain no-connect on a
   whole bus, to waive every bit of it: the sheets of `sky130A/xschem_libs/mips_cpu`
   (`alu`, `aludec`, `controller`, `datapath`, `dmem`, `imem`, `maindec`, `mips`,
   `regfile`, `sign_extend`, `top`), `examples/greycnt.sch` and its copies (`l1` on
   `A[7:0]`) and `ngspice_verilog_cosim/sar_adc.sch` and its copies (`l1` on `D[5..0]`).
   Each has the no-connect's row, true by the rule, with its cure in the line (`name it
-  l4[31:0]`). The bits stay waived: none of these sheets gets an `open net` or an
-  `undriven node` line for them, and the Netlist button is what it was.
+  l4[31:0]`). By ruling R509 the no-connect waives nothing there: a netlist run of these
+  sheets says `open net` and `undriven node` for the bits under it. Where it says
+  `undriven node` (inputs that nothing drives on that sheet) the answer of `xschem
+  netlist` is 1 and the Netlist button red, on these sheets and on the sheets that hold
+  them (`mips_cpu/tb`, `tb_sar_adc`), where the no-connect made them 0 and green. Check
+  and Save adds a warning only for a bit that ONE pin is on (`mips_cpu/top`: outputs of
+  `xmips_inst` drive nothing; `greycnt`: `Net A[0] has one connection (x6 B)`); a bit
+  that two pins or more are on is not looked at there (issue 2407, Limits).
 - Nothing in the drawing tells this idiom from the case the ruling was made for (a plain
   no-connect on the tapped bits `T[7:5]`): both are a no-connect of one on a net of
   several. No shipped sheet was edited.
@@ -160,9 +205,14 @@ asked on each (the builder's records hold the counts; none is repeated here).
   has a vector name already the line says the width only.
 - On an unnamed net the pin's line names the first plain no-connect on that net; other
   narrow pins on it are not named.
-- The tap's line is said once for a tap, with the first bus pin met on its unnamed net;
-  the other pins on that net are not named. A vector of one-bit pins on that net shares
-  it and is right.
+- On a bus with no name that a tap is on, every pin of several bits has its own line;
+  a vector of one-bit pins on that net shares it and is right.
+- The cure `put this pin on a net of its own, with a label 5 wide` names no label where
+  the pin takes more than one net; `Make the net 5 wide` (a net on no other pin) is
+  followed on every label that names that net.
+- Whether a net is on another pin is asked of the net's NAME: two wires that carry one
+  label are one net here, and a pin with a label of its own whose name another pin's
+  label has too is told to get a net of its own (its label is the thing to change).
 - The tapped end of a tap on an unnamed bus is a net of its own in the netlist
   (`net1[4:0]`): a load on it is `undriven node` at a netlist run (issue 2408's count).
 - A width that holds a parameter is not known when the sheet is checked: nothing is said.
@@ -170,13 +220,14 @@ asked on each (the builder's records hold the counts; none is repeated here).
 ## Open
 
 1. The tree's own sheets that put ONE plain no-connect on a whole bus (above) show the
-   no-connect's error row until their no-connects are named as wide as their buses. No
-   shipped sheet was edited.
+   no-connect's error row, and a netlist run of them answers 1 where inputs are under
+   it, until their no-connects are named as wide as their buses. No shipped sheet was
+   edited.
 
 ## Fenced by
 
 `tests/headless/test_width_is_an_error_2409.tcl` (registered on both arms): the rail, the
-unnamed net, the tap on a bus with no name and its cure, the no-connect by width in SPICE
+unnamed net, the cure on a shared wire, the tap on a bus with no name and its cure, the no-connect by width in SPICE
 and tEDAx, alone on a net and plain on a vector's pin, the agreement of Check and Save
 with the netlist run, the answer of `xschem netlist`, the netlists and messages of the
 code before (`tests/headless/fixtures/bus_bits_2407/gold`), the click, the report, the
