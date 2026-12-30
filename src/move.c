@@ -12041,16 +12041,17 @@ static int label_ride_place_ok(int root, double x, double y)
   return on;
 }
 
-/* issue 2436: rider r is to stand at (x,y), on the copper of net `root`: would its pin join another net
+/* issue 2436: rider r is to stand at (x,y), on wire wi: would its pin join another net
  * to it, by a wire that passes there and is tied to nothing? Not asked where the label stood on such a
  * crossing at the START (it is what ties the two: r->tie), and not of a wire that has the label's own name.
  * That name is read with the label taken away: a dragged label stands on the crossing already, and names both. */
-static int label_ride_joins(const Label_ride *r, int root, double x, double y)
+static int label_ride_joins(const Label_ride *r, int wi, double x, double y)
 {
-  int k, li, joins = 0, named = 0;
+  int k, li, root, joins = 0, named = 0;
   double x0;
   char *own = NULL;
-  if(r->tie || !ride_net.end || (li = inst_index_from_id(r->lid)) < 0) return 0;
+  if(r->tie || !ride_net.end || (li = inst_index_from_id(r->lid)) < 0) return 0;   /* no nets read: no answer */
+  root = ride_net.end[wi];
   x0 = xctx->inst[li].x0;
   for(k = 0; k < xctx->wires && !joins; ++k) {
     if(ride_net.end[k] == root || !ride_net_holds(k, x, y)) continue;
@@ -12104,7 +12105,7 @@ static void label_ride_settle(const Label_ride *r, int wi, double nx, double ny,
       label_ride_run_at(wx, wy, ex, ey, wi, &x1, &y1, &x2, &y2);
       label_ride_project(x1, y1, x2, y2, nx, ny, tx, ty);
     }
-    if(!label_ride_joins(r, root, *tx, *ty)) return;
+    if(!label_ride_joins(r, wi, *tx, *ty)) return;
   }
   label_ride_run_at(wx, wy, ex, ey, wi, &x1, &y1, &x2, &y2);
   len2 = (x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1);
@@ -12543,7 +12544,7 @@ static void label_ride_apply_ride(const Label_ride *r, int li)
     corr2  = (tx - nx) * (tx - nx) + (ty - ny) * (ty - ny);
     span2  = (r->sx2 - r->sx1) * (r->sx2 - r->sx1) + (r->sy2 - r->sy1) * (r->sy2 - r->sy1);
     found = corr2 <= span2 + 1e-6;
-    if(found && (!(tx == nx && ty == ny) || label_ride_joins(r, ride_net.end[wi], tx, ty)))
+    if(found && (!(tx == nx && ty == ny) || label_ride_joins(r, wi, tx, ty)))
       label_ride_settle(r, wi, nx, ny, &tx, &ty);          /* issues 2434 and 2436 */
   }
   if(!found) {
@@ -12646,7 +12647,7 @@ static void label_ride_apply(void)
     if(sx1 == sx2 && sy1 == sy2) {
       if(cx == sx1 && cy == sy1) continue;                 /* bare pin anchor, never left it */
     } else if(touch(sx1, sy1, sx2, sy2, cx, cy) &&         /* still on its own run */
-              (wi < 0 || !ride_net.end || !label_ride_joins(r, ride_net.end[wi], cx, cy))) continue;
+              (wi < 0 || !label_ride_joins(r, wi, cx, cy))) continue;
     label_ride_project(sx1, sy1, sx2, sy2, cx, cy, &tx, &ty);
     /* Sanity gate. The target is the CLOSEST point of the owner span to the raw anchor, and the
      * START anchor lies ON that span, so |target - raw| <= |START anchor - raw| holds by

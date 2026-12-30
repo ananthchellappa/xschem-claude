@@ -8572,7 +8572,7 @@ startup_quiz::add label-on-a-slanted-wire {
        to an end of the wire. Turn on orthogonal wiring to have wires laid level and
        upright instead.}
   proof {[P_has src/move.c {static void label_ride_settle(}]
-         && [P_has src/move.c {if(found && (!(tx == nx && ty == ny) || label_ride_joins(r, ride_net.end[wi], tx, ty)))}]
+         && [P_has src/move.c {if(found && (!(tx == nx && ty == ny) || label_ride_joins(r, wi, tx, ty)))}]
          && [P_file tests/headless/test_label_on_a_slanted_wire_2434.tcl]}
 }
 startup_quiz::add drag-that-would-change-the-nets-is-refused {
