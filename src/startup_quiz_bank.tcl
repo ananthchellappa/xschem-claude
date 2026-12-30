@@ -11516,7 +11516,7 @@ startup_quiz::add hierarchy-upd-keeps-the-other-typed-lines {
        other rows go back into the rows of the same blocks, not applied yet. Press Upd in each
        of those rows to apply it. If the row is gone because its block is no longer in the
        hierarchy, one sentence names the line (issue 2426).}
-  proof {[P_body ::traversal_upd {set typed [traversal_typed $w]}]
+  proof {[P_body ::traversal_upd {set typed [traversal_typed}]
          && [P_body ::traversal_upd {traversal_retype $typed}]
          && [P_body ::traversal_retype {$w insert 0 $line}]
          && [P_body ::hier_traversal {-command [list traversal_upd }]}
