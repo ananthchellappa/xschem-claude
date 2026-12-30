@@ -35287,8 +35287,9 @@ proc wviewer::chord_state {s} {
 # TWO PROFILE RULES on top:
 #   * graph_use_ctrl_key: the engine's graph test then wants Control, so a
 #     bare graph key is refused -- over a strip it would run the canvas arm.
-#   * the Cadence profile's plain s goes out as Control-s, which the engine
-#     hands to the graph and which swaps the cursors like plain s does in the
+#   * the Cadence profile's plain s goes out as Control-s, which in a viewer's
+#     window the engine hands to the graph (on a sheet it saves over a graph
+#     too: issue 2421) and which swaps the cursors like plain s does in the
 #     stock profile. key_at_graph is what keeps that safe: off a graph
 #     Control-s is Save.
 proc wviewer::key_chord {N s {cad 0} {guck 0} {rows {}}} {

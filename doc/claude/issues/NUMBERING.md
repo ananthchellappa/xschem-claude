@@ -5554,6 +5554,7 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 **The next free number is 2425.**
 - **2421** was TAKEN on 2026-12-30 (open, measured, no cure yet): with the pointer over a graph on the sheet `Ctrl-S` saves nothing and says nothing: the graph takes the chord and swaps its two cursors when both are shown.
+- **2421** was TAKEN on 2026-12-30 (fixed): with the pointer over a graph on the sheet `Ctrl-S` saved nothing and said nothing, `Ctrl-R` with the Cadence keys neither: the graph took both; they are the sheet's now, except with `graph_use_ctrl_key` set.
 
 - **2422** was TAKEN on 2026-12-30: the close of the main window's first tab beside a tab detached into its own window removed that window and took its sheet into the main window. The window stays now; the main window shows its next tab, or an empty sheet. Suite `test_close_first_tab_beside_detached_window_2422`.
 

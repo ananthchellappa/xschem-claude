@@ -8959,7 +8959,7 @@ static void init_input_bindings(void)
   set_input_binding_idle(DEV_KEY, 'a', 0,           ACTX_OVER_GRAPH, "graph.forward"); /* make symbol */
   set_input_binding_idle(DEV_KEY, 'b', 0,           ACTX_OVER_GRAPH, "graph.forward"); /* merge schematic */
   set_input_binding_idle(DEV_KEY, 'f', ControlMask, ACTX_OVER_GRAPH, "graph.forward"); /* property search */
-  set_input_binding_idle(DEV_KEY, 's', ControlMask, ACTX_OVER_GRAPH, "graph.forward"); /* save */
+  set_input_binding_idle(DEV_KEY, 's', ControlMask, ACTX_OVER_GRAPH, "graph.forward"); /* the cursor swap; on a sheet the chord saves (issue 2421) */
   /* Phase 3d.2 sem-gated batch 1: fully-migrated sem-gated command keys. Each was
    * `if(sem>=2)break; <tcleval/C>` — now an idle_only CANVAS row (canvas-only, no graph
    * routing). The dispatch skips them at sem>=2; case 'n'/'U' are deleted whole, case
@@ -10151,6 +10151,24 @@ static void standalone_group_transform(int what, double c_snap)
   }
 }
 
+/* ISSUE 2421: TWO CHORDS ARE THE SHEET'S WITH THE POINTER OVER A GRAPH TOO: Ctrl-S saves and,
+ * with the Cadence keys, Ctrl-R runs the simulation. The graph took both: Ctrl-S swapped its two
+ * vertical cursors where both were shown and did nothing else, Ctrl-R did nothing at all, and
+ * neither said that the sheet's command had not run.
+ * Not in a Waveform Viewer's window, which has no sheet to save: its key filter sends its swap
+ * key in as Control-s (wviewer::key_chord, wave_viewer.tcl), so the table's row
+ * `key 115 ctrl graph graph.forward` stays and the difference is made here. Not with
+ * graph_use_ctrl_key set, where every graph key is typed with Control. A row of the user's that
+ * gives the chord another action over a graph is carried out as it stands. */
+static int chord_is_the_sheets(KeySym key, int kmods, int cadence_compat)
+{
+  InputBinding *b;
+  if(kmods != ControlMask || xctx->wave_viewer || tclgetboolvar("graph_use_ctrl_key")) return 0;
+  if(key != 's' && !(key == 'r' && cadence_compat)) return 0;
+  b = find_binding(DEV_KEY, (int)key, kmods, ACTX_OVER_GRAPH);
+  return !b || !strcmp(b->action_id, "graph.forward");
+}
+
 static void handle_key_press(int event, KeySym key, int state, int rstate, int mx, int my,
                              int button, int aux, int infix_interface, int enable_stretch,
                              const char *win_path, double c_snap,
@@ -10195,7 +10213,8 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
               ? current_input_ctx(event, key, state, button) : ACTX_CANVAS)))) {
       ActionEvent ae;
       ae.device = DEV_KEY; ae.code = (int)key; ae.mods = kmods;
-      ae.ctx = find_binding(DEV_KEY, (int)key, kmods, ACTX_OVER_GRAPH)
+      ae.ctx = find_binding(DEV_KEY, (int)key, kmods, ACTX_OVER_GRAPH) &&
+               !chord_is_the_sheets(key, kmods, cadence_compat) /* issue 2421 */
                ? current_input_ctx(event, key, state, button)
                : ACTX_CANVAS;
       ae.mx = mx; ae.my = my; ae.state = state;
@@ -11101,7 +11120,8 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
       else if((rstate == ControlMask) && cadence_compat) { /* simulate (for cadence users) */
         int noask = tclgetboolvar("no_ask_simulate");
         if(xctx->semaphore >= 2) break;
-        if(waves_selected(event, key, state, button)) {
+        if(!chord_is_the_sheets(key, rstate, cadence_compat) && /* issue 2421 */
+           waves_selected(event, key, state, button)) {
           waves_callback(event, mx, my, key, button, aux, state);
           break;
         }
@@ -11178,7 +11198,8 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
       }
       else if(rstate == ControlMask ){ /* save 20121201 */
         if(xctx->semaphore >= 2) break;
-        /* graph routing migrated (Phase 3d.1b): idle_only over_graph -> graph.forward. */
+        /* over a graph too since issue 2421 (chord_is_the_sheets()); a Waveform Viewer's own
+         * chord goes to its graph through the idle_only over_graph row -> graph.forward. */
         /* check if unnamed schematic, use saveas in this case */
         if(!strcmp(xctx->sch[xctx->currsch],"") || strstr(xctx->sch[xctx->currsch], "untitled")) {
           saveas(NULL, SCHEMATIC);

@@ -388,7 +388,9 @@ check "\$ (toggle_draw_pixmap) dispatches without error" [expr {![catch {keyat $
 #      plain b, Ctrl+f, Ctrl+s) get an idle_only over_graph -> graph.forward row; the
 #      dispatch skips an idle_only chord while the editor is busy (semaphore>=2), BEFORE
 #      the side-effectful current_input_ctx/waves_selected runs. Their destructive canvas
-#      ops stay in C, so the GATE is proven with a non-destructive probe binding. ----
+#      ops stay in C, so the GATE is proven with a non-destructive probe binding.
+#      The Ctrl+s row is followed in a Waveform Viewer's window only: on a sheet the chord
+#      saves over a graph too (issue 2421, test_ctrl_s_over_a_graph_saves_2421). ----
 set d1b [xschem bindings dump]
 check "4 sem-first chords have idle_only over_graph rows" [expr {
   [lsearch -exact $d1b {key 97 0 graph graph.forward idle}]    >= 0 &&

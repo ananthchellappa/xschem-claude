@@ -1191,8 +1191,10 @@ key that fails either is not forwarded, and then nothing happens or the
 
    Two profile rules on top. With `graph_use_ctrl_key` set a bare graph key is
    refused. In the Cadence profile plain `s` is forwarded AS Control-s, which
-   the engine hands to the graph and which swaps the cursors as plain `s` does
-   in the stock profile, so `s` does what the guide says in both.
+   in a viewer's window the engine hands to the graph and which swaps the
+   cursors as plain `s` does in the stock profile, so `s` does what the guide
+   says in both. Over a graph on a sheet Control-s saves the sheet instead
+   (issue 2421, `chord_is_the_sheets()` in `src/callback.c`).
 
 2. **The pixel** (`wviewer::key_at_graph`). The engine's graph test judges the
    key event's own pixel and leaves a border of 5 pixels times the Tk scaling
