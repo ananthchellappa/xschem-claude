@@ -798,7 +798,7 @@ check "X2-2378 THE FORM'S SHEET CLOSED BY THE MAIN WINDOW'S CLOSE BUTTON while a
   [list $s0 [winfo exists .ciform] [says]] \
   [list [list $WB "placing tlib/dev (symbol) in 'sheetA.sch' — click its canvas to place; Esc to finish"] 1 "not placing: press i in the sheet you mean (the window this form was opened from is closed)"]
 catch {destroy .ciform} ; update
-set WA [cur]
+set WA .drw   ;# issue 2422: the main window is cleared and stays; the other window stays too
 # (a window closed with a thing in hand leaves the engine's one record of a gesture under way
 # open: older than this issue. A move taken and given up closes it for the rows that follow.)
 xschem select_all ; xschem move_objects start 0 0 ; xschem abort_operation ; xschem unselect_all

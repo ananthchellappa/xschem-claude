@@ -18626,6 +18626,18 @@ proc formplace::look {} {
     if {$st eq {ok} && $win eq [xschem get current_win_path] && [regsub {^(not placing: )(.*) in the sheet you mean \(.*shows another sheet now\)$} [.$ns.status cget -text] {\1click once in this sheet or \2} t]} { ${ns}::status $t }
   }
 }
+## Issue 2422: THE SHEET OF THE CURRENT TAB WAS CLOSED AND THE TAB STAYS, EMPTY (the only tab of
+## the main window; only_place_closed(), src/scheduler.c). A form that was opened from it has no
+## sheet any more, as where the close removes the tab: its place is a closed one from here on
+## (`closed` is no number of a tab or window), and its line says so.
+proc formplace::place_closed {} {
+  set num [formplace::number]
+  if {$num eq {} || [info commands winfo] eq {}} return
+  foreach ns {ciform addlabel addpin} {
+    if {[winfo exists .$ns] && [set ::${ns}::place] eq $num} { set ::${ns}::place closed }
+  }
+  after idle {catch formplace::look}
+}
 ## How a form is asked again, for the sentences below: by the key the menu of the main window
 ## shows for its entry `label` of the menu `menu` (`press l`), else by that entry itself, named
 ## with its menu's title `title` (`use Symbol > Add Wire Label`). The key is said as it is
@@ -26966,17 +26978,16 @@ proc tab_run_close_again {win top} {
 ## for a viewer's window, which holds no schematic, and counts it (`xschem get ntabs`): told
 ## by that count, the one tab with a viewer's window open was not the one tab, and the key
 ## and the tab menu's `Close tab` cleared the sheet there with no line. one_tab_stands tells
-## it as the close itself does: the main window's sheet is in front, the engine has no other
-## schematic to bring into it (`xschem get close_ends`, the test of the `exit` branch's own
-## arms), and every other place it keeps is a viewer's window (window_is_viewer).
+## it as the close itself does: the main window's sheet is in front and the engine has no other
+## schematic to bring into it (`xschem get close_clears`, the test of the `exit` branch's own
+## arms; a viewer's window is none).
+## Issue 2422: A TAB DETACHED INTO ITS OWN WINDOW DOES NOT MAKE IT TWO EITHER, nor a sheet
+## opened in a window: the close leaves such a window where it is and clears the main window's
+## sheet in place. So the question asked is `xschem get close_clears`, which is 1 there too
+## (`close_ends` is not: xschem does not end while such a window is open).
 proc one_tab_stands {} {
-  if {[catch {xschem get close_ends} ce_] || $ce_ ne {1}} { return 0 }
-  if {[catch {xschem windows} ws_]} { return 0 }
-  foreach e_ $ws_ {
-    set p_ [lindex $e_ 0]
-    if {$p_ ne {.drw} && ![window_is_viewer $p_]} { return 0 }
-  }
-  return 1
+  if {[catch {xschem get close_clears} cc_]} { return 0 }
+  return [expr {$cc_ eq {1}}]
 }
 proc close_one_tab {door} {
   if {![one_tab_stands]} { return 0 }
@@ -27347,7 +27358,11 @@ proc main_window_close {} {
       # to its top sheet first, and a sheet above that cannot be read then raised an alert
       catch {xschem give_up_under_way door} ;# issue 2113: a move under way is given up first, whichever road the button takes
       xschem end_live_drag ;# a drag still live is ended, so that its edit counts (hierarchy_ask)
-      if {[llength [hierarchy_unsaved_sheets]]} { close_schematic_window button } else { xschem exit closewindow }
+      # issue 2422: the first tab with no other tab beside it, windows of their own open: the
+      # main window is cleared and stays, and its status line says so, with the way to end
+      set stays_ [one_tab_stands]
+      if {[llength [hierarchy_unsaved_sheets]]} { close_schematic_window button } elseif {!$stays_ || ![close_one_tab button]} { xschem exit closewindow }
+      if {$stays_} { catch { if {[string match untitled* [file tail [xschem get schname]]] && ![xschem get modified]} { xschem statusmsg -hold {The main window stays, with an empty sheet: other windows are open. File > Quit Xschem ends xschem.} } } }
     }
   }
   if {$old eq {}} return

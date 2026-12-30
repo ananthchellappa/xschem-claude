@@ -965,7 +965,9 @@ band B {
                (count/question/tabs left/~ files; before: $pre)" \
             [list [llength $::MB] [asked_names] [xschem new_schematic ntabs] [baks]] [string map [list KEY $t] $want]
     }
-    ## B2: the main window's sheet closed while another window can be moved in (`xschem exit`)
+    ## B2: the main window's sheet closed while another window is open (`xschem exit`). With the
+    ## tabs off the other window's sheet moves in; with them on (issue 2422) that window stays as
+    ## it is and the main window is cleared, and xschem does not end
     foreach {tb tname} {0 off 1 on} {
         foreach {ans want} {cancel {1 {{tb_bandgap.sch . .drw}} tb_bandgap.sch 1 t} ok {1 {{tb_bandgap.sch . .drw}} bandgap.sch 0 {}}} {
             reset_all; tabbed $tb
@@ -976,9 +978,10 @@ band B {
             set ::MB {}; set ::ANS $ans
             xschem exit closewindow; update
             xschem new_schematic switch .drw; update
+            if {$tb && $ans eq "ok"} { set want {1 {{tb_bandgap.sch . .drw}} untitled.sch 1 {}} }
             check "B2.$tname.$ans tabbed interface $tname, the main window's sheet edited and closed while another\
                    window is open, answered $ans: one question naming it;\
-                   [expr {$ans eq "ok" ? "its ~ goes, the other window's sheet moves in" : "it stays and so does its ~"}]\
+                   [expr {$ans eq "ok" ? ($tb ? "its ~ goes, the main window is cleared, the other window stays" : "its ~ goes, the other window's sheet moves in") : "it stays and so does its ~"}]\
                    (count/question/the main window's sheet/other windows/~ files; before: $pre)" \
                 [list [llength $::MB] [asked_names] [file tail [xschem get schname]] [xschem new_schematic ntabs] \
                     [baks]] $want
@@ -1380,8 +1383,9 @@ band C {
             set want [list {} {} {{tb_bandgap.sch .drw}} . 1 $k tb_bandgap.sch 1 {b t}]
             set says "nothing is closed, and the separate window is current again"
         } else {
-            set want [list {} {} {{tb_bandgap.sch .drw}} . 0 .drw bandgap.sch 1 b]
-            set says "the main window's sheet and its ~ go, and the other window's sheet, with its edit, moves in"
+            ## issue 2422: the separate window is no longer taken in: it stays, with its edit
+            set want [list {} {} {{tb_bandgap.sch .drw}} . 1 $k untitled.sch 0 b]
+            set says "the main window's sheet and its ~ go, and the separate window stays with its edit, current again"
         }
         check "$row tabbed interface on, the main window and a separate window both modified, the SEPARATE window\
                current, the MAIN window's close button, answered $ans: one question about the main window's\
@@ -1431,12 +1435,14 @@ band P {
             if {$ans eq "cancel"} {
                 set want [list .drw 0 {{tb_bandgap.sch . .drw}} 1 tb_bandgap.sch 1]
             } else {
-                set want [list .drw 0 {{tb_bandgap.sch . .drw}} 0 bandgap.sch 0]
+                ## issue 2422: with the tabs on the separate window stays and the main one is cleared
+                set want [expr {$tb ? [list .drw 0 {{tb_bandgap.sch . .drw}} 1 untitled.sch 0]
+                                    : [list .drw 0 {{tb_bandgap.sch . .drw}} 0 bandgap.sch 0]}]
             }
             check "$row.$tname tabbed interface $tname, File > Close schematic picked in the MAIN window's menu, a\
                    clean separate window current, the main window's sheet modified, answered $ans: posting the menu\
                    makes the main window current, one question about ITS sheet;\
-                   [expr {$ans eq "ok" ? "its sheet goes and the other window's moves in" : "nothing is closed"}]\
+                   [expr {$ans eq "ok" ? ($tb ? "its sheet goes and the other window stays" : "its sheet goes and the other window's moves in") : "nothing is closed"}]\
                    (context once posted/err/question/the separate window/the main window's sheet, modified;\
                    before: $pre)" $got $want
         }

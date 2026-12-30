@@ -5157,6 +5157,11 @@ static void only_place_closed(void)
 {
   tclvareval("if {[llength [info commands ::rdw::pick_ctx_gone]]} {catch {::rdw::pick_ctx_gone {",
              xctx->current_win_path, "}}}", NULL);
+  /* issue 2422: a form that puts things in hand in this place (Create Instance, Add Wire
+   * Label, Add Pin) says that its sheet is closed, as it does where the close removes the
+   * place (delete_ctx): its line went on naming the closed sheet as the one to click in */
+  if(has_x) tcleval("if {[llength [info commands ::formplace::place_closed]]} "
+                    "{catch {::formplace::place_closed}}");
 }
 
 /* issue 2411: what `xschem expandlabel_why` below reads of the label parser after a name:
@@ -5383,7 +5388,7 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
        * for the end gets it, and the walk never comes back to anything. */
       if(xctx->walk_hold &&
          !(force && closewindow && !strcmp(xctx->current_win_path, ".drw") &&
-           !(get_window_count() > 0 && first_swappable_ctx() >= 0)) &&
+           !other_schematic_open()) &&
          window_close_refused(xctx)) {
         Tcl_SetResult(interp, my_itoa(get_window_count()), TCL_VOLATILE);
         return TCL_OK;
@@ -5474,7 +5479,9 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
           int wc = get_window_count();
           dbg(1, "wc=%d\n", wc);
           /* issue 0847, tabbed twin of the guard above. This is the arm the Cadence
-           * workarea actually takes (tabbed_interface defaults to 1). */
+           * workarea actually takes (tabbed_interface defaults to 1).
+           * issue 2422: with tabs a window of its own is not swapped in either (it stays where
+           * it is with its sheet); with no other tab the first one is cleared in place. */
           if(wc > 0 && first_swappable_ctx() >= 0) {
             if(has_x && !force && hierarchy_modified()) {
               ask_drop_unsaved();
@@ -5520,7 +5527,10 @@ static int xschem_cmds_e(Tcl_Interp *interp, int argc, const char *argv[], int *
               ask_drop_unsaved();
             }
             if(!has_x || force || !hierarchy_modified() || !strcmp(tclresult(), "ok")) {
-               if(closewindow) {
+               /* issue 2422: with windows of their own still open (a detached tab, a sheet
+                * opened in a window) the close button's close does not end xschem either: it
+                * closed one of them for each press, and here it would end them all unasked. */
+               if(closewindow && !other_schematic_open()) {
                  char s[40];
                  /* action-log (file-menu plan): the session ends here -- the
                   * one place every quit path (menu Close/Quit, WM close
@@ -6371,12 +6381,21 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
            * code -- the live one is under `case 'a':` above. Removed, not moved. */
           else if(!strcmp(argv[2], "close_ends")) { /* 1 if `xschem exit closewindow` in the current window would end xschem */
             /* issue 1966: the test of the two arms of `xschem exit` that end the process (the main
-             * window's own sheet, and no other schematic to bring into it: a Waveform Viewer is not
-             * one, first_swappable_ctx()). Asked by session_close_ask (xschem.tcl) before the main
+             * window's own sheet, and no other schematic open: a Waveform Viewer is not
+             * one, other_schematic_open()). Asked by session_close_ask (xschem.tcl) before the main
              * window's close button ends xschem with an unsaved ASE-L session. */
             if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
             Tcl_SetResult(interp, (!strcmp(xctx->current_win_path, ".drw") &&
-              !(get_window_count() > 0 && first_swappable_ctx() >= 0)) ? "1" : "0", TCL_STATIC);
+              !other_schematic_open()) ? "1" : "0", TCL_STATIC);
+          }
+          else if(!strcmp(argv[2], "close_clears")) { /* 1 if `xschem exit` in the current window would clear its sheet in place */
+            /* issue 2422: the main window's own sheet is in front and there is no other to take
+             * into the main window: no other schematic at all, or with tabs only windows of
+             * their own (first_swappable_ctx()). The close then closes no place and writes no
+             * line of its own. Asked by one_tab_stands (xschem.tcl). */
+            if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+            Tcl_SetResult(interp, (!strcmp(xctx->current_win_path, ".drw") &&
+              first_swappable_ctx() < 0) ? "1" : "0", TCL_STATIC);
           }
           else if(!strcmp(argv[2], "current_win_path")) { /* path of current tab/window (.drw, .x1.drw, ...) */
             if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}

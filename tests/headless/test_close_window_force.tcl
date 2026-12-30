@@ -50,14 +50,33 @@ catch {xschem exit force}
 set dc_after [xschem get drawcount]
 update idletasks
 
-check "C4 main absorbed the other window's schematic (b.sch)" [string match {*b.sch} [xschem get schname]] "(=> [file tail [xschem get schname]])"
-check "C5 the separate window was destroyed" [expr {![winfo exists .x1]}] "(.x1 exists=[winfo exists .x1])"
+# Issue 2422 (2026-12-30) changed what the close does here: with the tabs on, a window of its own
+# keeps its place and its sheet, and the main window with no other tab is cleared where it stands.
+# It used to take b.sch into the main window and to destroy .x1. What issue 0049 asked holds as
+# before: the main window that stays draws into its own live canvas, at once.
+check "C4 the main window is cleared, it takes no other window's schematic" [string match {untitled*} [file tail [xschem get schname]]] "(=> [file tail [xschem get schname]])"
+check "C5 the separate window stays, with its schematic (b.sch)" \
+  [expr {[winfo exists .x1] && [lsearch -glob [xschem tab_list] {*/b.sch}] >= 0}] "(.x1 exists=[winfo exists .x1])"
 # THE FREEZE BUG (issue 0049): the surviving main window must draw into its OWN live canvas
-check "C6 surviving main draws into the LIVE main canvas (not the destroyed window)" [drawmatch] \
+check "C6 surviving main draws into the LIVE main canvas" [drawmatch] \
   "(draw=[xschem get drawwindowid] winfo.drw=[winfo id .drw])"
-# THE STALE-DISPLAY BUG (0049 follow-up): the close must redraw the absorbed schematic right away,
+# THE STALE-DISPLAY BUG (0049 follow-up): the close must redraw the main window right away,
 # not leave the canvas showing a.sch until a manual resize/zoom/pan.
 check "C7 close synchronously redrew the surviving window" [expr {$dc_after > $dc_before}] \
+  "(drawcount $dc_before -> $dc_after)"
+# ...and with the tabs off, where the main window takes the other window's sheet and place as it
+# always did, the same two hold.
+xschem new_schematic switch .x1.drw ; xschem new_schematic destroy .x1.drw ; update idletasks
+xschem set_modify 0 ; xschem load $fa ; set tabbed_interface 0 ; setup_tabbed_interface
+xschem load_new_window $fb ; update idletasks
+xschem new_schematic switch .drw ; update idletasks
+set dc_before [xschem get drawcount]
+catch {xschem exit force}
+set dc_after [xschem get drawcount]
+update idletasks
+check "C8 tabs off: main absorbed the other window's schematic (b.sch)" \
+  [expr {[string match {*b.sch} [xschem get schname]] && ![winfo exists .x1]}] "(=> [file tail [xschem get schname]])"
+check "C9 tabs off: it draws into the live main canvas, redrawn at once" [expr {[drawmatch] && $dc_after > $dc_before}] \
   "(drawcount $dc_before -> $dc_after)"
 
 if {$fail == 0} { puts "RESULT: ALL PASS" } else { puts "RESULT: $fail FAILED" }

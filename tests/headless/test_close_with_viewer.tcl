@@ -92,9 +92,11 @@ check "V9 ... holding b.sch, and it is NOT branded a viewer" \
 catch {xschem new_schematic switch .drw}
 xschem exit
 update idletasks
-check "V10 closing a.sch DOES pull the other real schematic into the main window" \
-  [expr {[file tail [xschem get current_name]] eq {b.sch}}] "(=> [xschem get current_name])"
-check "V11 ... and the now-empty sub-window is gone" [expr {![winfo exists $stop]}] "(=> $stop exists=[winfo exists $stop])"
+# issue 2422: with the tabs on (this suite's mode) a window of its own is not taken in: it stays
+check "V10 closing a.sch leaves the other real schematic in its own window, the main window is cleared" \
+  [expr {[string match untitled* [file tail [xschem get current_name]]] && [xschem get current_win_path] eq {.drw}}] "(=> [xschem get current_name])"
+check "V11 ... and that window is there with b.sch" \
+  [expr {[winfo exists $stop] && [lsearch -glob [xschem tab_list] {*/b.sch}] >= 0}] "(=> $stop exists=[winfo exists $stop])"
 
 puts [expr {$::fail == 0 ? "RESULT: ALL PASS (12 checks)" : "RESULT: $::fail FAILED"}]
 flush stdout

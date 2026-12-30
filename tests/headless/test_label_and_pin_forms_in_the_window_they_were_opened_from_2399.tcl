@@ -881,7 +881,7 @@ foreach {T K FORM NS DEV AGAIN MENU WHAT} {
   check "X2$T-2399 $WHAT, THE FORM'S SHEET CLOSED BY THE MAIN WINDOW'S CLOSE BUTTON while another window is current: the form stays and says at once that its window is closed, with no key and no click (before: current, the line; after: the form, its line)" \
     [list $s0 [winfo exists $FORM] [says]] [list [list $WB [line n1 {} sheetA.sch]] 1 $GONE]
   catch {destroy $FORM} ; update
-  set WA [cur]
+  set WA .drw   ;# issue 2422: the main window is cleared and stays; the other window stays too
   # (a window closed with a thing in hand leaves the engine's one record of a gesture under way
   # open: older than this issue. A move taken and given up closes it for the rows that follow.)
   xschem select_all ; xschem move_objects start 0 0 ; xschem abort_operation ; xschem unselect_all

@@ -4402,6 +4402,7 @@ extern void swap_windows(int dr);
 /* first context index (1..MAX_NEW_WINDOWS-1) that is NOT a waveform viewer, or -1.
  * See the comment on the definition in xinit.c (issue 0847). */
 extern int first_swappable_ctx(void);
+extern int other_schematic_open(void); /* issue 2422 */
 extern int check_loaded(const char *f, char *win_path);
 extern int sheet_open_where(const char *f, char *win_path, int *level, int *shown, int *same, const char **showing); /* issue 1954 */
 extern int already_open_ask(const char *f, int new_view); /* issue 1954 */

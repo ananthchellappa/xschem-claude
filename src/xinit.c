@@ -2667,16 +2667,40 @@ int get_tab_or_window_number(const char *win_path)
  * whether a viewer should be a swap TARGET at all. It should not -- a viewer is a
  * surface, not a document the user asked to keep.
  *
- * Returns the index of the first swappable (non-viewer) context, or -1 if every other
- * context is a viewer. Callers that get -1 must NOT swap: leave the viewer in its own
- * window and clear the closing one instead. */
+ * Returns the index of the first swappable (non-viewer) context, or -1 if there is none.
+ * Callers that get -1 must NOT swap: leave the others in their own windows and clear the
+ * closing one instead.
+ *
+ * Issue 2422: WITH TABS ONLY A TAB OF THE MAIN WINDOW IS SWAPPABLE. A tab that was detached,
+ * or a sheet opened in a window of its own, has its own toplevel (a non-empty top_path): it
+ * was taken too where it stood in a lower slot than the next tab, or was the only other
+ * sheet, and the close of the main window's first tab removed that window and put its sheet
+ * into the main one. With separate windows (tabbed_interface off) every place is a window,
+ * and the main window takes the sheet and the place on the screen of another: as before. */
 int first_swappable_ctx(void)
 {
   int j;
+  int tabs = tclgetboolvar("tabbed_interface");
   for(j = 1; j < MAX_NEW_WINDOWS; j++) {
-    if(save_xctx[j] && !save_xctx[j]->wave_viewer) return j;
+    if(save_xctx[j] && !save_xctx[j]->wave_viewer &&
+       !(tabs && save_xctx[j]->top_path && save_xctx[j]->top_path[0])) return j;
   }
   return -1;
+}
+
+/* issue 2422: 1 while the session holds a schematic beside the one in the main window's first
+ * place, in a tab or in a window of its own (a Waveform Viewer's window is none, issue 0847).
+ * The close of the main window's own sheet ends xschem only when this answers 0. It is not
+ * the question first_swappable_ctx() answers: a detached window is no sheet to take in, and
+ * xschem must not end under it. */
+int other_schematic_open(void)
+{
+  int j;
+  if(!window_count) return 0;
+  for(j = 1; j < MAX_NEW_WINDOWS; j++) {
+    if(save_xctx[j] && !save_xctx[j]->wave_viewer) return 1;
+  }
+  return 0;
 }
 
 void swap_tabs(void)

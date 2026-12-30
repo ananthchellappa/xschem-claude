@@ -130,6 +130,9 @@ Headless, X required (creates toplevels), `tests/headless/` harness
   `group`/`xwindow` (baseline: one entry, group `.`).
 - **MW2** `xschem new_schematic create_window …` makes a real toplevel: the new
   drw's `[winfo toplevel]` is `.xN`, **not** `.`, even with `tabbed_interface=1`.
+- **MW0** (issue 2422) the close of the main window's first tab takes in another TAB of the main
+  window, never a window of its own: a detached window stays with its sheet, and with no other tab
+  the first one is cleared in place (`first_swappable_ctx()`, `other_schematic_open()`, `src/xinit.c`)
 - **MW3** that window's X id differs from the main window's id (truly separate, not
   the shared canvas).
 - **MW4** `xschem load_new_window -window f` opens `f` in a separate toplevel; the

@@ -1007,8 +1007,8 @@ xschem wire 0 300 100 300}]
 xschem new_schematic switch .drw {$tb} sheet
 xschem exit
 xschem wire 0 300 100 300}]
-  check "O2358-R7b THE SAME LOG WITH NO PASSED LINE: carried out as before the item, the second window's sheet comes into the main window and the wire goes there (status; the report)" \
-    [tl $r] [list 0 [list $DONE {stop {}} {short {}} {session places 1 front t2.sch level 0 sheets {t2.sch:1:{R2}:{}:1}}]]
+  check "O2358-R7b THE SAME LOG WITH NO PASSED LINE: carried out: the main window is cleared, the second window stays with its sheet (issue 2422) and the wire goes into the main window (status; the report)" \
+    [tl $r] [list 0 [list $DONE {stop {}} {short {}} {session places 2 front untitled.sch level 0 sheets {untitled.sch:1:{}:{}:1 t2.sch:0:{R2}:{}:0}}]]
   # a proven place is closed and its name used again
   set r [giv r8a {} {
 xschem new_schematic create_window {}

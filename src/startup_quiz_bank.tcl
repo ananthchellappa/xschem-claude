@@ -1050,6 +1050,19 @@ startup_quiz::add tab-detach {
        where it is.}
   proof {[P_has src/xschem.tcl {-text {Detach to window}}] && [P_has src/xinit.c detach_tab]}
 }
+# issue 2422: the close of the main window's first tab beside a detached one.
+startup_quiz::add first-tab-close-leaves-detached-window {
+  type tf  kind myth  topic {A tab's menu}
+  q   {You detached a tab into a window of its own. When you now close the first tab of the
+       main window, the detached window goes and its sheet comes back into the main window.}
+  ok  false
+  why {The detached window stays where it is with its sheet and its unsaved edits. The main
+       window shows the next tab it still holds; when it holds none it shows an empty sheet,
+       and its close button then does not end xschem: File > Quit Xschem does (issue 2422).}
+  proof {[P_has src/xinit.c {WITH TABS ONLY A TAB OF THE MAIN WINDOW IS SWAPPABLE}]
+         && [P_has src/scheduler.c {closewindow && !other_schematic_open()}]
+         && [P_body ::main_window_close {The main window stays, with an empty sheet}]}
+}
 startup_quiz::add tabs-off {
   type mc  kind howto  topic {Windows and tabs}
   q   {You would rather have every schematic in a window of its own than in a tab. You:}
