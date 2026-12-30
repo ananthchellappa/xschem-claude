@@ -274,7 +274,7 @@ switch -- $what {
       foreach l [split [get $D/sim/odd.net] \n] { if {[string match "*slot" $l]} { lappend line $l } }
     }
     out "slot netlist status=$st line=[list $line]"
-    foreach v {a b c e} {
+    foreach v {a b f} {
       out "slot pin-of-number $v [list [lindex [xschem instance_pin_coord $o pinnumber $v] 0]]"
     }
   }

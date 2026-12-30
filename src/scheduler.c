@@ -9927,7 +9927,8 @@ static int xschem_cmds_i(Tcl_Interp *interp, int argc, const char *argv[], int *
       rct=symbol->rect[PINLAYER];
       /* slotted devices: name= U1:2, pinnumber=2:5 */
       slot = -1;
-      tmpstr = my_malloc(_ALLOC_ID_, sizeof(xctx->inst[i].instname));
+      tmpstr = my_malloc(_ALLOC_ID_, strlen(xctx->inst[i].instname) + 1); /* issue 2415 */
+      tmpstr[0] = '\0';
       if((ss=strchr(xctx->inst[i].instname, ':')) ) {
         sscanf(ss+1, "%s", tmpstr);
         if(isonlydigit(tmpstr)) {
@@ -9940,6 +9941,7 @@ static int xschem_cmds_i(Tcl_Interp *interp, int argc, const char *argv[], int *
         if(!strcmp(pin, argv[4])) break;
       }
       if(p >= no_of_pins) {
+        my_free(_ALLOC_ID_, &tmpstr);
         Tcl_SetResult(interp, "", TCL_STATIC);
         return TCL_OK;
       }

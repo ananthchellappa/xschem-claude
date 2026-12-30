@@ -60,7 +60,7 @@ not.
 Rows `L2404-W1` to `L2404-W13` of `tests/headless/test_label_parser_ends_2404.tcl`, every
 name in a child under a memory ceiling and a timeout. The first cure tested `len < YYLMAX`
 and let a text of 8191 characters in one piece through to the lexer's exit; rows W11 to
-W13 stand at that edge and are red with the test moved either way by one. The long names were also read under
+W13 stand at that edge: W11 and W12 are red with the test moved back by one or by two. The long names were also read under
 valgrind in such a child: no error, the 66000 letters among them.
 
 ## Still open

@@ -5515,7 +5515,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 ~~**The next free number is 2405.**~~
 
-**The next free number is 2414.**
+- **2415** was TAKEN on 2026-12-29 (the number the pointer passes over on its way is recorded where it is taken): an instance name with a colon and a long text behind it wrote past a block of the size of a pointer. Wherever a pin's number is asked for a slotted device (`U3:3`), the text behind the name's first colon was read into `sizeof(xctx->inst[...].instname)` bytes: six places in `src/token.c` and `xschem instance_pin_coord`. A vector name with colons wrote past the block at the load of its sheet; `R:` and 509 letters ended the program there. Each block is as long as the name now. Issue file: `2415-the-text-behind-an-instance-names-colon-wrote-past-its-block.md`.
+
+~~**The next free number is 2414.**~~
+
+**The next free number is 2416.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

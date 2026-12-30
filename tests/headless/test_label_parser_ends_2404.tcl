@@ -22,6 +22,10 @@
 #             characters) is refused with a line that says so; before, the lexer's fatal
 #             error ended the program, and a longer piece still wrote past a buffer. The
 #             edge is the lexer's own: the names just inside it are answered as before
+#   L2404-S*  issue 2415: an instance name with a colon. The text behind the colon was read
+#             into a block of the size of a pointer wherever a pin's number is asked (a
+#             slotted device, `U1:2`): a vector name with colons wrote past it at the load
+#             of the sheet, a long one ended the program there
 #   L2404-Y*  issue 2412: the keyboard after the box. The box is raised when the program is
 #             idle, and by then a netlist with an ERC error has shown the Info window: the
 #             Netlist key pressed in the sheet must be in the sheet again for its next press
@@ -281,6 +285,24 @@ check {L2404-W12 ...with the line that says what is too long under the parser's 
 check {L2404-W13 one character less, a: and 8188 letters, is answered as before this issue} \
   [kid list - [list "a:[A 8188]" b]] [list 0 [list "list 1 m=1 names=1 head=a:[A 22]" {list 2 m=1 names=1 head=b} END]]
 
+# ---- S: an instance name with a colon (issue 2415)
+# The names are loaded and netlisted in a child, which must end by itself with status 0:
+# before this issue the second and the third ended the program at the load (the heap was
+# broken), and the first wrote past its block without a word.
+set V {R1[3:0],R2[3:0],R3[3:0],R4[3:0]}
+check {L2404-S1 a vector name of four buses with colons: loaded, the netlist written twice} \
+  [kid netlist name $V] {0 {{loaded instances=3} {netlist status=0 file=1 as-written=0 boxes=0} {box {}} {netlist-again status=0 boxes=0} END}}
+check {L2404-S2 R: and 509 letters: loaded, the netlist written twice, the name in it as written} \
+  [kid netlist name "R:[A 509]"] {0 {{loaded instances=3} {netlist status=0 file=1 as-written=1 boxes=0} {box {}} {netlist-again status=0 boxes=0} END}}
+check {L2404-S3 R: and 8188 letters: the same} \
+  [kid netlist name "R:[A 8188]"] {0 {{loaded instances=3} {netlist status=0 file=1 as-written=1 boxes=0} {box {}} {netlist-again status=0 boxes=0} END}}
+check {L2404-S4 a slotted device is as it was: U1:2 on pins numbered a:b:c:d and e:f:g:h has the numbers b and f in its netlist line, and the pin of number b is found, the pin of number a is not} \
+  [kid slot slot U1:2] {0 {{loaded instances=3} {slot netlist status=0 line={{U1:2 b f slot}}} {slot pin-of-number a {}} {slot pin-of-number b D} {slot pin-of-number f Q} END}}
+check {L2404-S5 ...and with nothing behind its colon, or a word, a name picks no slot: the numbers stand as written (the netlist writes U1: as U1, as it did)} \
+  [list [lindex [kid slot slot U1:] 1] [lindex [kid slot slot U1:x] 1]] \
+  [list {{loaded instances=3} {slot netlist status=0 line={{U1 a:b:c:d e:f:g:h slot}}} {slot pin-of-number a {}} {slot pin-of-number b {}} {slot pin-of-number f {}} END} \
+        {{loaded instances=3} {slot netlist status=0 line={{U1:x a:b:c:d e:f:g:h slot}}} {slot pin-of-number a {}} {slot pin-of-number b {}} {slot pin-of-number f {}} END}]
+
 # ---- D: on a display
 if {$display} {
   check {L2404-W10 on a display: the parser's box once, the name cut in it, with the line that says what is too long; a second netlist once more} \
@@ -356,7 +378,7 @@ if {$display} {
   puts "skip: L2404-D1, L2404-D2, L2404-D3, L2404-D4, L2404-D5, L2404-D6, L2404-D7 -- 7 rows need a display (File > Check and Save by its menu entry, the parser's box and its text); the armed spelling is: tests/headless/run_suites.sh test_label_parser_ends_2404"
 }
 
-set floor [expr {$display ? 53 : 37}]
+set floor [expr {$display ? 58 : 42}]
 if {$npass + $fail < $floor} {
   puts "FAIL: L2404-FLOOR ran [expr {$npass + $fail}] checks, below the floor of $floor : FAIL"
   incr fail

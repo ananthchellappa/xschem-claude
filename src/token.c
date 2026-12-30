@@ -2107,7 +2107,8 @@ static void print_vhdl_primitive(FILE *fd, int inst) /* netlist  primitives, 200
          char *ss;
          int slot;
          char *tmpstr = NULL;
-         tmpstr = my_malloc(_ALLOC_ID_, sizeof(xctx->inst[inst].instname));
+         tmpstr = my_malloc(_ALLOC_ID_, strlen(xctx->inst[inst].instname) + 1); /* issue 2415 */
+         tmpstr[0] = '\0';
          if( (ss=strchr(xctx->inst[inst].instname, ':')) ) {
            sscanf(ss+1, "%s", tmpstr);
            if(isonlydigit(tmpstr)) {
@@ -5351,7 +5352,8 @@ int print_spice_element(FILE *fd, int inst)
             char *ss;
             int slot;
             char *tmpstr = NULL;
-            tmpstr = my_malloc(_ALLOC_ID_, sizeof(xctx->inst[inst].instname));
+            tmpstr = my_malloc(_ALLOC_ID_, strlen(xctx->inst[inst].instname) + 1); /* issue 2415 */
+            tmpstr[0] = '\0';
             if( (ss=strchr(xctx->inst[inst].instname, ':')) ) {
               sscanf(ss+1, "%s", tmpstr);
               if(isonlydigit(tmpstr)) {
@@ -5734,7 +5736,8 @@ int print_spectre_element(FILE *fd, int inst)
             char *ss;
             int slot;
             char *tmpstr = NULL;
-            tmpstr = my_malloc(_ALLOC_ID_, sizeof(xctx->inst[inst].instname));
+            tmpstr = my_malloc(_ALLOC_ID_, strlen(xctx->inst[inst].instname) + 1); /* issue 2415 */
+            tmpstr[0] = '\0';
             if( (ss=strchr(xctx->inst[inst].instname, ':')) ) {
               sscanf(ss+1, "%s", tmpstr);
               if(isonlydigit(tmpstr)) {
@@ -6233,7 +6236,8 @@ void print_tedax_element(FILE *fd, int inst)
           char *ss;
           int slot;
           char *tmpstr = NULL;
-          tmpstr = my_malloc(_ALLOC_ID_, sizeof(xctx->inst[inst].instname));
+          tmpstr = my_malloc(_ALLOC_ID_, strlen(xctx->inst[inst].instname) + 1); /* issue 2415 */
+          tmpstr[0] = '\0';
           if( (ss=strchr(xctx->inst[inst].instname, ':')) ) {
             sscanf(ss+1, "%s", tmpstr);
             if(isonlydigit(tmpstr)) {
@@ -6495,7 +6499,8 @@ static void print_verilog_primitive(FILE *fd, int inst) /* netlist switch level 
           char *ss;
           int slot;
           char *tmpstr = NULL;
-          tmpstr = my_malloc(_ALLOC_ID_, sizeof(xctx->inst[inst].instname));
+          tmpstr = my_malloc(_ALLOC_ID_, strlen(xctx->inst[inst].instname) + 1); /* issue 2415 */
+          tmpstr[0] = '\0';
           if( (ss=strchr(xctx->inst[inst].instname, ':')) ) {
             sscanf(ss+1, "%s", tmpstr);
             if(isonlydigit(tmpstr)) {
@@ -7156,7 +7161,8 @@ static char *get_pin_attr(const char *token, int inst, int engineering)
       int slot;
       char *tmpstr = NULL;
       if( xctx->inst[inst].instname && (ss=strchr(xctx->inst[inst].instname, ':')) ) {
-        tmpstr = my_malloc(_ALLOC_ID_, sizeof(xctx->inst[inst].instname));
+        tmpstr = my_malloc(_ALLOC_ID_, strlen(xctx->inst[inst].instname) + 1); /* issue 2415 */
+        tmpstr[0] = '\0';
         sscanf(ss+1, "%s", tmpstr);
         if(isonlydigit(tmpstr)) {
           slot = atoi(tmpstr);
