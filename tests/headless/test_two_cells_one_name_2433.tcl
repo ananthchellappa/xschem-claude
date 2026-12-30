@@ -141,8 +141,8 @@ proc tc_two {own body ta pa tb pb {fmt spice} {attr {}}} {
   }
   return [list $v [lindex $n 2] [expr {[lindex $n 2] eq $c}]]
 }
-proc tc_par {names} {
-  return [list "Warning: Symbol lb/para.sym: x2 on the sheet t.sch calls the subcircuit 'para', and the one in the netlist has the parameters of another symbol: those of [tc_file la para symbol], not those of [tc_file lb para symbol] ($names). A netlist holds one subcircuit of a name: rename one of the two cells."]
+proc tc_par {names {block subcircuit}} {
+  return [list "Warning: Symbol lb/para.sym: x2 on the sheet t.sch calls the $block 'para', and the one in the netlist has the parameters of another symbol: those of [tc_file la para symbol], not those of [tc_file lb para symbol] ($names). A netlist holds one $block of a name: rename one of the two cells."]
 }
 foreach own {1 0} w {{two copies of one schematic} {one schematic behind two symbols}} {
   check "TC2433-A9-$own $w, another default for a parameter each call hands on: each gets its own value, no line" \
@@ -159,6 +159,22 @@ foreach own {1 0} w {{two copies of one schematic} {one schematic behind two sym
 check {TC2433-A17 two parameters: both are named} [lindex [tc_two 1 {'gain*w'} {gain=2 w=3} {} {gain=4 w=5} {}] 1] [tc_par {gain, w}]
 check {TC2433-A18 a Verilog netlist hands on what a placement has itself: the line without, none with it} \
   [list [llength [lindex [tc_two 1 gain gain=2 {} gain=5 {} verilog] 1]] [llength [lindex [tc_two 1 gain gain=2 {} gain=5 {} verilog gain=7] 1]]] {1 0}
+# the letter a record of the file begins with, and the path of a symbol, use no parameter
+foreach fmt {spice verilog} {
+  set r {}
+  foreach n {C N res devices} { lappend r [lrange [tc_two 1 1k $n=1p {} $n=2p {} $fmt] 1 2] }
+  check "TC2433-A19-$fmt a parameter C, N, res or devices that nothing uses: no line" $r [lrepeat 4 {{} 1}]
+  check "TC2433-A20-$fmt (the same C in the value of a device: the line)" [lrange [tc_two 1 {'C*1k'} C=1p {} C=2p {} $fmt] 1 2] [list [tc_par C [dict get {spice subcircuit verilog module} $fmt]] 1]
+}
+# (the text closes the resistor and leaves the next record open)
+set own1k "1k}\n"
+foreach {w more} [list \
+  {in the text of a code block} "C {devices/code.sym} 0 300 0 0 {name=S1 only_toplevel=false value=\"C9 in out 'C*2'\"" \
+  {in the sheet's own spice text} "S {C9 in out 'C*2'" \
+  {in a box of a symbol kept in the sheet} "C {own.sym} 0 300 0 0 {name=x5}\n\[\nv {xschem version=3.4.8RC file_version=1.3}\nK {type=subcircuit}\nB 5 -2 -2 2 2 {name=p dir=in load='C*2'}\n]\nT {} 0 0 0 0 0.4 0.4 {" \
+  {in a text of a symbol kept in the sheet} "C {own.sym} 0 300 0 0 {name=x5}\n\[\nv {xschem version=3.4.8RC file_version=1.3}\nK {type=subcircuit}\nT {'C*2'} 0 0 0 0 0.4 0.4 {}\n]\nT {} 0 0 0 0 0.4 0.4 {"] {
+  check "TC2433-A21 (C used $w: the line)" [lrange [tc_two 1 $own1k$more C=1p {} C=2p {}] 1 2] [list [tc_par C] 1]
+}
 tc_bench la/turn.sym {} lb/turn.sym {}
 set l [list "Warning: Symbol lb/turn.sym: x2 on the sheet t.sch calls the subcircuit 'turn', and the one in the netlist has the pins of another symbol: those of [tc_file la turn symbol], not those of [tc_file lb turn symbol]. A netlist holds one subcircuit of a name: rename one of the two cells."]
 check {TC2433-A10 one schematic in two copies, the pins in another order: the line says so} [list [tc_net turn] [tc_checked]] [list [list 0 6k $l] $l]

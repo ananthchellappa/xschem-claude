@@ -84,8 +84,8 @@ A Verilog and a VHDL netlist hand on what the placement itself has; a tEDAx one 
 
 ## Limits
 
-- Whether a schematic uses a parameter is read in its text: a net or a comment with the name of the
-  parameter counts as a use, and the line can then be said where the netlist is right. A parameter used only a level
+- Whether a schematic uses a parameter is read in its text: a net, a pin, a device or a comment with the name of
+  the parameter counts as a use (the path of a symbol does not), and the line can then be said where the netlist is right. A parameter used only a level
   further down, through a name made by Tcl, is not seen.
 - In a VHDL and a Verilog netlist two copies whose symbols have other PINS gain no line: these connect by name.
 - A cell of the user's own with the name `launcher`, `title` or `title-...` in a library `devices`, or placed

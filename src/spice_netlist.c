@@ -3255,7 +3255,12 @@ static void share_params(char **names, const Share_src *w, const Share_src *a, c
     l = strlen(w->place);
     if(l > 4 && !strcmp(w->place + l - 4, ".sch")) { /* what the block holds of it */
       r = share_records(text, &n);
-      for(i = 0; i < n; ++i) my_mstrcat(_ALLOC_ID_, &used, r[i], "\n", NULL);
+      for(i = 0; i < n; ++i) { /* not the letter of the record, nor the path of a symbol; a wire has nothing */
+        char *q = r[i] + 1, *b;
+        if(r[i][0] == 'N') continue;
+        if(r[i][0] == 'C' && (b = strchr(q, '{')) && (b = strchr(b, '}')) && (b = strchr(b, '{'))) q = b;
+        my_mstrcat(_ALLOC_ID_, &used, q, "\n", NULL);
+      }
       if(r) my_free(_ALLOC_ID_, &r);
     } else my_strdup2(_ALLOC_ID_, &used, text);
     my_free(_ALLOC_ID_, &text);
