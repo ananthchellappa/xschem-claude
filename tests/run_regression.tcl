@@ -705,6 +705,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_simulate_callback_in_its_own_window_2377" \
                  "headless/test_create_instance_in_the_window_it_was_opened_from_2378" \
                  "headless/test_label_and_pin_forms_in_the_window_they_were_opened_from_2399" \
+                 "headless/test_two_forms_in_one_window_2430" \
                  "headless/test_port_message_runs_once_2387" \
                  "headless/test_own_symbols_through_the_registry_2384" \
                  "headless/test_double_esc_deselects_2388" \
@@ -2732,6 +2733,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_simulate_callback_in_its_own_window_2377" \
                  "headless/test_create_instance_in_the_window_it_was_opened_from_2378" \
                  "headless/test_label_and_pin_forms_in_the_window_they_were_opened_from_2399" \
+                 "headless/test_two_forms_in_one_window_2430" \
                  "headless/test_create_instance" \
                  "headless/test_port_message_runs_once_2387" \
                  "headless/test_own_symbols_through_the_registry_2384" \

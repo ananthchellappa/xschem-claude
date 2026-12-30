@@ -18479,7 +18479,9 @@ proc addpin::placing {} { return [expr {[xschem get ui_state] & 16384}] }
 # that was written after a `-place` that may have armed nothing, never cleared, and read ABOVE the
 # E1 compare, so a stale value silently suppressed the pause.
 proc addpin::drops {} { return [xschem get sympin_drops_pin] }
-proc addpin::abort_if_placing {} { if {[addpin::placing]} { catch {xschem abort_operation} } }
+# (issue 2430: the form's OWN pin alone. The Add Wire Label form's label in hand has the same bit,
+# and this form opened with no name in it, or closed, took that label out of hand)
+proc addpin::abort_if_placing {} { if {[formplace::own addpin]} { catch {xschem abort_operation} } }
 # Issue 2399: THE FORM PUTS THE PIN IN HAND IN THE TAB OR WINDOW IT WAS OPENED FROM (the rule,
 # its reason and the one way there and back of the three forms: formplace::visit, above
 # canvas_esc_release). addpin::where answers where that place is now; addpin::abort_in_place
@@ -18633,6 +18635,7 @@ proc addpin::arm {} {
   if {$st ne {ok}} { return [addpin::not_placed $st] }
   set there [expr {[xschem get current_win_path] eq $win}]
   set same [expr {[list $current $d $overbar] eq $last}]
+  formplace::alone addpin   ;# issue 2430
   set did [formplace::visit $win {
     if {$same && [addpin::placing]} {
       # nothing changed AND a preview is still attached -> don't rebuild it (a non-editing key
@@ -18677,6 +18680,7 @@ proc addpin::cycle_type {} {
   variable dir; variable current
   if {[info commands winfo] ne {} && [winfo exists .addpin] && [addpin::placing]} {
     if {[string trim $current] eq {}} return
+    if {![formplace::own addpin]} return   ;# issue 2430: the label form's label is in hand, not this form's pin
     set dir [addpin::next_dir $dir]    ;# the Direction combobox updates via -textvariable
     addpin::arm                        ;# re-arm current name with the new direction/type
     return
@@ -18884,15 +18888,56 @@ proc formplace::back {{arm 1}} {
     dict unset owed $k
     set up [expr {[winfo exists .$ns] && [set ::${ns}::place] eq $at}]
     if {$up && [set ::${ns}::armed]} continue
-    set go $arm
+    set go [expr {$had == 2 ? 0 : $arm}]   ;# (2: another form took over, formplace::alone)
     if {$had && [formplace::own $ns]} { ${ns}::abort_if_placing ; incr paid } elseif {[xschem get ui_state] & 96} { set go 0 }
     if {$up && $go} { catch {${ns}::arm} ; incr paid } elseif {$up} {
-      ${ns}::status "placement paused (another action took over) -- edit the [expr {$ns eq {ciform} ? {cell} : {name}}] or reopen to resume"
-      ## Create Instance's second road (ciform::after_drop) is for a refusal's sentence, not for this line
-      if {[info exists ::${ns}::refused]} { set ::${ns}::refused 0 }
+      formplace::pause $ns
     }
   }
   return $paid
+}
+## Issue 2430: ONE THING IN HAND IN ONE WINDOW, WHICHEVER FORM ASKED LAST. Two of the forms can be
+## up at once, and each kept its own note (`armed`) that its thing is in hand: the thing of the
+## form that came second took the place of the first one's, and the first went on saying
+## `placing ...`; Create Instance even put its symbol in hand again at the click that put the
+## other form's label down. formplace::pause is a form that is not placing any more: its note is
+## cleared, and its line says so and how to go on. (Create Instance's second road,
+## ciform::after_drop, is for a refusal's sentence, not for this line.)
+proc formplace::pause {ns} {
+  set ::${ns}::armed 0
+  if {[info exists ::${ns}::last]} { set ::${ns}::last {} }
+  if {[info exists ::${ns}::refused]} { set ::${ns}::refused 0 }
+  ${ns}::status "placement paused (another action took over) -- edit the [expr {$ns eq {ciform} ? {cell} : {name}}] or reopen to resume"
+}
+## Called by the engine when a command `what` took a placed thing out of hand to put its own in
+## the place of it, or to draw (tell_place_forms(), callback.c), and after an Escape: every form
+## that has a thing armed in the window that is current, and has it no longer in hand, is
+## paused. A command that gives the thing up and then takes nothing over (an undo, a save, a
+## netlist, the zoom box) leaves the forms as they were: they go on at the next click.
+proc formplace::taken {{what {}}} {
+  if {[info commands winfo] eq {} || $what in {Undo Redo Save Netlist {Zoom box}}} return
+  set num [formplace::number]
+  foreach ns {ciform addlabel addpin} {
+    if {![set ::${ns}::armed] || [set ::${ns}::place] ni [list {} $num] || [formplace::own $ns]} continue
+    formplace::pause $ns
+  }
+}
+## The form `ns` is about to put its thing in hand in its place. A thing another form holds in
+## hand in the same tab or window is given up by the engine at the arming; one held in ANOTHER
+## TAB of the main window (the same drawing area shows both) is given up here. Where that tab
+## cannot be gone to now the give-up is owed (formplace::owe), with `had` 2: paid when the tab is
+## in front again, and nothing is armed by it. A window of its own keeps its own thing in hand.
+proc formplace::alone {ns} {
+  lassign [formplace::where [set ::${ns}::place]] st win cv
+  if {$cv ne {.drw}} return
+  foreach o {ciform addlabel addpin} {
+    if {$o eq $ns || ![set ::${o}::armed]} continue
+    lassign [formplace::where [set ::${o}::place]] st2 win2 cv2
+    if {$cv2 ne {.drw} || $win2 eq $win} continue
+    set left [formplace::give_up $o]
+    formplace::pause $o
+    if {$left ne {}} { formplace::owe $o 2 }
+  }
 }
 ## A KEY typed in a drawing area (the key tag, key_window_attach), once its window is current:
 ## what is owed there is paid as at a bar's press: the form's old thing is given up and nothing
@@ -18930,7 +18975,7 @@ proc formplace::under {b state} {
 proc formplace::escape {ns} {
   set here [expr {[lindex [formplace::where [set ::${ns}::place]] 1] eq [xschem get current_win_path]}]
   ${ns}::escape
-  if {$here} { catch {xschem escape} }
+  if {$here} { catch {xschem escape} ; catch {formplace::taken} }
 }
 ## A tab or window was closed (delete_ctx): a form whose place it was says so at once, where
 ## its line went on saying `placing ... in <that sheet>` until the next key or click. And a
@@ -19150,6 +19195,7 @@ proc addpin::escape {} {
 proc addpin::canvas_escape {} {
   addpin::escape
   catch {xschem escape}
+  catch {formplace::taken}   ;# issue 2430: another form's thing went with that Escape
 }
 # Form destroyed by any means: abort an armed preview and hand canvas-Esc back to the sibling form.
 # Also wipe the Pin Name so a NEW invocation opens blank (never retains the previous names).
@@ -19462,7 +19508,8 @@ proc addlabel::status_error {msg} { formplace::unwrap addlabel ; catch {.addlabe
 
 # START_SYMPIN (xschem.h) = 16384: a preview is attached to the cursor.
 proc addlabel::placing {} { return [expr {[xschem get ui_state] & 16384}] }
-proc addlabel::abort_if_placing {} { if {[addlabel::placing]} { catch {xschem abort_operation} } }
+# (issue 2430: the form's OWN label alone, see addpin::abort_if_placing)
+proc addlabel::abort_if_placing {} { if {[formplace::own addlabel]} { catch {xschem abort_operation} } }
 # Issue 2399: THE FORM PUTS THE LABEL IN HAND IN THE TAB OR WINDOW IT WAS OPENED FROM (the rule,
 # its reason and the one way there and back of the three forms: formplace::visit, above
 # canvas_esc_release; the Add Pin form's procs of the same names are the twins of these).
@@ -19717,6 +19764,7 @@ proc addlabel::arm {} {
   if {$st ne {ok}} { return [addlabel::not_placed $st] }
   set there [expr {[xschem get current_win_path] eq $win}]
   set same [expr {[list $current $overbar] eq $last}]
+  formplace::alone addlabel   ;# issue 2430
   set did [formplace::visit $win {
     if {$same && [addlabel::placing]} {
       set got kept
@@ -19792,6 +19840,7 @@ proc addlabel::escape {} {
 proc addlabel::canvas_escape {} {
   addlabel::escape
   catch {xschem escape}
+  catch {formplace::taken}   ;# issue 2430
 }
 # Hand canvas-Esc back to the sibling form on close; wipe the Label Name so a NEW invocation opens
 # blank (never retains the previous names).

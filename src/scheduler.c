@@ -2903,6 +2903,7 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
          * translate together with the cursor. */
         const char *nm = tclgetvar("pin_new_name");
         const char *dr = tclgetvar("pin_new_dir");
+        int other;
         const char *ob = tclgetvar("pin_new_overbar"); /* issue 2389: the form's Overbar tick */
         if(!nm || !nm[0]) nm = "XXX";
         if(!dr || !dr[0]) dr = "inout";
@@ -2911,9 +2912,9 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
         leave_wire_draw_for("Add Pin");
         leave_shape_draw_for("Add Pin");   /* issue 0269 -- phase 3, the SHAPE twin: see leave_shape_draw_for() (callback.c) */
         /* issue 0265 -- a pending PASTE is the third modal gesture this arm can land on, and this
-         * is one of the three arms that carry NO leave_placement_for(): they handle a previous
-         * PLACEMENT themselves, with the undo-clean per-keystroke re-arm dance below, because the
-         * form is modeless and re-issues `-place` on every character typed. That dance is scoped
+         * is one of the three arms that handle a previous FORM PREVIEW themselves (any other
+         * placement goes through leave_placement_for() below, issue 2430),
+         * with the undo-clean per-keystroke re-arm dance below, because the form is modeless and re-issues `-place` on every character typed. That dance is scoped
          * to sympin_preview and knows nothing about STARTMERGE, so the unselect_all(1) further
          * down dropped the merge bit with no delete() and left the paste committed. The gate is
          * the right tool here and the re-arm dance is not: a merge is a DIFFERENT gesture (it has
@@ -2921,11 +2922,14 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
          * torn down with its own delete(1)+push_undo rather than folded into this arm's single
          * baseline. Placed before the re-arm block so the paste dies before this gesture's undo
          * bookkeeping starts, exactly as it is placed before push_undo() in merge_file(). */
+        /* issue 2430 -- the twin of the gate of `add_wire_label -place` below */
+        if(!(xctx->sympin_preview && (xctx->ui_state & START_SYMPIN))) leave_placement_for("Add Pin");
         leave_merge_for("Add Pin");
         leave_move_copy_for("Add Pin");   /* issue 2410 -- the twin of the schematic pin's gate below (no row of its own) */
         /* this arms a symbol PIN preview, never a net-label: clear wirelabel_preview so a
          * still-live Add-Wire-Label preview (both modeless forms open) cannot leak its
          * drop-on-copper gate onto this pin's drop (add_wire_label.md invariant). */
+        other = xctx->wirelabel_preview; /* issue 2430: the label form's thing is what goes */
         xctx->wirelabel_preview = 0;
         /* A live preview ALWAYS has START_SYMPIN set; require it so a STALE sympin_preview
          * (the modeless form stayed open while a file load / clear / unselect reset ui_state
@@ -2967,6 +2971,7 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
            * The undo contract is untouched: which branch we are in still decides whether a
            * baseline is pushed, and that decision is read BEFORE either flag is written. */
           xctx->sympin_preview = 0;
+          if(other) tell_place_forms("Add Pin"); /* issue 2430 */
         } else {
           undo_gesture_note(GEST_UNDO_PLACE); /* issue 1977: a pin given up takes this step back */
           xctx->push_undo();        /* one undo baseline (no preview pin) per gesture */
@@ -3010,6 +3015,7 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
         const char *dr = tclgetvar("pin_new_dir");
         /* issue 2389: the Add Pin form's Overbar tick, read as the direction is. No such
          * variable (a bare scripted call): no tick. */
+        int other;
         const char *ob = tclgetvar("pin_new_overbar");
         /* issue 2384: the pin's symbol is asked BEFORE anything under way is ended, the
          * selection is let go or the undo step is pushed. Found nowhere, the sentence has been
@@ -3023,6 +3029,8 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
         }
         leave_wire_draw_for("Add Pin");   /* issue 0243 F1 -- see leave_wire_draw_for() */
         leave_shape_draw_for("Add Pin");   /* issue 0269 -- phase 3, the SHAPE twin: see leave_shape_draw_for() (callback.c) */
+        /* issue 2430 -- the twin of the gate of `add_wire_label -place` below */
+        if(!(xctx->sympin_preview && (xctx->ui_state & START_SYMPIN))) leave_placement_for("Add Pin");
         leave_merge_for("Add Pin");       /* issue 0265 -- see the add_symbol_pin twin above for
                                            * why the gate, and not the re-arm dance below, is what
                                            * a pending merge needs */
@@ -3035,6 +3043,7 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
         /* arming a schematic PIN preview, never a net-label: clear wirelabel_preview so a
          * still-live Add-Wire-Label preview cannot leak its drop-on-copper gate onto this
          * pin's drop (add_wire_label.md invariant). */
+        other = xctx->wirelabel_preview; /* issue 2430: the label form's thing is what goes */
         xctx->wirelabel_preview = 0;
         if(xctx->sympin_preview && (xctx->ui_state & START_SYMPIN)) {
           /* re-arm: discard the previous preview instance WITHOUT pushing undo */
@@ -3060,6 +3069,7 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
           }
           xctx->ui_state &= ~START_SYMPIN;
           xctx->sympin_preview = 0;   /* issue 0242 -- see the add_symbol_pin arm above */
+          if(other) tell_place_forms("Add Pin"); /* issue 2430 */
         } else {
           undo_gesture_note(GEST_UNDO_PLACE); /* issue 1977: given up, this step is taken back */
           xctx->push_undo();        /* one undo baseline per gesture */
@@ -3142,6 +3152,13 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
          * (`xschem add_wire_label` with no args), and opening a dialog arms nothing, so it has no
          * claim on a pending paste under the "whatever you just pressed is what you meant" rule.
          * -drop is a pure commit seam and is excluded by the same branch test. */
+        /* issue 2430 -- a thing in hand that is not a form's pin or label (Create Instance's
+         * symbol, a text, a graph, the net label of Alt-l) is no re-issue of this gesture: the
+         * re-arm below knows form previews alone, and the unselect_all(1) dropped the other
+         * thing's bit with the object left on the sheet, a device nobody had put down and no
+         * undo step held. It is given up first, as at every other arm. Before the merge gate:
+         * the two share xctx->preview_sel. */
+        if(!(xctx->sympin_preview && (xctx->ui_state & START_SYMPIN))) leave_placement_for("Add Wire Label");
         leave_merge_for("Add Wire Label");
         /* issue 2410 -- and a MOVE or a COPY under way: given up first, as at the symbol's
          * doors. A label of the form that is in hand already rides the move's bit and is left
@@ -3171,6 +3188,7 @@ static int xschem_cmds_a(Tcl_Interp *interp, int argc, const char *argv[], int *
           }
           xctx->ui_state &= ~START_SYMPIN;
           xctx->sympin_preview = 0;   /* issue 0242 -- see the add_symbol_pin arm above */
+          if(!xctx->wirelabel_preview) tell_place_forms("Add Wire Label"); /* issue 2430: a pin went */
         } else {
           undo_gesture_note(GEST_UNDO_PLACE); /* issue 1977: given up, this step is taken back */
           xctx->push_undo();        /* one undo baseline per gesture */

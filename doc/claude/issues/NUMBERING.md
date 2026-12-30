@@ -5577,6 +5577,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 - **2432** was TAKEN on 2026-12-30: the Cellview window paired its rows with the symbols by number, so with a block deleted or another tab in front `Update` wrote each line into the neighbour's symbol file with nothing typed; the Hierarchy window's `Upd` wrote a sheet's file under unsaved edits in another tab, and from a read-only window. A row is found by its name now, only a changed line is applied, and the rest is one sentence each. File: `2432-the-cellview-and-hierarchy-windows-write-only-to-the-file-their-row-names.md`.
 
 **The next free number is 2433.**
+- **2430** was TAKEN on 2026-12-30 (2425 to 2429 are held by other pieces of work of that day): with two of the forms Create Instance, Add Wire Label and Add Pin up in one window, the thing in hand of the first stayed on the sheet as a device nobody put down. The thing asked last is the one in hand now, and the other form says it is paused. File: `2430-two-forms-up-in-one-window-leave-a-device-nobody-placed.md`; suite `test_two_forms_in_one_window_2430`.
+
+~~**The next free number is 2425.**~~
+
+**The next free number is 2431.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

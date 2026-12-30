@@ -320,6 +320,7 @@ proc ciform::arm {} {
     }
   }
   set there [expr {[xschem get current_win_path] eq $win}]
+  formplace::alone ciform   ;# issue 2430
   set did [formplace::visit $win {
     ciform::abort_if_placing
     if {$instname ne ""} {
@@ -357,6 +358,7 @@ proc ciform::escape {} {
 proc ciform::canvas_escape {} {
   ciform::escape
   catch {xschem escape}
+  catch {formplace::taken}   ;# issue 2430: another form's thing went with that Escape
 }
 # issue 0122 E2 / 0245: the shared canvas-Esc slot, same protocol as the Add-Pin / Add-Wire-Label
 # forms (see addpin::grab_esc in xschem.tcl). The script is TOTAL: form alive -> canvas_escape,

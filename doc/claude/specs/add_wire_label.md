@@ -324,6 +324,13 @@ change: where the non-owner used to bail silently while still claiming `armed=1`
 Its `armed=1` was already false at that moment — the sibling's `-place` had torn its preview down
 — and an aborted gesture must not lie about its state (0244/0267/0270).
 
+**Since issue 2430** the other form says so at the ARMING, not at the next click
+(`tell_place_forms()`, `formplace::taken`), and the pair with Create Instance is held too: the
+`-place` arms give up a symbol, a text, a graph or a plain net label in hand
+(`leave_placement_for()`) where they left it on the sheet. A form opened with no name in it, or
+closed, gives up its OWN thing alone (`formplace::own`). A thing held in another tab of the main
+window is given up too (`formplace::alone`).
+
 Residues filed, not fixed here: `placing()` is still owner-blind (**0401**) and an arm that armed
 nothing still sets `armed=1` and posts "placing …" in a symbol view (**0402**). 0246 removes the
 *harm* of the latter — a symbol-view label form can never move `sympin_drops_label`, so it can

@@ -3888,6 +3888,7 @@ extern void check_placement_preview_invariant(const char *where); /* issue 0242 
  * canvas is orphan-only instead of dead. Deletes nothing. See callback.c. */
 extern int repair_orphan_placement_preview(void);
 extern int leave_placement_for(const char *what);
+extern void tell_place_forms(const char *what); /* issue 2430 */
 /* issue 0265: the same pair for a pending PASTE/MERGE (STARTMERGE). abort_pending_merge() is the
  * teardown abort_operation()'s two arms carried inline until it grew a third caller;
  * leave_merge_for() is the gate every ARM calls so a second gesture cancels the pending paste

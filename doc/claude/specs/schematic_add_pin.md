@@ -215,3 +215,6 @@ by hand and by the wireedit-style headless proxies above; `--nogui` cannot creat
   click placed nothing. `untitled.sym` kept its `.sym` and worked, which masked the bug. Any new
   symbol-vs-schematic decision in Tcl MUST use `editing_symbol_view`, never the name string.
   Regression: `tests/headless/test_add_pin_lib_symbol_view.tcl`.
+- **Another form up beside this one (issue 2430).** `add_sch_pin -place` and `add_symbol_pin
+  -place` give up a symbol, a text or a graph in hand before they arm, and the form whose thing
+  goes says that it is paused: see `add_wire_label.md`, #8.

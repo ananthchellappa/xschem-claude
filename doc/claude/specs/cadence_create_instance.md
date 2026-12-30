@@ -244,3 +244,12 @@ The launch command/logging (§3.1, §3.3), the `.sym` guard, the recursion guard
 (§3.4), the fluid keep-placing loop, the Legacy fall-back, and Esc semantics are all
 preserved — they moved from `mkinst::` to `ciform::`. The toolbar button and
 right-click "Insert symbol" entry remain legacy (still a noted follow-up).
+
+## 8. Beside the two other forms (issue 2430)
+
+Create Instance, Add Wire Label and Add Pin can be up at once. One window has one thing in hand,
+of the form asked last: arming it gives the other one's thing up with nothing left on the sheet
+and no undo step, and that form says `placement paused (another action took over) ...` and arms
+nothing at a click (`formplace::taken`, `formplace::pause`). The keep-placing loop therefore ends
+when another command takes the symbol out of hand (a wire's key, a symbol by another command); it
+goes on after an undo, a save, a netlist or the zoom box.

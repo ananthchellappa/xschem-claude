@@ -1735,6 +1735,18 @@ static void hand_given_up_line(int in_log)
   actionlog_cmd_logged = logged;
 }
 
+/* ISSUE 2430: THE FORMS ARE TOLD WHEN ANOTHER COMMAND TOOK THEIR THING OUT OF HAND. Create
+ * Instance, Add Wire Label and Add Pin each keep a note of their own that a thing of theirs is
+ * in hand, and nobody corrected it when a second form, or the key of a wire, gave that thing up:
+ * the form's line went on saying `placing ...`, and Create Instance put its symbol in hand
+ * again at the next click, over the command that had taken its place. Called after the
+ * teardown; formplace::taken (xschem.tcl) looks which form's thing is no longer in hand in the
+ * window that is current. `what` is the command that took over. */
+void tell_place_forms(const char *what)
+{
+  if(has_x) tcl_call("formplace::taken", what, NULL, NULL);
+}
+
 int leave_placement_for(const char *what)
 {
   char msg[128];
@@ -1757,6 +1769,7 @@ int leave_placement_for(const char *what)
   in_log = hand_start_in_log();
   if(!abort_placement_preview()) return 1;
   hand_given_up_line(in_log); /* issue 2193 */
+  tell_place_forms(what); /* issue 2430 */
   my_snprintf(msg, S(msg), "%s: pending placement abandoned", what);
   statusmsg_hold(msg, 1);
   return 1;

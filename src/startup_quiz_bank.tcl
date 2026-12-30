@@ -11186,6 +11186,21 @@ startup_quiz::add label-and-pin-forms-place-in-their-own-window {
          && [P_body ::addpin::not_placed {formplace::owe addpin}]}
 }
 
+startup_quiz::add two-placing-forms-one-thing-in-hand {
+  type tf  kind shipped  topic {Label and pin forms}
+  q   {Create Instance holds a symbol in hand. You press the key of Add Wire Label and type a
+       name there. The symbol is given up, nothing of it stays on the sheet, and the label is
+       in hand.}
+  ok  true
+  why {One window has one thing in hand, of the form you asked last. The other form's status
+       line says that its placing is paused. Edit its cell or its name, or press its key again,
+       and its thing is back in hand (issue 2430).}
+  proof {[P_proc ::formplace::taken] && [P_body ::formplace::taken {formplace::pause $ns}]
+         && [P_body ::formplace::pause {placement paused}]
+         && [P_has src/scheduler.c {leave_placement_for("Add Wire Label")}]
+         && [P_has src/callback.c {tell_place_forms(what)}]}
+}
+
 # issue 2376: a switch to a window that does not arrive is an error for a message another
 # program sent, and for a script that writes the word -strict.
 startup_quiz::add switch-strict-word-for-a-script {
