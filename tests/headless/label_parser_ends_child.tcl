@@ -84,6 +84,9 @@ if {$what eq {leak}} {
   set refused {{a[3..} {a,,b} {a[3..0..0]} {a[3:0:-1]} {a[400000000..0]} {b[3:0,400000000:0]}
                {b[1..0,3..0..0],c} {c,2000000*a} {a*2000000} {a[3..0}
                {a[40000:0],b[40000:0]} {a[65535:0,7]}}
+  # issue 2413: a piece longer than the lexer takes, behind tokens whose text the lexer
+  # allocated before it met that piece
+  lappend refused "b,c\[1:0\]x,[string repeat a 8192]\[3:0\]"
   set k 0
   for {set i 0} {$i < $o} {incr i} {
     foreach n $refused { if {[lindex [split [xschem expandlabel $n] { }] end] eq {-1}} { incr k } }

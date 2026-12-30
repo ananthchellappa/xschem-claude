@@ -29,6 +29,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <setjmp.h>
 
 #define CAD_SPICE_NETLIST 1
 
@@ -155,6 +156,89 @@ static void str_char_replace(char s[], char chr, char repl_chr)
      }
 }
 
+/* issue 2413: A PIECE OF A NAME LONGER THAN THE LEXER TAKES ENDED THE PROGRAM.
+ * The lexer copies every token (with what it reads ahead for it) into an array of YYLMAX
+ * characters, and where one does not fit it calls its fatal error, which exits: `token too
+ * large, exceeds YYLMAX`. Before it gets that far it has written one state for every
+ * character of the token into a buffer sized for YY_BUF_SIZE characters, whatever the
+ * length of the text: a longer token wrote past its end (signal 11).
+ *
+ * expandlabel() therefore asks expandlabel_token_too_long() first. A text shorter than
+ * YYLMAX holds no such token and is not looked at. A longer one is read ONCE by the lexer
+ * alone, no parser behind it, with room for a state for every character of it
+ * (parselabel_state_room()) and with the lexer's fatal error turned into a jump back here
+ * (YY_FATAL_ERROR, parselabel_fatal()): the bound is the lexer's own, by the lexer's own
+ * test, and no rule of the grammar is repeated here. Nothing of the parser is on the stack
+ * at the jump, and every text the lexer allocated for a token is freed as it is read.
+ * A name that holds such a token is answered as any name the parser cannot read
+ * (expandlabel_refuse_long()). Outside this one read the fatal error is the lexer's own.
+ * See doc/claude/issues/2413-a-piece-of-a-name-longer-than-the-lexer-takes.md */
+static jmp_buf parselabel_jmp;
+static int parselabel_jmp_armed = 0;
+static void parselabel_fatal(const char *msg)
+{
+  if(parselabel_jmp_armed) longjmp(parselabel_jmp, 1);
+  yy_fatal_error(msg);
+}
+#define YY_FATAL_ERROR(msg) parselabel_fatal(msg)
+
+/* 1 where the lexer's buffer of states has room for a text of `len` characters: one state
+ * before the first character, one for each, one where the text ends. */
+static int parselabel_state_room(size_t len)
+{
+#ifdef YY_STATE_BUF_SIZE
+  static size_t room = YY_BUF_SIZE + 2; /* what the lexer allocates for itself */
+  yy_state_type *p;
+
+  if(len + 2 <= room) return 1;
+  p = (yy_state_type *)yyalloc((yy_size_t)((len + 2) * sizeof(yy_state_type)));
+  if(!p) return 0;
+  if(yy_state_buf) yyfree(yy_state_buf);
+  yy_state_buf = p;
+  room = len + 2;
+#endif
+  return 1;
+}
+
+static int expandlabel_token_too_long(const char *s)
+{
+  static YY_BUFFER_STATE buf; /* static: read again after the jump */
+  size_t len = strlen(s);
+  int tok, too_long = 0;
+
+  if(len < YYLMAX) return 0;
+  if(!parselabel_state_room(len)) return 1;
+  buf = yy_scan_string(s);
+  parselabel_jmp_armed = 1;
+  if(setjmp(parselabel_jmp)) {
+    too_long = 1;
+  } else {
+    while((tok = yylex())) {
+      if(tok == B_NAME || tok == B_TRAILER || tok == B_LINE) my_free(_ALLOC_ID_, &yylval.ptr.str);
+    }
+  }
+  parselabel_jmp_armed = 0;
+  yy_delete_buffer(buf);
+  reset_lexer();
+  return too_long;
+}
+
+/* The line under the parser's word for such a name, and the parser's error raised as
+ * yyerror() (expandlabel.y) raises it. The figure is written from the lexer's own. */
+static void expandlabel_refuse_long(void)
+{
+  static char why[200];
+
+  my_snprintf(why, sizeof(why), "One piece of this name (a word, a number, a run of spaces) is longer "
+              "than the %d characters the parser takes. Write it shorter.", YYLMAX - 1);
+  expandlabel_why = why;
+  if(yyparse_error == 0) {
+    yyparse_error = 1;
+    dbg(0, "yyerror(): yyparse():%s\n", "a piece too long in identifier expansion");
+    dbg(0, "    schematic: %s\n", xctx->sch[xctx->currsch]);
+  }
+}
+
 void parse(const char *s)
 {
   YY_BUFFER_STATE buf;
@@ -186,9 +270,13 @@ const char *expandlabel(const char *s, int *m)
    }
    return dest_string.str;
  }
- buf=yy_scan_string(s);
- yyparse();
- yy_delete_buffer(buf);
+ if(expandlabel_token_too_long(s)) { /* issue 2413: the lexer would not come back */
+   expandlabel_refuse_long();
+ } else {
+   buf=yy_scan_string(s);
+   yyparse();
+   yy_delete_buffer(buf);
+ }
  /* After ANY failed parse, not only the first one: yyparse_error stays -1 after
   * the first error (one message per netlist run), so gating this on the
   * error-message branch would leave every later failure's state in place. */

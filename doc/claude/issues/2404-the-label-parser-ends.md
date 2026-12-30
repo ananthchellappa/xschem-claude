@@ -102,10 +102,11 @@ question of these checks is the one of issue 2401 (`width-mismatch-on-a-vector-p
    (`src/parselabel.l`) as whatever that gives; the count is worked out on it.
 3. In the form `from:to:offset:repetitions` an offset times the repetitions beyond the
    largest number wraps, as it did; it ends.
-4. A token of more than 8191 characters ends the PROGRAM, not the parse: `xschem
-   expandlabel` of 8200 letters and `[3:0]` says `token too large, exceeds YYLMAX` and the
-   program exits (the lexer's own fatal error). Older than this issue, the same before it,
-   and NOT cured here: it is to be cured as an issue of its own.
+4. A token of more than 8191 characters ended the PROGRAM, not the parse: `xschem
+   expandlabel` of 8200 letters and `[3:0]` said `token too large, exceeds YYLMAX` and the
+   program exited (the lexer's own fatal error). Older than this issue, the same before it,
+   and not cured here: cured as issue 2413
+   (`2413-a-piece-of-a-name-longer-than-the-lexer-takes.md`).
 5. Once the text of a list passes 131072 characters, `expandlabel_join_too_many()` counts
    the names of the whole list again at every comma. Measured on 2026-12-29 (record
    `/home/analog/gbs15/R15/B11/a/closeB/out/holes_qu.txt` against `holes_qv.txt` there):

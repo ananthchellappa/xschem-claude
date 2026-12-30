@@ -5511,7 +5511,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2412** was TAKEN on 2026-12-29, the first of two taken together (2412 and 2413; the pointer below is moved with the second, and the numbers it passes over on its way are recorded where they are taken): a second netlist with an instance name the parser cannot read ended the program. `expandlabel()` raised its box itself from the middle of `prepare_netlist_structs()`; the box's event loop ran a `<Visibility>` binding that asked `net_hilight_has_animation()`, whose scan prepared the sheet a second time and freed the node names under the first call (signal 11). The parser now hands its box to Tcl, which raises it when the program is idle. Issue file: `2412-second-netlist-with-an-unreadable-name-ends-the-program.md`.
 
-**The next free number is 2405.**
+- **2413** was TAKEN on 2026-12-29, the second of two taken together (2412 and 2413): a piece of a name longer than the lexer takes ended the program (`token too large, exceeds YYLMAX`, the lexer's own fatal error; signal 11 for a longer piece, which wrote past the lexer's buffer of states). `expandlabel()` now has such a text read once by the lexer alone, with room for it and with the fatal error turned into a jump back, and refuses the name with a line that says what is too long. Issue file: `2413-a-piece-of-a-name-longer-than-the-lexer-takes.md`.
+
+~~**The next free number is 2405.**~~
+
+**The next free number is 2414.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

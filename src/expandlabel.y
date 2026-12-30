@@ -320,9 +320,12 @@ static int expandlabel_mult_too_many(int n, const char *s)
 }
 
 /* issue 2404: 1, the parser's error raised, where the two lists joined would hold more
- * than EXPANDLABEL_MAXNAMES names. A name and its comma are two characters at least, so a
- * text shorter than twice the bound needs no count: a join of two short lists pays two
- * strlen() here and nothing more. */
+ * than EXPANDLABEL_MAXNAMES names. Two texts that are together shorter than twice the bound
+ * are joined without a count: two strlen() and nothing more. Where every name has a
+ * character, a name and its comma are two characters at least and such a join is inside
+ * the bound. Names of no characters (a list that collapsed, issue 0182) are not: a join of
+ * those passes here with more names than the bound. It holds no more names than a text
+ * that short has commas, and it ends. */
 static int expandlabel_join_too_many(const char *s1, const char *s2)
 {
  size_t l1 = s1 ? strlen(s1) : 0, l2 = s2 ? strlen(s2) : 0;

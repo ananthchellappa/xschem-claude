@@ -18,6 +18,10 @@
 #             instead; a plain syntax error keeps the line it had
 #   L2404-D*  on a display: File > Check and Save saves; the parser's box and its text, for
 #             both reasons, at a netlist and at a check (display arm only)
+#   L2404-W*  issue 2413: a piece of a name longer than the lexer takes (its array of YYLMAX
+#             characters) is refused with a line that says so; before, the lexer's fatal
+#             error ended the program, and a longer piece still wrote past a buffer. The
+#             edge is the lexer's own: the names just inside it are answered as before
 #   L2404-B*  issue 2412: the REAL box. The D rows put a proc that returns at once in the
 #             box's place, so they never met what the box's own event loop runs; a second
 #             netlist with an instance name the parser cannot read ended the program there
@@ -209,12 +213,12 @@ proc left_allocated {rounds} {
 set k1 [left_allocated 3] ; set k2 [left_allocated 43]
 check {L2404-K0 both processes gave a total that track_memory.awk could read} \
   [list [string is integer -strict $k1] [string is integer -strict $k2]] {1 1}
-check {L2404-K1 forty rounds more of names the parser refuses (a syntax error, a step of zero, too many names in a range, in a later piece, by a multiplier, by the join of two ranges that fit one by one, by one index after a full range) leave not one byte more allocated} \
+check {L2404-K1 forty rounds more of names the parser refuses (a syntax error, a step of zero, too many names in a range, in a later piece, by a multiplier, by the join of two ranges that fit one by one, by one index after a full range, a piece longer than the lexer takes) leave not one byte more allocated} \
   [list $k1 $k2] [list $k1 $k1]
 check {L2404-K2 ...and the two processes did not do the same work (their allocation logs differ in size)} \
   [expr {[file exists $D/alloc_3.log] && [file exists $D/alloc_43.log] && [file size $D/alloc_3.log] < [file size $D/alloc_43.log]}] 1
 check {L2404-K3 ...and every name of that list was refused in every round} \
-  [list $::leakfacts(3) $::leakfacts(43)] {{{leak rounds=3 names=12 refused=36 of 36} END} {{leak rounds=43 names=12 refused=516 of 516} END}}
+  [list $::leakfacts(3) $::leakfacts(43)] {{{leak rounds=3 names=13 refused=39 of 39} END} {{leak rounds=43 names=13 refused=559 of 559} END}}
 
 # ---- T: the parser's word on the terminal
 set r [kid netlist name $odd]
@@ -228,8 +232,46 @@ check {L2404-T3 a plain syntax error keeps its one line: neither of the two line
   [list [lindex [said {a[3..}] 0] [lsearch -glob $::kidlog {*The step of a range*}] [lsearch -glob $::kidlog {*This would expand*}]] \
   [list {syntax error in a[3..} -1 -1]
 
+# ---- W: a piece of a name longer than the lexer takes (issue 2413)
+# The lexer's array holds YYLMAX characters, the last of them the end of the text: a piece of
+# one character less is read, and the same piece where the text ends is not (the lexer looks
+# one character further there). Every figure below is a length of a name handed to the
+# program, and the rows are what it answers: the edge is measured, not copied.
+proc A {n} { return [string repeat a $n] }
+set WHY_LONG {One piece of this name (a word, a number, a run of spaces) is longer than the 8191 characters the parser takes. Write it shorter.}
+check {L2404-W1 just inside the edge, answered as before this issue: 8190 and 8191 letters before an index, 8190 letters behind a comma, 8190 and 8191 letters before one} \
+  [kid list - [list "[A 8190]\[3:0\]" "[A 8191]\[3:0\]" "x,[A 8190]" "[A 8190],x" "[A 8191],x"]] \
+  [list 0 [list "list 1 m=4 names=4 head=[A 24]" "list 2 m=4 names=4 head=[A 24]" "list 3 m=2 names=2 head=x,[A 22]" \
+    "list 4 m=2 names=2 head=[A 24]" "list 5 m=2 names=2 head=[A 24]" END]]
+set long "[A 8192]\[3:0\]"
+check {L2404-W2 the first length that is refused, 8192 letters before an index: the name as written, the multiplicity -1, and the program goes on} \
+  [kid list - [list $long b]] [list 0 [list "list 1 m=-1 names=1 head=[A 24]" {list 2 m=1 names=1 head=b} END]]
+check {L2404-W3 ...and under the parser's line stands the line that says what is too long and what to write} \
+  [said $long] [list "syntax error in $long" "  $WHY_LONG"]
+check {L2404-W4 8191 letters where the text ends are refused too: the lexer looks one character further there} \
+  [kid list - [list "x,[A 8191]" b]] [list 0 [list "list 1 m=-1 names=2 head=x,[A 22]" {list 2 m=1 names=1 head=b} END]]
+check {L2404-W5 66000 letters before an index (the program wrote past a buffer there, signal 11): refused} \
+  [kid list - [list "[A 66000]\[3:0\]" b]] [list 0 [list "list 1 m=-1 names=1 head=[A 24]" {list 2 m=1 names=1 head=b} END]]
+check {L2404-W6 a number of 9000 digits in an index, and a run of 9000 spaces: refused} \
+  [kid list - [list "a\[[string repeat 1 9000]:0\]" "a[string repeat { } 9000],b" b]] \
+  [list 0 [list {list 1 m=-1 names=1 head=a[1111111111111111111111} "list 2 m=-1 names=2 head=a[string repeat { } 23]" {list 3 m=1 names=1 head=b} END]]
+set l1 {} ; for {set i 0} {$i < 12000} {incr i} { lappend l1 n$i }
+set l2 {} ; for {set i 0} {$i < 9000} {incr i} { lappend l2 "q$i\[1:0\]" }
+check {L2404-W7 a long name of short pieces is no such name: a list of 12000 names and one of 9000 buses are answered whole} \
+  [list [kid list - [list [join $l1 ,]]] [kid list - [list [join $l2 ,]]]] \
+  [list {0 {{list 1 m=12000 names=12000 head=n0,n1,n2,n3,n4,n5,n6,n7,} END}} {0 {{list 1 m=18000 names=18000 head=q0[1],q0[0],q1[1],q1[0],} END}}]
+check {L2404-W8 such a piece as an instance name: the netlist is written, twice, and a check ends} \
+  [list [kid netlist name $long] [kid check name $long]] \
+  [list {0 {{loaded instances=3} {netlist status=0 file=1 as-written=1 boxes=0} {box {}} {netlist-again status=0 boxes=0} END}} \
+        {0 {{loaded instances=3} {check alive boxes=0} {box {}} {check-again alive boxes=0} END}}]
+check {L2404-W9 ...as a net label and as a pin of a symbol: the netlist is written} \
+  [list [lindex [kid netlist net $long] 0] [lindex [kid netlist pin $long] 0] [lindex [kid check pin $long] 0]] {0 0 0}
+
 # ---- D: on a display
 if {$display} {
+  check {L2404-W10 on a display: the parser's box once, the name cut in it, with the line that says what is too long; a second netlist once more} \
+    [kid netlist name "[A 66000]\[3:0\]" disp] [list 0 [list {loaded instances=3} {netlist status=0 file=1 as-written=1 boxes=1} \
+      "box [list [list "Syntax error in identifier expansion: [A 400] ..." $WHY_LONG schematic:]]" {netlist-again status=0 boxes=2} END]]
   check {L2404-D1 File > Check and Save, by its menu entry, on a sheet whose instance name has a step of zero: the sheet is saved and the report is up; the parser said its one box} \
     [kid menu name $odd disp] {0 {{loaded instances=3} {menu entry=1 modified-before=1} {menu status=0 modified=0 saved=1 report=1 boxes=1} END}}
   check {L2404-D2 the same where the name is a pin of a symbol: saved, and no box (a check asks a pin's width without a word from the parser)} \
@@ -285,11 +327,12 @@ if {$display} {
   check {L2404-B7 with a second window open on a sheet of that name: netlists in the second window, then in the first again} \
     [road name {RA[3..} $s] [road_is $s {1 1 2 3 3 4 5} [times 5 "$BOX RA\[3.."] 1]
 } else {
+  puts "skip: L2404-W10 -- 1 row needs a display (the parser's box for a piece longer than the lexer takes); the armed spelling is: tests/headless/run_suites.sh test_label_parser_ends_2404"
   puts "skip: L2404-B1, L2404-B2, L2404-B3, L2404-B4, L2404-B5, L2404-B6, L2404-B7 -- 7 rows need a display (the parser's real box, answered by its own button); the armed spelling is: tests/headless/run_suites.sh test_label_parser_ends_2404"
   puts "skip: L2404-D1, L2404-D2, L2404-D3, L2404-D4, L2404-D5, L2404-D6, L2404-D7 -- 7 rows need a display (File > Check and Save by its menu entry, the parser's box and its text); the armed spelling is: tests/headless/run_suites.sh test_label_parser_ends_2404"
 }
 
-set floor [expr {$display ? 39 : 25}]
+set floor [expr {$display ? 49 : 34}]
 if {$npass + $fail < $floor} {
   puts "FAIL: L2404-FLOOR ran [expr {$npass + $fail}] checks, below the floor of $floor : FAIL"
   incr fail
