@@ -4766,6 +4766,16 @@ binding ran under the box and freed what the netlister had just allocated.
   of the sheet's code drives the net). The sentence now says what the count knows (`not
   driven on this sheet`), as a warning, and a net the sheet's code names is passed over.
   Before a row becomes an error, read what the scan's new rows are true of, by the drawing.
+- **A fixture symbol of type `subcircuit` needs its sheet.** Without it a netlist run asks
+  about the missing sheet in a dialog on a display, and the suite stands still there until
+  its timeout while `--nogui` is green. Run a new fixture on the display arm before the
+  long list, with a timeout.
+- **`my_snprintf()` takes no precision.** `"%.60s"` does not cut a string in this tree's
+  formatter; copy the bytes. A row that reads the cut text found it (`F2407-Q9`).
+- **Ask the parser, not a pattern, whether a name can be read**, with its box held down
+  (`yyparse_error = -1`, restored): `expandlabel()` answers `-1` names for a refused name
+  and for one that expands to nothing; `expandlabel_collapsed` tells the two apart, and
+  `expandlabel_why` is set even while the box is down (`erc_refused_names()`).
 - **A cure in a sentence is followed to the letter, by hand, before it ships.** `give this
   pin a label of its own` put a second name on the wire. Rehearse the cure as a reader
   would who knows nothing else (the fixture that passes was drawn by someone who did).

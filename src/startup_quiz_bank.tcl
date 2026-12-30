@@ -11488,6 +11488,23 @@ startup_quiz::add width-mismatch-on-a-vector-pin {
          && [P_body ::chksave::erc_findings {chksave::erc_instances $body $names}]}
 }
 
+# issue 2407, ruling R445: a name the parser refuses, in a net label or a pin.
+startup_quiz::add refused-name-in-a-net-label {
+  type tf  kind shipped  topic {Check and Save}
+  q   {You type a net label B[3.. and forget to close the range. File > Check and Save
+       shows an error for that label, and a click on its line selects the label.}
+  ok  true
+  why {The label parser cannot read B[3.. and hands it back as it stands, as one net. The
+       netlister says one line for such a name in a net label or in a pin of a symbol, once
+       for a name, with the parser's reason where it has one, and Check and Save makes an
+       error row of it that selects the label, or the first instance of the symbol. The
+       netlist is what it was (issue 2407).}
+  proof {[P_has src/netlist.c {": name the parser cannot read: the net label "}]
+         && [P_has src/netlist.c {": name the parser cannot read: pin "}]
+         && [P_has src/netlist.c {erc_refused_names();}]
+         && [P_body ::chksave::erc_instances {: name the parser cannot read: }]}
+}
+
 # issue 2407: the bits of a bus that are left alone.
 startup_quiz::add floating-bits-of-a-bus {
   type mc  kind howto  topic {Check and Save}

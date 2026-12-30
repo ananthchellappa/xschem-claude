@@ -2189,6 +2189,127 @@ static void erc_width_mismatch(void)
   my_free(_ALLOC_ID_, &prefix);
 }
 
+/* issue 2407 (ruling R445): A NAME THE PARSER REFUSES, IN A NET LABEL OR IN A PIN, IS SAID.
+ *
+ * The label parser hands a name it cannot read back as it stands, as ONE name: a net label
+ * `B[3..` is the net `B[3..`, a pin `D[3..` a pin of one bit. The parser says so once in a
+ * run, in its box and on the terminal, and names no instance; the netlister's messages and
+ * File > Check and Save said nothing of it. Here every such name gets ONE line,
+ *   Error: instance: l3: name the parser cannot read: the net label B[3.. ...
+ *   Error: instance: x1: name the parser cannot read: pin D[3.. of symbol oddpin ...
+ * once for a name (a net name on several labels: the first label, and how many more; a pin:
+ * the first instance of its symbol), with the parser's own reason where it has one (a step
+ * of zero, too many names, a piece too long). Check and Save makes an ERROR row of it whose
+ * click selects that instance (chksave::erc_findings).
+ * The line is NOT counted among the netlister's errors, as the width lines are not, and it
+ * raises no box: the parser's own box comes as it did (issue 2412), not once more.
+ * A name that expands to nothing (`0*a`, issue 0182) is not a refused name. */
+extern const char *expandlabel_why; /* parselabel.l */
+
+/* 1 where the label parser refuses the name s (the caller holds the parser's box down) */
+static int erc_refused(const char *s)
+{
+  int m = 0;
+
+  if(!s || !s[0] || s[0] == '$' || !strpbrk(s, "*,.:")) return 0; /* nothing to parse */
+  expandlabel(s, &m);
+  return m == -1 && !expandlabel_collapsed;
+}
+
+/* the name as the line writes it: cut where it is very long */
+static void erc_refused_name(char **msg, const char *name)
+{
+  char head[64];
+  size_t len = strlen(name);
+
+  if(len > 120) {
+    memcpy(head, name, 60);
+    head[60] = '\0';
+    my_mstrcat(_ALLOC_ID_, msg, head, "... (", my_itoa((int)len), " characters)", NULL);
+  } else my_mstrcat(_ALLOC_ID_, msg, name, NULL);
+}
+
+static void erc_refused_names(void)
+{
+  xInstance * const inst = xctx->inst;
+  int const instances = xctx->instances;
+  int const symbols = xctx->symbols;
+  Int_hashtable table = {NULL, 0};
+  Int_hashentry *entry;
+  int i, j, k, rects;
+  int saved_parse_error = yyparse_error;
+  int *more = NULL;   /* for the first label of a refused net name: the labels that repeat it */
+  char *first = NULL; /* 1 for the first label of a refused net name */
+  int *user = NULL;   /* for a symbol: its first instance that the netlist takes, or -1 */
+  char *msg = NULL;
+  const char *type, *name;
+
+  if(instances <= 0) return;
+  yyparse_error = -1; /* no box and no terminal line from here: see erc_width_mismatch() */
+  more = my_calloc(_ALLOC_ID_, instances, sizeof(int));
+  first = my_calloc(_ALLOC_ID_, instances, sizeof(char));
+  user = my_malloc(_ALLOC_ID_, (symbols > 0 ? symbols : 1) * sizeof(int));
+  for(k = 0; k < symbols; ++k) user[k] = -1;
+  int_hash_init(&table, HASHSIZE);
+  for(i = 0; i < instances; ++i) {
+    if(inst[i].ptr < 0 || inst[i].ptr >= symbols) continue;
+    if(!inst[i].instname || !inst[i].instname[0] || strpbrk(inst[i].instname, "\n\r")) continue;
+    type = xctx->sym[inst[i].ptr].type;
+    if(!type) continue;
+    if(skip_instance(i, 1, netlist_lvs_ignore)) continue;
+    if(IS_LABEL_OR_PIN(type)) {
+      name = inst[i].lab;
+      if(!erc_refused(name)) continue;
+      entry = int_hash_lookup(&table, name, i, XINSERT_NOREPLACE);
+      if(entry) more[entry->value]++;
+      else first[i] = 1;
+    } else if(user[inst[i].ptr] < 0) user[inst[i].ptr] = i;
+  }
+  int_hash_free(&table);
+  for(i = 0; i < instances; ++i) {
+    if(!first[i]) continue;
+    name = inst[i].lab;
+    erc_refused(name); /* the parser's reason for THIS name */
+    my_free(_ALLOC_ID_, &msg);
+    my_mstrcat(_ALLOC_ID_, &msg, "Error: instance: ", inst[i].instname,
+      ": name the parser cannot read: the net label ", NULL);
+    erc_refused_name(&msg, name);
+    my_mstrcat(_ALLOC_ID_, &msg, " (the netlist writes it as it stands, as one net).", NULL);
+    if(expandlabel_why) my_mstrcat(_ALLOC_ID_, &msg, " ", expandlabel_why, NULL);
+    my_mstrcat(_ALLOC_ID_, &msg, " Correct the label", NULL);
+    if(more[i] == 1) my_mstrcat(_ALLOC_ID_, &msg, " (and 1 more label with this name)", NULL);
+    else if(more[i] > 1) my_mstrcat(_ALLOC_ID_, &msg, " (and ", my_itoa(more[i]), " more labels with this name)", NULL);
+    statusmsg(msg, 2);
+    inst[i].color = -PINLAYER;
+    xctx->hilight_nets = 1;
+  }
+  for(k = 0; k < symbols; ++k) {
+    if((i = user[k]) < 0) continue;
+    rects = xctx->sym[k].rects[PINLAYER];
+    for(j = 0; j < rects; ++j) {
+      name = get_tok_value(xctx->sym[k].rect[PINLAYER][j].prop_ptr, "name", 0);
+      if(!erc_refused(name)) continue;
+      my_free(_ALLOC_ID_, &msg);
+      my_mstrcat(_ALLOC_ID_, &msg, "Error: instance: ", inst[i].instname,
+        ": name the parser cannot read: pin ", NULL);
+      /* get_tok_value()'s answer does not outlive the next call: the name is written first */
+      erc_refused_name(&msg, name);
+      my_mstrcat(_ALLOC_ID_, &msg, " of symbol ", get_cell(xctx->sym[k].name, 0),
+        " (it is taken as a pin of one bit).", NULL);
+      if(expandlabel_why) my_mstrcat(_ALLOC_ID_, &msg, " ", expandlabel_why, NULL);
+      my_mstrcat(_ALLOC_ID_, &msg, " Correct the pin's name in the symbol", NULL);
+      statusmsg(msg, 2);
+      inst[i].color = -PINLAYER;
+      xctx->hilight_nets = 1;
+    }
+  }
+  my_free(_ALLOC_ID_, &msg);
+  my_free(_ALLOC_ID_, &more);
+  my_free(_ALLOC_ID_, &first);
+  my_free(_ALLOC_ID_, &user);
+  yyparse_error = saved_parse_error;
+}
+
 /* ISSUE 2402: A NAME USED TWICE ONCE THE VECTOR NAMES ARE EXPANDED IS SAID.
  * The netlist writes one device for every element of a vector name (`RB[3..0]`: RB3 to RB0),
  * so a second instance named `RB2`, or `RB[1..0]`, puts a second device of that name into the
@@ -2502,6 +2623,7 @@ int prepare_netlist_structs(int for_netl)
   if(print_erc) {
     erc_width_mismatch();   /* issue 2401: every pin has its net now */
     erc_duplicate_names();  /* issue 2402 */
+    erc_refused_names();    /* issue 2407, ruling R445 */
   }
   /* name_non_label_inst_pins(); */
 

@@ -1,6 +1,6 @@
 # 2409 — A width mismatch is an error, and a no-connect waives by width
 
-**STAMP:** `v1 claim=fixed tree=f99509eb3 stamped=2026-12-29 fix=taken open=1`
+**STAMP:** `v1 claim=fixed tree=1cf98824e stamped=2026-12-29 fix=taken open=1`
 
 A load with a pin of five bits, `T[4:0]`, is wired to the net `LO`. The netlist puts all
 five bits on `LO`, and nothing said that the sheet shows one net where five are taken.
@@ -126,29 +126,28 @@ for the counts that `traverse_node_hash()` judges a net by, whatever its width.
 
 ## What the tree's own sheets get
 
-Every sheet git tracked at `f99509eb3` (997 sheet files) was netlisted in five formats
-(SPICE, Verilog, VHDL, Spectre, tEDAx) by the code before the three issues and by this
-one, and Check and Save was asked on each. Measured on 2026-12-29, after the repair pass:
+Every sheet git tracks was netlisted in five formats (SPICE, Verilog, VHDL, Spectre,
+tEDAx) by the program before the three issues and by this one, and Check and Save was
+asked on each (the builder's records hold the counts; none is repeated here).
 
 - No netlist differs by a byte, in any format, on any sheet, and no answer of `xschem
   netlist` differs.
-- THE PIN RULE: 30 error rows on 10 sheet files. 24 are the six pins of
-  `logic/testbench.sch` (and its three copies) that issue 2401 said as warnings. Two are
-  the 256 capacitors `C3[255:0]` of `sky130_tests/test_carry_lookahead` (and its copy
-  under `sky130_tests_ase`) on the 32 nets `S2[31:0]`, a bundle that divides the pin.
-  Four are new with the repair: `sky130_tests/adder_16bit`, `adder_32bit`, `adder_64bit`
-  and `adder_256bit` put ONE plain no-connect straight on the carry output `COUT` of a
-  vector of adders, and the netlist puts the carry outputs of all its elements on one
-  net.
+- THE PIN RULE. The six pins of `logic/testbench.sch` (and its copies) that issue 2401
+  said as warnings are errors. The capacitors `C3[255:0]` of
+  `sky130_tests/test_carry_lookahead` (and its copy under `sky130_tests_ase`) are on the
+  nets `S2[31:0]`, a bundle that divides the pin. `sky130_tests/adder_16bit`,
+  `adder_32bit`, `adder_64bit` and `adder_256bit` put ONE plain no-connect straight on
+  the carry output `COUT` of a vector of adders, and the netlist puts the carry outputs
+  of all its elements on one net: these rows are TRUE and stay (ruling R490); the sheets
+  are a library's own and are not edited here.
 - THE NO-CONNECT RULE meets an idiom the tree's own sheets use: ONE plain no-connect on a
-  whole bus, to waive every bit of it. Check and Save has a no-connect row on 18 sheet
-  files, 49 rows: eleven sheets of `sky130A/xschem_libs/mips_cpu` (`alu`, `aludec`,
-  `controller`, `datapath`, `dmem`, `imem`, `maindec`, `mips`, `regfile`, `sign_extend`,
-  `top`), `examples/greycnt.sch` in its four copies (`l1` on `A[7:0]`) and
-  `ngspice_verilog_cosim/sar_adc.sch` in its three (`l1` on `D[5..0]`). Each line is true
-  by the rule (the no-connect is one wide, its net 3 to 32), and its cure is in the line
-  (`name it l4[31:0]`). The bits stay waived: none of these sheets gets an `open net` or
-  an `undriven node` line for them, and the Netlist button is what it was.
+  whole bus, to waive every bit of it: the sheets of `sky130A/xschem_libs/mips_cpu`
+  (`alu`, `aludec`, `controller`, `datapath`, `dmem`, `imem`, `maindec`, `mips`,
+  `regfile`, `sign_extend`, `top`), `examples/greycnt.sch` and its copies (`l1` on
+  `A[7:0]`) and `ngspice_verilog_cosim/sar_adc.sch` and its copies (`l1` on `D[5..0]`).
+  Each has the no-connect's row, true by the rule, with its cure in the line (`name it
+  l4[31:0]`). The bits stay waived: none of these sheets gets an `open net` or an
+  `undriven node` line for them, and the Netlist button is what it was.
 - Nothing in the drawing tells this idiom from the case the ruling was made for (a plain
   no-connect on the tapped bits `T[7:5]`): both are a no-connect of one on a net of
   several. No shipped sheet was edited.

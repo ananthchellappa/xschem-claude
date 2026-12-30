@@ -1,6 +1,6 @@
 # 2407 — File > Check and Save says the bits of a bus that are left alone
 
-**STAMP:** `v1 claim=fixed tree=f99509eb3 stamped=2026-12-29 fix=taken open=1`
+**STAMP:** `v1 claim=fixed tree=1cf98824e stamped=2026-12-29 fix=taken open=1`
 
 A converter drives a bus of eight, `T[7:0]`, and a load takes five of them, `T[4:0]`. The
 three bits `T[7:5]` drive nothing. File > Check and Save said nothing about them: it
@@ -112,6 +112,34 @@ No netlist changes: nothing here is on the netlister's road.
   named in the code or not.
 - The bits of a global label with a bus-like name (`VP[3:0]` on a supply symbol) are
   global nets, each of them.
+- A bus net that carries a label with `verilog_type=reg` is not said as an input that is
+  not driven: the label says that code assigns the net (ruling R489; the three bridge
+  inputs of `logic/testbench.sch` on `DIN_A`, `M_A`, `ADD_A`). The same net on a label
+  without the attribute is said.
+
+## A name the parser refuses, in a net label or in a pin (ruling R445)
+
+The label parser hands a name it cannot read back as it stands, as ONE name: a net label
+`B[3..` is the net `B[3..`, a pin `D[3..` a pin of one bit. It says so once in a run, in
+its box and on the terminal, and names no instance; the netlister's messages and Check
+and Save said nothing of it (a wrong label typed as the first thing of a start brought no
+box at Return, only at the next netlist). Now every such name has ONE line of the
+netlister and one ERROR row of Check and Save whose click selects it:
+
+    Error: instance: l1: name the parser cannot read: the net label B[3.. (the netlist writes it as it stands, as one net). Correct the label
+    Error: instance: x1: name the parser cannot read: pin D[3.. of symbol bb_oddpin (it is taken as a pin of one bit). Correct the pin's name in the symbol
+
+- Once for a name, not once for a bit or a label: a net name on several labels is said
+  for the first label, with `(and 2 more labels with this name)`; a pin for the first
+  instance of its symbol.
+- Where the parser has a reason of its own it stands in the line: a step of zero or
+  below, more names than its bound, a piece longer than the lexer takes (issues 2404,
+  2413). A very long name is cut in the line, with its length.
+- The line is in every netlist format. It is NOT counted among the netlister's errors
+  (`xschem netlist` answers what it answered), as the width lines are not.
+- It raises no box: the parser's own box comes as issue 2412 says, not once more.
+- `erc_refused_names()` in `src/netlist.c` asks the parser itself, with its box held
+  down; `chksave::erc_findings` makes the row.
 
 ## Limits
 
@@ -129,14 +157,16 @@ No netlist changes: nothing here is on the netlister's road.
 - The word test for the sheet's code is coarse on purpose: a net named `in` or `a` is
   passed over on a sheet whose code holds that word anywhere, a comment included. Code
   that sits in another file the sheet includes is not read.
+- R445 looks at the net name of a label or a sheet pin (`lab=`) and at the pin names of
+  the symbols that the netlist takes. A net name given to a wire as an attribute, the
+  `lab` of a bus tap and an instance name (issue 2403 and the parser's own line) are not
+  looked at. A name that expands to nothing (`0*a`) is not a refused name.
 - With a `bus_replacement_char` in effect (a `netlist_options` instance; it stays in
   effect for the next sheet loaded in the window, which is older) the bits are named
   `DIN_Ax7x` and not `DIN_A[7]`: such names are not written as ranges, and a bus of 64
   bits gives a row of 64 names. The rows are true.
-- A name of 65536 bits (the parser's bound) is counted without a search of a list:
-  measured on 2026-12-29 in a child under `ulimit -v 2097152`, Check and Save on a
-  sheet with two pins on `a[65535:0]` took 140 ms and with one pin alone on it 400 ms
-  (14860 ms and 12798 ms before the repair).
+- A name of 65536 bits (the parser's bound) is counted without a search of a list (row
+  `F2407-W1` holds one pin alone on such a name under six seconds).
 
 ## Open
 

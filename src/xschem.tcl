@@ -20793,7 +20793,7 @@ proc chksave::ranges {names {written {}}} {
 # (bit for bit), the elements of a vector instance where its pin of one bit stands on a net
 # as wide as the vector; in every other case the pin and the instance are named whole and
 # the net's bits say which.
-proc chksave::lonely_finding {inst pin net lonely {code {}}} {
+proc chksave::lonely_finding {inst pin net lonely {code {}} {reg {}}} {
   set unnamed [expr {[string index $net 0] eq {#}}]
   ## the widths decide, not the spelling: `S[5]` is one net, `U5:3` (a slot of U5) one instance
   set all [chksave::bits $net]
@@ -20824,6 +20824,14 @@ proc chksave::lonely_finding {inst pin net lonely {code {}}} {
       }
       if {!$named} { lappend left $b }
     }
+    if {![llength $left]} { return {} }
+    set lonely $left
+  }
+  ## ruling R489: a net that carries a label with verilog_type=reg is assigned by code (the
+  ## label says so): its bits are not said as an input that is not driven
+  if {$dir eq {in} && [dict size $reg]} {
+    set left {}
+    foreach b $lonely { if {![dict exists $reg [string trimleft $b ~]]} { lappend left $b } }
     if {![llength $left]} { return {} }
     set lonely $left
   }
@@ -20909,6 +20917,7 @@ proc chksave::connectivity_findings {} {
   ## the bits of the global labels, as a dict: no search here is a list search (a name of
   ## 65536 bits is counted in about a second)
   set globals [dict create]
+  set reg [dict create]
   set labels {}
   set taps {}
   foreach i [chksave::instances] {
@@ -20918,6 +20927,10 @@ proc chksave::connectivity_findings {} {
       lappend labels [list $name $lab]
       if {[xschem getprop instance $name cell::global] in {true 1}} {
         foreach b [chksave::bits $lab] { dict set globals [string trimleft $b ~] 1 }
+      }
+      ## ruling R489: the bits of a label that says code assigns its net
+      if {[xschem getprop instance $name verilog_type] eq {reg}} {
+        foreach b [chksave::bits $lab] { dict set reg [string trimleft $b ~] 1 }
       }
       continue
     }
@@ -20951,7 +20964,7 @@ proc chksave::connectivity_findings {} {
   if {[dict size $alone]} { set code [chksave::code_words] }
   dict for {who lonely} $alone {
     lassign $who inst pin net
-    set d [chksave::lonely_finding $inst $pin $net $lonely $code]
+    set d [chksave::lonely_finding $inst $pin $net $lonely $code $reg]
     if {[dict size $d]} { lappend r $d }
   }
   set pinat [chksave::pin_coords]
@@ -21080,6 +21093,8 @@ proc chksave::erc_instances {body names} {
   set r {}
   set mark {: width mismatch: }
   if {[regexp {\. Rename one of the two (instances|elements)$} $body]} { set mark {: name used twice: } }
+  ## ruling R445: the line of a name the parser refuses names its label, or the pin's instance
+  if {[string first {: name the parser cannot read: } $body] > 0} { set mark {: name the parser cannot read: } }
   if {[string first {instance: } $body] == 0 && [set k [string first $mark $body]] >= 0} {
     set name [string range $body 10 [expr {$k - 1}]]
     while {[set k [string first $mark $body [expr {$k + 1}]]] >= 0} {
@@ -21143,7 +21158,8 @@ proc chksave::erc_findings {text} {
       if {[llength $who]} {
         dict set d inst $who
         ## these two lines name instances by NAME: a name of digits is no number on the sheet
-        if {[string first {: width mismatch: } $body] >= 0 || [string first {: name used twice: } $body] >= 0} {
+        if {[string first {: width mismatch: } $body] >= 0 || [string first {: name used twice: } $body] >= 0
+            || [string first {: name the parser cannot read: } $body] >= 0} {
           dict set d byname 1
         }
       } elseif {[regexp {overlapped instance found: ([^(\s]+)\(.*-> (\S+)} $body -> i1 i2]} {

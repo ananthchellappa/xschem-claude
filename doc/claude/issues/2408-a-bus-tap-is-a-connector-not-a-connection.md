@@ -1,6 +1,6 @@
 # 2408 — A bus tap is a connector, not a connection
 
-**STAMP:** `v1 claim=fixed tree=f99509eb3 stamped=2026-12-29 fix=taken open=3`
+**STAMP:** `v1 claim=fixed tree=1cf98824e stamped=2026-12-29 fix=taken open=3`
 
 A converter drives a bus of eight, `T[7:0]`. A bus tap `[4:0]` takes five of them to a
 load. The three bits `T[7:5]` drive nothing, and neither File > Check and Save nor a
@@ -60,11 +60,11 @@ No netlist changes by a byte: the counts are read by the messages only.
 Every sheet git tracks was netlisted in five formats (SPICE, Verilog, VHDL, Spectre,
 tEDAx) by the code before and by this one, and Check and Save was asked on each.
 
-Measured on 2026-12-29, on the code of this issue against `f99509eb3`:
+On the code of this issue against the program before it:
 
 - No netlist differs by a byte, in any format, on any sheet.
 - No sheet gets a new `Error: undriven node`.
-- Three example sheets get new `Warning: open net` lines, the same in each format and in
+- These example sheets get new `Warning: open net` lines, the same in each format and in
   each of the copies of the example library the tree carries
   (`xschem_library/examples/` and its three sisters):
 
@@ -96,7 +96,8 @@ net, and the line is a warning in both.
   unnamed net` for every such tap, or the tap's width error (issue 2409). The tapped
   end of such a tap is a net of its own in the netlist (`net1[4]` ... `net1[0]`): a
   load on it is `undriven node` at a netlist run, which is true of the netlist as
-  written, and the answer of `xschem netlist` is then 1.
+  written, and the answer of `xschem netlist` is then 1 (ruling R493: as it is; no
+  sheet of the tree has this shape).
 - A tap that the format in use ignores (`spice_ignore=true` and its sisters) was never
   counted and is not looked at.
 - `its tapped end connects to nothing` goes by the place of the tap's pin: a wire that

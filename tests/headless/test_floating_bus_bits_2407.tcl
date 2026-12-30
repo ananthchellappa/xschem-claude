@@ -13,6 +13,9 @@
 #   F2407-N*  what is not counted as alone: a net written `~name` (it is the net `name`), a
 #             net that the sheet's own code names, the bits of a global label
 #   F2407-W*  a name of 65536 bits is counted in seconds
+#   F2407-Q*  a name the parser refuses, in a net label or in a pin: one `Error:` line of the
+#             netlister and one ERROR row that selects it, once for a name (erc_refused_names()
+#             in src/netlist.c)
 #   F2407-P*  the sheet's own pins, bit for bit
 #   F2407-S*  one-bit nets, the sheet's own pins and global nets: the findings are, line for
 #             line, what the code before this issue said (fixtures/bus_bits_2407/gold)
@@ -264,6 +267,89 @@ puts "note: F2407-W1 took $ms ms"
 check {F2407-W1 one pin alone on a net of 65536 bits: the count answers its one row, the whole name as one range, in under six seconds (no search in it is a search of a list)} \
   [list $x [expr {$ms < 6000}]] [list [list {WARNING: Output D[7:0] of xd drives nothing (net a[65535:0])}] 1]
 
+# ---- B8, B9: a net whose label says that code assigns it (verilog_type=reg; ruling R489)
+check {F2407-B8 two bus inputs alone on their nets: the one whose label carries verilog_type=reg is not said; the same on a label without the attribute is} \
+  [found reg_label] [list $WROW]
+set tb [file normalize [file join [file dirname [info script]] .. .. xschem_library logic testbench.sch]]
+set keep_path $XSCHEM_LIBRARY_PATH
+set XSCHEM_LIBRARY_PATH "$XSCHEM_LIBRARY_PATH:[file dirname $tb]"
+xschem load $tb
+set tbrows [lines [safe {chksave::connectivity_findings}]]
+set XSCHEM_LIBRARY_PATH $keep_path
+check {F2407-B9 the tree's own logic test bench: its three bridge inputs on DIN_A, M_A and ADD_A (labels with verilog_type=reg) are not said as not driven; the sheet is read (its bus output that drives nothing is said)} \
+  [list [llength [lsearch -all -glob $tbrows {WARNING: Input * is not driven on this sheet*}]] \
+        [expr {[lsearch -glob $tbrows {WARNING: Output DOUT* of xcoderam drives nothing*}] >= 0}]] {0 1}
+
+# ---- Q: a name the parser refuses, in a net label or in a pin (ruling R445)
+# the lines of a netlist run of fixture $sheet that say such a name
+proc refused_lines {sheet {type spice}} {
+  global D F
+  xschem load $F/$sheet.sch
+  file mkdir $D/sim ; set ::netlist_dir $D/sim
+  xschem set netlist_type $type
+  xschem set netlist_name ${sheet}_q_$type.net
+  set msg [safe {xschem netlist -messages}]
+  xschem set netlist_type spice
+  return [lsearch -all -inline -glob [split $msg \n] {*: name the parser cannot read: *}]
+}
+# every row of Check and Save for fixture $sheet, `SEVERITY: text`
+proc all_rows {sheet} {
+  global F
+  xschem load $F/$sheet.sch
+  set fs [safe {chksave::run}]
+  if {[string match {ERR: *} $fs]} { return $fs }
+  return [lmap d $fs {string cat [string toupper [dict get $d sev]] {: } [dict get $d text]}]
+}
+# a click on the row of Check and Save whose text is $text: what is selected
+proc click_row {sheet text} {
+  global F
+  xschem load $F/$sheet.sch
+  set got NOROW
+  foreach d [safe {chksave::run}] {
+    if {![catch {dict get $d text} t] && $t eq $text} {
+      xschem unselect_all ; safe {chksave::show $d} ; set got [list [dict get $d sev] [list {*}[xschem selected_set]]]
+    }
+  }
+  xschem unselect_all
+  return $got
+}
+set UL {instance: l1: name the parser cannot read: the net label B[3.. (the netlist writes it as it stands, as one net). Correct the label}
+check {F2407-Q1 a net label B[3.. (a range that does not end): ONE line of the netlister, an `Error:` line that names the label, and ONE row of Check and Save, an ERROR, the only row of the sheet} \
+  [list [refused_lines unread_label] [all_rows unread_label]] [list [list "Error: $UL"] [list "ERROR: $UL"]]
+set UP {instance: x1: name the parser cannot read: pin D[3.. of symbol bb_oddpin (it is taken as a pin of one bit). Correct the pin's name in the symbol}
+check {F2407-Q2 a pin D[3.. of a symbol that two instances use: ONE line and ONE row, for the first instance, and no other row} \
+  [list [refused_lines unread_pin] [all_rows unread_pin]] [list [list "Error: $UP"] [list "ERROR: $UP"]]
+set US [lindex [refused_lines unread_step] 0]
+check {F2407-Q3 a label A[3..0..0] (a range with a step of zero): one line, with the parser's own reason for it between what the netlist does and the cure; one row} \
+  [list [llength [refused_lines unread_step]] \
+        [regexp {^Error: instance: l1: name the parser cannot read: the net label A\[3\.\.0\.\.0\] \(the netlist writes it as it stands, as one net\)\. .*step.* Correct the label$} $US] \
+        [all_rows unread_step]] [list 1 1 [list "ERROR: [string range $US 7 end]"]]
+set UT {instance: l1: name the parser cannot read: the net label B[3.. (the netlist writes it as it stands, as one net). Correct the label (and 2 more labels with this name)}
+check {F2407-Q4 the same refused name on three labels: the line and the row once for the name, for the first label, and they say how many more carry it} \
+  [list [refused_lines unread_twice] [all_rows unread_twice]] [list [list "Error: $UT"] [list "ERROR: $UT"]]
+set q {}
+foreach s {label elem rail_ok ranges io} { lappend q [llength [refused_lines $s]] [llength [lsearch -all -glob [all_rows $s] {*name the parser cannot read*}]] }
+check {F2407-Q5 names the parser reads (ranges, lists, repeats, vectors) on five sheets: no such line and no such row} \
+  $q {0 0 0 0 0 0 0 0 0 0}
+check {F2407-Q6 a click on the row selects the label; on the pin's row, the first instance of the symbol} \
+  [list [click_row unread_label $UL] [click_row unread_pin $UP]] {{error l1} {error x1}}
+check {F2407-Q7 the line is said in every format, once (Verilog, VHDL, Spectre, tEDAx)} \
+  [lmap t {verilog vhdl spectre tedax} {refused_lines unread_label $t}] [lrepeat 4 [list "Error: $UL"]]
+xschem load $F/unread_label.sch
+file mkdir $D/sim ; set ::netlist_dir $D/sim ; xschem set netlist_name unread_answer.net
+check {F2407-Q8 the line is not counted among the netlister's errors: `xschem netlist` answers 0 on that sheet, as it did} \
+  [safe {xschem netlist}] 0
+# a label with a piece longer than the lexer takes, in a child of its own under a ceiling of
+# 2 GB of address space and a timeout
+put $D/longpiece.sch "${HEAD}C {devices/res.sym} 0 0 0 0 {name=R1 value=1k m=1}\nC {devices/lab_pin.sym} 0 -30 0 0 {name=l1 lab=[string repeat a 9000],b}\nC {devices/lab_pin.sym} 0 30 0 0 {name=l2 lab=VSS}\nC {devices/res.sym} 200 0 0 0 {name=R2 value=1k m=1}\nC {devices/lab_pin.sym} 200 -30 0 0 {name=l3 lab=A}\nC {devices/lab_pin.sym} 200 30 0 0 {name=l4 lab=VSS}\nC {devices/res.sym} 400 0 0 0 {name=R3 value=1k m=1}\nC {devices/lab_pin.sym} 400 -30 0 0 {name=l5 lab=A}\nC {devices/lab_pin.sym} 400 30 0 0 {name=l6 lab=VSS}\n"
+put $D/longpiece_child.tcl "set ::autosave_backup 0\nxschem load {$D/longpiece.sch}\nset rc \[catch {chksave::run} fs\]\nset n 0 ; set t {}\nif {!\$rc} { foreach d \$fs { if {\[string first {: name the parser cannot read: } \[dict get \$d text\]\] >= 0} { incr n ; set t \[dict get \$d text\] } } }\nputs \"Q9 rc=\$rc rows=\$n sev=\[expr {\$n ? \[dict get \[lindex \$fs 0\] sev\] : {}}\] length=\[string length \$t\] cut=\[regexp {the net label a{60}\\.\\.\\. \\(9002 characters\\)} \$t\] why=\[regexp {longer than the \[0-9\]+ characters the parser takes} \$t\]\"\nexit\n"
+array set ::env [list F2407_DIR $D F2407_XBIN [info nameofexecutable]]
+set st [catch {exec sh -c {cd "$F2407_DIR" && ulimit -v 2097152 && exec timeout 120 "$F2407_XBIN" --nogui --pipe -q --nolog --script "$F2407_DIR/longpiece_child.tcl" > "$F2407_DIR/longpiece.log" 2>&1}}]
+set kid {}
+catch {set kid [lsearch -inline -glob [split [get $D/longpiece.log] \n] {Q9 *}]}
+check {F2407-Q9 a net label with a piece of 9000 letters, longer than the lexer takes (a child under a memory ceiling): the child ends by itself, ONE row, an error, its name cut to sixty letters and its length, with the parser's reason} \
+  [list $st [regsub {length=[0-9]+ } $kid {}]] {0 {Q9 rc=0 rows=1 sev=error cut=1 why=1}}
+
 # ---- E: check_and_save itself, on copies of two sheets
 foreach s {label in_alone} { file copy -force $F/$s.sch $D/$s.sch }
 xschem load $D/label.sch
@@ -321,12 +407,25 @@ if {$display} {
   xschem check_schematic ; update ; lappend b $::F2407_boxes
   check {F2407-D3 behind a clean netlist run: the count on a sheet whose PIN name does not parse raises no box; a check of a sheet whose INSTANCE name does not parse then raises it once, as it did (the count left the parser's flag as it found it)} \
     $b {0 1}
+  # ruling R445: the netlister's line for a refused net label raises no box of its own
+  xschem load $D/clean.sch
+  xschem set netlist_name clean.spice
+  xschem netlist ; update
+  set ::F2407_boxes 0
+  set b {}
+  xschem load $F/unread_label.sch
+  xschem set netlist_name unread_box.net
+  safe {xschem netlist} ; update ; lappend b $::F2407_boxes
+  safe {chksave::run} ; update ; lappend b $::F2407_boxes
+  safe {xschem netlist} ; update ; lappend b $::F2407_boxes
+  check {F2407-D4 behind a clean netlist run, the sheet with the label B[3..: a netlist run raises the parser's box once, a Check and Save after it none, the next netlist run one more, as in the program before this ruling: the line that names the label raises no box of its own} \
+    $b {1 1 2}
   rename tk_messageBox {} ; rename F2407_real_box tk_messageBox
 } else {
-  puts "skip: F2407-D1, F2407-D2, F2407-D3 -- 3 rows need a display (the report of Check and Save, the parser's box); the armed spelling is: tests/headless/run_suites.sh test_floating_bus_bits_2407"
+  puts "skip: F2407-D1, F2407-D2, F2407-D3, F2407-D4 -- 4 rows need a display (the report of Check and Save, the parser's box); the armed spelling is: tests/headless/run_suites.sh test_floating_bus_bits_2407"
 }
 
-set floor [expr {$display ? 36 : 33}]
+set floor [expr {$display ? 48 : 44}]
 if {$npass + $fail < $floor} {
   puts "FAIL: F2407-FLOOR ran [expr {$npass + $fail}] checks, below the floor of $floor : FAIL"
   incr fail
