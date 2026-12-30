@@ -1686,7 +1686,12 @@ static int name_is_used(char *name, const char *old_basename, const char *brkt, 
  *    nothing holds kept as it is, the pieces chosen before it counted as held (`RA,RB` becomes
  *    RA1,RB1: two devices stay two devices).
  *  - a search stops when it has tried more numbers than the table of names has entries
- *    (new_name_search_over()): every number that is taken is taken by an entry of its own.
+ *    (new_name_search_over()). Where every number gives names of its own a search needs no
+ *    more tries than that. Where it does not (`C*2` behind a chosen piece C: C is in every
+ *    candidate, and the test before the search asks the table only) this bound ends it.
+ *  - a name that comes out as the old one is no new name (`RA),RB`: each piece alone is held
+ *    by nothing, the whole name is): new_name_by_pieces() answers 0 for it and
+ *    new_prop_string() takes a name only if it differs and the attributes took it.
  *  - where no new name is found (`A*2`: the number is a count there, A is in every candidate)
  *    the old name stays and new_prop_string() says one line; the two instances then share a
  *    name, which erc_duplicate_names() (netlist.c) names at the next netlist.
@@ -1752,8 +1757,8 @@ static int new_name_number_stuck(const char *base, const char *brkt, int q, char
   return stuck;
 }
 
-/* 1 if a search that has tried `tries` numbers cannot end any more: it tried more numbers than
- * the table of names has entries. The entries are counted (into *entries, -1 before) only by a
+/* 1 if a search that has tried `tries` numbers is to be ended: it tried more numbers than the
+ * table of names has entries. The entries are counted (into *entries, -1 before) only by a
  * search longer than the sheet has instances. */
 static int new_name_search_over(int tries, int *entries)
 {
@@ -1800,7 +1805,8 @@ static int new_name_by_number(const char *name, const char *taken, char **new_na
 
 /* A new name for a used name of several pieces: each piece between commas that stand outside
  * brackets and parentheses is kept if nothing holds it, or made new by a number of its own.
- * Returns 1 with the name in *new_name, 0 if the name is one piece or a piece finds no name. */
+ * Returns 1 with the name in *new_name, 0 if the name is one piece, if a piece finds no name
+ * or if every piece is kept (the name made is the old one: no new name). */
 static int new_name_by_pieces(const char *name, char **new_name)
 {
   const char *s, *start = name;
@@ -1835,7 +1841,7 @@ static int new_name_by_pieces(const char *name, char **new_name)
   my_free(_ALLOC_ID_, &piece);
   my_free(_ALLOC_ID_, &new_piece);
   my_free(_ALLOC_ID_, &taken);
-  return ok && pieces > 1;
+  return ok && pieces > 1 && strcmp(*new_name, name);
 }
 
 /* given a old_prop property string, return a new
@@ -1848,8 +1854,8 @@ static int new_name_by_pieces(const char *name, char **new_name)
 void new_prop_string(int i, const char *old_prop, int dis_uniq_names)
 {
   char *old_name=NULL, *new_name=NULL;
-  const char *new_prop;
-  int is_used;
+  const char *new_prop = NULL;
+  int is_used, found;
 
   dbg(1, "new_prop_string(): i=%d, old_prop=%s\n", i, old_prop);
   text_unworked_forget(i); /* issue 1972: its attributes change: what was said of it may be said anew */
@@ -1874,16 +1880,21 @@ void new_prop_string(int i, const char *old_prop, int dis_uniq_names)
    my_free(_ALLOC_ID_, &old_name);
    return;
   }
-  /* old_name is not unique. Find another unique name (issue 2417: or keep it and say so) */
-  if(new_name_by_number(old_name, NULL, &new_name) || new_name_by_pieces(old_name, &new_name)) {
+  /* old_name is not unique. Find another unique name (issue 2417: or keep it and say so).
+   * A name is taken only if it differs from the old one and the attributes took it: every
+   * road out of here leaves the instance with its attributes and a name. */
+  found = (new_name_by_number(old_name, NULL, &new_name) || new_name_by_pieces(old_name, &new_name)) &&
+          strcmp(new_name, old_name);
+  if(found) {
     dbg(1, "new_prop_string(): new_name=%s\n", new_name);
     new_prop = subst_token(old_prop, "name", new_name);
     dbg(1, "new_prop_string(): old_prop=|%s|\n", old_prop);
     dbg(1, "new_prop_string(): new_prop=|%s|\n", new_prop);
-    if(strcmp(new_prop, old_prop) ) {
-      my_strdup(_ALLOC_ID_, &xctx->inst[i].prop_ptr, new_prop);
-      my_strdup2(_ALLOC_ID_, &xctx->inst[i].instname, new_name);
-    }
+    if(!strcmp(new_prop, old_prop)) found = 0;
+  }
+  if(found) {
+    my_strdup(_ALLOC_ID_, &xctx->inst[i].prop_ptr, new_prop);
+    my_strdup2(_ALLOC_ID_, &xctx->inst[i].instname, new_name);
     text_unworked_forget_name(new_name); /* issue 1972: an instance under this name now */
   } else {
     char *msg = NULL;

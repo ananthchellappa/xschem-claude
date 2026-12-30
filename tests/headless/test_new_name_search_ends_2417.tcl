@@ -10,6 +10,12 @@
 #   K  a name for which no number helps (`a*2`: the number is a count) keeps its name, one line
 #      says so, and the netlist's check of names used twice names the pair
 #   S  a name whose search by one number ended before gets the name it got before
+#   F  a name that would come out as itself (`RA),RB`: each piece alone is held by nothing,
+#      the whole name is) is no new name: the device keeps its attributes and the line is said,
+#      placed, copied, pasted and at the rename of names used twice
+#   B  the two guards of the search each under a row of its own: the bound (a piece that a
+#      piece chosen before holds under every number) and the test before the search (a count
+#      behind a star on a sheet with more names than the parser takes for one name)
 #   D  the same by the Create Instance form on a display: the name typed into its field, two
 #      presses in the sheet, a copy by the key c, undo by the key u
 #
@@ -111,6 +117,46 @@ foreach {id names want} {
   check "$id the names of the sheet after [list $names], as before (status 0)" \
     [list $st [sheet]] [list 0 [list {*}$want]]
 }
+
+# ---- F: a name that would come out as itself is no new name
+proc line {n} { return "Instance name $n is in use and no free name was found for it: the name is kept, rename one of the two instances" }
+# how often the line for $n stands in the child's lines behind the fact $from up to the fact $to
+proc said_between {n from to} {
+  set a [lsearch -glob $::kidlog "NNS $from *"] ; set b [lsearch -glob $::kidlog "NNS $to *"]
+  if {$a < 0 || $b < 0} { return {<no such fact>} }
+  return [llength [lsearch -all -exact [lrange $::kidlog $a $b] [line $n]]]
+}
+foreach {id n} {F1 RA),RB  F2 a],b  F3 a@,b  F4 a',b} {
+  set st [kid named [list $n $n]]
+  check "$id `$n` placed twice: the second device has its attributes, the line is said once (status 0)" \
+    [list $st [fact attrs] [llength [lsearch -all -exact $::kidlog [line $n]]] [lindex [fact status] 0]] \
+    [list 0 [list "name=$n value=1k" "name=$n value=1k"] 1 [line $n]]
+}
+set n {RA),RB} ; set A "name=$n value=1k m=2"
+set st [kid roads [list $n]]
+check "F5 `$n` by its roads: the child ended by itself, the first device has its attributes, four lines in all" \
+  [list $st [fact first] [llength [lsearch -all -exact $::kidlog [line $n]]] [fact rename]] \
+  [list 0 [list $A] 4 [list $A $A $A]]
+check "F6 a copy by copy_objects keeps its attributes and the line is said once" \
+  [list [fact copy] [said_between $n first copy]] [list [list $A $A] 1]
+check "F7 a paste keeps its attributes and the line is said once" \
+  [list [fact paste] [said_between $n copy paste]] [list [list $A $A $A] 1]
+check "F8 the rename of names used twice leaves the three devices their attributes and says the line for the second and the third" \
+  [list [fact rename] [said_between $n paste rename]] [list [list $A $A $A] 2]
+
+# ---- B: the two guards of the search, each under a row of its own
+# B1: `a` is on the sheet; of `a,c,c*2` the piece a becomes a1, c stays, and c*2 holds the
+# chosen c under every number, which the test before the search (it asks the table) does not
+# see: the bound ends that search and the whole name is kept and said.
+set st [kid named {a a,c,c*2}]
+check "B1 `a` then `a,c,c*2`: the child ended by itself, the name is kept and said once" \
+  [list $st [sheet] [llength [lsearch -all -exact $::kidlog [line a,c,c*2]]]] {0 {a a,c,c*2} 1}
+# B2: two wide devices give the table more names than the parser takes for one name; `a*2`
+# placed twice: the test before the search says at once that no number helps. Without it the
+# search runs number by number to the count the parser refuses and takes that name.
+set st [kid named {{x[40000:0]} {y[40000:0]} a*2 a*2}]
+check "B2 `a*2` twice beside two wide devices: the child ended by itself, the name is kept and said once" \
+  [list $st [lrange [sheet] 2 end] [llength [lsearch -all -exact $::kidlog [line a*2]]]] {0 {a*2 a*2} 1}
 
 # ---- D: the Create Instance form on a display
 if {!$display} {
