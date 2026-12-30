@@ -5589,12 +5589,14 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 - **2435** was TAKEN on 2026-12-30: the tidy of the wires deleted, with no word, a slanted wire that only ran beside a longer parallel one, also at the opening of a sheet with Auto Join/Trim Wires on. File: `2435-the-wire-tidy-deletes-no-parallel-wire.md`.
 - **2436** was TAKEN on 2026-12-30: a net label that a move carried along its wire (or that was dragged along it in the connected drag) onto a crossing with another net joined the two nets with no word; it goes to the free grid point beside the crossing now. File: `2436-a-label-never-joins-two-nets-by-being-carried.md`
 
-**The next free number is 2437.**
+~~**The next free number is 2435.**~~
 ~~**The next free number is 2433.**~~
 
 - **2433** was TAKEN on 2026-12-30 (2434 is held by other work of that day): two libraries hold a cell of one name and a design uses both; every netlister writes the first and passed over the second with no word. One Warning line for a name now, also from Check and Save, says which placement calls a block that is not its own and names both files; the netlist is what it was. File: `2433-two-cells-of-one-name-in-two-libraries-are-said.md`; suite `test_two_cells_one_name_2433`.
 
-**The next free number is 2435.**
+- **2437** was TAKEN on 2026-12-30: once enough killed X servers had left their lock files, the regression found no free display number and its private display arm did not run; a lock that names a dead process holds no number now. Test harness only. File: `2437-a-dead-lock-holds-no-display-number.md`; row `DL2437` of `test_t1_display_arm`.
+
+**The next free number is 2438.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

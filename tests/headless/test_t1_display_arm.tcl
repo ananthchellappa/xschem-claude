@@ -118,8 +118,14 @@ proc cleanup {} {
 ## by an O_EXCL file naming this pid (the same discipline as
 ## test_home_isolation's free_fixture_num, on its own range and file names).
 ## Is display number $n taken: by a server, or by another instance's reservation?
+## a lock that names a dead process holds no number (issue 2437; the rule of t1_display_lock_held)
+proc lock_held {n} {
+  if {![file exists /tmp/.X$n-lock]} { return 0 }
+  set p [string trim [slurp /tmp/.X$n-lock]]
+  return [expr {![string is integer -strict $p] || [running $p]}]
+}
 proc num_taken {n ss} {
-  if {[file exists /tmp/.X$n-lock] || [file exists /tmp/.X11-unix/X$n]} { return 1 }
+  if {[lock_held $n] || [file exists /tmp/.X11-unix/X$n]} { return 1 }
   if {[regexp "@/tmp/\\.X11-unix/X$n\\M" $ss]} { return 1 }
   set r /tmp/xschem-t1da-fixture.$n
   if {[file exists $r]} {
@@ -919,6 +925,27 @@ check X2217-TD11L-no-child-of-TD11-leaves-a-session-log-in-its-temp-folder \
   [expr {[llength $td11ok] >= 1 && [llength $t11logs] == 0}] \
   "-- [llength $td11ok] suite(s) ran their gated rows on a display with TMPDIR=$t11;\
  session logs left there (must be none): [expr {[llength $t11logs] ? "[llength $t11logs], started as: [join $t11by {, }]" : {none}}]"
+
+## DL -- issue 2437: a display number is held by a server, not by a file. The procs
+## are read out of the harness file and run in an interpreter of their own, on a
+## folder of their own. The last field is the use of them in the private arm.
+set dld [file join $here .scratch _t1da_locks.[pid]]
+file mkdir $dld
+set dli [interp create]
+regexp {\nproc t1_home_pid_alive .*?\n\}\n.*?\nproc t1_home_kill } [slurp [file join $tdir test_utility.tcl]] dltxt
+set dlrc [catch {$dli eval [string range $dltxt 0 end-[string length "\nproc t1_home_kill "]]} dlerr]
+set deadp [exec sh -c {echo $$}]
+foreach {n v} [list 1 $deadp 2 [pid] 3 {}] {
+  set f [open [file join $dld .X$n-lock] w] ; puts $f [format %10s $v] ; close $f
+}
+set dlgot {}
+foreach n {1 2 3 4} { lappend dlgot [expr {[catch {$dli eval [list t1_display_lock_held $n $dld]} r] ? $r : $r}] }
+set dluse [regexp {t1_display_lock_held \$n\]} [slurp [file join $tdir run_regression.tcl]]]
+interp delete $dli
+file delete -force -- $dld
+check DL2437-a-lock-of-a-dead-process-does-not-hold-a-display-number \
+  [expr {!$dlrc && ![running $deadp] && $dlgot eq {0 1 1 0} && $dluse}] \
+  "-- load rc=$dlrc [expr {$dlrc ? $dlerr : {}}]; held for a dead pid, a live one, an empty lock, no lock: $dlgot (must be 0 1 1 0); asked by the private arm: $dluse"
 
 } td_err]
 if {$td_rc} {

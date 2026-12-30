@@ -110,6 +110,16 @@ proc t1_home_read_int {f} {
   if {![string is integer -strict $v] || $v <= 0} { return {} }
   return $v
 }
+## Does the lock file of display number n stand for a server? A lock that names a
+## dead process does not (issue 2437): a server that is started on that number
+## takes such a lock over by itself. A lock with no number in it is one being
+## written: it counts as held.
+proc t1_display_lock_held {n {dir /tmp}} {
+  set f [file join $dir .X$n-lock]
+  if {![file exists $f]} { return 0 }
+  set p [t1_home_read_int $f]
+  return [expr {$p eq {} || [t1_home_pid_running $p]}]
+}
 proc t1_home_kill {p} {
   catch {exec kill -TERM $p}
   for {set i 0} {$i < 30 && [t1_home_pid_running $p]} {incr i} { after 100 }

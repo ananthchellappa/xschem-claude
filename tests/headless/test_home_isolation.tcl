@@ -1275,11 +1275,17 @@ proc verdict_of {fd} { return [slurp [file join $fd results.log]] }
 ## file created with O_EXCL naming this pid; one whose owner is dead and that
 ## is over 120 s old is taken over. Released by cleanup_started.
 set ::reserved {}
+## a lock that names a dead process holds no number (issue 2437; the rule of t1_display_lock_held)
+proc lock_held {n} {
+  if {![file exists /tmp/.X$n-lock]} { return 0 }
+  set p [string trim [slurp /tmp/.X$n-lock]]
+  return [expr {![string is integer -strict $p] || [running $p]}]
+}
 proc free_fixture_num {} {
   set ss {}
   catch {set ss [exec ss -xl 2>/dev/null]}
   for {set n 150} {$n < 170} {incr n} {
-    if {[file exists /tmp/.X$n-lock] || [file exists /tmp/.X11-unix/X$n]} { continue }
+    if {[lock_held $n] || [file exists /tmp/.X11-unix/X$n]} { continue }
     if {[regexp "@/tmp/\\.X11-unix/X$n\\M" $ss]} { continue }
     set r /tmp/xschem-homeiso-fixture.$n
     if {[file exists $r]} {

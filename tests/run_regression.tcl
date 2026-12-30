@@ -4039,7 +4039,7 @@ proc t1_private_xvfb {dd} {
   if {[info exists ::env(DEVDISPLAY_WM)] && $::env(DEVDISPLAY_WM) ne {}} { set wm $::env(DEVDISPLAY_WM) }
   set tried 0
   for {set n 100} {$n < 200} {incr n} {
-    if {[file exists /tmp/.X$n-lock] || [file exists /tmp/.X11-unix/X$n]} { continue }
+    if {[t1_display_lock_held $n] || [file exists /tmp/.X11-unix/X$n]} { continue }
     incr tried
     ## HOME = the run directory that records it, in every mode (D13.7): the
     ## record and the process then name each other, and a sweep or reaper
@@ -4078,7 +4078,8 @@ proc t1_private_xvfb {dd} {
       ## rule -- D17.6 -- so it would never call a slow loser up, and waiting
       ## for it to would cost this arm its 10 s bound and then its display.)
       set lk [t1_home_read_int /tmp/.X$n-lock]
-      if {$lk ne {} && $lk ne $xp} { set lost $lk ; break }
+      ## (a lock of a dead process is no one's win: our server is about to take it over, issue 2437)
+      if {$lk ne {} && $lk ne $xp && [t1_home_pid_running $lk]} { set lost $lk ; break }
       if {![catch {exec {*}$penv $dd status >/dev/null 2>/dev/null}]} { set up 1 ; break }
       after 100
     }
