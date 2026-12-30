@@ -3048,6 +3048,7 @@ static int switch_window(int *window_count, const char *win_path, int tcl_ctx)
 
       if(tcl_ctx) tclvareval("save_ctx ", xctx->current_win_path, NULL);
       xctx = save_xctx[n];
+      if(tcl_ctx) xctx->click_cycle.on = 0; /* issue 2420: the window changed */
       if(tcl_ctx) {
         tclvareval("restore_ctx ", win_path, NULL);
         tclvareval("housekeeping_ctx", NULL);
@@ -3153,6 +3154,7 @@ static int switch_tab(int *window_count, const char *win_path, int dr)
       }
 
       xctx = save_xctx[n];
+      xctx->click_cycle.on = 0; /* issue 2420: the tab changed */
       tclvareval("restore_ctx ", new_path, NULL);
       tclvareval("housekeeping_ctx", NULL);
 

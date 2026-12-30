@@ -2171,6 +2171,24 @@ typedef struct {
    * release2 (whose preceding "press" was the `-3` grow) from tripping the reset. */
   int dblgrow_level_save;
   int dblgrow_last_press_was_grow;
+  /* Clicks at one place go through the objects there (issue 2420,
+   * doc/claude/specs/click_cycles_objects.md): what the last click left, so that the next one
+   * can tell whether it goes on from there. callback.c, click_cycle_press() and its
+   * neighbours. All zero is "no click yet". */
+  struct {
+    int on;               /* the last click was a plain one and left one object selected */
+    Selected cur;         /* that object (INST_PIN: n the instance, col the pin) */
+    int nsel;             /* objects selected with it (a device's attached texts come along) */
+    double x, y;          /* the arrow's place on the sheet at the FIRST click of the round */
+    double xo, yo, zoom;  /* the view, the level and the edits as that click left them */
+    int currsch, undo_ptr;
+    unsigned int seq;
+    int took;             /* this press came to where a press selects (handle_button_press()) */
+    int goes_on;          /* this press goes on from `cur`: its release takes the next object */
+    int px, py;           /* this press, in pixels */
+    int stepped;          /* the last click took the next object, in place of `plain` */
+    Selected plain;       /* what that click takes without the round; a double click goes back */
+  } click_cycle;
   int pin_sel_active; /* hint: 1 once any instance pin has been selected (pin_selection.md).
                        * Lets unselect_all() clear stale pin selections even when lastsel/
                        * SELECTION were reset out from under them (e.g. after delete()).
@@ -3970,6 +3988,9 @@ extern int find_closest_pin(double mx, double my, Selected *r);
  * first; returns the count and a my_malloc'd Selected array in *hits (NULL when 0)
  * for the caller to my_free. Read-only. See findnet.c */
 extern int find_pins_at(double mx, double my, Selected **hits);
+/* issue 2420: everything a click at (mx,my) can select, in the order clicks at one place go
+ * through it; returns the count and a my_malloc'd array in *ring for the caller to my_free */
+extern int find_click_ring(double mx, double my, int pins, Selected **ring);
 /* issue 2396: 1 when pin `pin` of instance `inst` gives way to the instance itself for the
  * raw pointer at (rx,ry): a device whose whole drawn body lies within its own pins' reach
  * is taken by a press on its body. Read-only. See findnet.c */

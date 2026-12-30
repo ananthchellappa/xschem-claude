@@ -661,22 +661,25 @@ static void log_selection_let_go(void)
     log_action("xschem unselect_all");
 }
 
+/* the line of one object taken, by kind and number */
+static void log_one_selected(const Selected *sel)
+{
+  switch(sel->type) {
+    case WIRE:    log_action("xschem select wire %d", (int)sel->n); break;
+    case xTEXT:   log_action("xschem select text %d", (int)sel->n); break;
+    case ELEMENT: log_action("xschem select instance %d", (int)sel->n); break;
+    case xRECT:   log_action("xschem select rect %d %d", (int)sel->col, (int)sel->n); break;
+    case LINE:    log_action("xschem select line %d %d", (int)sel->col, (int)sel->n); break;
+    case POLYGON: log_action("xschem select poly %d %d", (int)sel->col, (int)sel->n); break;
+    case ARC:     log_action("xschem select arc %d %d", (int)sel->col, (int)sel->n); break;
+    default: break;
+  }
+}
+
 static void log_selection_given_back(void)
 {
   int i;
-  for(i = 0; i < xctx->lastsel; ++i) {
-    const Selected *sel = &xctx->sel_array[i];
-    switch(sel->type) {
-      case WIRE:    log_action("xschem select wire %d", (int)sel->n); break;
-      case xTEXT:   log_action("xschem select text %d", (int)sel->n); break;
-      case ELEMENT: log_action("xschem select instance %d", (int)sel->n); break;
-      case xRECT:   log_action("xschem select rect %d %d", (int)sel->col, (int)sel->n); break;
-      case LINE:    log_action("xschem select line %d %d", (int)sel->col, (int)sel->n); break;
-      case POLYGON: log_action("xschem select poly %d %d", (int)sel->col, (int)sel->n); break;
-      case ARC:     log_action("xschem select arc %d %d", (int)sel->col, (int)sel->n); break;
-      default: break;
-    }
-  }
+  for(i = 0; i < xctx->lastsel; ++i) log_one_selected(&xctx->sel_array[i]);
 }
 
 /* ISSUE 2251 -- A SELECTION RECTANGLE OF THE USER'S HAND WRITES ITS LINE. A rectangle dragged
@@ -12074,6 +12077,189 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
   return;
 }
 
+/* ISSUE 2420 -- CLICKS AT ONE PLACE GO THROUGH THE OBJECTS THERE (doc/claude/specs/
+ * click_cycles_objects.md; the Tcl variable click_cycles_objects). On a device's terminal a
+ * click took the pin every time, and the device and the wire that meet there could not be
+ * reached with the snap cursor on it. Now the first click takes what it always took, and each
+ * further plain click at the same place lets that go and takes the next object there, in the
+ * order of find_click_ring(), and round again.
+ * NOTHING OF THE PRESS IS CHANGED, and nothing of what a drag from it does: the step is made
+ * after the release of a click has done all its work (click_cycle_release()), by taking the
+ * next object in place of the one that click left selected. So the drag of an object the
+ * clicks came to moves it, and the sheet need not be writable.
+ * A click goes on from the one before only where nothing happened in between
+ * (click_cycle_press()); else it is a first click. */
+
+/* THE ONE OBJECT THAT IS SELECTED, for the round: 1 and *cur, or 0 with nothing or several
+ * selected. A device that has texts attached to it takes them along when a click selects it
+ * (select_attached_floaters(), select.c): that is one object too. */
+static int click_cycle_one(Selected *cur)
+{
+  int i, found = -1;
+  rebuild_selected_array();
+  if(xctx->lastsel == 1) found = 0;
+  else for(i = 0; i < xctx->lastsel; ++i) {
+    if(xctx->sel_array[i].type == xTEXT) continue;
+    if(xctx->sel_array[i].type != ELEMENT || found >= 0) return 0;
+    found = i;
+  }
+  if(found < 0) return 0;
+  *cur = xctx->sel_array[found];
+  if(xctx->lastsel > 1 &&
+     !get_tok_value(xctx->inst[cur->n].prop_ptr, "attach", 0)[0]) return 0;
+  if(cur->type == WIRE || cur->type == xTEXT || cur->type == ELEMENT) cur->col = 0;
+  return 1;
+}
+
+static int same_obj(const Selected *a, const Selected *b)
+{
+  return a->type == b->type && a->n == b->n && a->col == b->col;
+}
+
+/* whether a click selects a pin at all: the press's own two switches */
+static int click_takes_pins(void)
+{
+  return tclgetboolvar("en_pin_select") && (xctx->intuitive_interface || tclgetboolvar("cadence_compat"));
+}
+
+/* what a click with the arrow at (x,y) takes with nothing selected before it: the object, or
+ * the pin, or the small device the pin gives way to, as handle_button_press() has it */
+static Selected click_cycle_first(double x, double y)
+{
+  Selected s, pin;
+  double ax, ay;
+  action_pos_of(x, y, &ax, &ay);
+  s = find_closest_obj(ax, ay, 0);
+  if(s.type == WIRE || s.type == xTEXT || s.type == ELEMENT) s.col = 0; /* as find_click_ring() */
+  if(click_takes_pins() && find_closest_pin(ax, ay, &pin)) {
+    int k = pin_gives_way_to((int)pin.n, (int)pin.col, x, y);
+    s = pin;
+    if(k >= 0) { s.type = ELEMENT; s.n = k; s.col = 0; }
+  }
+  return s;
+}
+
+/* Before a press of the left button is carried out: does it go on from the last click? The
+ * object that click left is still the one selected, the view, the level and the sheet are what
+ * they were, and the arrow is within a click's reach of the first click AND on a place whose
+ * first click takes the same object as there (in a view zoomed far out two terminals lie
+ * within that reach of each other: a click on the other one takes the other one). */
+static void click_cycle_press(int state, int mx, int my)
+{
+  Selected cur, a, b;
+  double dx, dy, d;
+  int was_on = xctx->click_cycle.on;
+
+  xctx->click_cycle.on = 0;
+  xctx->click_cycle.took = 0;
+  xctx->click_cycle.goes_on = 0;
+  xctx->click_cycle.stepped = 0;
+  xctx->click_cycle.px = mx;
+  xctx->click_cycle.py = my;
+  if(!was_on || state || xctx->semaphore >= 2 || !tclgetboolvar("click_cycles_objects")) return;
+  if((xctx->ui_state & ~SELECTION) ||
+     xctx->click_cycle.zoom != xctx->zoom || xctx->click_cycle.xo != xctx->xorigin ||
+     xctx->click_cycle.yo != xctx->yorigin || xctx->click_cycle.currsch != xctx->currsch ||
+     xctx->click_cycle.undo_ptr != xctx->cur_undo_ptr ||
+     xctx->click_cycle.seq != xctx->modify_seq) return;
+  if(!click_cycle_one(&cur) || !same_obj(&cur, &xctx->click_cycle.cur) ||
+     xctx->lastsel != xctx->click_cycle.nsel) return;
+  dx = xctx->mousex - xctx->click_cycle.x;
+  dy = xctx->mousey - xctx->click_cycle.y;
+  d = view_pick_dist();
+  if(dx * dx + dy * dy > d * d) return;
+  a = click_cycle_first(xctx->click_cycle.x, xctx->click_cycle.y);
+  b = click_cycle_first(xctx->mousex, xctx->mousey);
+  if(!same_obj(&a, &b)) return;
+  xctx->click_cycle.goes_on = 1;
+}
+
+/* The one object *s in place of what is selected, with the lines of the session log: the
+ * let-go and `xschem select <kind> <number>`, not a place (a place names the first object). */
+static void click_cycle_take(const Selected *s)
+{
+  log_selection_let_go();
+  unselect_all(1);
+  if(s->type == INST_PIN) {
+    select_pin((int)s->n, (int)s->col, SELECTED, 0);
+    rebuild_selected_array();
+    draw_selection(xctx->gc[SELLAYER], 0);
+    xctx->ui_state |= SELECTION;
+    log_action("xschem select pin %d %d", (int)s->n, (int)s->col);
+  } else {
+    select_at_suppress_log = 1;
+    select_object(xctx->mousex, xctx->mousey, SELECTED, 0, s);
+    select_at_suppress_log = 0;
+    rebuild_selected_array();
+    log_one_selected(s);
+    if(tclgetboolvar("auto_hilight")) { /* as the press does for the object it takes */
+      hilight_net(0);
+      if(xctx->lastsel) redraw_hilights(0);
+    }
+  }
+  if(tclgetboolvar("slickprop_form_open")) tcleval("slickprop::on_selection_changed");
+}
+
+/* After a release of the left button was carried out: a click (the button came up where it went
+ * down, nothing is in hand, one object is selected) that goes on from the last one takes the
+ * next object; any other click is the first of a round. */
+static void click_cycle_release(int state, int mx, int my)
+{
+  Selected cur;
+  int goes_on = xctx->click_cycle.goes_on;
+
+  if(!xctx->click_cycle.took) return;
+  xctx->click_cycle.took = 0;
+  xctx->click_cycle.goes_on = 0;
+  if(state != Button1Mask || xctx->mouse_moved || xctx->semaphore >= 2 ||
+     (xctx->ui_state & ~SELECTION) || !tclgetboolvar("click_cycles_objects") ||
+     abs(mx - xctx->click_cycle.px) > (int)(tk_scaling * 3) ||
+     abs(my - xctx->click_cycle.py) > (int)(tk_scaling * 3)) return;
+  if(!click_cycle_one(&cur)) return;
+  if(goes_on) {
+    Selected *ring = NULL;
+    double ax, ay;
+    int i, n;
+    action_pos_of(xctx->click_cycle.x, xctx->click_cycle.y, &ax, &ay);
+    n = find_click_ring(ax, ay, click_takes_pins(), &ring);
+    for(i = 0; i < n; ++i) if(same_obj(&ring[i], &xctx->click_cycle.cur)) break;
+    if(i < n && n > 1) {
+      Selected next = ring[(i + 1) % n];
+      if(!same_obj(&next, &cur)) click_cycle_take(&next);
+      xctx->click_cycle.stepped = 1;
+      xctx->click_cycle.plain = cur;
+      cur = next;
+    }
+    my_free(_ALLOC_ID_, &ring);
+  } else {
+    xctx->click_cycle.x = X_TO_XSCHEM(xctx->click_cycle.px);
+    xctx->click_cycle.y = Y_TO_XSCHEM(xctx->click_cycle.py);
+  }
+  xctx->click_cycle.cur = cur;
+  xctx->click_cycle.nsel = xctx->lastsel;
+  xctx->click_cycle.zoom = xctx->zoom;
+  xctx->click_cycle.xo = xctx->xorigin;
+  xctx->click_cycle.yo = xctx->yorigin;
+  xctx->click_cycle.currsch = xctx->currsch;
+  xctx->click_cycle.undo_ptr = xctx->cur_undo_ptr;
+  xctx->click_cycle.seq = xctx->modify_seq;
+  xctx->click_cycle.on = 1;
+}
+
+/* A double click acts from what its first click selects (it grows the selection along the wires,
+ * or opens the properties). Tk hands it over as press, release, the double, release: where that
+ * first click went on in a round, the object it takes without one is taken again first. */
+static void click_cycle_double(void)
+{
+  Selected cur;
+  if(xctx->click_cycle.stepped && xctx->click_cycle.on && xctx->semaphore < 2 &&
+     click_cycle_one(&cur) && same_obj(&cur, &xctx->click_cycle.cur) &&
+     !same_obj(&cur, &xctx->click_cycle.plain)) click_cycle_take(&xctx->click_cycle.plain);
+  xctx->click_cycle.stepped = 0;
+  xctx->click_cycle.on = 0;
+  xctx->click_cycle.took = 0;
+}
+
 static void handle_button_press(int event, int state, int rstate, KeySym key, int button, int mx, int my,
                                 double c_snap, int draw_xhair, int crosshair_size, int enable_stretch,
                                 int cadence_compat, int tabbed_interface, const char *win_path, int aux)
@@ -12325,6 +12511,7 @@ static void handle_button_press(int event, int state, int rstate, KeySym key, in
         * doc/claude/specs/fluid_editing.md. */
        int fluid_editing = tclgetboolvar("fluid_editing");
 
+       xctx->click_cycle.took = 1; /* issue 2420: this press selects, click_cycle_release() */
        xctx->shape_point_selected = 0;
        drag_sel_free();   /* cadence deferred-selection: wipe any leaked pre-press snapshot */
        rect_line_drop();  /* issue 2251: and the marks of a rectangle that never came to its end */
@@ -13830,6 +14017,7 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
      break;
 
    case ButtonPress:
+     if(button == Button1) click_cycle_press(state, mx, my); /* issue 2420 */
      handle_button_press(event, state, rstate, key, button, mx, my,
                          c_snap, draw_xhair, crosshair_size, enable_stretch, cadence_compat,
                          tabbed_interface, win_path, aux);
@@ -13838,9 +14026,11 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
    case ButtonRelease:
      handle_button_release(event, key, state, button, mx, my, aux, c_snap, enable_stretch,
                            draw_xhair, cadence_compat, snap_cursor, wire_draw_active);
+     if(button == Button1 && xctx == marked) click_cycle_release(state, mx, my); /* issue 2420 */
      break;
 
    case -3:  /* double click  : edit prop */
+     if(button == Button1) click_cycle_double(); /* issue 2420 */
      handle_double_click(event, state, key, button, mx, my, aux, cadence_compat);
      break;
 

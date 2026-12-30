@@ -114,6 +114,24 @@ static double wire_pick_dist2(void)
   return d * d;
 }
 
+/* ISSUE 2420 -- EVERY OBJECT A CLICK AT ONE PLACE CAN SELECT. find_closest_obj() answers the one
+ * closest object. While ring_on is set the walks above step over the objects that are in
+ * ring_seen already and over locked ones, so asking again and again gives every object they
+ * could answer for the place, the closest first, by their own distances. (A locked object that
+ * is the closest of its kind makes a plain look answer nothing of that kind; here it only is no
+ * candidate itself.) */
+static int ring_on = 0;
+static int ring_n = 0, ring_size = 0;
+static Selected *ring_seen = NULL;
+
+static int ring_skip(int type, int c, int i, const char *prop)
+{
+  int k;
+  for(k = 0; k < ring_n; ++k)
+    if(ring_seen[k].type == type && (int)ring_seen[k].n == i && (int)ring_seen[k].col == c) return 1;
+  return !strboolcmp(get_tok_value(prop, "lock", 0), "true");
+}
+
 static void find_closest_wire(double mx, double my, int override_lock)
 /* returns the net that is closest to the mouse pointer */
 /* if there are nets and distance < CADWIREMINDIST */
@@ -127,6 +145,7 @@ static void find_closest_wire(double mx, double my, int override_lock)
  dbg(1, "threshold=%g\n", threshold);
  for(i=0;i<xctx->wires; ++i)
  {
+  if(ring_on && ring_skip(WIRE, 0, i, xctx->wire[i].prop_ptr)) continue;
   if( (tmp = dist(xctx->wire[i].x1, xctx->wire[i].y1, xctx->wire[i].x2, xctx->wire[i].y2, mx, my)) < d )
   {
    w = i; d = tmp;
@@ -237,6 +256,7 @@ static void find_closest_polygon(double mx, double my, int override_lock)
   for(i=0;i<xctx->polygons[c]; ++i)
   {
     xPoly *p = &xctx->poly[c][i];
+    if(ring_on && ring_skip(POLYGON, c, i, p->prop_ptr)) continue;
     bezier = !strboolcmp(get_tok_value(p->prop_ptr, "bezier", 0), "true");
     bezier = bezier && (p->points > 2);
 
@@ -281,6 +301,7 @@ static void find_closest_line(double mx, double my, int override_lock)
   if(!xctx->enable_layer[c]) continue;
   for(i=0;i<xctx->lines[c]; ++i)
   {
+   if(ring_on && ring_skip(LINE, c, i, xctx->line[c][i].prop_ptr)) continue;
    if( (tmp = dist(xctx->line[c][i].x1, xctx->line[c][i].y1, xctx->line[c][i].x2, xctx->line[c][i].y2, mx, my))
          < d )
    {
@@ -449,6 +470,7 @@ static void find_closest_arc(double mx, double my, int override_lock)
   if(!xctx->enable_layer[c]) continue;
   for(i=0;i<xctx->arcs[c]; ++i)
   {
+    if(ring_on && ring_skip(ARC, c, i, xctx->arc[c][i].prop_ptr)) continue;
     dist = sqrt(pow(mx-xctx->arc[c][i].x, 2) + pow(my-xctx->arc[c][i].y, 2)) - xctx->arc[c][i].r;
     dist *= dist; /* square d */
     angle = fmod(atan2(xctx->arc[c][i].y-my, mx-xctx->arc[c][i].x)*180./XSCH_PI, 360.);
@@ -521,7 +543,7 @@ static void find_closest_box(double mx ,double my, int override_lock)
    if(c != PINLAYER)
      hit = hit && !POINTINSIDE(mx, my, xctx->rect[c][i].x1 + threshold, xctx->rect[c][i].y1 + threshold,
                          xctx->rect[c][i].x2 - threshold, xctx->rect[c][i].y2 - threshold);
-   if(hit)
+   if(hit && !(ring_on && ring_skip(xRECT, c, i, xctx->rect[c][i].prop_ptr)))
    {
     tmp=dist_from_rect(mx, my, xctx->rect[c][i].x1, xctx->rect[c][i].y1,
                                   xctx->rect[c][i].x2, xctx->rect[c][i].y2);
@@ -562,6 +584,7 @@ static void find_closest_element(double mx, double my, int override_lock)
            xctx->inst[i].instname, xctx->inst[i].x1, xctx->inst[i].y1, xctx->inst[i].x2, xctx->inst[i].y2);
     if( POINTINSIDE(mx, my, xctx->inst[i].x1, xctx->inst[i].y1, xctx->inst[i].x2, xctx->inst[i].y2) )
     {
+      if(ring_on && ring_skip(ELEMENT, 0, i, xctx->inst[i].prop_ptr)) continue;
       tmp=dist_from_rect(mx, my, xctx->inst[i].xx1, xctx->inst[i].yy1, xctx->inst[i].xx2, xctx->inst[i].yy2);
       if(tmp < d)
       {
@@ -589,6 +612,7 @@ static void find_closest_text(double mx, double my, int override_lock)
  double d = distance;
   for(i=0;i<xctx->texts; ++i)
   {
+   if(ring_on && ring_skip(xTEXT, 0, i, xctx->text[i].prop_ptr)) continue;
    rot = xctx->text[i].rot;
    flip = xctx->text[i].flip;
    #if HAS_CAIRO==1
@@ -984,4 +1008,72 @@ int find_pins_at(double mx, double my, Selected **hits)
   return n;
 }
 
+/* one more entry of a ring, unless it is there */
+static void ring_add(Selected **ring, int *n, int *size, int type, int i, int c)
+{
+  int k;
+  for(k = 0; k < *n; ++k)
+    if((*ring)[k].type == type && (int)(*ring)[k].n == i && (int)(*ring)[k].col == c) return;
+  if(*n >= *size) {
+    *size = *size ? 2 * *size : 8;
+    my_realloc(_ALLOC_ID_, ring, (size_t)*size * sizeof(Selected));
+  }
+  (*ring)[*n].type = (unsigned short)type;
+  (*ring)[*n].n = i;
+  (*ring)[*n].col = (unsigned int)c;
+  ++*n;
+}
 
+/* THE ROUND OF THE CLICKS AT ONE PLACE (issue 2420, doc/claude/specs/click_cycles_objects.md):
+ * the nearest pin, that pin's device (with no pin: the nearest device), the nearest wire, then
+ * everything else within a click's reach of (mx,my): the other pins, each with its device, and
+ * the other objects, the nearest first. `pins`: 0 where a click selects no pin. Each object
+ * once; no locked one. At most RING_MAX objects are looked for (every one is a walk over the
+ * sheet). Read-only. Returns the count, with a my_malloc'd array in *ring (NULL at 0). */
+#define RING_MAX 100
+int find_click_ring(double mx, double my, int pins, Selected **ring)
+{
+  Selected *pin = NULL;
+  int i, npin = 0, n = 0, size = 0;
+
+  *ring = NULL;
+  ring_n = 0;
+  ring_on = 1;
+  while(ring_n < RING_MAX) {
+    Selected s = find_closest_obj(mx, my, 0);
+    if(!s.type) break;
+    /* the closest walk leaves the layer of a shape it passed in a wire, a text, an instance */
+    if(s.type == WIRE || s.type == xTEXT || s.type == ELEMENT) s.col = 0;
+    if(ring_n >= ring_size) {
+      ring_size = ring_size ? 2 * ring_size : 8;
+      my_realloc(_ALLOC_ID_, &ring_seen, (size_t)ring_size * sizeof(Selected));
+    }
+    ring_seen[ring_n++] = s;
+  }
+  ring_on = 0;
+  if(pins) npin = find_pins_at(mx, my, &pin);
+
+  if(npin) {
+    ring_add(ring, &n, &size, INST_PIN, pin[0].n, pin[0].col);
+    ring_add(ring, &n, &size, ELEMENT, pin[0].n, 0);
+  } else {
+    for(i = 0; i < ring_n; ++i) if(ring_seen[i].type == ELEMENT) {
+      ring_add(ring, &n, &size, ELEMENT, ring_seen[i].n, 0);
+      break;
+    }
+  }
+  for(i = 0; i < ring_n; ++i) if(ring_seen[i].type == WIRE) {
+    ring_add(ring, &n, &size, WIRE, ring_seen[i].n, 0);
+    break;
+  }
+  for(i = 1; i < npin; ++i) {
+    ring_add(ring, &n, &size, INST_PIN, pin[i].n, pin[i].col);
+    ring_add(ring, &n, &size, ELEMENT, pin[i].n, 0);
+  }
+  for(i = 0; i < ring_n; ++i)
+    ring_add(ring, &n, &size, ring_seen[i].type, ring_seen[i].n, ring_seen[i].col);
+  my_free(_ALLOC_ID_, &pin);
+  my_free(_ALLOC_ID_, &ring_seen);
+  ring_n = ring_size = 0;
+  return n;
+}

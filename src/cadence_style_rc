@@ -67,6 +67,11 @@ set use_cursor_for_selection 1
 # wire; Q on a selected pin shows its name/dir/net read-only. See
 # doc/claude/specs/pin_selection.md
 set en_pin_select 1
+# Clicks at one place go through the objects there: the first click on a device's terminal takes
+# the pin, the next one the device, the next one the piece of wire, then whatever else lies
+# there, and round again. A drag and a double click are what they were. Set 0 to have every
+# click take the same object. See doc/claude/specs/click_cycles_objects.md
+set click_cycles_objects 1
 # Esc pressed twice quickly lets the whole selection go (objects and pins), as the command
 # `xschem unselect_all` does. The figure is the time in milliseconds within which the second
 # press must follow the first, in the same window; with something under way (a move, a wire,

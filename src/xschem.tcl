@@ -29516,6 +29516,8 @@ proc build_widgets { {topwin {} } } {
   $topwin.menubar.option add checkbutton -label "Enable pin selection (click a pin to select it)" \
      -variable en_pin_select -selectcolor $selectcolor \
      -command {xschem set en_pin_select $en_pin_select}
+  $topwin.menubar.option add checkbutton -label "Clicks at one place go through the objects there" \
+     -variable click_cycles_objects -selectcolor $selectcolor
   $topwin.menubar.option add checkbutton -label "Enable infix-interface" -variable infix_interface \
      -selectcolor $selectcolor
   ## issue 2059: no key text. The entry was built showing Shift-L, and Shift+L inserts a line
@@ -32885,6 +32887,9 @@ set_ne annot_show 0
 ## `set annot_voltage_layer -1` in ~/.xschem/xschemrc for the pre-0615 look.
 set_ne annot_voltage_layer 9
 set_ne en_pin_select 0
+## issue 2420: 1: each further click at one place takes the next object there (cadence_style_rc
+## switches it on); 0: every click there takes the same one, as it always did.
+set_ne click_cycles_objects 0
 set_ne incr_hilight 1
 set_ne enable_stretch 0
 set_ne constr_mv 0
