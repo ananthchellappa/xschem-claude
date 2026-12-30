@@ -122,6 +122,7 @@ static int spectre_netlist(FILE *fd, int spectre_stop )
          if(print_spectre_element(fd, i)) {
            fprintf(fd, "//// end_element\n");
          }
+         name_share_call(i); /* issue 2433 */
          /* hash device_model attribute if any */
          my_strdup2(_ALLOC_ID_, &val, get_tok_value(xctx->inst[i].prop_ptr, "spectre_device_model", 2));
          m = val;
@@ -229,6 +230,7 @@ int global_spectre_netlist(int global, int alert)  /* netlister driver */
    undo_shield_pop(undo_saved); /* issue 0498: every exit path, I6 */
    return 1;
  }
+ name_share_begin(CAD_SPECTRE_NETLIST, global); /* issue 2433 */
  fprintf(fd, "// sch_path: %s\n", xctx->sch[xctx->currsch]);
 
  if(xctx->netlist_name[0]) {
@@ -410,8 +412,10 @@ int global_spectre_netlist(int global, int alert)  /* netlister driver */
       {
         /* do not insert symbols with default_schematic attribute set to ignore in hash since these symbols
          * will not be processed by *_block_netlist() */
-        if(strcmp(get_tok_value(xctx->sym[i].prop_ptr, "default_schematic", 0), "ignore"))
+        if(strcmp(get_tok_value(xctx->sym[i].prop_ptr, "default_schematic", 0), "ignore")) {
           str_hash_lookup(&subckt_table, subckt_name, "", XINSERT);
+          name_share_block(subckt_name, i); /* issue 2433 */
+        }
         if( split_f && strboolcmp(get_tok_value(xctx->sym[i].prop_ptr,"vhdl_netlist",0),"true")==0 )
           err |= vhdl_block_netlist(fd, i, alert);
         else if(split_f && strboolcmp(get_tok_value(xctx->sym[i].prop_ptr,"verilog_netlist",0),"true")==0 )
@@ -432,6 +436,8 @@ int global_spectre_netlist(int global, int alert)  /* netlister driver */
      my_free(_ALLOC_ID_, &xctx->hier_attr[xctx->currsch - 1].sym_extra);
    my_free(_ALLOC_ID_, &abs_path);
    /* get_additional_symbols(0); */
+   name_share_say(); /* issue 2433 */
+   name_share_free();
    my_free(_ALLOC_ID_, &subckt_name);
    /*clear_drawing(); */
    my_free(_ALLOC_ID_, &xctx->sch[xctx->currsch]);

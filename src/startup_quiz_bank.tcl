@@ -11741,6 +11741,25 @@ startup_quiz::add empty-block-is-said {
          && [P_has src/spice_netlist.c {netlist_empty_block_say(i, filename, CAD_SPICE_NETLIST);}]}
 }
 
+# issue 2433: two cells of one name in two libraries.
+startup_quiz::add two-cells-of-one-name {
+  type mc  kind howto  topic {Blocks with nothing inside}
+  q   {Two libraries hold a cell amp, and your design places both. What is in the netlist?}
+  a   {{One subcircuit amp, the first one met, and a warning that names both files}
+       {Two subcircuits, the second one renamed by xschem}
+       {Two subcircuits of the same name}
+       {Nothing: the netlister stops with an error}}
+  ok  0
+  why {A netlist holds one subcircuit of a name, so both placements run on the first cell's
+       schematic. The warning says which placement calls a block that is not its own, and where the
+       two come from: rename one of the two cells. File > Check and Save says it too, for the sheet
+       in the window. A copy that gives the same block gains no line (issue 2433).}
+  proof {[P_has src/spice_netlist.c {one in the netlist is not its own: it comes from }]
+         && [P_has src/spice_netlist.c {rename one of the two cells.}]
+         && [P_has src/scheduler.c {erc_name_share();}]
+         && [P_has src/verilog_netlist.c {name_share_say();}]}
+}
+
 # issue 2418: os_ahdl, the library of Verilog-A cells every shipped workarea lists.
 startup_quiz::add os-ahdl-adc-in-every-workarea {
   type tf  kind shipped  topic {Verilog-A views}

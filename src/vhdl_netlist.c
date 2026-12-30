@@ -96,9 +96,11 @@ static int vhdl_netlist(FILE *fd , int vhdl_stop)
      {
       if(xctx->inst[i].sel==SELECTED) {
         print_vhdl_element(fd, i);
+        name_share_call(i); /* issue 2433 */
       }
      } else {
         print_vhdl_element(fd, i);
+        name_share_call(i); /* issue 2433 */
      }
     }
    }
@@ -172,6 +174,7 @@ int global_vhdl_netlist(int global, int alert)  /* netlister driver */
    undo_shield_pop(undo_saved); /* issue 0498: every exit path, I6 */
    return 1;
  }
+ name_share_begin(CAD_VHDL_NETLIST, global); /* issue 2433 */
  fprintf(fd, "-- sch_path: %s\n", xctx->sch[xctx->currsch]);
 
  if(xctx->netlist_name[0]) {
@@ -467,8 +470,10 @@ int global_vhdl_netlist(int global, int alert)  /* netlister driver */
       {
         /* do not insert symbols with default_schematic attribute set to ignore in hash since these symbols
          * will not be processed by *_block_netlist() */
-        if(strcmp(get_tok_value(xctx->sym[i].prop_ptr, "default_schematic", 0), "ignore"))
+        if(strcmp(get_tok_value(xctx->sym[i].prop_ptr, "default_schematic", 0), "ignore")) {
           str_hash_lookup(&subckt_table, subckt_name, "", XINSERT);
+          name_share_block(subckt_name, i); /* issue 2433 */
+        }
         if( split_f && strboolcmp(get_tok_value(xctx->sym[i].prop_ptr,"verilog_netlist",0),"true")==0 )
           err |= verilog_block_netlist(fd, i, alert);
         if( split_f && strboolcmp(get_tok_value(xctx->sym[i].prop_ptr,"spectre_netlist",0),"true")==0 )
@@ -484,6 +489,8 @@ int global_vhdl_netlist(int global, int alert)  /* netlister driver */
    /* can not free additional syms since *_block_netlist() may have loaded additional syms */
    /* get_additional_symbols(0); */
    str_hash_free(&subckt_table);
+   name_share_say(); /* issue 2433 */
+   name_share_free();
    my_free(_ALLOC_ID_, &subckt_name);
    my_free(_ALLOC_ID_, &xctx->sch[xctx->currsch]);
    xctx->currsch--;

@@ -68,9 +68,9 @@ block that nothing calls.
   says the line.
 - Names that differ only in the case of their letters are two names here; ngspice takes them
   for one.
-- Where the block is filled from `la/vamp`'s view and `lb/vamp` is placed too, both call it,
-  with no line about it, and `lb/vamp` runs with the other library's model. Older, and not this
-  issue: the block is not empty. The advice above never leads there.
+- Where the block is filled from `la/vamp`'s view and `lb/vamp` is placed too, both call it, and
+  `lb/vamp` runs with the other library's model. Not this issue (the block is not empty): issue 2433
+  says that line. The advice above never leads there.
 - One symbol under a second name through a symbolic link is two symbols to the netlister: the
   block stays empty, and the line says it.
 

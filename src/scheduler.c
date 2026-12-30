@@ -4174,6 +4174,7 @@ static int xschem_cmds_c(Tcl_Interp *interp, int argc, const char *argv[], int *
       warning_overlapped_symbols(0);
       sym_vs_sch_pins(-1);
       erc_empty_blocks();               /* issue 2406: a block that would be written with nothing inside */
+      erc_name_share();                 /* issue 2433: two cells of one name share one block */
       xctx->netlist_count = saved_count;
       Tcl_SetResult(interp, xctx->infowindow_text ? xctx->infowindow_text : "", TCL_VOLATILE);
     }
