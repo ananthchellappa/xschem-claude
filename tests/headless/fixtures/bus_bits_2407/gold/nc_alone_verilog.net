@@ -1,0 +1,11 @@
+// sch_path: <F>/nc_alone.sch
+module nc_alone
+(
+
+);
+wire sig ;
+
+// noconn sig
+// noconn sig
+// noconn sig
+endmodule

@@ -250,7 +250,7 @@ append t "C {$D/cmtblk.sym} 0 800 0 0 {name=x5\[1..0\]}\nC {devices/lab_pin.sym}
 put $D/p.sch $t
 xschem load $D/p.sch
 check {W2401-P1 passed over: a pin whose width holds a parameter, a symbol with no format string, a pin that is on no netlist line, an ignored pin, an ignored instance, a probe, a pin of the sheet, labels, a line that is a comment and holds @name. The plain no-connect on three nets is the one line: it is asked by its own rule (issue 2409)} \
-  [checked] {{Error: instance: l12: width mismatch: the no-connect is 1 wide and its net g[2..0] has 3; it waives nothing. Make the no-connect 3 wide: name it l12[2:0]}}
+  [checked] {{Error: instance: l12: width mismatch: the no-connect is 1 wide and its net g[2..0] has 3. Make the no-connect 3 wide: name it l12[2:0]}}
 lassign [netlist_of p spice] NP MP
 check {W2401-P2 the probe on three nets saves all three (one .save for each): nothing of the bundle is cut there} \
   [lsort [regexp -all -inline {\.save +v\([^)]*\)} $NP]] {{.save v(f0)} {.save v(f1)} {.save v(f2)}}
@@ -382,8 +382,8 @@ set OS [checked]
 check {W2401-O1 three times VCC on four elements, twice VSS on one and VCC,VCC,VDD on four are said in all four formats (issue 2409: only four nets, or one, are right on four elements). SPICE says the rail in its own words, `the netlist connects all of them to VCC`, and for twice VSS on one bit `connects it to VSS`, with the cure of a label of the pin's own; in Verilog, where the line writes both nets on that one bit, the sentence of the two widths} \
   [list $o \
     [expr {[lsearch -exact $OS {Error: instance: RA[3..0]: width mismatch: pin P takes 4 nets (4 elements of 1 bit) and its net 3*VCC has 3; the netlist connects all of them to VCC. Make the net 4 wide, or 1 wide (every element then shares it)}] >= 0}] \
-    [expr {[lsearch -exact $OS {Error: instance: RG: width mismatch: pin P takes 1 net (1 element of 1 bit) and its net 2*VSS has 2; the netlist connects it to VSS. Make the net 1 wide: give this pin a label of its own, VSS}] >= 0}] \
-    [expr {[lsearch -exact [checked verilog] {Error: instance: RG: width mismatch: pin P takes 1 net (1 element of 1 bit) and its net 2*VSS has 2; the netlist does not connect the two bit for bit. Make the net 1 wide: give this pin a label of its own, VSS}] >= 0}]] \
+    [expr {[lsearch -exact $OS {Error: instance: RG: width mismatch: pin P takes 1 net (1 element of 1 bit) and its net 2*VSS has 2; the netlist connects it to VSS. Make the net 1 wide: put this pin on a net of its own, with the label VSS}] >= 0}] \
+    [expr {[lsearch -exact [checked verilog] {Error: instance: RG: width mismatch: pin P takes 1 net (1 element of 1 bit) and its net 2*VSS has 2; the netlist does not connect the two bit for bit. Make the net 1 wide: put this pin on a net of its own, with the label VSS}] >= 0}]] \
   [list [list $OALL $OALL $OALL $OALL] 1 1 1]
 check {W2401-O2 the netlist of that sheet: every RA is on VCC, RG on VSS} \
   [lsort [regexp -all -inline -line {^R[AG]\S* \S+} [lindex [netlist_of o spice] 0]]] {{RA0 VCC} {RA1 VCC} {RA2 VCC} {RA3 VCC} {RG VSS}}
@@ -403,9 +403,9 @@ set OB [checked]
 check {W2401-O4 a pin of four bits on three and on five times VCC is said in all four formats (issue 2409). SPICE and Spectre hand the nets out one by one and say the rail and its cure (a label `4*VCC` of the pin's own); a Verilog line made from verilog_format writes the bundle whole ({ VCC,VCC,VCC} on four bits) and gets the sentence of the two widths, the port list ({VCC,VCC,VCC,VCC}) the rail's; VHDL says the sentence of the two widths for every such pin (the second list: the lines that are NOT that sentence)} \
   [list $o $caut [regexp {vfblk +x1 \(\s*\{ ?VCC,VCC,VCC\}\s*,} $NOB] [regexp {\.D\( \{VCC,VCC,VCC,VCC\} \)} $NOB] $OB] \
   [list [list {x1 x2 x3} {x1 x2 x3} {x1 x2 x3} {x1 x2 x3}] {3 3 1 0} 1 1 [list \
-    {Error: instance: x1: width mismatch: pin D[3..0] takes 4 nets (1 element of 4 bits) and its net 3*VCC has 3; the netlist connects all of them to VCC. Make the net 4 wide: give this pin a label of its own, 4*VCC} \
-    {Error: instance: x2: width mismatch: pin D[3..0] takes 4 nets (1 element of 4 bits) and its net 5*VCC has 5; the netlist connects all of them to VCC. Make the net 4 wide: give this pin a label of its own, 4*VCC} \
-    {Error: instance: x3: width mismatch: pin D[3..0] takes 4 nets (1 element of 4 bits) and its net 3*VCC has 3; the netlist connects all of them to VCC. Make the net 4 wide: give this pin a label of its own, 4*VCC}]]
+    {Error: instance: x1: width mismatch: pin D[3..0] takes 4 nets (1 element of 4 bits) and its net 3*VCC has 3; the netlist connects all of them to VCC. Make the net 4 wide: put this pin on a net of its own, with the label 4*VCC} \
+    {Error: instance: x2: width mismatch: pin D[3..0] takes 4 nets (1 element of 4 bits) and its net 5*VCC has 5; the netlist connects all of them to VCC. Make the net 4 wide: put this pin on a net of its own, with the label 4*VCC} \
+    {Error: instance: x3: width mismatch: pin D[3..0] takes 4 nets (1 element of 4 bits) and its net 3*VCC has 3; the netlist connects all of them to VCC. Make the net 4 wide: put this pin on a net of its own, with the label 4*VCC}]]
 
 # ---- T: only_toplevel below the top
 put $D/osub.sym "v {xschem version=3.4.8RC file_version=1.2}\nG {}\nK {type=subcircuit\nformat=\"@name @pinlist @symname\"\ntemplate=\"name=x1\"}\nV {}\nS {}\nE {}\nL 4 -40 0 40 0 {}\nB 5 -42.5 -2.5 -37.5 2.5 {name=A dir=in}\nB 5 37.5 -2.5 42.5 2.5 {name=B dir=out}\n"

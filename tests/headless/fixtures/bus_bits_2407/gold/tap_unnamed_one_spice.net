@@ -1,0 +1,8 @@
+** sch_path: <F>/tap_unnamed_one.sch
+**.subckt tap_unnamed_one
+R1 net1 0 1k
+R2 net1 0 1k
+* tap: #net1 --> #net1[0]
+R3 net1[0] 0 1k
+**.ends
+.end

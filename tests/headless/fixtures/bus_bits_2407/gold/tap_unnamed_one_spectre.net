@@ -1,0 +1,10 @@
+// sch_path: <F>/tap_unnamed_one.sch
+//subckt tap_unnamed_one ( )
+R1 ( net1 0 ) resistor r=1k $mfactor=1 
+R2 ( net1 0 ) resistor r=1k $mfactor=1 
+R3 ( 'net1[0]' 0 ) resistor r=1k $mfactor=1 
+//ends
+//// begin user architecture code
+load "resistor.osdi"
+model resistor resistor
+//// end user architecture code

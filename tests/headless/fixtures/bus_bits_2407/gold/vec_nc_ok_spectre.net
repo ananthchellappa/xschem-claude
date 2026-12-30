@@ -1,0 +1,18 @@
+// sch_path: <F>/vec_nc_ok.sch
+//subckt vec_nc_ok ( )
+VCODE ( CODE 0 ) vsource 13 
+'x2[3]' ( 'M[15]' 'M[14]' 'M[13]' 'M[12]' net2_3 en ) bb_io4 
+'x2[2]' ( 'M[11]' 'M[10]' 'M[9]' 'M[8]' net2_2 en ) bb_io4 
+'x2[1]' ( 'M[7]' 'M[6]' 'M[5]' 'M[4]' net2_1 en ) bb_io4 
+'x2[0]' ( 'M[3]' 'M[2]' 'M[1]' 'M[0]' net2_0 en ) bb_io4 
+'x3[3]' ( 'M[15]' 'M[14]' 'M[13]' 'M[12]' net1 CODE ) bb_io4 
+'x3[2]' ( 'M[11]' 'M[10]' 'M[9]' 'M[8]' net1 CODE ) bb_io4 
+'x3[1]' ( 'M[7]' 'M[6]' 'M[5]' 'M[4]' net1 CODE ) bb_io4 
+'x3[0]' ( 'M[3]' 'M[2]' 'M[1]' 'M[0]' net1 CODE ) bb_io4 
+R1 ( CODE net1 ) resistor r=1k $mfactor=1 
+//ends
+//// begin user architecture code
+model vsource vsource
+load "resistor.osdi"
+model resistor resistor
+//// end user architecture code

@@ -1,0 +1,97 @@
+-- sch_path: <F>/vec_nc_ok.sch
+entity vec_nc_ok is
+end vec_nc_ok ;
+
+architecture arch_vec_nc_ok of vec_nc_ok is
+
+component bb_io4 
+port (
+  A : inout std_logic_vector (3 downto 0) ;
+  Q : out std_logic ;
+  E : in std_logic
+);
+end component ;
+
+
+signal M : std_logic_vector (15 downto 0) ;
+signal CODE : std_logic ;
+signal en : std_logic ;
+signal 0 : std_logic ;
+signal net1 : std_logic ;
+signal net2 : std_logic_vector (3 downto 0) ;
+begin
+VCODE : vsource
+generic map (
+   value => 13
+)
+port map (
+   p => CODE ,
+   m => 0
+);
+
+x2_X_3 : bb_io4
+port map (
+   A => M(15 downto 12) ,
+   Q => net2_3 ,
+   E => en
+);
+x2_X_2 : bb_io4
+port map (
+   A => M(11 downto 8) ,
+   Q => net2_2 ,
+   E => en
+);
+x2_X_1 : bb_io4
+port map (
+   A => M(7 downto 4) ,
+   Q => net2_1 ,
+   E => en
+);
+x2_X_0 : bb_io4
+port map (
+   A => M(3 downto 0) ,
+   Q => net2_0 ,
+   E => en
+);
+
+-- noconn #net2 
+-- noconn #net2 
+-- noconn #net2 
+-- noconn #net2 
+x3_X_3 : bb_io4
+port map (
+   A => M(15 downto 12) ,
+   Q => net1 ,
+   E => CODE
+);
+x3_X_2 : bb_io4
+port map (
+   A => M(11 downto 8) ,
+   Q => net1 ,
+   E => CODE
+);
+x3_X_1 : bb_io4
+port map (
+   A => M(7 downto 4) ,
+   Q => net1 ,
+   E => CODE
+);
+x3_X_0 : bb_io4
+port map (
+   A => M(3 downto 0) ,
+   Q => net1 ,
+   E => CODE
+);
+
+R1 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => CODE ,
+   M => net1
+);
+
+end arch_vec_nc_ok ;
+

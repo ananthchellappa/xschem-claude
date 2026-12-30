@@ -1,0 +1,5 @@
+** sch_path: <F>/nc_alone.sch
+**.subckt nc_alone
+* noconn sig
+**.ends
+.end

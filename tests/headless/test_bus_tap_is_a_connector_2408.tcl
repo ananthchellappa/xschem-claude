@@ -128,12 +128,13 @@ check {T2408-A1 a bus of eight, a tap that takes five to a load: ONE warning, fo
   [list [found tap] [found label]] [list [list $OUT3] [list $OUT3]]
 check {T2408-A2 a netlist run of that sheet calls T[5], T[6] and T[7] open, as on the sheet wired by name (it said nothing)} \
   [list [said tap] [said label]] [list [each {Warning: open net: } {T[5] T[6] T[7]}] [each {Warning: open net: } {T[5] T[6] T[7]}]]
-check {T2408-A3 the bus stops short of the tap and the load is wired to the tap's bus end: the load's five inputs are not driven (an ERROR), all eight outputs drive nothing, and the tap has its two lines} \
+check {T2408-A3 the bus stops short of the tap and the load is wired to the tap's bus end: the load's five inputs are not driven on this sheet, all eight outputs drive nothing, and the tap's tapped end connects to nothing (of its bus end the width row of issue 2409 speaks, and the warning is not said beside it)} \
   [found detached] [list \
-    {ERROR: Input T[4:0] of xload is not driven} \
     {WARNING: Output D[7:0] of xadc drives nothing (net T[7:0])} \
-    {WARNING: Bus tap ltap: its tapped end connects to nothing} \
-    {WARNING: Bus tap ltap: its bus end is on an unnamed net}]
+    {WARNING: Input T[4:0] of xload is not driven on this sheet} \
+    {WARNING: Bus tap ltap: its tapped end connects to nothing}]
+check {T2408-A5 a tap on a net with no name between two pins of one bit: the tap's warning of its bus end, and no other row} \
+  [found tap_unnamed_one] [list {WARNING: Bus tap ltap: its bus end is on an unnamed net}]
 check {T2408-A4 a netlist run of that sheet: the unnamed net of the load's inputs is undriven (it was not said), the eight outputs and the tapped end of the tap are open as they were} \
   [said detached] [lsort [concat [list {Error: undriven node: #net1} {Warning: open net: #net1[4:0]}] \
     [each {Warning: open net: } {T[0] T[1] T[2] T[3] T[4] T[5] T[6] T[7]}]]]
@@ -149,9 +150,9 @@ check {T2408-B2 a tap that takes T[7:6] to a vector of two resistors: the six ot
   [list [found tap_res] [said tap_res]] [list \
     [list {WARNING: Output D[5:0] of xadc drives nothing (net T[5:0])}] \
     [each {Warning: open net: } {T[0] T[1] T[2] T[3] T[4] T[5]}]]
-check {T2408-B3 a bus that no pin drives, tapped to a load: the load's inputs are not driven (an ERROR); a netlist run calls the five bits undriven (it said nothing)} \
+check {T2408-B3 a bus that no pin drives, tapped to a load: the load's inputs are not driven on this sheet (a warning); a netlist run calls the five bits undriven (it said nothing)} \
   [list [found tap_in] [said tap_in]] [list \
-    [list {ERROR: Input T[4:0] of xload is not driven (net U[4:0])}] \
+    [list {WARNING: Input T[4:0] of xload is not driven on this sheet (net U[4:0])}] \
     [each {Error: undriven node: } {U[0] U[1] U[2] U[3] U[4]}]]
 check {T2408-B4 the same bus tapped to two loads: every bit has two connections and Check and Save says nothing; a netlist run calls the five bits undriven, as it does without taps} \
   [list [found tap_two_in] [said tap_two_in]] [list {} [each {Error: undriven node: } {U[0] U[1] U[2] U[3] U[4]}]]
@@ -187,9 +188,9 @@ foreach s {tap detached noconn noconn_scalar tap_open tap_res tap_in tap_two_in 
 }
 
 # ---- C: a click on a tap's line
-xschem load $F/detached.sch
 set sel {}
-foreach want {{Bus tap ltap: its tapped end connects to nothing} {Bus tap ltap: its bus end is on an unnamed net}} {
+foreach {sheet want} {detached {Bus tap ltap: its tapped end connects to nothing} tap_unnamed_one {Bus tap ltap: its bus end is on an unnamed net}} {
+  xschem load $F/$sheet.sch
   set got NOROW
   foreach d [safe {chksave::run}] {
     if {![catch {dict get $d text} t] && $t eq $want} {
@@ -212,14 +213,14 @@ if {$display} {
   if {$st} { set fs {} }
   set txt {}
   catch {set txt [.chksave.t get 1.0 end]}
-  check {T2408-D1 File > Check and Save on a display: the report holds the tap's two lines as WARNING lines and the load's line as an ERROR line, and the sheet is saved} \
+  check {T2408-D1 File > Check and Save on a display: the report holds the tap's line and the load's line as WARNING lines, and the sheet is saved} \
     [list $st [winfo exists .chksave] \
           [regexp -all -line {^WARNING: Bus tap ltap: its (tapped end connects to nothing|bus end is on an unnamed net)$} $txt] \
-          [regexp -all -line {^ERROR: Input T\[4:0\] of xload is not driven$} $txt] \
-          [xschem get modified] [regexp {name=R79 } [get $D/detached.sch]]] {0 1 2 1 0 1}
+          [regexp -all -line {^WARNING: Input T\[4:0\] of xload is not driven on this sheet$} $txt] \
+          [xschem get modified] [regexp {name=R79 } [get $D/detached.sch]]] {0 1 1 1 0 1}
   set k 0 ; set tag {}
   foreach d $fs {
-    if {[dict get $d text] eq {Bus tap ltap: its bus end is on an unnamed net}} { set tag f$k }
+    if {[dict get $d text] eq {Bus tap ltap: its tapped end connects to nothing}} { set tag f$k }
     incr k
   }
   xschem unselect_all
@@ -231,7 +232,7 @@ if {$display} {
   puts "skip: T2408-D1, T2408-D2 -- 2 rows need a display (the report of Check and Save); the armed spelling is: tests/headless/run_suites.sh test_bus_tap_is_a_connector_2408"
 }
 
-set floor [expr {$display ? 26 : 24}]
+set floor [expr {$display ? 27 : 25}]
 if {$npass + $fail < $floor} {
   puts "FAIL: T2408-FLOOR ran [expr {$npass + $fail}] checks, below the floor of $floor : FAIL"
   incr fail

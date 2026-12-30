@@ -1,0 +1,39 @@
+// sch_path: <F>/tap_named_bus.sch
+//subckt tap_named_bus ( )
+VCODE ( CODE 0 ) vsource 13 
+xadc ( CODE 'B[7]' 'B[6]' 'B[5]' 'B[4]' 'B[3]' 'B[2]' 'B[1]' 'B[0]' ) bb_adc8 
+//ends
+
+// expanding   symbol:  bb_load8.sym # of pins=1
+// sym_path: <F>/bb_load8.sym
+// sch_path: <F>/bb_load8.sch
+subckt bb_load8 ( )
+//.ipin T[7],T[6],T[5],T[4],T[3],T[2],T[1],T[0]
+'R[7]' ( 'T[7]' 0 ) resistor r=1k $mfactor=1 
+'R[6]' ( 'T[6]' 0 ) resistor r=1k $mfactor=1 
+'R[5]' ( 'T[5]' 0 ) resistor r=1k $mfactor=1 
+'R[4]' ( 'T[4]' 0 ) resistor r=1k $mfactor=1 
+'R[3]' ( 'T[3]' 0 ) resistor r=1k $mfactor=1 
+'R[2]' ( 'T[2]' 0 ) resistor r=1k $mfactor=1 
+'R[1]' ( 'T[1]' 0 ) resistor r=1k $mfactor=1 
+'R[0]' ( 'T[0]' 0 ) resistor r=1k $mfactor=1 
+ends 
+
+
+// expanding   symbol:  bb_load5.sym # of pins=1
+// sym_path: <F>/bb_load5.sym
+// sch_path: <F>/bb_load5.sch
+subckt bb_load5 ( )
+//.ipin T[4],T[3],T[2],T[1],T[0]
+'R[4]' ( 'T[4]' 0 ) resistor r=1k $mfactor=1 
+'R[3]' ( 'T[3]' 0 ) resistor r=1k $mfactor=1 
+'R[2]' ( 'T[2]' 0 ) resistor r=1k $mfactor=1 
+'R[1]' ( 'T[1]' 0 ) resistor r=1k $mfactor=1 
+'R[0]' ( 'T[0]' 0 ) resistor r=1k $mfactor=1 
+ends 
+
+//// begin user architecture code
+model vsource vsource
+load "resistor.osdi"
+model resistor resistor
+//// end user architecture code

@@ -1,0 +1,88 @@
+// sch_path: <F>/vec_nc.sch
+module vec_nc
+(
+
+);
+wire [15:0] M ;
+wire CODE ;
+wire en ;
+wire 0 ;
+wire net1 ;
+wire net2 ;
+
+vsource
+#(
+.value ( 13 )
+)
+VCODE ( 
+ .p( CODE ),
+ .m( 0 )
+);
+
+
+bb_io4
+x2_3 ( 
+ .A( M[15:12] ),
+ .Q( net2 ),
+ .E( en )
+);
+
+
+bb_io4
+x2_2 ( 
+ .A( M[11:8] ),
+ .Q( net2 ),
+ .E( en )
+);
+
+
+bb_io4
+x2_1 ( 
+ .A( M[7:4] ),
+ .Q( net2 ),
+ .E( en )
+);
+
+
+bb_io4
+x2_0 ( 
+ .A( M[3:0] ),
+ .Q( net2 ),
+ .E( en )
+);
+
+// noconn #net2
+
+bb_io4
+x3_3 ( 
+ .A( M[15:12] ),
+ .Q( net1 ),
+ .E( CODE )
+);
+
+
+bb_io4
+x3_2 ( 
+ .A( M[11:8] ),
+ .Q( net1 ),
+ .E( CODE )
+);
+
+
+bb_io4
+x3_1 ( 
+ .A( M[7:4] ),
+ .Q( net1 ),
+ .E( CODE )
+);
+
+
+bb_io4
+x3_0 ( 
+ .A( M[3:0] ),
+ .Q( net1 ),
+ .E( CODE )
+);
+
+tran  R1 ( CODE ,  net1 );
+endmodule

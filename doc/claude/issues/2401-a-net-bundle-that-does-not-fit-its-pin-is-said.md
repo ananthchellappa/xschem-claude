@@ -62,8 +62,8 @@ W nets.
   `the netlist connects all of them to LO`.
 
 The cure the line names is what is right: `Make the net T wide`, on a vector instance `, or
-<the pin's bits> wide (every element then shares it)`, for a rail on one element `: give
-this pin a label of its own, 5*LO`. For a net with no label between two pins of different
+<the pin's bits> wide (every element then shares it)`, for a rail on one element `: put
+this pin on a net of its own, with the label 5*LO`. For a net with no label between two pins of different
 widths the net is as wide as the narrowest pin on it, and the cure is `Make the pins on
 this net the same width`.
 

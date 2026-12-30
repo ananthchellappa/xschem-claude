@@ -1,0 +1,38 @@
+** sch_path: <F>/tap_unnamed_bus.sch
+**.subckt tap_unnamed_bus
+VCODE CODE 0 13
+xadc CODE net1 net1 net1 net1 net1 net1 net1 net1 bb_adc8
+xload8 net1 net1 net1 net1 net1 net1 net1 net1 bb_load8
+* tap: #net1 --> #net1[4:0]
+xload net1[4] net1[3] net1[2] net1[1] net1[0] bb_load5
+**.ends
+
+* expanding   symbol:  bb_load8.sym # of pins=1
+** sym_path: <F>/bb_load8.sym
+** sch_path: <F>/bb_load8.sch
+.subckt bb_load8 T[7] T[6] T[5] T[4] T[3] T[2] T[1] T[0]
+*.ipin T[7],T[6],T[5],T[4],T[3],T[2],T[1],T[0]
+R[7] T[7] 0 1k
+R[6] T[6] 0 1k
+R[5] T[5] 0 1k
+R[4] T[4] 0 1k
+R[3] T[3] 0 1k
+R[2] T[2] 0 1k
+R[1] T[1] 0 1k
+R[0] T[0] 0 1k
+.ends
+
+
+* expanding   symbol:  bb_load5.sym # of pins=1
+** sym_path: <F>/bb_load5.sym
+** sch_path: <F>/bb_load5.sch
+.subckt bb_load5 T[4] T[3] T[2] T[1] T[0]
+*.ipin T[4],T[3],T[2],T[1],T[0]
+R[4] T[4] 0 1k
+R[3] T[3] 0 1k
+R[2] T[2] 0 1k
+R[1] T[1] 0 1k
+R[0] T[0] 0 1k
+.ends
+
+.end

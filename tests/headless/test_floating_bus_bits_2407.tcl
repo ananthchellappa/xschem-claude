@@ -7,15 +7,19 @@
 #   F2407-A*  the shapes the wish came from: three output bits of a converter that drive
 #             nothing (the load is connected by name), a rail written 5*LO, a net beside a
 #             vector whose element is on it too
-#   F2407-B*  the three wordings: an output of a bundle, an input of a bundle (an ERROR), every
-#             other pin; pins on nothing; gaps, lists and repeats written as ranges
+#   F2407-B*  the three wordings: an output of a bundle, an input of a bundle (both
+#             warnings), every other pin; an input of one bit in the words it always had;
+#             pins on nothing; gaps, lists and repeats written as ranges
+#   F2407-N*  what is not counted as alone: a net written `~name` (it is the net `name`), a
+#             net that the sheet's own code names, the bits of a global label
+#   F2407-W*  a name of 65536 bits is counted in seconds
 #   F2407-P*  the sheet's own pins, bit for bit
 #   F2407-S*  one-bit nets, the sheet's own pins and global nets: the findings are, line for
 #             line, what the code before this issue said (fixtures/bus_bits_2407/gold)
 #   F2407-C*  a click on the line selects the instance and highlights the bits it names
 #   F2407-R*  the range writer: what it writes expands to the names it was given
 #   F2407-X*  names that do not parse or hold a parameter: the check answers, counts none
-#   F2407-E*  check_and_save itself: the sheet is saved, with an ERROR row too
+#   F2407-E*  check_and_save itself: the sheet is saved, its findings first
 #   F2407-D*  the report, and the parser's box (display arm only)
 # Run: tests/headless/run_suites.sh [--nogui|--logdir] test_floating_bus_bits_2407
 #
@@ -112,29 +116,29 @@ check {F2407-A4 a resistor on the net a2 beside a vector RA[3..0] on a[3..0], wh
   [list -1 [list {WARNING: Net a3,a[1..0] has one connection (RA3,RA[1..0] P)}]]
 
 # ---- B: the three wordings, pins on nothing, ranges
-check {F2407-B1 an input of five bits that nothing drives, and three bits of another: two ERROR lines, each names the bits of its pin and of its net} \
-  [found in_alone] [list {ERROR: Input T[4:0] of xload is not driven (net U[4:0])} {ERROR: Input T[4:2] of xload2 is not driven (net V[4:2])}]
+check {F2407-B1 an input of five bits that nothing drives, and three bits of another: two WARNING lines, each names the bits of its pin and of its net and says what is true of the sheet, `not driven on this sheet`} \
+  [found in_alone] [list {WARNING: Input T[4:0] of xload is not driven on this sheet (net U[4:0])} {WARNING: Input T[4:2] of xload2 is not driven on this sheet (net V[4:2])}]
 check {F2407-B2 a bidirectional bus pin is said as a net with one connection, its bits as ranges; a vector of four blocks: its outputs by element (x2[3:2]), its inputs whole, its bus pin whole; a one-bit output and input on one-bit nets in the words they always had} \
   [found io] [list \
-    {ERROR: Input E of x2[3:0] is not driven (net e2[3:0])} \
     {WARNING: Net N[3:2] has one connection (x1 A[3:2])} \
     {WARNING: Net q has one connection (x1 Q)} \
     {WARNING: Net e has one connection (x1 E)} \
     {WARNING: Net M[15:0] has one connection (x2[3:0] A[3:0])} \
-    {WARNING: Output Q of x2[3:2] drives nothing (net q2[3:2])}]
-check {F2407-B3 pins on nothing: an input bus is not driven (ERROR), an output bus drives nothing, a bidirectional bus and every pin of one bit are unconnected as before} \
+    {WARNING: Output Q of x2[3:2] drives nothing (net q2[3:2])} \
+    {WARNING: Input E of x2[3:0] is not driven on this sheet (net e2[3:0])}]
+check {F2407-B3 pins on nothing: an input bus is not driven on this sheet, an output bus drives nothing, a bidirectional bus and every pin of one bit are unconnected as before} \
   [found unnamed] [list \
-    {ERROR: Input T[4:0] of xload is not driven} \
     {WARNING: Pin VIN of xadc is unconnected} \
     {WARNING: Output D[7:0] of xadc drives nothing} \
+    {WARNING: Input T[4:0] of xload is not driven on this sheet} \
     {WARNING: Pin A[3:0] of x1 is unconnected} \
     {WARNING: Pin Q of x1 is unconnected} \
     {WARNING: Pin E of x1 is unconnected}]
 check {F2407-B4 bits with gaps are written as ranges and single bits; a list of nets is written as it stands; five bits on the one net LO name the pin whole} \
   [found ranges] [list \
-    {ERROR: Input T[4:0] of xload is not driven (net LO)} \
     {WARNING: Output D[7],D[5:4],D[1:0] of xadc drives nothing (net T[7],T[5:4],T[1:0])} \
-    {WARNING: Output D[7:0] of xadc2 drives nothing (net A[3:0],B,C,E[1:0])}]
+    {WARNING: Output D[7:0] of xadc2 drives nothing (net A[3:0],B,C,E[1:0])} \
+    {WARNING: Input T[4:0] of xload is not driven on this sheet (net LO)}]
 
 check {F2407-B5 a label with a bus-like name that touches nothing and whose bits no pin is on is said; one whose bits a pin is on (T[4:0] beside a pin on T[7:0]) is not; a vector of two resistors alone on the one-bit net VSS reads as it did} \
   [found buslabel] [list {WARNING: Output D[7:0] of xadc drives nothing (net T[7:0])} {WARNING: Net VSS has one connection (RC[1:0] M)} {WARNING: Label B[3:0] connects to nothing}]
@@ -161,7 +165,7 @@ check {F2407-C1 a click on the line of the three output bits selects the convert
   [clicked [finding {Output D[7:5] of xadc drives nothing (net T[7:5])}]] [list xadc {{T[5]} {T[6]} {T[7]}}]
 xschem load $F/in_alone.sch
 check {F2407-C2 a click on the line of an input selects the load and highlights its three bits} \
-  [clicked [finding {Input T[4:2] of xload2 is not driven (net V[4:2])}]] [list xload2 {{V[2]} {V[3]} {V[4]}}]
+  [clicked [finding {Input T[4:2] of xload2 is not driven on this sheet (net V[4:2])}]] [list xload2 {{V[2]} {V[3]} {V[4]}}]
 xschem load $F/elem.sch
 check {F2407-C3 a click on a line whose nets are written a3,a[1..0] selects the vector and highlights a3, a1 and a0} \
   [clicked [finding {Net a3,a[1..0] has one connection (RA3,RA[1..0] P)}]] [list [list {RA[3..0]}] {a0 a1 a3}]
@@ -213,7 +217,52 @@ put $D/xpin.sch $t
 xschem load $D/xpin.sch
 set x [lines [safe {chksave::connectivity_findings}]]
 check {F2407-X1 a pin whose name does not parse (on a net of three and on a net of two), a net whose index is a parameter, a net whose name does not parse: the check answers; the pins on good names are said by the nets of their own, whole (the pin name gives no bits); the two names that cannot be expanded are counted nowhere} \
-  $x [list {ERROR: Input a[3.. of x1 is not driven (net n[2:0])} {WARNING: Output Q of x1 drives nothing (net q[1:0])}]
+  $x [list {WARNING: Input a[3.. of x1 is not driven on this sheet (net n[2:0])} {WARNING: Output Q of x1 drives nothing (net q[1:0])}]
+
+# ---- B6, B7: one severity by direction; an input of one bit in the words it always had
+set CKROW {WARNING: Net CK has one connection (xadc VIN)}
+set WROW {WARNING: Input T[4:0] of xload2 is not driven on this sheet (net W[4:0])}
+check {F2407-B6 a sheet with no code: the input of one bit alone on CK is said as it always was, the bus output and the two bus inputs each in their own sentence, and all four are warnings} \
+  [found code_none] [list $CKROW {WARNING: Output D[7:0] of xadc drives nothing (net Q[7:0])} \
+    {WARNING: Input T[4:0] of xload is not driven on this sheet (net U[4:0])} $WROW]
+check {F2407-B7 an input of one bit of a vector of four, alone on the one net en: the sentence the code before had for it} \
+  [found vec_nc_ok] [list {WARNING: Net en has one connection (x2[3:0] E)}]
+
+# ---- N: what is not counted as alone
+check {F2407-N1 the load is on ~d[4:0], the inverted bits of the bus d[7:0] that the converter drives: `~name` is the net `name` for the count, and nothing is said of the input or of the output} \
+  [found inverted] {}
+check {F2407-N2 the sheet's Verilog block names U and Q: the input on U[4:0] is not said as not driven and the output on Q[7:0] not as driving nothing. W[4:0], which the code does not name, is said; the row of CK, which the code before had, stays though the code names CK} \
+  [found code_sheet] [list $CKROW $WROW]
+check {F2407-N3 the same nets named in the text of a code symbol on the sheet (in lower case): the same two rows} \
+  [found code_symbol] [list $CKROW $WROW]
+set cw {}
+foreach s {code_sheet code_symbol code_none} {
+  xschem load $F/$s.sch
+  set w [safe {chksave::code_words}]
+  lappend cw [lmap k {u q ck w} {dict exists $w $k}]
+}
+check {F2407-N4 the words of the sheet's own code, in lower case: u, q and ck stand in the Verilog block and in the code symbol, w in neither; a sheet with no code has none of the four} \
+  $cw {{1 1 1 0} {1 1 1 0} {0 0 0 0}}
+xschem load $F/code_none.sch
+set lf {}
+foreach {net bits word} {{U[4:0]} {Ux4x Ux3x Ux2x Ux1x Ux0x} u  {U[4..0]} {U4 U3 U2 U1 U0} u  {U[4:0]} {Ux4x Ux3x Ux2x Ux1x Ux0x} ux  {U[4:0]} {{U[4]} {U[3]}} q  {Ux4x,Ux3x,Ux2x,Ux1x,Ux0x} {Ux4x Ux3x Ux2x Ux1x Ux0x} u} {
+  set d [safe {chksave::lonely_finding xload {T[4:0]} $net $bits [dict create $word 1]}]
+  lappend lf [expr {[string match {ERR: *} $d] ? $d : [dict size $d] > 0}]
+}
+check {F2407-N6 the word a bit comes from is the longest word of the written net that the bit's name begins with: bits written Ux4x (a bus_replacement_char in effect) and U4 (a `..` range) are named by the word u in the code and get no row; the words ux and q name none of them, and the row is written; where the net itself comes written Ux4x,Ux3x (as the netlister hands it out under that character) the word u names its bits too} \
+  $lf {0 0 1 1 0}
+check {F2407-N5 a pin of four bits on the supply symbol VP[3:0], a global label: each of its four bits is a global net, and none is said as having one connection} \
+  [found global_bus] {}
+
+# ---- W: a name of very many bits
+put $D/wide.sch "${HEAD}C {bb_adc8.sym} 0 0 0 0 {name=xd}\nC {devices/lab_pin.sym} 100 0 2 0 {name=l1 lab=a\[65535:0\]}\nC {devices/noconn.sym} -100 0 0 0 {name=l2}\n"
+xschem load $D/wide.sch
+set t0 [clock milliseconds]
+set x [lines [safe {chksave::connectivity_findings}]]
+set ms [expr {[clock milliseconds] - $t0}]
+puts "note: F2407-W1 took $ms ms"
+check {F2407-W1 one pin alone on a net of 65536 bits: the count answers its one row, the whole name as one range, in under six seconds (no search in it is a search of a list)} \
+  [list $x [expr {$ms < 6000}]] [list [list {WARNING: Output D[7:0] of xd drives nothing (net a[65535:0])}] 1]
 
 # ---- E: check_and_save itself, on copies of two sheets
 foreach s {label in_alone} { file copy -force $F/$s.sch $D/$s.sch }
@@ -225,10 +274,10 @@ check {F2407-E1 check_and_save on a sheet with a floating output: no Tcl error, 
 xschem load $D/in_alone.sch
 xschem instance {devices/res.sym} 1000 0 0 0 {name=R78 value=1k}
 set st [catch {check_and_save} fs]
-check {F2407-E2 check_and_save on a sheet with inputs that nothing drives: the two ERROR lines stand first, the sheet is saved all the same, and the status line says both} \
+check {F2407-E2 check_and_save on a sheet with inputs that nothing drives: the two lines of the inputs stand first, as warnings; the sheet is saved, and the status line counts no error} \
   [list $st [lrange [lines $fs] 0 1] [xschem get modified] [regexp {name=R78 } [get $D/in_alone.sch]] \
-        [regexp {^Check and Save: 2 errors, \d+ warnings?, saved$} [xschem get statusmsg]]] \
-  [list 0 [list {ERROR: Input T[4:0] of xload is not driven (net U[4:0])} {ERROR: Input T[4:2] of xload2 is not driven (net V[4:2])}] 0 1 1]
+        [regexp {^Check and Save: 0 errors, \d+ warnings?, saved$} [xschem get statusmsg]]] \
+  [list 0 [list {WARNING: Input T[4:0] of xload is not driven on this sheet (net U[4:0])} {WARNING: Input T[4:2] of xload2 is not driven on this sheet (net V[4:2])}] 0 1 1]
 
 # ---- D: on a display
 if {$display} {
@@ -240,13 +289,13 @@ if {$display} {
   if {$st} { set fs {} }
   set txt {}
   catch {set txt [.chksave.t get 1.0 end]}
-  check {F2407-D1 File > Check and Save on a display: the report opens, its first two lines are the ERROR lines of the two inputs, the sheet is saved} \
+  check {F2407-D1 File > Check and Save on a display: the report opens, its first two lines are the WARNING lines of the two inputs, the sheet is saved} \
     [list $st [winfo exists .chksave] [lrange [split $txt \n] 0 1] [xschem get modified] [regexp {name=R79 } [get $D/in_alone.sch]] \
-          [safe {string match {Check and Save: 2 errors, *, saved} [.chksave.sum cget -text]}]] \
-    [list 0 1 [list {ERROR: Input T[4:0] of xload is not driven (net U[4:0])} {ERROR: Input T[4:2] of xload2 is not driven (net V[4:2])}] 0 1 1]
+          [safe {string match {Check and Save: 0 errors, *, saved} [.chksave.sum cget -text]}]] \
+    [list 0 1 [list {WARNING: Input T[4:0] of xload is not driven on this sheet (net U[4:0])} {WARNING: Input T[4:2] of xload2 is not driven on this sheet (net V[4:2])}] 0 1 1]
   set k 0 ; set tag {}
   foreach d $fs {
-    if {[dict get $d text] eq {Input T[4:2] of xload2 is not driven (net V[4:2])}} { set tag f$k }
+    if {[dict get $d text] eq {Input T[4:2] of xload2 is not driven on this sheet (net V[4:2])}} { set tag f$k }
     incr k
   }
   xschem unselect_all ; xschem unhilight_all
@@ -277,7 +326,7 @@ if {$display} {
   puts "skip: F2407-D1, F2407-D2, F2407-D3 -- 3 rows need a display (the report of Check and Save, the parser's box); the armed spelling is: tests/headless/run_suites.sh test_floating_bus_bits_2407"
 }
 
-set floor [expr {$display ? 27 : 24}]
+set floor [expr {$display ? 36 : 33}]
 if {$npass + $fail < $floor} {
   puts "FAIL: F2407-FLOOR ran [expr {$npass + $fail}] checks, below the floor of $floor : FAIL"
   incr fail

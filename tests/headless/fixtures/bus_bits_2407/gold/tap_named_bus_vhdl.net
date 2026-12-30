@@ -1,0 +1,210 @@
+-- sch_path: <F>/tap_named_bus.sch
+entity tap_named_bus is
+end tap_named_bus ;
+
+architecture arch_tap_named_bus of tap_named_bus is
+
+component bb_adc8 
+port (
+  VIN : in std_logic ;
+  D : out std_logic_vector (7 downto 0)
+);
+end component ;
+
+component bb_load8 
+port (
+  T : in std_logic_vector (7 downto 0)
+);
+end component ;
+
+component bb_load5 
+port (
+  T : in std_logic_vector (4 downto 0)
+);
+end component ;
+
+
+signal CODE : std_logic ;
+signal B : std_logic_vector (7 downto 0) ;
+signal 0 : std_logic ;
+begin
+VCODE : vsource
+generic map (
+   value => 13
+)
+port map (
+   p => CODE ,
+   m => 0
+);
+
+xadc : bb_adc8
+port map (
+   VIN => CODE ,
+   D => B
+);
+
+xload8 : bb_load8
+port map (
+   T => B
+);
+
+xload : bb_load5
+port map (
+   T => B(4 downto 0)
+);
+
+end arch_tap_named_bus ;
+
+
+-- expanding   symbol:  bb_load8.sym # of pins=1
+-- sym_path: <F>/bb_load8.sym
+-- sch_path: <F>/bb_load8.sch
+entity bb_load8 is
+port (
+  T : in std_logic_vector (7 downto 0)
+);
+end bb_load8 ;
+
+architecture arch_bb_load8 of bb_load8 is
+
+
+signal 0 : std_logic ;
+begin
+R_X_7 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => T(7) ,
+   M => 0
+);
+R_X_6 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => T(6) ,
+   M => 0
+);
+R_X_5 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => T(5) ,
+   M => 0
+);
+R_X_4 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => T(4) ,
+   M => 0
+);
+R_X_3 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => T(3) ,
+   M => 0
+);
+R_X_2 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => T(2) ,
+   M => 0
+);
+R_X_1 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => T(1) ,
+   M => 0
+);
+R_X_0 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => T(0) ,
+   M => 0
+);
+
+end arch_bb_load8 ;
+
+
+-- expanding   symbol:  bb_load5.sym # of pins=1
+-- sym_path: <F>/bb_load5.sym
+-- sch_path: <F>/bb_load5.sch
+entity bb_load5 is
+port (
+  T : in std_logic_vector (4 downto 0)
+);
+end bb_load5 ;
+
+architecture arch_bb_load5 of bb_load5 is
+
+
+signal 0 : std_logic ;
+begin
+R_X_4 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => T(4) ,
+   M => 0
+);
+R_X_3 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => T(3) ,
+   M => 0
+);
+R_X_2 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => T(2) ,
+   M => 0
+);
+R_X_1 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => T(1) ,
+   M => 0
+);
+R_X_0 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => T(0) ,
+   M => 0
+);
+
+end arch_bb_load5 ;
+

@@ -1,0 +1,15 @@
+** sch_path: <F>/vec_nc.sch
+**.subckt vec_nc
+VCODE CODE 0 13
+x2[3] M[15] M[14] M[13] M[12] net2 en bb_io4
+x2[2] M[11] M[10] M[9] M[8] net2 en bb_io4
+x2[1] M[7] M[6] M[5] M[4] net2 en bb_io4
+x2[0] M[3] M[2] M[1] M[0] net2 en bb_io4
+* noconn #net2
+x3[3] M[15] M[14] M[13] M[12] net1 CODE bb_io4
+x3[2] M[11] M[10] M[9] M[8] net1 CODE bb_io4
+x3[1] M[7] M[6] M[5] M[4] net1 CODE bb_io4
+x3[0] M[3] M[2] M[1] M[0] net1 CODE bb_io4
+R1 CODE net1 1k
+**.ends
+.end

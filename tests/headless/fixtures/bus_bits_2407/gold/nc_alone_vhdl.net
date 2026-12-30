@@ -1,0 +1,14 @@
+-- sch_path: <F>/nc_alone.sch
+entity nc_alone is
+end nc_alone ;
+
+architecture arch_nc_alone of nc_alone is
+
+
+signal sig : std_logic ;
+begin
+-- noconn sig 
+-- noconn sig 
+-- noconn sig 
+end arch_nc_alone ;
+

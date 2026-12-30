@@ -1,6 +1,6 @@
 # 2407 — File > Check and Save says the bits of a bus that are left alone
 
-**STAMP:** `v1 claim=fixed tree=f99509eb3 stamped=2026-12-29 fix=taken open=3`
+**STAMP:** `v1 claim=fixed tree=f99509eb3 stamped=2026-12-29 fix=taken open=1`
 
 A converter drives a bus of eight, `T[7:0]`, and a load takes five of them, `T[4:0]`. The
 three bits `T[7:5]` drive nothing. File > Check and Save said nothing about them: it
@@ -16,15 +16,16 @@ Check and Save counts the connections of every bit. A bit with ONE connection is
 finding: one line for its pin, the bits written as ranges, worded by what the pin is.
 
     WARNING: Output D[7:5] of xadc drives nothing (net T[7:5])
-    ERROR: Input T[4:2] of xload2 is not driven (net V[4:2])
+    WARNING: Input T[4:2] of xload2 is not driven on this sheet (net V[4:2])
     WARNING: Net N[3:2] has one connection (x1 A[3:2])
 
 - An OUTPUT of a bus that drives nothing is a warning. On no net at all the line ends
   after `drives nothing`.
-- An INPUT of a bus that nothing drives is an ERROR: the netlist hands the simulator
-  an input that nothing sets. The sheet is saved all the same (Check and Save never
-  holds a save back), and the status line counts it: `Check and Save: 2 errors, 2
-  warnings, saved`.
+- An INPUT of a bus that no pin drives is a warning too, in a sentence that is true of
+  the sheet: `not driven on this sheet`. (What the count cannot see may drive it: a
+  line of the sheet's code, a pin of the sheet above.) An input of ONE bit alone on a
+  net of one keeps the sentence this check always had, `Net CK has one connection (x1
+  CK)`, on a vector instance too.
 - Every other pin is said in the two sentences this check always had, with its bits:
   `Net N[3:2] has one connection (x1 A[3:2])`, `Pin A[3:0] of x1 is unconnected`.
 - A click on the line selects the instance and highlights the nets the line names
@@ -66,11 +67,11 @@ What changed for sheets drawn before, and why:
   stands on `5*LO`: both were false.
 - A bus pin on nothing was `Pin D[7:0] of xadc is unconnected` and `Pin T[4:0] of xload
   is unconnected`, two warnings. An output is now `Output D[7:0] of xadc drives
-  nothing` (a warning), an input `Input T[4:0] of xload is not driven` (an ERROR). A
-  bidirectional bus pin on nothing reads as it did.
+  nothing`, an input `Input T[4:0] of xload is not driven on this sheet` (both
+  warnings). A bidirectional bus pin on nothing reads as it did.
 - A bus pin alone on a one-bit net (`xload`'s five inputs on `LO` and nothing else) was
   `Net LO has one connection (xload T[4:0])`; it is now `Input T[4:0] of xload is not
-  driven (net LO)`, an ERROR.
+  driven on this sheet (net LO)`.
 - A label with a bus-like name that touches nothing, and whose bits no pin is on, is
   now said (`Label B[3:0] connects to nothing`); before only a plain name was.
 - A net written as one bit of a bus (`S[5]`) was not counted. It is one net: with one
@@ -95,6 +96,23 @@ parameter) is not counted, as no bus-like name was before.
 
 No netlist changes: nothing here is on the netlister's road.
 
+## What is not counted as alone
+
+- A net written `~name` is the net `name` for the count (the inverted connection of a
+  digital port: an output on `d[7:0]` and an input on `~d[4:0]` are on the same bits).
+  No row comes from the `~` alone. The netlister's own lines (`undriven node: ~d[0]`)
+  are what they were.
+- A bus net whose name stands as a word in the sheet's own code is not said as not
+  driven or as driving nothing: what the code does with a net is not known to the
+  count. The code is the text the netlisters write out with the sheet: its attribute
+  blocks of every netlist language, and the attributes of the code symbols on it (the
+  types `netlist_commands`, `architecture` and their sisters). The test is the word,
+  whatever its case: `U` in `assign U = ...;` covers `U[4:0]`. The rows that the code
+  before had for a net of one bit (`Net CK has one connection`) are said as they were,
+  named in the code or not.
+- The bits of a global label with a bus-like name (`VP[3:0]` on a supply symbol) are
+  global nets, each of them.
+
 ## Limits
 
 - A bit with TWO connections or more is not looked at: two inputs on a bit that nothing
@@ -108,16 +126,22 @@ No netlist changes: nothing here is on the netlister's road.
   unnamed net, `#net1[4:0]`) is not counted, as before.
 - An unnamed net is one net here whatever its width: a bus pin alone on it is said
   whole.
+- The word test for the sheet's code is coarse on purpose: a net named `in` or `a` is
+  passed over on a sheet whose code holds that word anywhere, a comment included. Code
+  that sits in another file the sheet includes is not read.
+- With a `bus_replacement_char` in effect (a `netlist_options` instance; it stays in
+  effect for the next sheet loaded in the window, which is older) the bits are named
+  `DIN_Ax7x` and not `DIN_A[7]`: such names are not written as ranges, and a bus of 64
+  bits gives a row of 64 names. The rows are true.
+- A name of 65536 bits (the parser's bound) is counted without a search of a list:
+  measured on 2026-12-29 in a child under `ulimit -v 2097152`, Check and Save on a
+  sheet with two pins on `a[65535:0]` took 140 ms and with one pin alone on it 400 ms
+  (14860 ms and 12798 ms before the repair).
 
 ## Open
 
-1. A one-bit input that nothing drives is still a WARNING in the old words (`Pin E of
-   x1 is unconnected`), while an input of a bus is an ERROR. One rule for both would
-   change the lines of every sheet with an unconnected one-bit input. Yours to decide.
-2. `Input ... is not driven` carries `(net U[4:0])` where the net has a name; the
-   ruling's sentence showed the line for a pin on nothing only. Yours to overrule.
-3. Whether a bit with several inputs and no driver should be an ERROR here as well
-   (see Limits).
+1. Whether a bit with several inputs and no driver should be said here as well (see
+   Limits).
 
 ## Fenced by
 

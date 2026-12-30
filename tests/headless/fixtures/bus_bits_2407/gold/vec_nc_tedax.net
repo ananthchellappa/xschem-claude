@@ -1,0 +1,10 @@
+tEDAx v1
+begin netlist v1 vec_nc
+ value R1 1k
+ conn CODE R1 1
+ pinname R1 1 P
+ conn net1 R1 2
+ pinname R1 2 M
+ footprint R1 1206
+ device R1 resistor
+end netlist

@@ -1,0 +1,44 @@
+-- sch_path: <F>/tap_unnamed_one.sch
+entity tap_unnamed_one is
+end tap_unnamed_one ;
+
+architecture arch_tap_unnamed_one of tap_unnamed_one is
+
+
+
+**** ERROR >>>> net1 non contigous bus ->2 |0,no_index|
+ ;
+signal 0 : std_logic ;
+begin
+R1 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => net1 ,
+   M => 0
+);
+
+R2 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => net1 ,
+   M => 0
+);
+
+R3 : res
+generic map (
+   value => 1000 ,
+   m => 1
+)
+port map (
+   P => net1(0) ,
+   M => 0
+);
+
+end arch_tap_unnamed_one ;
+

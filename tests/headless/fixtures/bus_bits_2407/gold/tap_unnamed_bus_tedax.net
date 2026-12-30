@@ -1,0 +1,35 @@
+tEDAx v1
+begin netlist v1 tap_unnamed_bus
+#subcircuit bb_load8 xload8
+#map T[7] -> net1
+#map T[6] -> __UNCONNECTED_PIN__
+#map T[5] -> __UNCONNECTED_PIN__
+#map T[4] -> __UNCONNECTED_PIN__
+#map T[3] -> __UNCONNECTED_PIN__
+#map T[2] -> __UNCONNECTED_PIN__
+#map T[1] -> __UNCONNECTED_PIN__
+#map T[0] -> __UNCONNECTED_PIN__
+   value xload8.R[7:0] 1k
+   conn xload8.T[7],T[6],T[5],T[4],T[3],T[2],T[1],T[0] xload8.R[7 1
+   pinname xload8.R[7 1 P
+   conn xload8.0 xload8.R[7 2
+   pinname xload8.R[7 2 M
+   footprint xload8.R[7 1206
+   device xload8.R[7 resistor
+ # tap: #net1 --> #net1[4:0]
+#subcircuit bb_load5 xload
+#map T[4] -> net1[4]
+#map T[3] -> net1[3]
+#map T[2] -> net1[2]
+#map T[1] -> net1[1]
+#map T[0] -> net1[0]
+   value xload.R[4:0] 1k
+   conn xload.T[4],T[3],T[2],T[1],T[0] xload.R[4 1
+   pinname xload.R[4 1 P
+   conn xload.0 xload.R[4 2
+   pinname xload.R[4 2 M
+   footprint xload.R[4 1206
+   device xload.R[4 resistor
+ conn net1[4],net1[3],net1[2],net1[1],net1[0] ltap --UNDEF--
+ pinname ltap --UNDEF-- tap
+end netlist

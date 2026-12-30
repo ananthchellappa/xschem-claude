@@ -1,0 +1,12 @@
+// sch_path: <F>/tap_unnamed_one.sch
+module tap_unnamed_one
+(
+
+);
+wire net1 ;
+wire 0 ;
+
+tran  R1 ( net1 ,  0 );
+tran  R2 ( net1 ,  0 );
+tran  R3 ( net1[0] ,  0 );
+endmodule

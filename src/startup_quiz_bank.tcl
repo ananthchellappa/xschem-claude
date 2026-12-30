@@ -11481,7 +11481,8 @@ startup_quiz::add width-mismatch-on-a-vector-pin {
        the instance. The netlist is what it was (issues 2401, 2409).}
   proof {[P_has src/netlist.c {: width mismatch: pin }]
          && [P_has src/netlist.c {; the nets repeat from the first, so }]
-         && [P_has src/netlist.c {if(w == t || (im > 1 && w == pm)) continue;}]
+         && [P_has src/netlist.c {if(w == t) continue;}]
+         && [P_has src/netlist.c {if(im > 1 && w == pm && !(}]
          && [P_has src/netlist.c {"Error: instance: ", inst[i].instname, ": width mismatch: pin "}]
          && [P_proc ::chksave::erc_instances]
          && [P_body ::chksave::erc_findings {chksave::erc_instances $body $names}]}
@@ -11499,7 +11500,7 @@ startup_quiz::add floating-bits-of-a-bus {
   ok  0
   why {Check and Save counts the connections of every bit. A bit with one connection is one
        line for its pin, the bits written as ranges: an output of a bus that drives nothing
-       is a warning, an input that nothing drives an error, a pin of an analog device (its
+       and an input that no pin drives are warnings, a pin of an analog device (its
        direction is inout) a net with one connection. A click on the line selects the
        instance and highlights those bits. The sheet is saved all the same (issue 2407).}
   proof {[P_proc ::chksave::lonely_finding]

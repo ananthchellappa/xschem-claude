@@ -20777,10 +20777,15 @@ proc chksave::ranges {names {written {}}} {
 # on which pin $pin of instance $inst is the only connection, out of the net $net as the sheet
 # writes it. ONE line for the pin, its bits written as ranges, worded by what the pin is:
 #   an OUTPUT of a bundle  `Output D[7:5] of xadc drives nothing (net T[7:5])`, a warning;
-#   an INPUT of a bundle   `Input T[4:0] of xload is not driven`, an ERROR: the netlist hands
-#                          the simulator an input that nothing sets;
+#   an INPUT of several bits, or on a bundle  `Input T[4:0] of xload is not driven on this
+#                          sheet (net U[4:0])`, a warning: no pin of this sheet sets it;
 #   every other pin, and every pin of ONE bit on ONE net: the two sentences this check always
-#   said (`Net X has one connection (R1 P)`, `Pin P of R1 is unconnected`), a warning.
+#   said (`Net X has one connection (R1 P)`, `Pin P of R1 is unconnected`), a warning. An
+#   input of one bit keeps them too, whatever its instance.
+# A line is a warning whatever the direction: what stands alone on its bits may be driven by
+# what the count cannot see. A net whose name stands as a word in the sheet's own code
+# ($code, chksave::code_words) is not said to drive nothing or not to be driven: what the code
+# does with it is not known here. {} then, where no bit is left to say.
 # The direction is the one the symbol's pin carries (`dir=in`, `dir=out`). An analog device's
 # pins are all `dir=inout` (a resistor's ends, a transistor's terminals, a supply): nothing
 # says which way a current flows, so such a pin is never said to drive or to be driven.
@@ -20788,7 +20793,7 @@ proc chksave::ranges {names {written {}}} {
 # (bit for bit), the elements of a vector instance where its pin of one bit stands on a net
 # as wide as the vector; in every other case the pin and the instance are named whole and
 # the net's bits say which.
-proc chksave::lonely_finding {inst pin net lonely} {
+proc chksave::lonely_finding {inst pin net lonely {code {}}} {
   set unnamed [expr {[string index $net 0] eq {#}}]
   ## the widths decide, not the spelling: `S[5]` is one net, `U5:3` (a slot of U5) one instance
   set all [chksave::bits $net]
@@ -20797,11 +20802,37 @@ proc chksave::lonely_finding {inst pin net lonely} {
   set wide [expr {[llength $pb] > 1 || [llength $ib] > 1}]
   set dir {}
   if {$bundle || $wide} { catch {set dir [xschem getprop instance_pin $inst $pin dir]} }
+  ## an input of one bit on one net keeps the sentence it always had
+  if {$dir eq {in} && !$bundle && [llength $pb] == 1} { set dir {} }
+  if {$dir in {in out} && !$unnamed && [dict size $code]} {
+    ## the bits the sheet's own code names are not said. A bit is named there when the word
+    ## it comes from is: the longest word of the written net that the bit's name begins
+    ## with (`U` for U[4], `a` for a3), or its name without its index (`DIN_A` for
+    ## DIN_Ax7x, the name the netlister hands out under a bus_replacement_char)
+    set bases [lsort -unique [regexp -all -inline {[A-Za-z_][A-Za-z0-9_]*} $net]]
+    set left {}
+    foreach b $lonely {
+      set w [string trimleft $b ~]
+      set best $w
+      set n 0
+      foreach base $bases {
+        if {[string length $base] > $n && [string first $base $w] == 0} { set best $base ; set n [string length $base] }
+      }
+      set named [expr {[dict exists $code [string tolower $best]] || [dict exists $code [string tolower $w]]}]
+      if {!$named && [regexp {^(.*?).?\d+.?$} $w -> stem] && $stem ne {}} {
+        set named [dict exists $code [string tolower $stem]]
+      }
+      if {!$named} { lappend left $b }
+    }
+    if {![llength $left]} { return {} }
+    set lonely $left
+  }
   set pinpart $pin ; set instpart $inst
   if {$bundle} {
     set at {}
     set j 0
-    foreach b $all { if {$b in $lonely} { lappend at $j } ; incr j }
+    set isl [dict create] ; foreach b $lonely { dict set isl $b 1 }
+    foreach b $all { if {[dict exists $isl $b]} { lappend at $j } ; incr j }
     if {[llength $ib] == 1 && [llength $pb] == [llength $all] && [llength $pb] > 1} {
       set pinpart [chksave::ranges [lmap j $at {lindex $pb $j}] $pin]
     } elseif {[llength $pb] == 1 && [llength $ib] == [llength $all] && [llength $ib] > 1} {
@@ -20814,14 +20845,37 @@ proc chksave::lonely_finding {inst pin net lonely} {
   if {$dir eq {out}} {
     dict set d text "Output $pinpart of $instpart drives nothing[expr {$unnamed ? {} : " (net $nets)"}]"
   } elseif {$dir eq {in}} {
-    dict set d sev error
-    dict set d text "Input $pinpart of $instpart is not driven[expr {$unnamed ? {} : " (net $nets)"}]"
+    dict set d text "Input $pinpart of $instpart is not driven on this sheet[expr {$unnamed ? {} : " (net $nets)"}]"
   } elseif {$unnamed} {
     dict set d text "Pin $pinpart of $instpart is unconnected"
   } else {
     dict set d text "Net $nets has one connection ($instpart $pinpart)"
   }
   return $d
+}
+
+# The words of the sheet's own code, lower case, as a dict: the texts the netlisters write out
+# with the sheet (its global attribute blocks of every netlist language) and the attributes of
+# the code symbols on it (the types the netlisters print as text: netlist_commands,
+# architecture and their sisters). A net named there may be set or read by that code.
+proc chksave::code_words {} {
+  set text {}
+  foreach k {schprop schvhdlprop schverilogprop schspectreprop schsymbolprop schtedaxprop} {
+    catch {append text "\n" [xschem get $k]}
+  }
+  set kinds {netlist_commands architecture arch_declarations attributes use package port_attributes
+             verilog_preprocessor timescale}
+  ## asked by number, not by the list of names: a name that cannot be read (issue 2403)
+  ## must not stop the check
+  set n 0
+  catch {set n [xschem get instances]}
+  for {set i 0} {$i < $n} {incr i} {
+    if {[catch {xschem getprop instance $i cell::type} type]} continue
+    if {$type in $kinds} { catch {append text "\n" [xschem getprop instance $i]} }
+  }
+  set w [dict create]
+  foreach x [regexp -all -inline {[A-Za-z_][A-Za-z0-9_]*} $text] { dict set w [string tolower $x] 1 }
+  return $w
 }
 
 # issue 2407: CONNECTIONS ARE COUNTED FOR EVERY BIT. Each pin is one connection on every net
@@ -20843,17 +20897,18 @@ proc chksave::lonely_finding {inst pin net lonely} {
 # no pin at that end) and `its bus end is on an unnamed net` (the bits it would take have
 # no name to be taken from).
 #
-# issue 2409: A NO-CONNECT WAIVES BY WIDTH. A no-connect is counted as any pin, so the net it
-# sits on has a second connection and is not said. One that is of another width than its net
-# (a plain one on the three bits `T[7:5]`) waives nothing: the netlister says so in a `width
-# mismatch` line of its own (erc_noconn(), netlist.c), and such a no-connect, named in
-# $nowaive, is not counted here, as traverse_node_hash() does not count it.
-proc chksave::connectivity_findings {{nowaive {}}} {
+# A net written `~name` (the inverted connection of a digital port) is the net `name` for
+# the count: no line comes from the `~` alone. A no-connect is counted as any pin, whatever
+# its width (issue 2409: one of another width than its net is said once, by the netlister,
+# and still waives its bits).
+proc chksave::connectivity_findings {} {
   variable bitcache [dict create]
   set count [dict create]
   set where [dict create]
   set ports [dict create]
-  set globals {}
+  ## the bits of the global labels, as a dict: no search here is a list search (a name of
+  ## 65536 bits is counted in about a second)
+  set globals [dict create]
   set labels {}
   set taps {}
   foreach i [chksave::instances] {
@@ -20861,23 +20916,25 @@ proc chksave::connectivity_findings {{nowaive {}}} {
     if {$type eq {label}} {
       set lab [xschem getprop instance $name lab]
       lappend labels [list $name $lab]
-      if {[xschem getprop instance $name cell::global] in {true 1}} { lappend globals {*}[chksave::bits $lab] }
+      if {[xschem getprop instance $name cell::global] in {true 1}} {
+        foreach b [chksave::bits $lab] { dict set globals [string trimleft $b ~] 1 }
+      }
       continue
     }
     set map [lrange [xschem instance_nodemap $name] 1 end]
     ## issue 2408: a bus tap is a connector, not a connection: neither of its ends counts
     if {$type eq {bus_tap}} { lappend taps [list $name $map] ; continue }
-    ## issue 2409: a no-connect of another width than its net waives nothing
-    if {$type eq {noconn} && $name in $nowaive} continue
     foreach {pin net} $map {
       if {$net eq {}} continue
-      set seen {}
+      set seen [dict create]
       foreach bit [chksave::bits $net] {
-        if {$bit in $seen} continue
-        lappend seen $bit
-        dict incr count $bit
-        dict lappend where $bit [list $name $pin $net]
-        if {$type in {ipin opin iopin}} { dict set ports $bit 1 }
+        ## the net a bit is counted on: `~x` is x
+        set key [string trimleft $bit ~]
+        if {[dict exists $seen $key]} continue
+        dict set seen $key 1
+        dict incr count $key
+        dict lappend where $key [list $name $pin $net $bit]
+        if {$type in {ipin opin iopin}} { dict set ports $key 1 }
       }
     }
   }
@@ -20885,13 +20942,17 @@ proc chksave::connectivity_findings {{nowaive {}}} {
   set alone [dict create]
   dict for {bit n} $count {
     if {$n != 1 || [dict exists $ports $bit]} continue
-    if {[chksave::global_net $bit $globals]} continue
-    dict lappend alone [lindex [dict get $where $bit] 0] $bit
+    if {[dict exists $globals $bit] || [chksave::global_net $bit {}]} continue
+    lassign [lindex [dict get $where $bit] 0] inst pin net written
+    dict lappend alone [list $inst $pin $net] $written
   }
   set r {}
+  set code {}
+  if {[dict size $alone]} { set code [chksave::code_words] }
   dict for {who lonely} $alone {
     lassign $who inst pin net
-    lappend r [chksave::lonely_finding $inst $pin $net $lonely]
+    set d [chksave::lonely_finding $inst $pin $net $lonely $code]
+    if {[dict size $d]} { lappend r $d }
   }
   set pinat [chksave::pin_coords]
   ## issue 2408: a tap that taps nothing. Its first pin is the tapped end and its second the
@@ -20914,8 +20975,9 @@ proc chksave::connectivity_findings {{nowaive {}}} {
     if {![llength $lb]} continue
     set used 0 ; set glob 1
     foreach b $lb {
+      set b [string trimleft $b ~]
       if {[dict exists $count $b]} { set used 1 ; break }
-      if {![chksave::global_net $b $globals]} { set glob 0 }
+      if {![dict exists $globals $b] && ![chksave::global_net $b {}]} { set glob 0 }
     }
     if {$used || $glob} continue
     if {[chksave::label_touches $name $pinat]} continue
@@ -21107,15 +21169,15 @@ proc chksave::run {} {
   set own [chksave::own_symbol_findings $sch]
   set erc [chksave::erc_findings [xschem check_schematic]]
   ## issue 2402: the names the netlister says are used twice are said by its lines alone
-  ## issue 2409: the instances its `width mismatch` lines name: a no-connect among them
-  ## waives nothing
-  set said {} ; set nowaive {}
+  ## issue 2409: a bus tap that has the netlister's line (`the bus this tap is on has no
+  ## name`) is not said a second time by the warning of issue 2408
+  set said {} ; set tapsaid {}
   foreach d $erc {
     if {![dict exists $d inst]} continue
     if {[string first {: name used twice: } [dict get $d text]] >= 0} {
       lappend said {*}[dict get $d inst]
-    } elseif {[string first {: width mismatch: } [dict get $d text]] >= 0} {
-      lappend nowaive {*}[dict get $d inst]
+    } elseif {[string first {: width mismatch: the bus this tap is on has no name} [dict get $d text]] >= 0} {
+      lappend tapsaid {*}[dict get $d inst]
     }
   }
   set all [concat \
@@ -21124,9 +21186,11 @@ proc chksave::run {} {
     [chksave::symbol_findings] \
     [chksave::name_findings $said] \
     [chksave::unreadable_findings] \
-    [chksave::connectivity_findings $nowaive]]
+    [chksave::connectivity_findings]]
   set e {} ; set w {} ; set seen [dict create]
   foreach d $all {
+    if {[llength $tapsaid] && [dict exists $d inst] && [lindex [dict get $d inst] 0] in $tapsaid
+        && [string match {Bus tap *: its bus end is on an unnamed net} [dict get $d text]]} continue
     set key [list [dict get $d sev] [dict get $d text]]
     if {[dict exists $seen $key]} continue
     dict set seen $key 1

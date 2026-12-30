@@ -1,0 +1,27 @@
+tEDAx v1
+begin netlist v1 tap_unnamed_one
+ value R1 1k
+ value R2 1k
+ # tap: #net1 --> #net1[0]
+ value R3 1k
+ conn net1 R1 1
+ pinname R1 1 P
+ conn 0 R1 2
+ pinname R1 2 M
+ conn net1 R2 1
+ pinname R2 1 P
+ conn 0 R2 2
+ pinname R2 2 M
+ conn net1[0] ltap --UNDEF--
+ pinname ltap --UNDEF-- tap
+ conn net1[0] R3 1
+ pinname R3 1 P
+ conn 0 R3 2
+ pinname R3 2 M
+ footprint R1 1206
+ footprint R2 1206
+ footprint R3 1206
+ device R1 resistor
+ device R2 resistor
+ device R3 resistor
+end netlist

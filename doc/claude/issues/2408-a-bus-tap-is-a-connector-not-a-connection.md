@@ -23,7 +23,7 @@ Neither end of a tap counts, in File > Check and Save and in the `open net` and
 |---|---|---|
 | eight outputs on `T[7:0]`, a tap `[4:0]` to a load | `WARNING: Output D[7:5] of xadc drives nothing (net T[7:5])` | `Warning: open net: T[5]`, `T[6]`, `T[7]` |
 | the same, the load connected by the name `T[4:0]` | the same line | the same three lines |
-| a bus `U[4:0]` that no pin drives, a tap to a load | `ERROR: Input T[4:0] of xload is not driven (net U[4:0])` | `Error: undriven node: U[0]` to `U[4]` |
+| a bus `U[4:0]` that no pin drives, a tap to a load | `WARNING: Input T[4:0] of xload is not driven on this sheet (net U[4:0])` | `Error: undriven node: U[0]` to `U[4]` |
 | the unused bits tapped to a no-connect of their width | nothing | nothing |
 
 A tap that taps nothing has two lines of its own in Check and Save, both warnings; a
@@ -35,7 +35,10 @@ click on either selects the tap:
 The first is said where no wire and no pin is at the tap's `tap` end. The second is
 said where the tap's `bus` end stands on a net with no name: the bits it would take
 have no name to be taken from, and the netlist then writes a net of one for whatever
-is wired there (a load's five inputs on one unnamed net).
+is wired there (a load's five inputs on one unnamed net). Where a pin of several bits is
+on that net the netlist is wrong, and the tap has an ERROR in place of this warning, with
+the cure in it (`Give the bus a label 5 wide`: issue 2409); where only pins of one bit
+are, the netlist is right and the warning is all that is said.
 
 ## The rule
 
@@ -90,7 +93,10 @@ net, and the line is a warning in both.
 - A tap on a bus with no name: the netlist run judges the unnamed net of the bus end
   without the tap, as every other net, but the name it had first given the tapped
   end's own wire can keep a count of the tap. Check and Save says `its bus end is on an
-  unnamed net` for every such tap.
+  unnamed net` for every such tap, or the tap's width error (issue 2409). The tapped
+  end of such a tap is a net of its own in the netlist (`net1[4]` ... `net1[0]`): a
+  load on it is `undriven node` at a netlist run, which is true of the netlist as
+  written, and the answer of `xschem netlist` is then 1.
 - A tap that the format in use ignores (`spice_ignore=true` and its sisters) was never
   counted and is not looked at.
 - `its tapped end connects to nothing` goes by the place of the tap's pin: a wire that

@@ -4754,10 +4754,21 @@ binding ran under the box and freed what the netlister had just allocated.
   mutant that writes into a name.** The check writes no netlist, so no mutant of its
   sentences reddens "the netlist is what it was"; one that cuts the node name it reads
   does (`E2409-N1`, `E2409-R4`).
-- **A no-connect is a pin for the counts.** A rule that makes a no-connect not count
-  must be one function asked by every counter (`noconn_waives_nothing()`: the line, the
-  netlister's counts, and through the line Check and Save), or the three drift: the row
-  `E2409-G1` compares the nets Check and Save names with those the netlist run names.
+- **A no-connect is a pin for the counts.** The first cut of issue 2409 made a no-connect
+  of the wrong width not count: every bit it used to waive was then said again, bit by
+  bit, at a netlist run, and the answer of `xschem netlist` turned on sheets that are
+  right by their own idiom (one plain no-connect on a whole bus). The ruling took it back:
+  the line is said, the counts are left. Scan the tree's own sheets for the ANSWER a rule
+  changes, not only for its lines. The row `E2409-G1` compares the nets Check and Save
+  names with those the netlist run names, and `E2409-X1` holds the answers.
+- **A count of one sheet is not a verdict on the design.** "Not driven" was an ERROR for
+  an input alone on its bits; on the tree's own sheets most such rows were false (a line
+  of the sheet's code drives the net). The sentence now says what the count knows (`not
+  driven on this sheet`), as a warning, and a net the sheet's code names is passed over.
+  Before a row becomes an error, read what the scan's new rows are true of, by the drawing.
+- **A cure in a sentence is followed to the letter, by hand, before it ships.** `give this
+  pin a label of its own` put a second name on the wire. Rehearse the cure as a reader
+  would who knows nothing else (the fixture that passes was drawn by someone who did).
 
 ## 5. Registration, gates and flakes
 
