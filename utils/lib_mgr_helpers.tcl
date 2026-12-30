@@ -1,4 +1,11 @@
 proc place_libmgr_selection {} {
+  # Asked first, as the key of the no-connect asks (cadence::place_noconn, issue 2410): in a
+  # symbol view and on a read-only sheet nothing is placed, and the notices of the key `i`
+  # say so. Before, the engine's refusal was raised inside the key's command and came up as
+  # Tk's own error dialog (read-only), or nothing was said at all (a symbol view).
+  set shown [expr {[info exists ::has_x] && $::has_x}]
+  if {$shown && [string match {*.sym} [xschem get schname]]} { symbol_view_notice ; return }
+  if {$shown && [xschem get readonly]} { readonly_notice ; return }
   set sel [libmgr::selection]
   if {[llength $sel] < 2} {
     ciw_echo "select at least a cell in the Library Manager" error

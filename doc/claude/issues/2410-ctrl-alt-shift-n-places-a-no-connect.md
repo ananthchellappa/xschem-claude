@@ -1,6 +1,6 @@
 # 2410 — in the Cadence key file, Ctrl-Alt-Shift-N takes the no-connect symbol in hand
 
-**STAMP:** `v1 claim=fixed tree=ec6c1f333 stamped=2026-12-29 fix=taken open=4`
+**STAMP:** `v1 claim=fixed tree=8517d37d6 stamped=2026-12-29 fix=taken open=2`
 
 ## What a designer asked for
 
@@ -43,6 +43,18 @@ wide as the bus covers a bus.
   devices/noconn ...`); a log given again ends as the session ended.
 - A session whose libraries hold no `devices/noconn` gets one line in the CIW, `no no-connect
   symbol: the libraries of this session hold no devices/noconn`, and nothing in hand.
+- **Pressed in the middle of a move or a copy, the key ends it first, as Escape does**: the
+  block is back in its place, no undo step is left, the sheet is not marked, the CIW says
+  `Insert symbol: move given up, as Escape does`, and the no-connect is in hand. This is the
+  engine's: `xschem place_symbol` gives a move or a copy under way up before it takes the
+  symbol in hand, so Ctrl-Alt-N with a cell chosen in the Library Manager, the Create
+  Instance form's arming and a script do the same (rows M1 to M6). Before, each of these
+  doors left the block where the pointer was, with no undo step and the sheet not marked (a
+  second reader found it by this key; the fault was older than the key).
+- **Ctrl-Alt-N asks first too** (the neighbour key, `place_libmgr_selection`): in a symbol
+  view and on a read-only sheet it shows the notices of the key `i` (rows K11, K12). Before,
+  a read-only sheet with a cell chosen ended in Tk's own error dialog (`Error: xschem
+  place_symbol: schematic is read-only...`), and a symbol view raised no notice.
 
 Where it is: the line `bind .drw <Control-Alt-Shift-Key-N> {cadence::place_noconn; break}` in
 `src/cadence_style_rc`, with its comment; the procs `cadence::place_noconn` and
@@ -62,21 +74,26 @@ line, as for its neighbours. The key is listed in `doc/claude/specs/cadence_bind
   neighbours the key is a line of the key file and is moved by editing that line.
 - **The stock keys have no such key.** Without the Cadence key file the chord does nothing.
 
+## Ruled (R455 and R458 of the batch's rulings)
+
+- **A read-only sheet and a symbol view** get the notices of the key `i`, asked before the
+  placing starts; Ctrl-Alt-N now asks the same way (above).
+- **No row in the action table**: the key is a plain line of the Cadence key file, as its
+  neighbours are.
+- **The hand.** On a US keyboard N is the right hand's key; the three modifiers are the left
+  hand's. The chord is the one the designer named.
+
 ## Open
 
-1. **Caps Lock.** The line names Shift and the capital letter, as the Ctrl-Shift-N line does.
-   The other way is the rule of the Shift-X and Alt-Shift-D lines (the letter as typed
-   decides: a second line `<Control-Alt-Key-N>`), under which Caps Lock with Ctrl-Alt-N would
-   place a no-connect. Built: the first, because it leaves every key on the letter as it was.
-2. **A read-only sheet.** Built: the box of the key `i` and of Insert symbol. The other way:
-   the engine's own refusal of `xschem place_symbol`, which is what Ctrl-Alt-N comes to
-   there with a cell selected in the Library Manager (measured): the line `read-only:
-   place_symbol ignored` in the CIW and Tk's own error dialog, `Error: xschem place_symbol:
-   schematic is read-only...`. That dialog is older than this issue and is not changed by it.
-3. **A row in the action table.** A row of `src/actions.csv` would list the command in the
-   Command Palette for every key set. Not built: the wish was a key of the Cadence key file.
-4. **The hand.** On a US keyboard N is the right hand's key; the three modifiers are the left
-   hand's. The chord is the one the designer named.
+1. **Caps Lock.** The line names Shift and the capital letter, as the Ctrl-Shift-N line does:
+   with Caps Lock on the four chords on the letter move as they did before. Curing one of
+   four would be worse than none (ruling R454); the four keys are one question.
+2. **A pin, a net label and a text taken in hand in the middle of a move.** The engine's cure
+   above is at the symbol's doors: the verb `xschem place_symbol`, which rows M1 to M6 hold,
+   and the stock `Insert symbol` door (`start_place_symbol()`), which has the same line and
+   no row. The net label's door has the two older gates only (a thing in hand, a paste); what
+   the Add Pin form, the Add Wire Label form and `Insert text` by its verb leave of a move
+   under way was not measured in this issue.
 
 ## How the rows were seen red
 
@@ -87,3 +104,15 @@ and were green there. Each control was seen red by a change of the key file made
 purpose and taken out again: the new line bound on each of the three older sequences (T2, K1,
 K2, K3), a row for the letter with Ctrl and Alt in the stock table (H5), the key file read
 before the row that types the chord without it (K0).
+
+The repair pass (after the second reader). Seen red on the build before its cures, on a
+private display: M1 to M3 (after the door and Escape the block stayed where the pointer was
+and `u` did not bring it back), M5 (a copy: no sentence), M6 (the terminal held `re-armed
+while a prior gesture`), K11 (Tk's error dialog) and K12 (no notice). M4 was seen red, with
+M1 to M3, M5 and M6, by taking the engine's line out of `xschem place_symbol` for the
+purpose (the block not back after the form's arming and Escape). M7 and M8 are kept
+behaviour (a wire under way, a symbol in hand) and were green before and after. Row H4 asks
+the real lookup in a session whose libraries hold no devices. The suite's poll answers Tk's
+own error dialog as well as a message box, so a refusal that is taken out is a row's red and
+not a stall: with the read-only and the symbol-view refusal of `cadence::place_noconn`
+taken out for the purpose, rows H3, K8 and K9 were red and the suite ended by itself.

@@ -30,7 +30,10 @@ set here [file normalize [file dirname [info script]]]
 if {![file exists [file join $here scratch.tcl]]} { set here [file join [file dirname $::XSCHEM_SHAREDIR] tests headless] }
 source [file join $here scratch.tcl]
 set repo [file normalize [file join $here .. ..]]
-set suite_name noconn_key_2410
+# the child of rows M: this file, started by this file (see `kid` below), in a folder of its own
+set SELF [file normalize [info script]]
+set KID [expr {[info exists ::env(N2410_KID)] ? $::env(N2410_KID) : {}}]
+set suite_name noconn_key_2410[expr {$KID eq {} ? {} : {_kid}}]
 set scratch [test_scratch $suite_name]
 set GUI [expr {[info exists ::has_x] && $::has_x && [info commands winfo] ne {}}]
 set fail 0; set npass 0
@@ -40,6 +43,7 @@ proc check {name got exp} {
     else { puts "FAIL: $name -> {$got} (exp {$exp}) : FAIL"; incr fail }
 }
 proc group {name script} {
+    if {$::KID ne {}} return   ;# the child does its own part only
     if {[catch {uplevel 1 $script} e] == 1} {
         puts "FAIL: group $name ABORTED -> $e : FAIL"
         puts $::errorInfo
@@ -90,6 +94,13 @@ proc box_poll {} {
                 lappend ::BOXES [lindex [split $txt \n] 0]
                 foreach b {ok yes cancel} { if {[winfo exists $w.$b]} { catch {$w.$b invoke} ; break } }
             }
+        }
+        # Tk's own error dialog (an error raised inside a key's command): counted and answered
+        # too, so that a refusal that is gone is a row's red and not a stall (rows K8, K9, K11)
+        if {[winfo exists .bgerrorDialog] && [winfo viewable .bgerrorDialog]} {
+            set txt {} ; catch {set txt [.bgerrorDialog.msg cget -text]}
+            lappend ::BOXES "Tk error dialog: [lindex [split $txt \n] 0]"
+            if {[catch {.bgerrorDialog.ok invoke}]} { catch {destroy .bgerrorDialog} }
         }
     }
     set ::box_timer [after 60 box_poll]
@@ -176,7 +187,7 @@ if {$GUI} {
     set ALL Control_L+Alt_L+Shift_L+n
 
     if {!$XT} {
-        puts "skip: N2410-K0 -- the chord without the key file needs real keys (no XTEST on this display, or no python3: $probe)"
+        if {$KID eq {}} { puts "skip: N2410-K0 -- the chord without the key file needs real keys (no XTEST on this display, or no python3: $probe)" }
     } else {
         group K0 {
             xschem clear force ; settle 4
@@ -226,17 +237,29 @@ group H {
             [list $rc [string match {*read-only*} $err] [hand] [expr {[devs] eq $d0}] [xschem get modified]] {1 1 0 1 0}
     }
     xschem set readonly 0
-    # a session whose libraries hold no such symbol: the lookup answers nothing
+    # a session whose libraries hold no such symbol: the REAL lookup is asked. The registry is
+    # read anew at every question from these four settings (library_registry, library_defs.tcl),
+    # so a session without the devices library is: no search path, the registry from the defs
+    # file alone, and a defs file that names no library.
     if {$HAVE} {
-        rename cadence::noconn_symbol cadence::noconn_symbol_kept
-        proc cadence::noconn_symbol {} { return {} }
+        set kept {}
+        foreach v {pathlist library_registry_defs_only XSCHEM_LIBRARY_DEFS XSCHEM_LIBRARY_PATH} {
+            lappend kept $v [info exists ::$v] [expr {[info exists ::$v] ? [set ::$v] : {}}]
+        }
+        set found0 [file tail [cadence::noconn_symbol]]
+        wfile [file join $scratch empty.defs] "# no library"
+        set ::pathlist {} ; set ::library_registry_defs_only 1
+        set ::XSCHEM_LIBRARY_DEFS [file join $scratch empty.defs] ; set ::XSCHEM_LIBRARY_PATH {}
+        set found1 [cadence::noconn_symbol]
         set said {}
         if {[llength [info commands ciw_echo]]} { rename ciw_echo ciw_echo_kept ; proc ciw_echo {args} { lappend ::said [lindex $args 0] ; return } }
         set rc [catch {cadence::place_noconn} err]
         if {[llength [info commands ciw_echo_kept]]} { rename ciw_echo {} ; rename ciw_echo_kept ciw_echo }
-        rename cadence::noconn_symbol {} ; rename cadence::noconn_symbol_kept cadence::noconn_symbol
-        check "N2410-H4 A SESSION WITH NO SUCH SYMBOL: one sentence in the Command window names what is missing; nothing is raised, nothing is in hand, the sheet is as it was" \
-            [list $rc $said [hand] [expr {[devs] eq $d0}]] [list 0 [list {no no-connect symbol: the libraries of this session hold no devices/noconn}] 0 1]
+        set h [hand] ; set same [expr {[devs] eq $d0}]
+        foreach {v was val} $kept { if {$was} { set ::$v $val } else { catch {unset ::$v} } }
+        check "N2410-H4 A SESSION WITH NO SUCH SYMBOL (the real lookup, in a session whose libraries hold no devices: no search path and a registry that names no library): the lookup finds the symbol before, and answers nothing there; the key says one sentence in the Command window that names what is missing; nothing is raised, nothing is in hand, the sheet is as it was; with the libraries back the lookup finds the symbol again" \
+            [list $found0 $found1 $rc $said $h $same [file tail [cadence::noconn_symbol]]] \
+            [list noconn.sym {} 0 [list {no no-connect symbol: the libraries of this session hold no devices/noconn}] 0 1 noconn.sym]
     } else {
         check "N2410-H4 A SESSION WITH NO SUCH SYMBOL: the proc of the key is there" $HAVE 1
     }
@@ -249,16 +272,33 @@ group H {
     check "N2410-H5 THE STOCK TABLE OF KEYS HAS NO ROW FOR THE LETTER WITH Ctrl AND Alt (`xschem bindings dump`): the line of the key file takes no key of the table away" $rows {}
 }
 
+# ── rows M: the child (a move or a copy under way, then a door that takes a symbol in hand) ──
+# Answers {status facts log}: status 0 where the child ended by itself with exit 0; facts a
+# dict of its `KID <key> <value>` lines; log every line it wrote, the terminal's included.
+proc kid {mode {secs 240}} {
+    set w [file join $::scratch kid_$mode] ; file delete -force $w ; file mkdir $w
+    array set ::env [list N2410_KID $mode N2410_DIR $w N2410_XBIN [info nameofexecutable] N2410_SELF $::SELF N2410_SECS $secs]
+    set st [catch {exec sh -c {cd "$N2410_DIR" && ulimit -v 2097152 && exec timeout "$N2410_SECS" "$N2410_XBIN" --pipe -q --nolog --script "$N2410_SELF" > "$N2410_DIR/out.log" 2>&1}}]
+    unset ::env(N2410_KID)
+    set facts [dict create] ; set txt {}
+    if {[file exists $w/out.log]} {
+        set txt [rfile $w/out.log]
+        foreach l [split $txt \n] { if {[string match {KID *} $l]} { catch {dict set facts [lindex $l 1] [lindex $l 2]} } }
+    }
+    return [list $st $facts $txt]
+}
+proc fact {facts k} { if {[dict exists $facts $k]} { return [dict get $facts $k] } ; return {(the child did not say)} }
+
 # ── a display, real keys, the key file sourced ──────────────────────────────────────────
 if {!$GUI} {
-    puts "skip: N2410-K0 N2410-B1 N2410-K1 N2410-K2 N2410-K3 N2410-K4 N2410-K5 N2410-K6 N2410-K7 N2410-K8 N2410-K9 N2410-K10 N2410-W1 N2410-W2 N2410-W3 N2410-L1 N2410-L2 -- the canvas's bindings, real keys, a second window and tabs need a display"
+    if {$KID eq {}} { puts "skip: N2410-K0 N2410-B1 N2410-K1 N2410-K2 N2410-K3 N2410-K4 N2410-K5 N2410-K6 N2410-K7 N2410-K8 N2410-K9 N2410-K10 N2410-K11 N2410-K12 N2410-M1 N2410-M2 N2410-M3 N2410-M4 N2410-M5 N2410-M6 N2410-M7 N2410-M8 N2410-W1 N2410-W2 N2410-W3 N2410-L1 N2410-L2 -- the canvas's bindings, real keys, a second window and tabs need a display" }
 } else {
     group B {
         check "N2410-B1 THE CANVAS HAS THE LINE once the key file is read (what the main canvas runs for the chord)" \
             [regsub -all {\s+} [string trim [bind .drw $SEQ]] { }] {cadence::place_noconn; break}
     }
     if {!$XT} {
-        puts "skip: N2410-K1 N2410-K2 N2410-K3 N2410-K4 N2410-K5 N2410-K6 N2410-K7 N2410-K8 N2410-K9 N2410-K10 N2410-W1 N2410-W2 N2410-W3 N2410-L1 N2410-L2 -- real keys need XTEST on an Xvfb of this machine and python3 ($probe)"
+        if {$KID eq {}} { puts "skip: N2410-K1 N2410-K2 N2410-K3 N2410-K4 N2410-K5 N2410-K6 N2410-K7 N2410-K8 N2410-K9 N2410-K10 N2410-K11 N2410-K12 N2410-M1 N2410-M2 N2410-M3 N2410-M4 N2410-M5 N2410-M6 N2410-M7 N2410-M8 N2410-W1 N2410-W2 N2410-W3 N2410-L1 N2410-L2 -- real keys need XTEST on an Xvfb of this machine and python3 ($probe)" }
     } else {
         watch
         group K {
@@ -320,6 +360,120 @@ if {!$GUI} {
             set c [chord $ALL] ; set hc [hand] ; tidy
             check "N2410-K10 CAPS LOCK ON (real keys): the chord runs the Ctrl-Alt-N line, as it did before the new line was there, and Ctrl-Alt-N runs no line of the letter; nothing is in hand after either. Caps Lock off again: the chord takes the no-connect in hand" \
                 [list $a $ha $b $hb $c $hc] [list place_libmgr_selection 0 {} 0 cadence::place_noconn 1]
+            # Ctrl-Alt-N with a cell chosen in the Library Manager (its selection given by a
+            # stand-in: the Library Manager's own window is not opened here)
+            catch {namespace eval libmgr {}} ; catch {rename libmgr::selection libmgr::selection_kept}
+            proc libmgr::selection {} { return {devices res symbol} }
+            bench ; settle 4
+            xschem set readonly 1
+            into .drw
+            set r [chord Control_L+Alt_L+n]
+            check "N2410-K11 Ctrl-Alt-N ON A READ-ONLY SHEET, a cell chosen in the Library Manager (real keys): refused with the box of the other placing keys, once (`View is Read Only.`), and with no error dialog of Tk; nothing is in hand, the sheet is as it was" \
+                [list $r $BOXES [hand] [expr {[devs] eq $d0}] [xschem get modified]] [list place_libmgr_selection {{View is Read Only.}} 0 1 0]
+            xschem set readonly 0
+            xschem load [file join $scratch pad.sym] ; settle 4
+            into .drw
+            set n0 [xschem get instances]
+            set r [chord Control_L+Alt_L+n]
+            check "N2410-K12 Ctrl-Alt-N IN A SYMBOL VIEW, a cell chosen in the Library Manager (real keys): refused with the box of the key `i` there, once, and with no error dialog of Tk; nothing is in hand, no device is made" \
+                [list $r [llength $BOXES] [string match {This is a symbol view*} [lindex $BOXES 0]] [hand] [expr {[xschem get instances] - $n0}]] [list place_libmgr_selection 1 1 0 0]
+            rename libmgr::selection {} ; catch {rename libmgr::selection_kept libmgr::selection}
+            bench ; settle 4
+        }
+        # ── the child's part: a move or a copy under way, then each door ──
+        if {$KID eq {move}} {
+            set NC [cadence::noconn_symbol]
+            set SAID {}
+            if {[llength [info commands ciw_echo]]} { rename ciw_echo ciw_echo_kept ; proc ciw_echo {args} { lappend ::SAID [lindex $args 0] ; catch {uplevel 1 [linsert $args 0 ciw_echo_kept]} } }
+            catch {namespace eval libmgr {}} ; catch {rename libmgr::selection libmgr::selection_kept}
+            set ::LMSEL {devices res symbol}
+            proc libmgr::selection {} { return $::LMSEL }
+            proc geom {} { set o {} ; foreach n {R1 l1} { lappend o [lrange [xschem instance_coord $n] 2 3] } ; return $o }
+            # a block on the pointer: R1 selected, the key of the move or the copy, the pointer moved
+            proc under_way {key} {
+                foreach w {.ciform} { catch {destroy $w} }
+                bench ; xschem zoom_full ; settle 4 ; into .drw
+                set ::G0 [geom] ; set ::D0 [devs] ; set ::SAID {}
+                xschem select instance R1 ; settle 2
+                rk k:$key w:200 ; settle 4
+                into .drw 120 80 ; settle 3
+                return [list [expr {([xschem get ui_state] & 96) != 0}] [expr {[geom] ne $::G0}]]
+            }
+            # after the door: what is in hand; a real Escape; a real `u`
+            proc after_door {what} {
+                set h [list [hand] [in_hand]]
+                set said [expr {[lsearch -exact $::SAID "Insert symbol: $what given up, as Escape does"] >= 0}]
+                into .drw 120 80
+                rk k:Escape w:250 ; settle 8
+                set e [list [hand] [expr {[geom] eq $::G0}] [expr {[devs] eq $::D0}] [xschem get modified]]
+                rk k:u w:250 ; settle 8
+                set u [list [expr {[geom] eq $::G0}] [expr {[devs] eq $::D0}]]
+                return [list $h $said $e $u]
+            }
+            if {[catch {
+                set uw [under_way m] ; catch {xschem place_symbol $NC} ; settle 6
+                puts "KID script [list [concat [list $uw] [after_door move]]]"
+                set uw [under_way m] ; chord $ALL
+                puts "KID key [list [concat [list $uw] [after_door move]]]"
+                set uw [under_way m] ; chord Control_L+Alt_L+n
+                puts "KID libmgr [list [concat [list $uw] [after_door move]]]"
+                # the form opened first (no cell chosen: it holds nothing in hand), the move
+                # begun in the sheet, then a cell chosen in the form: its arming
+                bench ; xschem zoom_full ; settle 4 ; into .drw
+                set ::LMSEL {} ; catch {ciform::set_fields {{} {} {}}}
+                rk k:i w:300 ; until {expr {[winfo exists .ciform] && [winfo ismapped .ciform]}} 4000 ; settle 10
+                set ::LMSEL {devices res symbol}
+                set armed0 [hand]
+                into .drw
+                set ::G0 [geom] ; set ::D0 [devs] ; set ::SAID {}
+                xschem select instance R1 ; settle 2
+                rk k:m w:200 ; settle 4
+                into .drw 120 80 ; settle 3
+                set uw [list [expr {([xschem get ui_state] & 96) != 0}] [expr {[geom] ne $::G0}] $armed0]
+                ciform::set_fields {devices res symbol} ; ciform::arm ; settle 8
+                puts "KID form [list [concat [list $uw] [after_door move]]]"
+                catch {destroy .ciform} ; catch {xschem abort_operation} ; settle 4
+                set uw [under_way c] ; catch {xschem place_symbol $NC} ; settle 6
+                puts "KID copy [list [concat [list $uw] [after_door copy]]]"
+                # kept: a wire under way (its first point down), then the chord
+                bench ; xschem zoom_full ; settle 4 ; into .drw 60 140
+                set w0 [xschem get wires] ; set d0 [devs]
+                rk k:w w:200 ; settle 4 ; rk bd:1 w:60 bu:1 w:200 ; settle 4 ; into .drw 180 140 ; settle 3
+                set a [expr {[xschem get ui_state] & 1}]
+                chord $ALL
+                set b [list [expr {[xschem get ui_state] & 1}] [in_hand] [xschem get wires]]
+                into .drw 240 200 ; rk bd:1 w:60 bu:1 w:300 ; settle 8
+                puts "KID wire [list [list $a $b [hand] [expr {[llength [devs]] - [llength $d0]}] [lindex [devs] end 1] [expr {[xschem get wires] - $w0}]]]"
+                # kept: a symbol in hand, then the chord
+                bench ; xschem zoom_full ; settle 4 ; into .drw
+                set d0 [devs]
+                catch {xschem place_symbol [abs_sym_path devices/capa.sym]} ; settle 6
+                set a [in_hand]
+                chord $ALL
+                set b [list [in_hand] [expr {[xschem get instances] - [llength $d0]}]]
+                into .drw 240 200 ; rk bd:1 w:60 bu:1 w:300 ; settle 8
+                set new {} ; foreach d [devs] { if {$d ni $d0} { lappend new [lindex $d 1] } }
+                puts "KID inhand [list [list $a $b [hand] $new]]"
+            } kerr]} { puts "KID error [list $kerr]" }
+        }
+        group M {
+            lassign [kid move] kst kfacts klog
+            set good {{1 1} {1 devices/noconn} 1 {0 1 1 0} {1 1}}
+            check "N2410-M1 A MOVE UNDER WAY, THEN `xschem place_symbol` BY SCRIPT (the child; a real key `m`, a real pointer): {a move is under way, the block is off its place}; after the door {something is in hand, the no-connect}; the Command window said `Insert symbol: move given up, as Escape does`; after a real Escape {nothing in hand, the block is back where it was, the devices as before, the sheet not modified}; after a real `u` {the block where it was, the devices as before}" \
+                [fact $kfacts script] $good
+            check "N2410-M2 THE SAME BY THE NEW KEY (Ctrl-Alt-Shift-N in a move under way, real keys)" [fact $kfacts key] $good
+            check "N2410-M3 THE SAME BY Ctrl-Alt-N WITH A CELL CHOSEN IN THE LIBRARY MANAGER (real keys; the cell is in hand)" \
+                [fact $kfacts libmgr] {{1 1} {1 devices/res} 1 {0 1 1 0} {1 1}}
+            check "N2410-M4 THE SAME BY THE CREATE INSTANCE FORM'S ARMING (the form opened first with no cell chosen and nothing in hand, the move begun in the sheet, then a cell chosen in the form)" \
+                [fact $kfacts form] {{1 1 0} {1 devices/res} 1 {0 1 1 0} {1 1}}
+            check "N2410-M5 A COPY UNDER WAY, THEN `xschem place_symbol` BY SCRIPT: {a copy is under way, nothing is off its place}; the no-connect in hand; the Command window said `Insert symbol: copy given up, as Escape does`; after Escape and after `u` no copy is left and nothing moved" \
+                [fact $kfacts copy] {{1 0} {1 devices/noconn} 1 {0 1 1 0} {1 1}}
+            check "N2410-M6 THE CHILD ENDS BY ITSELF and says its last word, and the terminal has no line of a gesture armed over another one (lines that hold `re-armed while a prior gesture`; the child's error, if it had one)" \
+                [list $kst [fact $kfacts end] [regexp -all {re-armed while a prior gesture} $klog] [expr {[dict exists $kfacts error] ? [dict get $kfacts error] : {}}]] {0 1 0 {}}
+            check "N2410-M7 KEPT: A WIRE UNDER WAY (its first point down) IS GIVEN UP AT THE KEY AND NOTHING IS LOST (real keys): {the wire is under way} {no wire under way, the no-connect in hand, the wires as before}; after a real press nothing in hand, one device more, a no-connect, no wire more" \
+                [fact $kfacts wire] {1 {0 devices/noconn 1} 0 1 devices/noconn 0}
+            check "N2410-M8 KEPT: A SYMBOL IN HAND IS GIVEN UP FIRST (a capacitor in hand by script, then the key, real keys): {the no-connect in hand, one device more than the sheet's}; after a real press nothing in hand and the one device put down is the no-connect" \
+                [fact $kfacts inhand] {devices/capa {devices/noconn 1} 0 devices/noconn}
         }
         # ── a second window, a second tab, a tab made a window of its own ──
         group W {
@@ -420,6 +574,7 @@ catch {after cancel $::box_timer}
 catch {xschem abort_operation}
 xschem set_modify 0
 xschem clear force
+if {$KID ne {}} { puts "KID end 1" ; flush stdout ; exit 0 }
 if {$fail == 0} {
     puts "OVERALL: ok ($npass checks)"
     puts "RESULT: ALL PASS ($npass checks)"

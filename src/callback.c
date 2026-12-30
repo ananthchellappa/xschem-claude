@@ -1135,6 +1135,7 @@ static void start_place_symbol(void)
     leave_placement_for("Insert symbol");
     leave_merge_for("Insert symbol");  /* issue 0265 -- the pending-paste twin, always second (the
                                         * two teardowns share xctx->preview_sel) */
+    leave_move_copy_for("Insert symbol"); /* issue 2410 -- the twin of the verb's gate (scheduler.c) */
     xctx->last_command = 0;
     rebuild_selected_array();
     if(xctx->lastsel && xctx->sel_array[0].type==ELEMENT) {
@@ -2415,7 +2416,9 @@ static void held_drag_let_go_watch(int event, int state)
  * Not called by a coordinate form (`xschem rect x1 y1 x2 y2`): those are the replay's lines.
  * The snap wire draws a wire too and is a seventh door of the rule: its key in each profile
  * (Shift-W; `s` with the Cadence keys) and `xschem snap_wire` (Tools > `Insert snap wire`).
- * Not at the zoom box or the placements.
+ * Not at the zoom box. Of the placements, at the symbol's two doors since issue 2410
+ * (`xschem place_symbol`, scheduler.c, and start_place_symbol() above); not at a pin's, a
+ * label's or a text's.
  * A move or a copy that only WAITS for its click goes off here as well, with no word (the
  * block at the head of the function says why).
  * What door_gives_up_in_hand() leaves is left here too: a move's bit with nothing selected,

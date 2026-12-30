@@ -14320,6 +14320,19 @@ static int xschem_cmds_p(Tcl_Interp *interp, int argc, const char *argv[], int *
        * and dropped STARTMERGE with no delete() (measured: merge, place_symbol -> ui 296 -> 8232,
        * merged wire committed, ESC then removes only the symbol). */
       leave_merge_for("Insert symbol");
+      /* issue 2410 -- and a MOVE or a COPY under way, the gesture this verb reached with no
+       * gate at all: place_symbol() unselects, which zeroes ui_state wholesale, so the move's
+       * bit went with neither its END nor its ABORT run (WIRING.md section 3: a move is ended
+       * only by END or ABORT, never by a deselect). The block stayed where the pointer was,
+       * no undo step held it and the sheet was not marked; the gesture's snapshot leaked
+       * (`fluid_gesture_arm() re-armed`). The move or the copy is given up first, by its own
+       * give-up, as Escape gives it up and as a drawing command does since issue 2259: the
+       * block back in its place, no step, one held sentence. After the two gates above: what
+       * they refused (a placement or a paste in a read-only window) rides the move's bit and
+       * is left alone by this gate. Every door that ends here is cured with it: the key of
+       * the no-connect, Ctrl-Alt-N, the Create Instance form's arming, a script. Rows
+       * N2410-M1 to M6 of tests/headless/test_noconn_key_2410.tcl. */
+      leave_move_copy_for("Insert symbol");
       own = xctx;
       own->semaphore++;
       rebuild_selected_array();

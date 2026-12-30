@@ -707,7 +707,16 @@ selection to place something alone therefore gives the gesture up FIRST: `placed
 (callback.c; the `t` key, the context menu's `Insert text`, the screen grab) calls
 `abort_operation(0)` while `STARTMOVE|STARTCOPY` is set, then unselects (issue 2006; rows E, F, D
 of `tests/headless/test_text_placed_alone_2006.tcl`). `merge_file()` unselects too, for the
-copy it brings: since issue 2286 it calls `leave_move_copy_for()` first (landmine 22). With
+copy it brings: since issue 2286 it calls `leave_move_copy_for()` first (landmine 22). **A
+symbol taken in hand does the same since issue 2410**: `xschem place_symbol` (scheduler.c) and
+`start_place_symbol()` (callback.c) call `leave_move_copy_for("Insert symbol")` after their
+other gates, because `place_symbol()` unselects. Before, every door that ends in that verb (a
+key of the Cadence key file, the Create Instance form's arming, a script) left the block of a
+move under way where the pointer was, with no undo step and the sheet not marked, and the
+gesture's snapshot leaked (`fluid_gesture_arm() re-armed`); rows `N2410-M1` to `M6` of
+`tests/headless/test_noconn_key_2410.tcl`. NOT gated the same way: the net label's arm
+(actions.c: `leave_placement_for()` and `leave_merge_for()` only). What a pin, a net label or
+the `place_text` verb do in a move under way was not measured in that pass. With
 the button still held, the release
 that follows finds no move and does nothing, as after `u` in mid-drag.
 (A grabbed END or POINT is the exception: `shape_point_selected` stays up through the ABORT, so
