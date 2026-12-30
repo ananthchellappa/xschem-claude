@@ -5587,8 +5587,9 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2434** was TAKEN on 2026-12-30: a move that laid a wire slanted (the stock settings with stretching on) put a net label on it between grid points and often a hair beside the wire, and the net lost its name with no word; the label goes to a grid point of the wire, stays, or goes to the wire's end. File: `2434-a-label-on-a-wire-laid-slanted-stays-on-its-net.md`.
 - **2435** was TAKEN on 2026-12-30: the tidy of the wires deleted, with no word, a slanted wire that only ran beside a longer parallel one, also at the opening of a sheet with Auto Join/Trim Wires on. File: `2435-the-wire-tidy-deletes-no-parallel-wire.md`.
+- **2436** was TAKEN on 2026-12-30: a net label that a move carried along its wire (or that was dragged along it in the connected drag) onto a crossing with another net joined the two nets with no word; it goes to the free grid point beside the crossing now. File: `2436-a-label-never-joins-two-nets-by-being-carried.md`
 
-**The next free number is 2436.**
+**The next free number is 2437.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

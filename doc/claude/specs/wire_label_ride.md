@@ -381,6 +381,7 @@ Projection handles any wire orientation, including diagonals. The projection of 
 onto a diagonal wire is generally **off** the snap grid, and by the rounding a hair beside the wire,
 so the net could lose its name. Until issue 2434 that was accepted. Now `label_ride_settle()`
 takes the grid point of the wire nearest to it; with none the label stays, or goes to an end of the wire.
+It takes the grid point beside a crossing with another net too, on any wire (issue 2436).
 
 **This clamp must be applied live, during the drag, not only at release.** With clamping as the
 permanent model the user would otherwise watch the label track the cursor perpendicular for the

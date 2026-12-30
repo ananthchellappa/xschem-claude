@@ -2001,6 +2001,8 @@ typedef struct {
   int part;                    /* issue 2394, RIDE: 1 = the move holds the owner by ONE end and the label
                                 * stood elsewhere on it (its far end, its inside): such a label stays
                                 * where it is as long as that place is still on its net */
+  int tie;                     /* issue 2436: 1 = at the START it stood where wires of two nets cross, and
+                                * tied them: it may stand on such a place again */
   int tail;                    /* issue 2397, RIDE: 1 = a move whose press made short wires: the wire
                                 * that is left with a free end at the place the label stood, once the
                                 * label has gone with its pin, is taken out again */

@@ -12041,9 +12041,41 @@ static int label_ride_place_ok(int root, double x, double y)
   return on;
 }
 
+/* issue 2436: rider r is to stand at (x,y), on the copper of net `root`: would its pin join another net
+ * to it, by a wire that passes there and is tied to nothing? Not asked where the label stood on such a
+ * crossing at the START (it is what ties the two: r->tie), and not of a wire that has the label's own name.
+ * That name is read with the label taken away: a dragged label stands on the crossing already, and names both. */
+static int label_ride_joins(const Label_ride *r, int root, double x, double y)
+{
+  int k, li, joins = 0, named = 0;
+  double x0;
+  char *own = NULL;
+  if(r->tie || !ride_net.end || (li = inst_index_from_id(r->lid)) < 0) return 0;
+  x0 = xctx->inst[li].x0;
+  for(k = 0; k < xctx->wires && !joins; ++k) {
+    if(ride_net.end[k] == root || !ride_net_holds(k, x, y)) continue;
+    if(!named) {
+      named = 1;
+      if(xctx->inst[li].node) my_strdup(_ALLOC_ID_, &own, xctx->inst[li].node[0]);
+      xctx->inst[li].x0 += 1e7;
+      xctx->prep_hash_inst = 0; xctx->prep_net_structs = 0; xctx->prep_hi_structs = 0;
+      prepare_netlist_structs(0);
+    }
+    joins = !own || !xctx->wire[k].node || strcmp(own, xctx->wire[k].node);
+  }
+  if(named) {
+    xctx->inst[li].x0 = x0;
+    xctx->prep_hash_inst = 0; xctx->prep_net_structs = 0; xctx->prep_hi_structs = 0;
+    prepare_netlist_structs(0);
+    my_free(_ALLOC_ID_, &own);
+  }
+  return joins;
+}
+
 /* ISSUE 2434 -- A LABEL ON A SLANTED WIRE STANDS WHERE THE WIRE HAS A GRID POINT.
  * (*tx,*ty) is the point of wire wi's run nearest to (nx,ny), where the label is to go. On a level or an
- * upright wire it stands as it is. On a slanted one that point is as a rule between grid points and,
+ * upright wire it stands as it is, unless another net's wire passes there (issue 2436: then 3 and 4 below).
+ * On a slanted one that point is as a rule between grid points and,
  * by the rounding of the division, a hair beside the wire: touch() compares exactly, so the pin was on the
  * wire or off it by chance, and the net lost its name with no word. The label goes to
  *  1. that point, if it is a grid point on the wire;
@@ -12056,20 +12088,21 @@ static void label_ride_settle(const Label_ride *r, int wi, double nx, double ny,
 {
   double x1, y1, x2, y2, ex, ey, wx, wy, len2, t, lo, hi, n, best = -1.0, away = 0.0;
   double snap = tclgetdoublevar("cadsnap");
-  int k, e, byx, root;
+  int k, e, byx, root, dir, straight;
   if(!ride_net.end) return;
   wx = xctx->wire[wi].x1; wy = xctx->wire[wi].y1;
   ex = xctx->wire[wi].x2 - wx; ey = xctx->wire[wi].y2 - wy;
   if(ex == 0.0 && ey == 0.0) return;                                  /* no length */
   root = ride_net.end[wi];
-  if(ex == 0.0 || ey == 0.0) {                                        /* level or upright */
+  straight = (ex == 0.0 || ey == 0.0);
+  if(straight) {                                                      /* level or upright */
     /* the move laid a slanted wire straight: the run that the caller followed is the old, slanted line,
      * and its point is on no wire. The point of the wire as it lies now is taken instead. */
     if(r->sx1 != r->sx2 && r->sy1 != r->sy2 && !label_ride_place_ok(root, *tx, *ty)) {
       label_ride_run_at(wx, wy, ex, ey, wi, &x1, &y1, &x2, &y2);
       label_ride_project(x1, y1, x2, y2, nx, ny, tx, ty);
     }
-    return;
+    if(!label_ride_joins(r, root, *tx, *ty)) return;
   }
   label_ride_run_at(wx, wy, ex, ey, wi, &x1, &y1, &x2, &y2);
   len2 = (x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1);
@@ -12079,30 +12112,36 @@ static void label_ride_settle(const Label_ride *r, int wi, double nx, double ny,
    * 2357). They stay refused: the label is not put back here (nor with the refusal switched off: the
    * move is then the same one, kept). One that lies on the wire is no reason to refuse, and gets its
    * grid point. */
-  if(r->mode == LABEL_RIDE_RIDE && (r->sx1 == r->sx2 || r->sy1 == r->sy2) &&
+  if(!straight && r->mode == LABEL_RIDE_RIDE && (r->sx1 == r->sx2 || r->sy1 == r->sy2) &&
      tclgetboolvar("orthogonal_wiring") && tclgetboolvar("fluid_editing") &&
      !label_ride_place_ok(root, *tx, *ty)) return;
   if(snap > 0.0 && t > 0.0 && t < 1.0) {
+    double ox = *tx, oy = *ty;                                        /* the place that is wanted */
     if(*tx == my_round(*tx / snap) * snap && *ty == my_round(*ty / snap) * snap &&
        label_ride_place_ok(root, *tx, *ty)) return;
-    if(r->mode == LABEL_RIDE_RIDE)
+    if(!straight && r->mode == LABEL_RIDE_RIDE)
       for(k = 0; k < xctx->wires; ++k)
         if(ride_net_holds(k, r->ax, r->ay) && ride_net_is(r->net, k) &&
            label_ride_place_ok(ride_net.end[k], r->ax, r->ay)) { *tx = r->ax; *ty = r->ay; return; }
-    /* the grid lines across the run's shorter side: a grid point of the run is on one of them */
-    byx = fabs(ex) < fabs(ey);
+    /* the grid lines across the run's shorter side (across a level or an upright run itself): a grid point
+     * of the run is on one of them. From the place that is wanted to either side, up to the first that is free. */
+    byx = straight ? ey == 0.0 : fabs(ex) < fabs(ey);
     lo = byx ? (x1 < x2 ? x1 : x2) : (y1 < y2 ? y1 : y2);
     hi = byx ? (x1 < x2 ? x2 : x1) : (y1 < y2 ? y2 : y1);
-    if((hi - lo) / snap < 1e6) for(n = ceil(lo / snap); n * snap <= hi; n += 1.0) {
-      double x = n * snap, y = n * snap, d, a;
-      if(byx) y = my_round((wy + (x - wx) * ey / ex) / snap) * snap;
-      else    x = my_round((wx + (y - wy) * ex / ey) / snap) * snap;
-      d = (x - nx) * (x - nx) + (y - ny) * (y - ny);
-      a = (x - r->ax) * (x - r->ax) + (y - r->ay) * (y - r->ay);
-      if(best >= 0.0 && (d > best || (d == best && a <= away))) continue;
-      if((x - wx) * ey != (y - wy) * ex) continue;                    /* not on the line: exact, as touch() is */
-      if(!label_ride_place_ok(root, x, y)) continue;                  /* another net's wire is there too */
-      best = d; away = a; *tx = x; *ty = y;
+    if((hi - lo) / snap < 1e6) for(dir = -1; dir <= 1; dir += 2) {
+      double at = (byx ? ox : oy) / snap;
+      for(n = dir < 0 ? floor(at) : ceil(at); n * snap >= lo && n * snap <= hi; n += dir) {
+        double x = n * snap, y = n * snap, d, a;
+        if(byx) y = straight ? wy : my_round((wy + (x - wx) * ey / ex) / snap) * snap;
+        else    x = straight ? wx : my_round((wx + (y - wy) * ex / ey) / snap) * snap;
+        if((x - wx) * ey != (y - wy) * ex) continue;                  /* not on the line: exact, as touch() is */
+        d = (x - nx) * (x - nx) + (y - ny) * (y - ny);
+        a = (x - r->ax) * (x - r->ax) + (y - r->ay) * (y - r->ay);
+        if(best >= 0.0 && (d > best || (d == best && a <= away))) break;
+        if(!label_ride_place_ok(root, x, y)) continue;                /* another net's wire is there too */
+        best = d; away = a; *tx = x; *ty = y;
+        break;
+      }
     }
     if(best >= 0.0) return;
     if(r->mode == LABEL_RIDE_LEASH && label_ride_place_ok(root, r->ax, r->ay)) {
@@ -12329,6 +12368,9 @@ static void label_ride_capture(void)
       r->mode = mode;
       r->net = owner >= 0 ? ride_net.w[owner].net : -1;
       r->ax = ax; r->ay = ay;
+      r->tie = 0;                                          /* issue 2436: it ties two nets' wires here */
+      for(w = 0; owner >= 0 && w < ride_net.nw; ++w)
+        if(ride_net.w[w].net != r->net && ride_net_holds(w, ax, ay)) r->tie = 1;
       /* issue 2394: a wire the move holds by one end is not carried, it is stretched from that
        * end. A label on the end that is held goes with it (it marks the pin the wire ends on); a
        * label anywhere else on the wire is asked at the apply whether its place is still on its
@@ -12494,7 +12536,8 @@ static void label_ride_apply_ride(const Label_ride *r, int li)
     corr2  = (tx - nx) * (tx - nx) + (ty - ny) * (ty - ny);
     span2  = (r->sx2 - r->sx1) * (r->sx2 - r->sx1) + (r->sy2 - r->sy1) * (r->sy2 - r->sy1);
     found = corr2 <= span2 + 1e-6;
-    if(found && !(tx == nx && ty == ny)) label_ride_settle(r, wi, nx, ny, &tx, &ty);   /* issue 2434 */
+    if(found && (!(tx == nx && ty == ny) || label_ride_joins(r, ride_net.end[wi], tx, ty)))
+      label_ride_settle(r, wi, nx, ny, &tx, &ty);          /* issues 2434 and 2436 */
   }
   if(!found) {
     dbg(1, "label_ride_apply(): DECLINE RIDE '%s': owner wid=%u is gone, degenerate or too far\n",
@@ -12595,7 +12638,8 @@ static void label_ride_apply(void)
      * own run (the R6 slide along the wire) is the common case and must be byte-identical. */
     if(sx1 == sx2 && sy1 == sy2) {
       if(cx == sx1 && cy == sy1) continue;                 /* bare pin anchor, never left it */
-    } else if(touch(sx1, sy1, sx2, sy2, cx, cy)) continue; /* still on its own run */
+    } else if(touch(sx1, sy1, sx2, sy2, cx, cy) &&         /* still on its own run */
+              (wi < 0 || !ride_net.end || !label_ride_joins(r, ride_net.end[wi], cx, cy))) continue;
     label_ride_project(sx1, sy1, sx2, sy2, cx, cy, &tx, &ty);
     /* Sanity gate. The target is the CLOSEST point of the owner span to the raw anchor, and the
      * START anchor lies ON that span, so |target - raw| <= |START anchor - raw| holds by
@@ -12609,7 +12653,7 @@ static void label_ride_apply(void)
              xctx->inst[li].instname ? xctx->inst[li].instname : "?", sqrt(corr2), sqrt(moved2));
       continue;
     }
-    if(wi >= 0) label_ride_settle(r, wi, cx, cy, &tx, &ty);  /* issue 2434: a slanted owner */
+    if(wi >= 0) label_ride_settle(r, wi, cx, cy, &tx, &ty);  /* issue 2434: a slanted owner; 2436 */
     if(tx == cx && ty == cy) continue;                     /* already there: change nothing */
     dbg(1, "label_ride_apply(): LEASH '%s' %g %g -> %g %g (owner wire %d)\n",
            xctx->inst[li].instname ? xctx->inst[li].instname : "?", cx, cy, tx, ty, wi);

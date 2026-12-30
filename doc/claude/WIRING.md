@@ -2168,6 +2168,12 @@ spec digest). Enforcement TODAY:
   refuses many such moves for that very label (the rows of 2352, 2355 and 2357 that hold "refused");
   settled, the block would move and leave slanted wires. Where the END does not refuse it, the
   label stands beside its wire, as before. Rows of `test_label_on_a_slanted_wire_2434.tcl`.
+- P1 **label ride, a crossing (issue 2436)**: a label's pin on a point where another net's wire passes
+  joins the two. `label_ride_joins()` asks that of every place the ride or the leash gives, on level, upright
+  and slanted wires, and `label_ride_settle()` then takes the free grid point beside it. Not a crossing:
+  a wire with the label's own name (read with the label lifted off, or a dragged label names the
+  other wire itself) and the wires of a label that stood on both at the START (`Label_ride.tie`).
+  Rows of `test_label_never_joins_two_nets_2436.tcl`.
 - P1 **label strand, `cadence_compat` regression as of S2**: `wire_label_ride.md` S2 (2026-08-06)
   stops a `type=label` pin splitting a wire (`break_wires_at_attach_points`) and stops it blocking
   the collinear rejoin (`any_inst_pin_at`'s new skip-labels arg), behind
