@@ -9440,3 +9440,32 @@ comparison of 4985 netlists shows at both hand-backs.
   tree of its own. The agents' reading takes no processor here; the test runs I schedule do.
 - An issue stamp that names a commit of the builder's own line does not survive a pick onto a moved head.
   A brief says: `tree=` names the landed commit the item is built on.
+
+## Batch 11c: a text read into a block of fixed size (issue 2416)
+
+One commit (`f18ae8eeb`) on the head `1cf98824e`, by the builder of batch 11b in its two copies. It comes
+from the closing read of batch 11b's repair pass, which met two more older faults of the kind of issue
+2415; the standing instruction of 11 December covers it (card 1371 of the live page of decisions).
+
+- `atof_eng()` (`src/editprop.c`) read the letters behind a number with a bare `%s` into an array of 100
+  characters. It is handed texts of a sheet as they are written (a graph's bounds and cursors): a graph
+  whose `x1` was a number and some hundreds of letters ended the program at the draw (`stack smashing
+  detected`, reproduced first on the landed program in a child on a private display). The read has the
+  array's own bound now. Only the first characters of the suffix are looked at, so what is cut never
+  changed an answer: a table of sixteen texts gives the same values before and after wherever the program
+  before lives.
+- The family: the builder went through every `sscanf`, `fscanf` and `scanf` under `src/` that reads a
+  text (the generated parsers apart). This one needed the cure; each of the others is a line of the issue
+  with its bound or the size of its target.
+- `xschem getprop instance_pin` used a slot it never set where the text behind the colon of an instance
+  name is no number. It uses the slot only where it read one; elsewhere the pin's number stands as
+  written, as in the places of issue 2415 (whose third open line is closed).
+- Rows G1 to G3 in `tests/headless/test_label_parser_ends_2404.tcl` and its child; two of them are red
+  with the program before. No new suite, no list change.
+- Read by me (the change to the program is the format of one read and one condition); no second reader
+  (ruling R501). Gate through `par_pc.sh` in eight copies: 106 suite runs on a private display, 113
+  without a display, 4 with a log folder, all green. No netlist byte moves (4985 netlists compared by the
+  builder). Landed on `fluid-editing` by fast-forward at 20:14 on 29 December 2026, not pushed; the tree
+  rebuilt; the parser's suite and `test_own_hilight_stays_1918` green in the landed tree.
+- Met beside, not this change's: the suite `test_rotate_stretch_short_0104`, which no list of
+  `run_regression.tcl` runs, fails one row on the landed program too.
