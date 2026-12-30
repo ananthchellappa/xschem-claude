@@ -58,7 +58,10 @@ Followed on a private display on 2026-12-29, on a copy of the fixture sheet: the
 that ends on the pin selected with a click and removed with the Delete key, a label
 `5*LO` placed on the pin. The width row goes. In that drawing the wire's one label sat on
 the removed piece, so the source is then on a net with no name (`Pin p of VLO is
-unconnected`) until it has its label again; the fixture `rail_ok` is the finished sheet.
+unconnected`) and nothing drives the pin's own net (`Input T[4:0] of xload is not driven
+on this sheet (net LO)`): two warnings, until the source has its label again (typed by
+hand on 2026-12-29 at both screen sizes: then no window, no error, no warning); the
+fixture `rail_ok` is the finished sheet.
 
 ### A cure that works on a wire another pin is on (ruling R505)
 

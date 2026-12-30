@@ -29,7 +29,9 @@ finding: one line for its pin, the bits written as ranges, worded by what the pi
 - Every other pin is said in the two sentences this check always had, with its bits:
   `Net N[3:2] has one connection (x1 A[3:2])`, `Pin A[3:0] of x1 is unconnected`.
 - A click on the line selects the instance and highlights the nets the line names
-  (`T[7]`, `T[6]`, `T[5]`: the bus wire that carries them lights up).
+  (`T[7]`, `T[6]`, `T[5]`: the bus wire that carries them lights up). As for every line of
+  this window (`chksave::show`), the view then zooms onto what is selected, so a lit bus
+  that runs further may be out of view until the whole sheet is shown again.
 
 Bits with gaps are written as ranges and single bits (`D[7],D[5:4],D[1:0]`), a list of
 nets as it stands (`A[3:0],B,C,E[1:0]`), names of a `..` range in that spelling
