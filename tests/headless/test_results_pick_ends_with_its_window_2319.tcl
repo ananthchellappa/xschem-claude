@@ -429,8 +429,10 @@ if {!$GUI} {
             $e [list {1 1} 0 tb.sch {1 .drw 1 1} 0]
         tidy19
     }
-    # the main window closed while a separate schematic window stands: the two sheets change
-    # places and the other window, with its canvas, is the one that goes
+    # the main window closed while a separate schematic window stands. With separate windows
+    # the two sheets change places and the other window, with its canvas, is the one that goes.
+    # With tabs the separate window stays with its sheet and with a pick that runs on it, and
+    # the main window shows an empty sheet (issue 2422)
     group W {
         foreach {row tabbed inmain what} {
             D2319-W1 0 1 {separate windows, the pick started in the MAIN window}
@@ -454,10 +456,21 @@ if {!$GUI} {
             lappend e [list [rdw::pick_start] [is_pick .drw]]
             rdw::pick_end ; update idletasks
             lappend e [pk]
+            # the window that stayed goes here: the rows below want the main window alone
+            if {[winfo exists $W]} {
+                xschem new_schematic switch $W ; xschem set_modify 0 ; xschem new_schematic switch .drw ; update
+                catch {xschem new_schematic destroy $W {}} ; update
+            }
             tidy19
             if {!$tabbed} { set ::tabbed_interface 1 ; setup_tabbed_interface ; update }
-            check "$row $what, and the main window closed: the other sheet stands in the main window, the other window is gone with its canvas, and no pick is left -- none on a canvas that is gone, none on a sheet it was not started on; the key starts a pick on the main window's canvas, which ends as a pick ends" \
-                $e [list [list 1 1 [expr {!$inmain}] $inmain] 0 0 t3_2319.sch 1 {0 - - 0} 0 {1 1} {0 - - 0}]
+            set started [list 1 1 [expr {!$inmain}] $inmain]
+            if {!$tabbed} {
+                check "$row $what, and the main window closed: the other sheet stands in the main window, the other window is gone with its canvas, and no pick is left -- none on a canvas that is gone, none on a sheet it was not started on; the key starts a pick on the main window's canvas, which ends as a pick ends" \
+                    $e [list $started 0 0 t3_2319.sch 1 {0 - - 0} 0 {1 1} {0 - - 0}]
+            } else {
+                check "$row $what, and the main window closed: the separate window stays with its sheet, the main window shows an empty sheet, and a pick ends only with the sheet it was started on -- the main window's is gone, the separate window's goes on and stays on its own canvas when the key is given again in the main window" \
+                    $e [list $started 0 1 untitled.sch 1 [expr {$inmain ? {0 - - 0} : [list 1 $W 1 0]}] 0 [list 1 $inmain] {0 - - 0}]
+            }
         }
     }
     # The only tab: its close deletes no place and makes no two sheets change places. The
