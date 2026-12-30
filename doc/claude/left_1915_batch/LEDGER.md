@@ -9469,3 +9469,133 @@ from the closing read of batch 11b's repair pass, which met two more older fault
   rebuilt; the parser's suite and `test_own_hilight_stays_1918` green in the landed tree.
 - Met beside, not this change's: the suite `test_rotate_stretch_short_0104`, which no list of
   `run_regression.tcl` runs, fails one row on the landed program too.
+
+## Batch 13 and batch 11d: Check and Save says the bits of a bus that are left alone, a bus tap is a connector, a width that does not fit is an error; Ctrl-Alt-Shift-N places a no-connect, no syntax box while a name is typed into a form, a thing taken in hand ends a move first; the search for a new instance name has an end (issues 2407 to 2411, 2417)
+
+Three items built side by side in copies of their own on 29 December 2026 and landed together: batch 13
+item a (issues 2407, 2408, 2409), item b (issues 2410, 2411), and batch 11d (issue 2417, met by item b's
+closing reader). The user's word for batch 13: "yes - add to batch.." (15:57 on 29 December), to my
+question about the check for floating bus bits and the key for a no-connect; issue 2417 is mine under the
+standing instruction of 11 December (card 1379 of the live page of decisions).
+
+### What a designer gets
+
+- **Check and Save counts the connections of every bit** (issue 2407). An output whose bits drive nothing
+  and an input that nothing drives are warnings, one row a pin with its bits; a net the sheet's own code
+  names is left out. A label's `verilog_type=reg` alone silences nothing (it did for an hour of the batch;
+  the rows it took were true).
+- **A bus tap is a connector, not a connection** (issue 2408), in Check and Save and in the netlister's own
+  messages.
+- **A width that does not fit is an error with a cure that works** (issue 2409): only two widths are right
+  for a pin; where another pin shares the wire the cure names a net of the pin's own. On a bus with no
+  name the error is the pin's, the tap keeps its warning. A net written as a list with a parameter in one
+  piece has no known width and gets no row.
+- **A no-connect of the wrong width** is an error row in Check and Save and what it sits on is still said
+  as floating. AT THE NETLIST RUN NOTHING CHANGES: it gets its one line and waives as it always did; no
+  answer of `xschem netlist` differs from the program before on any of the tree's 997 sheets.
+- **A name the parser cannot read**, in a net label or a pin, is one error row that selects it; a name
+  with a parameter in its range or a word as multiplier is passed over.
+- **Ctrl-Alt-Shift-N** in the Cadence key file takes the no-connect symbol in hand (issue 2410).
+- **No syntax box while a name is typed into a form** (issue 2411): Create Instance, Add Pin and Add Wire
+  Label go by the parser's answer and say a refusal in the form; a long sentence wraps. Add Wire Label lets
+  a range with a parameter through (`DIN[width-1:0]`).
+- **A thing taken in hand in the middle of a move or a copy gives the move up first**, as Escape does: a
+  symbol (four doors), a pin (keys and form), a net label (key and command), a wire label (form), Add
+  graph. Each lost the block of a move under way before, by measure with real keys.
+- **The search for a new instance name has an end** (issue 2417): a second device under a used name of
+  several pieces (`RA,RB`) stood the program still; each piece is made new now (`RA1,RB1`), every search
+  is bounded, and where no name can be made the old one is kept and one line says so.
+
+### The readings
+
+- **Item a** (commits `89750e24d` to `bacb98880`): a second reader (2 high, 2 medium, 4 low: a tap on a
+  bus with no name got two width rows whose cure did not work; `Input ... is not driven` stood in red on
+  nets the sheet's own code drives), a repair pass, a closing read (1 high: the vector row's cure did not
+  work on a wire another pin shares; 1 medium: the word test for code hid true floating rows), a last
+  pass, a second closing read (1 high, older: a false width error for a net written as a list with a
+  parameter in one piece) and a last small commit.
+- **Item b** (commits `6458a2020` to `8bebbfad9`, and `9ceda013a`): a second reader (2 high, 1 medium, 4
+  low), a repair pass, a closing read (1 high, older, measured with real keys: a pin, a net label or a
+  wire label taken in hand in the middle of a move left the moved device where it was dragged, with no
+  undo and the sheet not marked), a last pass that gates those doors, a read of that pass alone (no high,
+  no medium) and a small commit.
+- **Issue 2417** (commits `9175f9a10`, `742ab3973`): met by item b's closing reader as an older fault
+  that ends a session; built by the builder of batch 11b and read by batch 11b's closing reader (1 high:
+  a name that came out as the old one, `RA),RB`, lost the device's attributes without a word; 1 medium:
+  two helpers of the search under no row); both cured in the small commit.
+- **Two rulings of the driver were wrong and were taken back inside the batch, each on a measurement.**
+  A no-connect of the wrong width was first built to count at the Netlist run too: 83 answers of
+  `xschem netlist` went from 0 to 1 on 22 sheets of the tree. It counts in Check and Save only
+  (`2727f73f1`). A label's `verilog_type=reg` alone was first read as "the sheet's code assigns this
+  net": it took true warnings off the tree's own sheets (12 by the ruling's first form, 62 by its
+  second). It silences nothing (`bacb98880`).
+- The builders' scans against the program before: 4985 netlists of the tree's 997 sheets byte for byte
+  (each item); no answer of `xschem netlist` differs on any sheet; 79 of 79 width errors on the tree's
+  sheets are gone when their cure is followed to the letter; 2111 distinct instance names of the tree's
+  sheets get the same second name from both programs, and the nine shapes of name on which the program
+  before stands still all end.
+- The driver's scan of the user's design sheets, read only, with item a's final program against the
+  landed one: the error rows the same in number, ONE warning more (an output whose bits drive nothing),
+  every other row the same.
+
+### The gate and the landing
+
+- Each item was gated alone through `par_pc.sh` in eight copies. Item a, at each of its last three
+  heads: 148 suite runs on a private display, 166 without a display, 4 with a log folder, no red. Item
+  b: 520 runs with ONE row red on both arms, `D2357-W3` of
+  `test_a_waiting_move_takes_the_wires_of_its_pick_2357`; it stated the behaviour before this batch (a
+  move that waits stays while a symbol is taken in hand) and follows the batch since `b89c68638`. Issue
+  2417: 290 runs, no red.
+- The join of the three at `8bebbfad9`: 634 suite runs in eight copies (310 on a private display, 314
+  without a display of which 6 skip themselves, 10 with a log folder), no red.
+- **The whole regression of `8bebbfad9` was RED** (four parts on this PC, 29.3 minutes: `cases=1339
+  counted_failures=146 skips=1221`): `test_label_parser_ends_2404` and `test_new_name_search_ends_2417`,
+  each on both arms and again alone; every other case green. Both start a child from a folder of its
+  own and named the child's script through a relative `[info script]`. `run_regression.tcl` hands a
+  suite as `headless/<suite>.tcl` from `tests/`, so the child found no script and ended with status 0
+  and no word; `run_suites.sh` hands an absolute path, so no gate of suites could see it.
+- **The first of the two suites came in with batch 11 at 17:07 on 29 December: `fluid-editing` carried
+  a suite that is red under the regression from then until this landing.** The fault is the driver's:
+  batches 11, 11b and 11c were landed on gates of suites alone, and the suite was registered without one
+  run through the regression itself. The program was not at fault at any time. Cured in `abf06f636`
+  (the suite's folder is made absolute once): the regression driver over those two suites gives
+  `counted_failures=166` before and `0` after.
+- The final head `9ceda013a` is four small commits on the head the regression ran on. It was not given
+  a second whole regression (ruling R559, card 1385 of the live page of decisions) but two checks: the
+  regression driver itself over the fifteen suites those commits touch, both arms (`cases=28
+  counted_failures=0 skips=21`), and the 634 suite runs again in eight copies, no red. The next whole
+  regression, batch 12's, runs on top of this join.
+- Landed on `fluid-editing` by fast-forward at 22:36 on 29 December 2026, not pushed; the tree rebuilt.
+  In the landed tree: the regression driver over the two suites (`cases=4 counted_failures=0 skips=6`),
+  the stamp check and the list check, all green.
+- Seven look cards (group try40), each typed whole at 1366x768 and at 1920x1080 on `8bebbfad9`.
+
+### Older faults met beside
+
+- A second device under the used name `x1,x2` is named `x3` by the search by number, as before this
+  batch: one name where the first had two (card 1380). `xschem check_unique_names 1` leaves a piece held
+  twice in some names of several pieces (a Limit of issue 2417).
+- A net written `a,,b,c` gives a net with an empty name; a `bus_replacement_char` of a sheet netlisted
+  earlier stays in effect for the next.
+- At 1366x768 the Add Wire Label form lies behind the sheet's window once a label is put down (card
+  1383). A text, an image and a symbol view's pin taken in hand in the middle of a move were not
+  measured.
+- On a display, a Netlist of a sheet whose block has no schematic raises a box in four of the formats
+  (the rehearsal met it on an example sheet).
+- Row `T2329-K9` of `test_form_given_up_is_no_live_line_2329` is red when the suite runs a second time
+  in one test home, on the program before too (card 1375).
+  `test_a_replay_goes_on_at_a_window_whose_name_is_shifted_2363` takes 286 s on a private display on
+  this PC, over the 200 s `run_suites.sh` gives a suite; under the regression's 900 s it passes.
+
+### What the driver learned
+
+- Green through `run_suites.sh` is not green under `run_regression.tcl`: the two hand a suite's path
+  differently. A suite that starts a child goes once through the regression driver itself, its lists
+  cut down to that suite, before it is registered (the method is in `TEST_LESSONS.md`), and a landing on
+  gates of suites alone owes that one run for every suite it registers.
+- A whole regression in four parts takes half an hour on this PC when nothing else of the driver's
+  runs. That is cheap enough for every landing that registers a suite.
+- A ruling that silences a message is measured before it is built: count the rows it takes off the
+  tree's own sheets and read them.
+- A check that is new in Check and Save does not go to the Netlist run before the answers of `xschem
+  netlist` over the tree's sheets are compared.
