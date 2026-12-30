@@ -16408,6 +16408,7 @@ static int xschem_cmds_r(Tcl_Interp *interp, int argc, const char *argv[], int *
       if(typed_yes) discard_backup_note();
       give_up_in_hand(); /* issue 1996: what was begun on the sheet that is read again */
       unselect_all(1);
+      move_back_drop();                      /* issue 2428 */
       remove_symbols();
       text_unworked_hand(1); /* issue 1972: a hand loads this sheet */
       was_readonly = xctx->readonly; /* issue 2033 */
@@ -16436,6 +16437,7 @@ static int xschem_cmds_r(Tcl_Interp *interp, int argc, const char *argv[], int *
     else if(!strcmp(argv[1], "reload_symbols"))
     {
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      move_back_drop();                      /* issue 2428 */
       remove_symbols();
       link_symbols_to_instances(-1);
       xctx->prep_hi_structs=0;
@@ -16448,6 +16450,7 @@ static int xschem_cmds_r(Tcl_Interp *interp, int argc, const char *argv[], int *
     else if(!strcmp(argv[1], "remove_symbols"))
     {
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      move_back_drop();                      /* issue 2428 */
       remove_symbols();
       Tcl_ResetResult(interp);
     }

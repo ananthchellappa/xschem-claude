@@ -33545,6 +33545,9 @@ set_ne fluid_editing 1
 # ciw_echo notice), instead of silently saving the short. Read fresh from C (tclgetboolvar) at
 # move END. Default ON (enforcement is the point); set 0 as an emergency escape hatch.
 set_ne fluid_enforce_invariants 1
+# issue 2428: the processor time, in seconds, that a refused move takes at most with the trials of what
+# its sentence names (another distance, a plain drag); 0: nothing is tried and nothing of it is named
+set_ne fluid_trial_seconds 0.3
 set_ne infix_interface 1
 # Hover fly-lines (doc/claude/specs/hover_flylines.md): on hover, draw transient flight lines
 # from the net under the cursor to its implicitly-connected clusters (labels/pins/global, no wire).

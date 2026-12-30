@@ -11314,6 +11314,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
            * noted, and goes after the load below if that load gave the sheet */
           discard_backup_note();
           unselect_all(1);
+          move_back_drop(); /* issue 2428 */
           remove_symbols();
           text_unworked_hand(1); /* issue 1972: a hand loads this sheet */
           discard_backup_after_load(load_schematic(1, filename, 1, 1));

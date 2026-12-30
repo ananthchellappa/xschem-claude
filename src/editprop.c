@@ -1466,6 +1466,7 @@ static int apply_symbol_prop(const char *new_prop, const char *old_prop,
      if for some reason a symbol with matching name is loaded in xschem this
      may be out of sync wrt disk version */
   if(copy_cell) {
+   move_back_drop(); /* issue 2428 */
    remove_symbols();
    link_symbols_to_instances(-1);
   }

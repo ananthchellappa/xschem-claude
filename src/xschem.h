@@ -1317,7 +1317,8 @@ typedef struct
   xSymbol *symptr;
 } Undo_slot;
 
-typedef struct { unsigned int *id; int n; } Move_pick;  /* see Move_back */
+/* see Move_back; id: three for each object: type, id, how it is selected */
+typedef struct { unsigned int *id; int n; } Move_pick;
 
 /* issue 2428: the sheet as it was before the last move that took wires along, kept so that the
  * move which takes that one back leaves the sheet as it was (move_back_*(), move.c) */
@@ -1332,8 +1333,11 @@ typedef struct
   int undo;                   /* undo or redo in between changes one of them */
   int level;                  /* currsch */
   unsigned int kiss0, kiss1;  /* ids of the short wires the first press put at its pins, held by snap */
-  /* what the user had picked: type and id of each object, in pairs, sorted; n: how many, -1 a
-   * pick this memory is not made for (a part of an object) */
+  /* the sheet itself (objects, places, properties, the pins of its symbols), as the last of the
+   * moves left it, and as the move under way began: move_back_print() */
+  unsigned int print[2], print0[2];
+  /* what the user had picked (move_pick_note()), sorted by type and id; n: how many, -1 a pick this
+   * memory is not made for */
   Move_pick home;             /* at the first of the moves: what is selected again when all is back */
   Move_pick last;             /* at the last of them */
   Move_pick after;            /* after its END: a wire that was cut or joined has another id there */

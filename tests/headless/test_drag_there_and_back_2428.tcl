@@ -6,7 +6,8 @@
 #   B  there and back: the block of issue 2386 (five fed pins on its left, one on its right), 40 down
 #      and 40 up, in one and in more steps, with fluid editing on and off, by events; the ways back
 #      that were refused; undo and redo; what is NOT taken back: an edit, another pick, a turn, an
-#      undo in between
+#      undo in between, a symbol read again, a door that tells nobody, a label that did not move; the
+#      block clicked first
 #   A  (with a display) every way out a refusal's sentence names is followed, and is made; a plain
 #      drag that would be refused is not named; the trials leave nothing on the sheet, the undo
 #      list, the selection or the answers of the refused move
@@ -302,8 +303,54 @@ group B {
     sheet [five $DOWN none] ; set n0 [nets] ; mv 0 -20
     check "B2428-B8 ANOTHER SHEET LOADED IN BETWEEN: nothing of the first comes back (the block 20 up or refused; its nets as loaded)" \
         [list [expr {[at b9] in {b9@1000,280,0,0 b9@1000,300,0,0}}] [expr {[nets] eq $n0}]] {1 1}
+    # what happened in between is seen on the sheet itself, by whatever door it came
+    set r {} ; set sym0 [rfile $BLK]
+    foreach m {{} {set ::fluid_editing 0}} {
+        sheet [five $F] ; eval $m ; mv 0 40
+        set o {}
+        foreach l [split $sym0 \n] {
+            if {[regexp {^B 5 -152.5 (\S+) -147.5 (\S+) (.*)} $l - a b t]} { set l "B 5 -152.5 [expr {$a + 20}] -147.5 [expr {$b + 20}] $t" }
+            lappend o $l
+        }
+        wfile $BLK [join $o \n] ; xschem reload_symbols
+        set n1 [nets] ; mv 0 -40 ; lappend r [expr {[nets] eq $n1}]
+        wfile $BLK $sym0 ; xschem reload_symbols
+    }
+    check "B2428-B11 THE SYMBOL READ AGAIN IN BETWEEN, its left pins 20 lower: the way back is a move like any other, and no pin changes its net by it, with fluid editing on and off" $r {1 1}
+    set r {}
+    foreach door {{xschem move_instance R9 2100 700 0 0 nodraw noundo}
+                  {xschem set no_undo 1 ; xschem move_instance R9 2100 700 0 0 ; xschem set no_undo 0}} {
+        sheet "[five $F]\nC {devices/res.sym} 2000 600 0 0 {name=R9}" ; mv 0 40 ; eval $door ; mv 0 -40
+        lappend r [at R9]
+    }
+    check "B2428-B12 A DEVICE MOVED IN BETWEEN BY A DOOR THAT TAKES NO UNDO STEP AND DECLARES NO EDIT stays where it was put" \
+        $r {R9@2100,700,0,0 R9@2100,700,0,0}
+    set r {}
+    foreach m {{} {set ::fluid_editing 0}} {
+        sheet "N 800 300 1000 300 {}\n[L lab_pin 800 300 l1 AA]\nC {devices/res.sym} 1000 330 0 0 {name=R1}" ; eval $m
+        take l1 ; xschem move_objects 0 40 kissing stretch ; lappend r [at l1]
+        take l1 ; xschem move_objects 0 -40 kissing stretch ; lappend r [at l1]
+    }
+    check "B2428-B13 A NET LABEL THAT THE FIRST DRAG LEFT WHERE IT WAS (its wire got a piece): the opposite drag moves it 40 up, as a move of its own, with fluid editing on and off" \
+        $r {l1@800,300,0,0 l1@800,260,0,0 l1@800,300,0,0 l1@800,260,0,0}
     # by events, with the live steps
     if {$GUI} {
+        # the block clicked first; fluid editing on, off, and the stock settings with enable_stretch
+        set r {}
+        foreach m {{} {set ::fluid_editing 0} {set ::fluid_editing 0 ; set ::cadence_compat 0 ; set ::enable_stretch 1}
+                   {foreach v {cadence_compat fluid_editing orthogonal_wiring autotrim_wires} { set ::$v 0 } ; set ::enable_stretch 1}} {
+            foreach d {{0 40} {20 0} {30 10}} { foreach between {0 1} {
+                lassign $d dx dy
+                sheet [five $F] ; eval $m ; set s0 [state]
+                clickat 1000 300 ; dragby 1000 300 $dx $dy ; set s1 [state]
+                if {$between} { clickat 1400 500 ; xschem unselect_all }
+                dragby [expr {1000 + $dx}] [expr {300 + $dy}] [expr {-$dx}] [expr {-$dy}]
+                lappend r [expr {$s1 ne $s0 && [state] eq $s0}]
+            } }
+        }
+        user
+        check "B2428-B14 THE BLOCK CLICKED FIRST, THEN DRAGGED, AND DRAGGED BACK, as it is still selected and picked anew: the loaded sheet, with fluid editing on, off, off with enable_stretch, and the stock settings with enable_stretch" \
+            $r [lrepeat 24 1]
         sheet [five $F none] ; set s0 [state]
         press 1000 300 ; foreach y {310 320 330 340} { motion 1000 $y } ; release 1000 340
         set s1 [state]
@@ -322,12 +369,12 @@ group B {
         xschem abort_operation ; dragby 1000 340 0 -40
         check "B2428-B10 ESCAPE WITH THE BUTTON HELD AT THE OLD PLACE gives the block 40 down again, and the way back after it still gives the loaded sheet" \
             [list $a [expr {[state] eq $s0}]] {1 1}
-    } else { puts "skip: B2428-B9 and B2428-B10 the drag by events -- no display; the rows run on the display arm" }
+    } else { puts "skip: B2428-B9, B2428-B10 and B2428-B14 the drag by events -- no display; the rows run on the display arm" }
 }
 
 # ── the sentence ─────────────────────────────────────────────────────────────────────────
 if {!$GUI} {
-    puts "skip: B2428-A1 to B2428-A5 the sentence of a refusal -- no display: it is not made without one; the rows run on the display arm"
+    puts "skip: B2428-A1 to B2428-A7 the sentence of a refusal -- no display: it is not made without one; the rows run on the display arm"
 } else { group A {
     if {[info procs ciw_echo] ne {}} { rename ciw_echo ciw_echo_2428 }
     set ::SAID {} ; proc ciw_echo {args} { if {[string match {move *} [lindex $args 0]]} { lappend ::SAID [lindex $args 0] } }
@@ -396,6 +443,22 @@ if {!$GUI} {
     set b [parted "\n[L lab_pin 1170 260 l98 XW 2]"] ; sheet "[five $F]\n[L lab_pin 1170 260 l98 XW 2]" ; lappend b [mv 20 0]
     check "B2428-A5 A PIN THAT LEFT ITS NET BY A MOVE THAT IS MADE: the sentence names a plain drag where that drag is made, and only `Undo brings it back` where it is refused (the pin would come down on another net's label) (each: said, a plain drag named, Undo alone, the plain drag made)" \
         [list $a $b] {{1 1 0 1} {1 0 1 0}}
+    # a turned move
+    proc turned {dx dy} { take b9 ; set p [places] ; xschem move_objects $dx $dy 0 1 kissing stretch -anchor 1000 300 ; return [expr {[places] ne $p}] }
+    set txt "[five $F none]\nN 1150 200 1150 320 {}\nN 850 200 850 420 {}"
+    sheet $txt ; set n0 [nets] ; set ::SAID {} ; set a [turned -20 0] ; set t [lindex $::SAID end] ; set x {} ; set y {}
+    regexp {another distance \(dx (\S+) dy (\S+) is made\)} $t - x y
+    sheet $txt ; lappend a [expr {$x ne {} ? [turned $x $y] : {nothing named}}] [expr {[nets] eq $n0}]
+    check "B2428-A6 A REFUSED FLIP OF A BLOCK WITH A PIN ON A WIRE THAT RUNS THROUGH IT: the sentence names a distance, and the flip made that far keeps every pin on its net" $a {0 1 1}
+    # the time
+    set r {}
+    foreach s {0 0.3} {
+        set ::fluid_trial_seconds $s
+        sheet [five $DOWN] ; mv 0 20 ; set ::SAID {} ; mv 0 20 ; set t [lindex $::SAID end]
+        lappend r [llength $::SAID] [string match {*undo the move before*} $t] [string match {*another distance*} $t] [string match {*No distance*} $t]
+    }
+    check "B2428-A7 NO TRIAL PAST THE TIME A REFUSAL HAS (fluid_trial_seconds): with none left nothing is named that would have to be tried, and nothing is said of the distances that were not" \
+        [list [lrange $r 0 3] [lindex $r 6]] {{1 0 0 0} 1}
     rename ciw_echo {} ; if {[info procs ciw_echo_2428] ne {}} { rename ciw_echo_2428 ciw_echo }
 } }
 

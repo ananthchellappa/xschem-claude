@@ -11386,6 +11386,7 @@ int netlist_reread_changed_symbols(void)
     }
   }
   if(n) {
+    move_back_drop(); /* issue 2428 */
     annot_data_changed(); /* as remove_symbols() tells the annotation */
     /* what link_symbols_to_instances() gives every instance, for those of the symbols read
      * again: the label mark first, the boxes last (symbol_bbox() may ask for the nets) */
