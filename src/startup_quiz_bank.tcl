@@ -11131,7 +11131,8 @@ startup_quiz::add no-syntax-box-while-a-name-is-typed {
   proof {[P_sub expandlabel_why]
          && [P_body ::formplace::unreadable {xschem expandlabel_why $name}]
          && [P_body ::formplace::unread {has a syntax error -- fix it to place}]
-         && [P_body ::ciform::arm {formplace::unreadable $instname}]
+         && [P_body ::ciform::arm {formplace::unreadable $asked}]
+         && [P_body ::ciform::arm {formplace::name_of $instname}]
          && [P_body ::addpin::arm {formplace::unreadable $current}]
          && [P_body ::addlabel::arm {formplace::unreadable $current}]}
 }
