@@ -430,23 +430,31 @@ if {!$GUI} {
                 rk k:Control_L+v w:400 ; settle 14
                 return [string length [$e get]]
             }
-            proc fits {w} { expr {[winfo width $w] <= [winfo screenwidth .]} }
+            # the form is no wider than the screen, and no wider than it was before the sentence
+            # (the sentence wraps); its buttons, where it has any, are within the screen
+            proc fits {w w0} { expr {[winfo width $w] <= [winfo screenwidth .] && [winfo width $w] <= $w0 && [winfo rooty $w] + [winfo height $w] <= [winfo screenheight .]} }
             if {[catch {
                 bench ; xschem zoom_full ; settle 4 ; into .drw
                 rk k:i w:300 ; until {expr {[winfo exists .ciform] && [winfo ismapped .ciform]}} 4000 ; settle 10
                 ciform::set_fields {devices res symbol} ; ciform::arm ; settle 6
+                set w0 [winfo width .ciform]
                 set n [pasted .ciform.f.einstname $LONG]
-                puts "KID ciform [list [list $n [llength $::BOXES] [hand] [st ciform] [fits .ciform]]]"
+                puts "KID ciform [list [list $n [llength $::BOXES] [hand] [st ciform] [fits .ciform $w0]]]"
+                puts "KID width_ciform [list [list $w0 [winfo width .ciform] [winfo height .ciform] [winfo rootx .ciform] [winfo rooty .ciform] [winfo screenwidth .] [winfo screenheight .]]]"
                 catch {destroy .ciform} ; catch {xschem abort_operation} ; settle 4
                 bench ; xschem zoom_full ; settle 4 ; into .drw
                 catch {addpin::open} ; until {expr {[winfo exists .addpin] && [winfo ismapped .addpin]}} 3000 ; settle 8
+                set w0 [winfo width .addpin]
                 set n [pasted .addpin.f.ename $LONG]
-                puts "KID addpin [list [list $n [llength $::BOXES] [pin_hand] [st addpin] [fits .addpin]]]"
+                puts "KID addpin [list [list $n [llength $::BOXES] [pin_hand] [st addpin] [fits .addpin $w0]]]"
+                puts "KID width_addpin [list [list $w0 [winfo width .addpin] [winfo height .addpin] [winfo rootx .addpin] [winfo rooty .addpin] [winfo screenwidth .] [winfo screenheight .]]]"
                 catch {destroy .addpin} ; catch {xschem abort_operation} ; settle 4
                 bench ; xschem zoom_full ; settle 4 ; into .drw
                 catch {addlabel::open} ; until {expr {[winfo exists .addlabel] && [winfo ismapped .addlabel]}} 3000 ; settle 8
+                set w0 [winfo width .addlabel]
                 set n [pasted .addlabel.f.ename $LONG]
-                puts "KID addlabel [list [list $n [llength $::BOXES] [pin_hand] [st addlabel] [fits .addlabel]]]"
+                puts "KID addlabel [list [list $n [llength $::BOXES] [pin_hand] [st addlabel] [fits .addlabel $w0]]]"
+                puts "KID width_addlabel [list [list $w0 [winfo width .addlabel] [winfo height .addlabel] [winfo rootx .addlabel] [winfo rooty .addlabel] [winfo screenwidth .] [winfo screenheight .]]]"
                 catch {destroy .addlabel} ; catch {xschem abort_operation} ; settle 4
             } kerr]} { puts "KID error [list $kerr]" }
         }
@@ -458,7 +466,8 @@ if {!$GUI} {
                 lappend a [list $n $nb $h [expr {[string match "$cut: $LONGLINE" $stx] ? {the sentence, the name cut, the line of the piece too long} : $stx}] $fit]
             }
             set want [list 9005 0 0 {the sentence, the name cut, the line of the piece too long} 1]
-            check "B2411-K2 A TEXT OF 9000 LETTERS AND AN INDEX PASTED INTO EACH OF THE THREE FORMS (the child, real keys, Ctrl-V): the field holds it whole; no box; nothing in hand; the status line says the sentence with the name cut to its first 30 characters and the parser's line for a piece too long; the form is no wider than the screen (Instance Name, Pin Name, Label Name)" \
+            puts "note: B2411-K2 each form {width before, width after, height, root x, root y, screen width, screen height}: ciform {[fact $kfacts width_ciform]} addpin {[fact $kfacts width_addpin]} addlabel {[fact $kfacts width_addlabel]}"
+            check "B2411-K2 A TEXT OF 9000 LETTERS AND AN INDEX PASTED INTO EACH OF THE THREE FORMS (the child, real keys, Ctrl-V): the field holds it whole; no box; nothing in hand; the status line says the sentence with the name cut to its first 30 characters and the parser's line for a piece too long; the form is no wider than the screen nor than it was before the sentence, which wraps, and ends within the screen's height (Instance Name, Pin Name, Label Name)" \
                 $a [list $want $want $want]
         }
     }

@@ -721,8 +721,9 @@ give the move up by the same call since that issue's last pass**: the net label'
 net label, `xschem net_label`), the Add Pin form's arming in a schematic and its twin in a
 symbol view (scheduler.c, word `Add Pin`), the Add Wire Label form's arming (word `Add Wire
 Label`) and `xschem add_graph` (word `Add graph`); rows `N2410-M10` and `N2410-M11`. Each
-call stands after the door's older gates, so a placement or a paste that rides the move's bit
-is left to them. **Which doors give a move up, then**: the drawing commands (issue 2259), a
+call stands after the door's older gates and before the thing is in hand, so a placement or a
+paste that rides the move's bit is left to them; a form that issues its `-place` at every key
+says the sentence once, and nothing with no move under way (row `N2410-M12`). **Which doors give a move up, then**: the drawing commands (issue 2259), a
 paste and a merged file (issue 2286), the key of a text (`placed_alone()`, issue 2006), a
 symbol, a pin, a net label, a graph (issue 2410). A copy under way loses nothing at any of
 them (it changes nothing until it is put down) and is given up with the same sentence. NOT

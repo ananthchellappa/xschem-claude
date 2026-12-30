@@ -91,6 +91,11 @@ reader of attributes.
 - **The sentence is said at the key**, in the status line of the form, not first at the press.
 - **Only the first sentence of the parser's reason** stands in the status line (what is
   wrong); what to write instead is in the parser's box, which a netlist run raises.
+- **The sentence wraps within the form.** With the parser's reason for a piece too long behind
+  it, the sentence is longer than any of the three forms is wide; on one line it made the form
+  as wide as itself. The status line wraps at its own width, so the form is no wider with the
+  sentence than before it and stays within a small screen (row K2, seen red with the wrap
+  taken out on a screen of 1366 by 768).
 - **The Add Wire Label form's own rule of names is as it was**: it refuses a range written
   with two dots (`RA[3..0]`) with its own words, `... fix it to place (use [] or <> for
   buses)`, and the parser is asked only about names that rule lets through.

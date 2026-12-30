@@ -155,3 +155,10 @@ line out (M1 to M6 red there). Row D2357-W3 of
 `tests/headless/test_a_waiting_move_takes_the_wires_of_its_pick_2357.tcl` states what a move
 that only waits does when a symbol is taken in hand: the wait is given up; it was red on the
 build with the verb's line out.
+
+The closing read measured the same three doors by its own rows (the Add Pin form's arming,
+`xschem net_label 1`, the Add Wire Label form's arming) and found the same loss; after it the
+rows compare every wire too (a move reroutes the wires of its block), `xschem net_label 1` by
+a script is a door of M10 (after Escape and `u` no label nobody placed), and M12 holds the two
+forms that issue `-place` at every key: two letters typed in mid-move, the sentence once; two
+letters typed with no move under way, no sentence.

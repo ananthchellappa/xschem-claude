@@ -291,14 +291,14 @@ proc fact {facts k} { if {[dict exists $facts $k]} { return [dict get $facts $k]
 
 # ── a display, real keys, the key file sourced ──────────────────────────────────────────
 if {!$GUI} {
-    if {$KID eq {}} { puts "skip: N2410-K0 N2410-B1 N2410-K1 N2410-K2 N2410-K3 N2410-K4 N2410-K5 N2410-K6 N2410-K7 N2410-K8 N2410-K9 N2410-K10 N2410-K11 N2410-K12 N2410-M1 N2410-M2 N2410-M3 N2410-M4 N2410-M5 N2410-M6 N2410-M7 N2410-M8 N2410-M9 N2410-M10 N2410-M11 N2410-W1 N2410-W2 N2410-W3 N2410-L1 N2410-L2 -- the canvas's bindings, real keys, a second window and tabs need a display" }
+    if {$KID eq {}} { puts "skip: N2410-K0 N2410-B1 N2410-K1 N2410-K2 N2410-K3 N2410-K4 N2410-K5 N2410-K6 N2410-K7 N2410-K8 N2410-K9 N2410-K10 N2410-K11 N2410-K12 N2410-M1 N2410-M2 N2410-M3 N2410-M4 N2410-M5 N2410-M6 N2410-M7 N2410-M8 N2410-M9 N2410-M10 N2410-M11 N2410-M12 N2410-W1 N2410-W2 N2410-W3 N2410-L1 N2410-L2 -- the canvas's bindings, real keys, a second window and tabs need a display" }
 } else {
     group B {
         check "N2410-B1 THE CANVAS HAS THE LINE once the key file is read (what the main canvas runs for the chord)" \
             [regsub -all {\s+} [string trim [bind .drw $SEQ]] { }] {cadence::place_noconn; break}
     }
     if {!$XT} {
-        if {$KID eq {}} { puts "skip: N2410-K1 N2410-K2 N2410-K3 N2410-K4 N2410-K5 N2410-K6 N2410-K7 N2410-K8 N2410-K9 N2410-K10 N2410-K11 N2410-K12 N2410-M1 N2410-M2 N2410-M3 N2410-M4 N2410-M5 N2410-M6 N2410-M7 N2410-M8 N2410-M9 N2410-M10 N2410-M11 N2410-W1 N2410-W2 N2410-W3 N2410-L1 N2410-L2 -- real keys need XTEST on an Xvfb of this machine and python3 ($probe)" }
+        if {$KID eq {}} { puts "skip: N2410-K1 N2410-K2 N2410-K3 N2410-K4 N2410-K5 N2410-K6 N2410-K7 N2410-K8 N2410-K9 N2410-K10 N2410-K11 N2410-K12 N2410-M1 N2410-M2 N2410-M3 N2410-M4 N2410-M5 N2410-M6 N2410-M7 N2410-M8 N2410-M9 N2410-M10 N2410-M11 N2410-M12 N2410-W1 N2410-W2 N2410-W3 N2410-L1 N2410-L2 -- real keys need XTEST on an Xvfb of this machine and python3 ($probe)" }
     } else {
         watch
         group K {
@@ -388,7 +388,12 @@ if {!$GUI} {
             catch {namespace eval libmgr {}} ; catch {rename libmgr::selection libmgr::selection_kept}
             set ::LMSEL {devices res symbol}
             proc libmgr::selection {} { return $::LMSEL }
-            proc geom {} { set o {} ; foreach n {R1 l1} { lappend o [lrange [xschem instance_coord $n] 2 3] } ; return $o }
+            # where the two devices stand, and every wire (a move reroutes the wires of its block)
+            proc geom {} {
+                set o {} ; foreach n {R1 l1} { lappend o [lrange [xschem instance_coord $n] 2 3] }
+                set w {} ; for {set k 0} {$k < [xschem get wires]} {incr k} { lappend w [lrange [xschem wire_coord $k] 0 3] }
+                return [list $o [lsort $w]]
+            }
             # a block on the pointer: R1 selected, the key of the move or the copy, the pointer moved
             proc under_way {key} {
                 foreach w {.ciform} { catch {destroy $w} }
@@ -449,14 +454,29 @@ if {!$GUI} {
                 puts "KID ipin [list [concat [list $uw] [after_door move {Net label}]]]"
                 set uw [under_way m] ; rk k:Alt_L+Shift_L+l w:300 ; settle 8
                 puts "KID netlabel [list [concat [list $uw] [after_door move {Net label}]]]"
+                set uw [under_way m] ; catch {xschem net_label 1} ; settle 8
+                puts "KID netlabel1 [list [concat [list $uw] [after_door move {Net label}]]]"
+                # the two forms issue their `-place` at every key: two letters typed, the sentence once
                 set uw [under_way m]
-                rk k:l w:400 ; until {expr {[winfo exists .addlabel] && [winfo ismapped .addlabel]}} 3000 ; settle 6 ; rk t:A w:300 ; settle 8
+                rk k:l w:400 ; until {expr {[winfo exists .addlabel] && [winfo ismapped .addlabel]}} 3000 ; settle 6 ; rk t:A w:300 ; settle 8 ; rk t:B w:300 ; settle 8
+                set nl [llength [lsearch -all -exact $::SAID "Add Wire Label: move given up, as Escape does"]]
                 set r [after_door move {Add Wire Label}] ; catch {destroy .addlabel}
                 puts "KID addlabel [list [concat [list $uw] $r]]"
                 set uw [under_way m]
-                rk k:p w:400 ; until {expr {[winfo exists .addpin] && [winfo ismapped .addpin]}} 3000 ; settle 6 ; rk t:A w:300 ; settle 8
+                rk k:p w:400 ; until {expr {[winfo exists .addpin] && [winfo ismapped .addpin]}} 3000 ; settle 6 ; rk t:A w:300 ; settle 8 ; rk t:B w:300 ; settle 8
+                set np [llength [lsearch -all -exact $::SAID "Add Pin: move given up, as Escape does"]]
                 set r [after_door move {Add Pin}] ; catch {destroy .addpin}
                 puts "KID addpin [list [concat [list $uw] $r]]"
+                # no move under way: the same two forms, two letters typed, say nothing of a move
+                bench ; xschem zoom_full ; settle 4 ; into .drw ; set ::SAID {}
+                rk k:l w:400 ; until {expr {[winfo exists .addlabel] && [winfo ismapped .addlabel]}} 3000 ; settle 6 ; rk t:A w:300 ; settle 8 ; rk t:B w:300 ; settle 8
+                set ql [llength [lsearch -all -glob $::SAID "*given up, as Escape does"]]
+                into .drw 120 80 ; rk k:Escape w:250 ; settle 8 ; catch {destroy .addlabel} ; catch {xschem abort_operation} ; settle 4
+                bench ; xschem zoom_full ; settle 4 ; into .drw ; set ::SAID {}
+                rk k:p w:400 ; until {expr {[winfo exists .addpin] && [winfo ismapped .addpin]}} 3000 ; settle 6 ; rk t:A w:300 ; settle 8 ; rk t:B w:300 ; settle 8
+                set qp [llength [lsearch -all -glob $::SAID "*given up, as Escape does"]]
+                into .drw 120 80 ; rk k:Escape w:250 ; settle 8 ; catch {destroy .addpin} ; catch {xschem abort_operation} ; settle 4
+                puts "KID quiet [list [list $nl $np $ql $qp]]"
                 set uw [under_way m] ; catch {xschem add_graph} ; settle 8
                 puts "KID graph [list [concat [list $uw] [after_door move {Add graph}]]]"
                 # kept: a wire under way (its first point down), then the chord
@@ -497,9 +517,11 @@ if {!$GUI} {
             check "N2410-M9 THE STOCK Insert symbol DOOR (the Insert key with the stock file browser, its dialog answered by a stand-in; a move under way, real keys): the symbol is in hand, the Command window said `Insert symbol: move given up, as Escape does`; after Escape the block is back, the devices as before, the sheet not modified; `u` changes nothing" \
                 [fact $kfacts insert] {{1 1} {1 devices/res} 1 {0 1 1 0} {1 1}}
             set pin {{1 1} 1 {0 1 1 0} {1 1}}
-            set a {} ; foreach d {ipin netlabel addlabel addpin} { set f [fact $kfacts $d] ; lappend a [list [lindex $f 0] [lindex $f 2] [lindex $f 3] [lindex $f 4]] }
-            check "N2410-M10 A PIN OR A LABEL TAKEN IN HAND IN THE MIDDLE OF A MOVE GIVES IT UP FIRST, AS THE SYMBOL DOES (real keys; for each of: the key of an input pin Ctrl-P, the key of a net label Alt-Shift-L, the Add Wire Label form by its key `l` and a name typed, the Add Pin form by its key `p` and a name typed): {a move is under way, the block is off its place}; the Command window said `<the door's word>: move given up, as Escape does`; after a real Escape {nothing in hand, the block is back, the devices as before, the sheet not modified}; after a real `u` {the block where it was, the devices as before}" \
-                $a [list $pin $pin $pin $pin]
+            set a {} ; foreach d {ipin netlabel netlabel1 addlabel addpin} { set f [fact $kfacts $d] ; lappend a [list [lindex $f 0] [lindex $f 2] [lindex $f 3] [lindex $f 4]] }
+            check "N2410-M10 A PIN OR A LABEL TAKEN IN HAND IN THE MIDDLE OF A MOVE GIVES IT UP FIRST, AS THE SYMBOL DOES (real keys; for each of: the key of an input pin Ctrl-P, the key of a net label Alt-Shift-L, `xschem net_label 1` by a script, the Add Wire Label form by its key `l` and a name typed, the Add Pin form by its key `p` and a name typed): {a move is under way, the block is off its place}; the Command window said `<the door's word>: move given up, as Escape does`; after a real Escape {nothing in hand, the block is back, the devices as before, the sheet not modified}; after a real `u` {the block where it was, the devices as before}" \
+                $a [list $pin $pin $pin $pin $pin]
+            check "N2410-M12 A FORM THAT ISSUES ITS `-place` AT EVERY KEY SAYS THE SENTENCE ONCE, AND NOT AT ALL WITH NO MOVE UNDER WAY (real keys, two letters typed into the Add Wire Label form and into the Add Pin form): {the sentence's count in mid-move: the label's form, the pin's form; the count of any `given up, as Escape does` with no move under way: the label's form, the pin's form}" \
+                [fact $kfacts quiet] {1 1 0 0}
             set f [fact $kfacts graph]
             check "N2410-M11 A GRAPH TAKEN IN HAND IN THE MIDDLE OF A MOVE (`xschem add_graph`) GIVES IT UP FIRST: {a move is under way, the block is off its place}; the Command window said `Add graph: move given up, as Escape does`; after a real Escape {nothing in hand, the block is back, the devices as before, the sheet not modified}; after a real `u` {the block where it was, the devices as before}" \
                 [list [lindex $f 0] [lindex $f 2] [lindex $f 3] [lindex $f 4]] $pin

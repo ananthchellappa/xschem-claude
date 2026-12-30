@@ -18682,8 +18682,8 @@ proc formplace::unreadable {name} {
 ## the Add Wire Label form has for a name its own rule refuses, and behind them the parser's
 ## reason where it gives one (a step of zero or below, too many names, a piece too long). The
 ## parser's reason is two sentences, what is wrong and what to write instead; the line takes
-## the first. A name longer than 30 characters is cut to its first 30 here (a pasted text:
-## the status line is one line, and the form is as wide as its status line).
+## the first. A name longer than 30 characters is cut to its first 30 here (a pasted text
+## would fill the status line with itself).
 proc formplace::unread {name why} {
   if {[string length $name] > 30} { set name "[string range $name 0 29] ..." }
   set s "'$name' has a syntax error -- fix it to place"
@@ -18704,9 +18704,20 @@ proc formplace::name_of {field} {
   return $n
 }
 ## That sentence in the status line of the form `ns`, in the colours of a refusal (the style
-## the Add Wire Label form made for its own).
+## the Add Wire Label form made for its own). The sentence WRAPS within the form as it stands:
+## with the parser's reason behind it (a piece too long) it is longer than the form is wide,
+## and a status line of one line made the form as wide as the sentence (wider than a small
+## screen, its buttons out of view). The wrap length is the status line's own width, the
+## form's asked width before it is drawn, never more than the screen's.
 proc formplace::say_unread {ns name why} {
   catch {ttk::style configure AddLabelErr.TLabel -background #c0392b -foreground white}
+  catch {
+    set wl [winfo width .$ns.status]
+    if {$wl < 50} { set wl [winfo reqwidth .$ns] }
+    set most [expr {[winfo screenwidth .$ns] - 60}]
+    if {$wl > $most} { set wl $most }
+    .$ns.status configure -wraplength [expr {$wl - 12}]
+  }
   catch {.$ns.status configure -style AddLabelErr.TLabel -text [formplace::unread $name $why]}
   return
 }
