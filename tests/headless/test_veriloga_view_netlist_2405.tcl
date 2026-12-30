@@ -414,7 +414,7 @@ if {$keep_cc eq {}} { unset -nocomplain ::veriloga_compiler } else { set ::veril
 
 # ================================================================================ N, S, D: with the compiler
 if {!$have_cc} {
-  skip {V2405-N1 to V2405-N21, V2405-S1 to V2405-S11, V2405-D1, V2405-D2, V2405-R12 to V2405-R15, V2405-R20 to V2405-R29, V2405-U9, V2405-U10} \
+  skip {V2405-N1 to V2405-N22, V2405-S1 to V2405-S11, V2405-D1, V2405-D2, V2405-R12 to V2405-R15, V2405-R20 to V2405-R29, V2405-U9, V2405-U10} \
     "the rows that compile a view need the compiler openvaf-r on PATH (or the one ::veriloga_compiler names)"
 } else {
   set r [netlist_of [bench vamp] spice]
@@ -539,6 +539,17 @@ if {!$have_cc} {
   set rfmt_net [lindex $r 0]
   check {V2405-R28 its first cure followed (spice_ignore=true on the pin): the subcircuit is written and the answer is 0} \
     [list [lines_of [lindex $r 0] {N1 *}] [lindex $r 1]] {{{N1 in out rfmt_va m={m}}} 0}
+  # a symbol that names a schematic of its own that is not there, and whose cell has a view
+  mkcell vnamed {{in in} {out out}} {{gain 2}} [string map {vamp vnamed} $VAMP]
+  put $D/slib/vnamed/symbol/vnamed.sym [string map [list "template=" "schematic=slib/vgone.sch\ntemplate="] [get $D/slib/vnamed/symbol/vnamed.sym]]
+  set r [netlist_of [sbench vnamed] spice]
+  set w [lindex [lines_of [lindex $r 2] {Warning: Symbol slib/vnamed.sym: the schematic it names*}] 0]
+  set w1 {Warning: Symbol slib/vnamed.sym: the schematic it names (slib/vgone.sch) is not there (}
+  set w2 "slib/vgone.sch); the cell's Verilog-A view ($D/slib/vnamed/veriloga/vnamed.va) is its body."
+  check {V2405-N22 a symbol that names a schematic of its own that is not there, of a cell with a view: the view is its body and one Warning says which schematic is missing} \
+    [list [string range $w 0 [expr {[string length $w1] - 1}]] [string range $w end-[expr {[string length $w2] - 1}] end] \
+          [llength [lines_of [lindex $r 0] {N1 in out vnamed_va m={m}}]] [lindex $r 1]] \
+    [list $w1 $w2 1 0]
   # a netlist folder whose path the simulator cannot read in the load line
   check {V2405-R29 a netlist folder with an apostrophe in its path: one Error line that names the folder and the cure; no subcircuit} \
     [lrange [refusal [bench vamp] vamp "$D/it's"] 0 3] \
@@ -734,7 +745,7 @@ check {V2405-K8 the fixture folder of the tree holds what it held: no compiled f
 
 set floor 43
 if {$have_to} { incr floor 2 }
-if {$have_cc} { incr floor 37 ; incr floor [expr {11 * [llength $sims]}] ; if {[auto_execok ngspice] ne {}} { incr floor 2 } }
+if {$have_cc} { incr floor 38 ; incr floor [expr {11 * [llength $sims]}] ; if {[auto_execok ngspice] ne {}} { incr floor 2 } }
 if {$npass + $fail < $floor} {
   puts "FAIL: V2405-FLOOR ran [expr {$npass + $fail}] checks, below the floor of $floor : FAIL"
   incr fail

@@ -252,7 +252,7 @@ repaired, and what holds now. Measured on `/usr/bin/ngspice` and on PATH's `ngsp
    wrote a part of its file leaves no part (row `R19`).
 7. **A symbol whose own `schematic=` names a file that is not there** and whose cell has a
    view: the view is its body, and one `Warning:` line now says that the named schematic
-   is missing.
+   is missing (row `N22`, seen red by a mutant with the line taken out).
 
 ## Limits added by the repair pass
 
