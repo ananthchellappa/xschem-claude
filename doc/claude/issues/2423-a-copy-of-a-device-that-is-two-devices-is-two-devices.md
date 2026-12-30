@@ -1,6 +1,6 @@
 # 2423 — a copy of a device that is two devices is two devices: `x1,x2` became the one device `x3`
 
-**STAMP:** `v1 claim=fixed tree=06136bd80 stamped=2026-12-30 fix=taken open=5`
+**STAMP:** `v1 claim=fixed tree=06136bd80 stamped=2026-12-30 fix=taken open=6`
 
 ## What a designer saw
 
@@ -37,8 +37,8 @@ behind (issue 2417, item 7): with `RA,RB` on the sheet, `RD,RA` holds `RD` itsel
 stopped at that first name. It asks for every single name now (`name_held_by_other()`), and the
 device is renamed.
 
-A piece's spaces are left out of a new name (`x1 , x2` is `x3,x4`): the attribute is written
-without quotes, and the name would end at the first space.
+Blanks around the commas are left out of a new name (`x1 , x2` is `x3,x4`): the attribute is
+written without quotes, and the name would end at the first of them.
 
 ## What each shape gives
 
@@ -54,7 +54,10 @@ without quotes, and the name would end at the first space.
 | `RA,RB` | `RA1,RB1` | the same |
 | `R1`, `x1_a`, `U3:3` | `R2`, `x1`, `U1` | the same |
 
-A new name that had the right width before is the same name now.
+Every instance name of the tree's own sheets, placed twice, gives the second device the name it
+gave before. Of 1500 sheets drawn at random by the second reader, two gave another name than
+before where the old one had the right width: both held a count behind a star (`x2*1`) or a
+bare number as a name.
 
 ## The rows
 
@@ -75,5 +78,9 @@ the new names now.
 4. A symbol replaced by one with another first letter changes the first letter of the first name
    alone (`x1,x2` to a resistor is `R1,x2`; read in the code of `xschem replace_symbol` and
    `apply_symbol_prop()`). Older, another cause, not changed here.
-5. A sheet saved with a copy that had already lost its device is not repaired: such a copy is an
+5. A blank between a closing bracket and a comma makes the parser lose the comma:
+   `x1[1:0] , x2` is read as the two devices `x1[1]x2` and `x1[0]x2`, on the sheet and in the
+   netlist. A copy is written without the blanks and holds the three devices of the text
+   (`x1[1:0],x2`). The reading is the parser's, for net names too, and is not changed here.
+6. A sheet saved with a copy that had already lost its device is not repaired: such a copy is an
    ordinary single device.

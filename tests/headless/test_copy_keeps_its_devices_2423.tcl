@@ -44,7 +44,8 @@ proc place_as_given {args} {
   return $r
 }
 
-# ---- W: the shapes that lost devices, placed three times
+# ---- W: the shapes that lost devices, placed three times (W14: the parser reads the name with
+# its blanks as x1[1]x2 and x1[0]x2, so x1[1:0] and x2 are free)
 foreach {id n want} {
   W1  x1,x2         {x3,x4 x5,x6}
   W2  x1,x2,x3      {x4,x5,x6 x7,x8,x9}
@@ -55,6 +56,8 @@ foreach {id n want} {
   W7  x1,x2[1:0]    {x2,x1[1:0] x3,x3[1:0]}
   W8  x1*2          {x2*2 x3*2}
   W9  {x1 , x2}     {x3,x4 x5,x6}
+  W14 {x1[1:0] , x2} {{x1[1:0],x2} {x2[1:0],x1}}
+  W15 {x1[1:0], x3}  {{x2[1:0],x1} {x3[1:0],x2}}
   W10 X1,x2         {X3,x4 X5,x6}
   W11 x1,           {x2, x3,}
   W12 U3:1,U3:2     {U1,U2 U3,U4}

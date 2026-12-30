@@ -27,13 +27,12 @@ proc through {awk line} {
   exec awk -f $::XSCHEM_SHAREDIR/$awk -- $::D/in.txt > $::D/out.txt
   return [join [regexp -all -inline {\S+} [lindex [split [get $::D/out.txt] \n] 0]]]
 }
-# ---- F, G: a value that begins as a number goes whole, anything else stays as it was
+# ---- F, G: a value that begins with a digit goes whole, anything else stays as it was
 foreach {id in want} {
   1  {a b m=0.5}        {a b}
   2  {a b m=0.5 w=1}    {a b w=1}
   3  {a b m=0.5u w=1}   {a b w=1}
   4  {a b m=1e-3 w=1}   {a b w=1}
-  5  {a b m=.5 w=1}     {a b w=1}
   6  {a b m=0.5,w=1}    {a b w=1}
   7  {a b m=05 w=1}     {a b w=1}
   8  {a b m=0 w=1}      {a b w=1}
@@ -42,6 +41,8 @@ foreach {id in want} {
   11 {a b nfm=0.5 w=1}  {a b nfm=0.5 w=1}
   12 {a b M=0.5 w=1}    {a b M=0.5 w=1}
   13 {a b w=0.5}        {a b w=0.5}
+  5  {a b m=.5 w=1}     {a b m=.5 w=1}
+  16 {a b m={0.5} w=1}  {a b m={0.5} w=1}
 } {
   check "F$id spice.awk: .subckt foo $in" [through spice.awk ".subckt foo $in"] ".subckt foo $want"
   check "G$id spectre.awk: subckt foo $in" [through spectre.awk "subckt foo $in"] "subckt foo $want"
@@ -51,6 +52,7 @@ check "F14 spice.awk leaves m={1}" [through spice.awk {.subckt foo a b m={1} w=1
 check "F15 an instance's m=0.5 stays" [through spice.awk {x1 a b foo m=0.5}] {x1 a b foo m=0.5}
 
 # ---- N: a sheet
+# (S2, S3: a block that reads m in its body, R = 1k/m)
 put $D/blk.sym {v {xschem version=3.4.8RC file_version=1.3}
 K {type=subcircuit format="@name @pinlist @symname w=@w m=@m" spectre_format="@name ( @pinlist ) @symname w=@w m=@m" template="name=x1 m=0.5 w=2"}
 B 5 -2.5 -32.5 2.5 -27.5 {name=A dir=inout}
@@ -96,6 +98,18 @@ if {![file executable $ng]} {
   catch {exec timeout 60 $ng -b $D/s.cir < /dev/null 2>@1} t
   set i {<none>} ; regexp {i\(v1\) = (\S+)} $t -> i
   check "S1 one block of 1k placed with m=3 at 1 V draws 3 mA" [expr {[string is double -strict $i] ? [format %.6g $i] : $i}] -0.003
+}
+foreach {id decl word want} {
+  S2 m=.5    {m=.5 stands on the line, as before: the body reads the placement's m once}   -0.002
+  S3 m={0.5} {m={0.5}, the cure for a value that begins with a digit, reads the same}      -0.002
+} {
+  if {![file executable $ng]} { puts "skip: $id $word (no $ng)" ; continue }
+  put $D/b.txt ".subckt b A B $decl\nr1 A B r='1k/m'\n.ends"
+  exec awk -f $::XSCHEM_SHAREDIR/spice.awk -- $D/b.txt > $D/b.out
+  put $D/s.cir "* t\nv1 in 0 1\nx1 in 0 b m=2\n[get $D/b.out]\n.control\nop\nprint i(v1)\n.endc\n.end"
+  catch {exec timeout 60 $ng -b $D/s.cir < /dev/null 2>@1} t
+  set i {<none>} ; regexp {i\(v1\) = (\S+)} $t -> i
+  check "$id $word" [expr {[string is double -strict $i] ? [format %.6g $i] : $i}] $want
 }
 xschem clear force
 xschem set_modify 0

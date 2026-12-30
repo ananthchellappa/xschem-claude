@@ -281,9 +281,10 @@ function process(        i,j, iprefix, saveinstr, savetype, saveanalysis)
 
  } else if(  tolower($1) ~ /\.subckt/) {
   # remove m=.. from subcircuit definition since m= is a multiplier not a param: ngspice drops the
-  # multiplier of an instance whose subcircuit declares m. issue 2424: a value that begins as a
-  # number goes whole (of m=0.5 only m=0 went, and .5 stayed on the line). spectre.awk: the same
-  sub(/ m=\.?[0-9][^ \t,]*/," ",$0)
+  # multiplier of an instance whose subcircuit declares m. issue 2424: a value that begins with a
+  # digit goes whole (of m=0.5 only m=0 went, and .5 stayed on the line). m=.5 and m={0.5} stay,
+  # for a subcircuit that reads m in its body. spectre.awk: the same
+  sub(/ m=[0-9][^ \t,]*/," ",$0)
   gsub(","," ",$0)
   print $0
  } else {

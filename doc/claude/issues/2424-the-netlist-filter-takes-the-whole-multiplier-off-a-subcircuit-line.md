@@ -1,6 +1,6 @@
 # 2424 — the netlist filter takes the whole multiplier off a subcircuit's line: `m=0.5` left `.5` there
 
-**STAMP:** `v1 claim=fixed tree=06136bd80 stamped=2026-12-30 fix=taken open=4`
+**STAMP:** `v1 claim=fixed tree=06136bd80 stamped=2026-12-30 fix=taken open=6`
 
 ## What a designer saw
 
@@ -19,21 +19,34 @@ on the line would be a wrong current in place of an error.
 
 ## The cause and the cure
 
-The rule matched digits alone, so of `m=0.5` it took `m=0`. A value that begins as a number now
-goes whole, up to the next space or comma: `0.5`, `0.5u`, `1e-3`, `.5`. `src/spectre.awk` holds the
-same rule and has the same cure; it meets such a line only where one is written by hand, for the
-Spectre netlister writes a block's parameters on a line of their own (`parameters m=0.5 w=2`),
-which no rule touches. The other filters (`verilog.awk`, `vhdl.awk`, `tedax.awk`,
-`flatten.awk`, `break.awk`) hold no such rule. Whole numbers (`m=0`, `m=05`, `m=1`, `m=12`)
-went whole before and still do.
+The rule matched digits alone, so of `m=0.5` it took `m=0`. A value that begins with a digit now
+goes whole, up to the next space or comma: `0.5`, `0.5u`, `1e-3`. Whole numbers (`m=0`, `m=05`,
+`m=1`, `m=12`) went whole before and still do. `src/spectre.awk` holds the same rule and has the
+same cure; it meets such a line only where one is written by hand, for the Spectre netlister
+writes a block's parameters on a line of their own (`parameters m=0.5 w=2`), which no rule
+touches. The other filters (`verilog.awk`, `vhdl.awk`, `tedax.awk`, `flatten.awk`, `break.awk`)
+hold no such rule.
 
-`m=.5` stood whole on the line before; it goes too, being the same number.
+## A Verilog-A module with an `m` of its own
+
+A diode's grading coefficient is often named `m`. Taken off the line, the symbol's `m=0.5`
+reached nothing and the module worked with its own value. `veriloga_block_netlist`
+(`src/library_defs.tcl`) now declares it in braces, which the rule leaves (`.subckt vmh in out
+gain=2 m={0.5}`), and hands it to the module on the model line (`m={m}`). Simulated on stock
+ngspice and on the newest build: the module works with 0.5 where the placement sets no `m`, 0.5
+for `m=0.5`, 3 for `m=3`, and with its own value where the symbol sets no `m`.
+
+ngspice also takes the name for the multiplier, so an `m=2` on a block AROUND the cell takes the
+place of the cell's value (measured on both; row `S16` of the suite of issue 2405). One
+`Warning:` line of the netlist says so with the cure: rename the parameter in the view and on
+the symbol.
 
 ## The rows
 
 `tests/headless/test_netlist_filter_multiplier_2424.tcl`, on both arms: F and G one line through
 each filter, N a sheet with such a block in both
-formats, S the current by the stock simulator.
+formats, S the current by the stock simulator. Rows `N25`, `N28`, `N33` and `S14` to `S16` of
+`test_veriloga_view_netlist_2405.tcl` hold the module with an `m` of its own.
 
 ## What was compared
 
@@ -52,3 +65,12 @@ once the two trees' paths are one text. No sheet there has a line with the fault
    `.param w=2 m=1` loses its `m`, `.param m=1` becomes the bare word `.param`, and `let m = 1`
    in a code block becomes `let`. Older, another cause, not changed here.
 4. A value with a space in it (`m="2 * x"`) loses the part ahead of the space, as before.
+5. A plain block that reads `m` in its body (`R = 1k/m`) and whose symbol sets a value that begins
+   with a digit counts it twice: once in the body, once as the simulator's multiplier. As before
+   for `m=2`; `m=0.5` ended the deck before. The cure is `m={0.5}` in the symbol, which stays on the
+   line. `m=.5` stays on it too, as before. The other side: with an `m` on that line a block
+   that does not read it loses its instance's multiplier.
+6. ngspice, both builds: where a block is placed with an `m` that stands in the netlist, the `m` of
+   the placements inside it is replaced, not multiplied (a block of 1k placed with `m=2` inside a
+   block placed with `m=2` draws 2 mA at 1 V, not 4). The simulator's reading, for plain
+   resistors too; nothing is said by xschem.

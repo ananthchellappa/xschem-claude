@@ -257,18 +257,14 @@ repaired, and what holds now. Measured on `/usr/bin/ngspice` and on PATH's `ngsp
     name for the multiplier, and on the compiled device's line it is the module's own
     parameter, a model's: a device line with `m={m}` ends the deck on both builds
     (`unknown parameter (m)`). So for such a cell, and only for it, the device line
-    carries no multiplier and the `.subckt` line declares none. The deck loads and
-    simulates; a multiplier set on a placement of that cell (`m=2`) reaches nothing in it;
-    the module's own `m` is not handed down and keeps the module's value. One `Warning:`
-    line per such cell and netlist says all of it and the cure, to rename the parameter in
-    the view. Rows `N25`, `N28`, and `S14` on both builds (a cell beside it keeps its
-    multiplier). Where the symbol of such a cell sets an `m` that is not a whole number
-    (`m=0.5`: a diode's grading coefficient), an older rule of `spice.awk` for every
-    `.subckt` line (it takes ` m=` and the digits behind it off; the same before this
-    issue) leaves `.5` on that line; the closing reader measured that both ngspice builds
-    read the deck without a word about it and simulate (no row). The cure is the warning's:
-    rename the parameter. `spice.awk` is not changed here.
-    (Issue 2424, 2026-12-30: the rule takes the whole value now, nothing is left of `m=0.5`.)
+    carries no multiplier. Since issue 2424 the symbol's `m` is declared on the `.subckt`
+    line (`m={0.5}`) and handed to the module on the model line (`m={m}`): the module works
+    with the symbol's value, or with the placement's (`m=3`), and nothing is multiplied.
+    An `m` on a block AROUND the cell takes the place of that value: the simulator hands it
+    down. Where the symbol sets no `m`, where the module has both `m` and `M`, and where the
+    parameter is a string, nothing is declared or handed down and the module keeps its own
+    value. One `Warning:` line per such cell and netlist says which of the two it is and the
+    cure, to rename the parameter. Rows `N25`, `N28`, `N33`, and `S14` to `S16` on both builds.
 11. **Nothing is remembered from one netlist to the next.** Where a cell's own block comes
     up before the first placement that uses it, every netlist of that sheet walks the
     sheets twice (R521 below); the first pass's file is not kept and its messages are not

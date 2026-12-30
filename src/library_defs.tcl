@@ -1208,7 +1208,9 @@ proc library_new_view {lib cell view {type schematic}} {
 #                 NAME, on the model line (an instance line takes none: row V2405-S1 reads
 #                 from a simulation that a value set on an instance reaches the module);
 #                 the device takes the placement's multiplier, `m={m}`, and the `.subckt`
-#                 line declares it, `m={1}` (row V2405-S8 reads it from a simulation)
+#                 line declares it, `m={1}` (row V2405-S8 reads it from a simulation);
+#                 a module's OWN parameter `m` gets the symbol's m on the model line instead
+#                 (issue 2424, row V2405-S15)
 #   the load      `pre_osdi <the compiled file>`, which ngspice runs before it reads the
 #                 circuit, in a block of commands of the netlist's own, behind the `.ends`
 # A view that cannot be used is REFUSED with one `Error:` line that names the cell and the
@@ -2156,6 +2158,12 @@ proc veriloga_block_netlist {} {
   ## a parameter of the module named as the simulator's multiplier (ngspice folds the case)
   set mnamed {}
   foreach p $mp { if {[string equal -nocase $p m]} { lappend mnamed $p } }
+  ## issue 2424: the symbol's value of it, which the block hands to the module. Not where the
+  ## module has both `m` and `M` (one name to ngspice) or where the parameter is a string
+  set mval {}
+  if {[llength $mnamed] == 1 && [lindex $mnamed 0] ni [dict get $mod strings]} {
+    regexp -nocase {(?:^|\s)m\s*=\s*(\S+)} $veriloga_block(params) -> mval
+  }
   ## the line that loads the compiled file: ngspice takes a path with a blank in single quotes
   ## and cannot take these at all (measured on both builds)
   set osdi [veriloga_compiled_file $view [file normalize $veriloga_block(dir)]]
@@ -2203,21 +2211,27 @@ proc veriloga_block_netlist {} {
   set body "* the Verilog-A view of cell $cell: $view\n"
   if {[llength $mnamed]} {
     ## R518: on the device's line `m` is then the module's own parameter (a model's: ngspice ends
-    ## the deck on it there), so that line carries no multiplier
+    ## the deck on it there), so that line carries no multiplier; the model line takes the
+    ## symbol's value (issue 2424: rows V2405-N25, V2405-S14 to V2405-S16)
     append body "N1 [join $dnodes { }] $model\n"
   } else {
     append body "N1 [join $dnodes { }] $model m={m}\n"
   }
   append body ".model $model $cell"
   foreach p $pairs { append body " [lindex $p 0]={[lindex $p 1]}" }
+  if {$mval ne {}} { append body " [lindex $mnamed 0]={m}" }
   set veriloga_block(body) $body
   ## ngspice knows `m` only in a subcircuit that some line calls with one, so the `.subckt` line
   ## declares it: the symbol's parameters without a multiplier of their own, then `m={1}` (a
-  ## plain `m=1` is taken off a `.subckt` line by spice.awk; both builds read the braces)
-  set veriloga_block(subparams) "[string trimright [regsub -all -nocase {(^|\s)m\s*=\s*\S+} $veriloga_block(params) {\1}]] m={1}"
-  ## R518: and the `.subckt` line of a module with a parameter named as the multiplier stays
-  ## as the symbol writes it
-  if {[llength $mnamed]} { set veriloga_block(subparams) $veriloga_block(params) }
+  ## number without braces is taken off a `.subckt` line by spice.awk; both builds read the braces)
+  set veriloga_block(subparams) [string trimright [regsub -all -nocase {(^|\s)m\s*=\s*\S+} $veriloga_block(params) {\1}]]
+  ## R518: the `.subckt` line of a module with a parameter named as the multiplier declares the
+  ## symbol's value, in braces for the same reason, or nothing where the symbol sets none
+  if {![llength $mnamed]} {
+    append veriloga_block(subparams) { m={1}}
+  } elseif {$mval ne {}} {
+    append veriloga_block(subparams) " m=[expr {[string index $mval 0] in {\{ '} ? $mval : "{$mval}"}]"
+  }
   set veriloga_block(load) [expr {[regexp {\s} $osdi] ? "pre_osdi '$osdi'" : "pre_osdi $osdi"}]
   set say {}
   if {[llength $lost]} {
@@ -2232,10 +2246,18 @@ proc veriloga_block_netlist {} {
   }
   if {[llength $mnamed]} {
     set p [lindex $mnamed 0]
-    lappend say "Warning: Symbol $sym: module '$cell' has a parameter named '$p' ($view). ngspice\
- takes that name for the multiplier: a multiplier set on a placement of this cell (m=2) does\
- not reach it, and the module's own '$p' is not handed down and keeps the module's value.\
- Rename the parameter in the view; a multiplier then works as on every other cell."
+    set l "Warning: Symbol $sym: module '$cell' has a parameter named '$p' ($view), and ngspice\
+ takes that name for the multiplier."
+    if {$mval ne {}} {
+      append l " An m set on the symbol or on a placement of this cell is the module's '$p' and\
+ multiplies nothing, and an m set on a block around this cell (m=2) takes its place. Rename the\
+ parameter in the view and on the symbol; both then work."
+    } else {
+      append l " A multiplier set on a placement of this cell (m=2) does not reach it, and the\
+ module's own '$p' is not handed down and keeps the module's value. Rename the parameter in the\
+ view; a multiplier then works as on every other cell."
+    }
+    lappend say $l
   }
   if {[info exists wrongsaid] && [llength $wrongsaid]} {
     lappend say "Warning: Symbol $sym: [join $wrongsaid {; }] ($view). The netlist is written;\

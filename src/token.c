@@ -1876,8 +1876,6 @@ static int new_name_by_number(const char *name, const char *taken, char **new_na
 
 /* A new name for a used name of several pieces: each piece between commas that stand outside
  * brackets and parentheses is kept if nothing holds it, or made new by a number of its own.
- * Spaces around a piece are left out: the attribute is written without quotes and would end
- * at the first of them.
  * Returns 1 with the name in *new_name, 0 if the name is one piece, if a piece finds no name
  * or if every piece is kept (the name made is the old one: no new name). */
 static int new_name_by_pieces(const char *name, char **new_name)
@@ -1893,9 +1891,7 @@ static int new_name_by_pieces(const char *name, char **new_name)
     if(*s == '[' || *s == '(') ++depth;
     else if((*s == ']' || *s == ')') && depth > 0) --depth;
     if(*s != '\0' && (*s != ',' || depth > 0)) continue;
-    while(start < s && *start == ' ') ++start;
     len = (size_t)(s - start);
-    while(len > 0 && start[len - 1] == ' ') --len;
     my_realloc(_ALLOC_ID_, &piece, len + 1);
     memcpy(piece, start, len);
     piece[len] = '\0';
@@ -1922,6 +1918,21 @@ static int new_name_by_pieces(const char *name, char **new_name)
   return ok && pieces > 1 && renamed;
 }
 
+/* leave the blanks at the ends of a name and around its commas out, in place (issue 2423). The
+ * new name is written without quotes and would end at the first of them, and the parser reads
+ * `x2[1:0] , x1` as two names, x2[1]x1 and x2[0]x1: the comma behind the blank is lost */
+static void name_without_blanks(char *name)
+{
+  char *from, *to = name;
+  for(from = name; *from; ++from) {
+    if(*from == ' ' && (to == name || to[-1] == ',')) continue;
+    if(*from == ',') while(to > name && to[-1] == ' ') --to;
+    *to++ = *from;
+  }
+  while(to > name && to[-1] == ' ') --to;
+  *to = '\0';
+}
+
 /* given a old_prop property string, return a new
  * property string in xctx->inst[i].prop_ptr such that the element name is
  * unique in current design (that is, element name is changed
@@ -1931,7 +1942,7 @@ static int new_name_by_pieces(const char *name, char **new_name)
  * hash_names(-1, XINSERT) must be called before using this function */
 void new_prop_string(int i, const char *old_prop, int dis_uniq_names)
 {
-  char *old_name=NULL, *new_name=NULL;
+  char *old_name=NULL, *new_name=NULL, *name=NULL;
   const char *new_prop = NULL;
   int is_used, found;
 
@@ -1961,8 +1972,11 @@ void new_prop_string(int i, const char *old_prop, int dis_uniq_names)
   /* old_name is not unique. Find another unique name (issue 2417: or keep it and say so).
    * A name is taken only if it differs from the old one and the attributes took it: every
    * road out of here leaves the instance with its attributes and a name. */
-  found = (new_name_by_number(old_name, NULL, &new_name) || new_name_by_pieces(old_name, &new_name)) &&
+  my_strdup(_ALLOC_ID_, &name, old_name);
+  name_without_blanks(name);
+  found = (new_name_by_number(name, NULL, &new_name) || new_name_by_pieces(name, &new_name)) &&
           strcmp(new_name, old_name);
+  my_free(_ALLOC_ID_, &name);
   if(found) {
     dbg(1, "new_prop_string(): new_name=%s\n", new_name);
     new_prop = subst_token(old_prop, "name", new_name);
