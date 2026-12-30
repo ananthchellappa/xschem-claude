@@ -282,20 +282,24 @@ puts "note: F2407-W1 took $ms ms"
 check {F2407-W1 one pin alone on a net of 65536 bits: the count answers its one row, the whole name as one range, in under six seconds (no search in it is a search of a list)} \
   [list $x [expr {$ms < 6000}]] [list [list {WARNING: Output D[7:0] of xd drives nothing (net a[65535:0])}] 1]
 
-# ---- B8, B9: a net whose label says that code assigns it (verilog_type=reg; ruling R489)
-check {F2407-B8 two bus inputs alone on their nets: the one whose label carries verilog_type=reg is not said; the same on a label without the attribute is} \
-  [found reg_label] [list $WROW]
+# ---- B8 to B11: a label that carries verilog_type=reg silences nothing by itself (ruling R539, which takes
+# R489 and R527 back: the rows they took were true)
+check {F2407-B8 two bus inputs alone on their nets, one on a label that carries verilog_type=reg and one on a plain label, on a sheet whose code names neither: BOTH are said as not driven} \
+  [found reg_label] [list {WARNING: Input T[4:0] of xload is not driven on this sheet (net U[4:0])} $WROW]
+check {F2407-B11 the same sheet with a code symbol that names U: the input on U[4:0] is silent, as on any net the sheet's code names (R463); W[4:0] is said} \
+  [found reg_named] [list $WROW]
 set tb [file normalize [file join [file dirname [info script]] .. .. xschem_library logic testbench.sch]]
 set keep_path $XSCHEM_LIBRARY_PATH
 set XSCHEM_LIBRARY_PATH "$XSCHEM_LIBRARY_PATH:[file dirname $tb]"
 xschem load $tb
 set tbrows [lines [safe {chksave::connectivity_findings}]]
 set XSCHEM_LIBRARY_PATH $keep_path
-check {F2407-B9 the tree's own logic test bench: its three bridge inputs on DIN_A, M_A and ADD_A (labels with verilog_type=reg) are not said as not driven; the sheet is read (its bus output that drives nothing is said)} \
-  [list [llength [lsearch -all -glob $tbrows {WARNING: Input * is not driven on this sheet*}]] \
-        [expr {[lsearch -glob $tbrows {WARNING: Output DOUT* of xcoderam drives nothing*}] >= 0}]] {0 1}
-check {F2407-B10 (ruling R527) a net of ONE bit whose label says verilog_type=reg has no `has one connection` row, on a resistor's pin (u1) as on an input (ck1): code drives it; the same on a label without the attribute (w1, ck2) is said} \
-  [found reg_one] [list {WARNING: Net w1 has one connection (R2 P)} {WARNING: Net ck2 has one connection (xadc2 VIN)}]
+check {F2407-B9 the tree's own logic test bench: its three bridge inputs on DIN_A, M_A and ADD_A (labels with verilog_type=reg, nets that no line of the sheet's code names) ARE said as not driven; so is its bus output that drives nothing} \
+  [list [llength [lsearch -all -glob $tbrows {WARNING: Input s of v? is not driven on this sheet*}]] \
+        [expr {[lsearch -glob $tbrows {WARNING: Output DOUT* of xcoderam drives nothing*}] >= 0}]] {3 1}
+check {F2407-B10 a net of ONE bit with one pin has its `has one connection` row whether its label says verilog_type=reg (u1 on a resistor, ck1 on an input) or not (w1, ck2): four rows} \
+  [found reg_one] [list {WARNING: Net u1 has one connection (R1 P)} {WARNING: Net w1 has one connection (R2 P)} \
+    {WARNING: Net ck1 has one connection (xadc VIN)} {WARNING: Net ck2 has one connection (xadc2 VIN)}]
 
 # ---- Q: a name the parser refuses, in a net label or in a pin (ruling R445)
 # the lines of a netlist run of fixture $sheet that say such a name
@@ -330,25 +334,28 @@ proc click_row {sheet text} {
   xschem unselect_all
   return $got
 }
-set UL {instance: l1: name the parser cannot read: the net label B[3.. (the netlist writes it as it stands, as one net). Correct the label}
+set UL {instance: l1: name the parser cannot read: the net label B[3.. on it. Correct the label}
 check {F2407-Q1 a net label B[3.. (a range that does not end): ONE line of the netlister, an `Error:` line that names the label, and ONE row of Check and Save, an ERROR, the only row of the sheet} \
   [list [refused_lines unread_label] [all_rows unread_label]] [list [list "Error: $UL"] [list "ERROR: $UL"]]
-set UP {instance: x1: name the parser cannot read: pin D[3.. of symbol bb_oddpin (it is taken as a pin of one bit). Correct the pin's name in the symbol}
+set UP {instance: x1: name the parser cannot read: pin D[3.. of symbol bb_oddpin. Correct the pin's name in the symbol}
 check {F2407-Q2 a pin D[3.. of a symbol that two instances use: ONE line and ONE row, for the first instance, and no other row} \
   [list [refused_lines unread_pin] [all_rows unread_pin]] [list [list "Error: $UP"] [list "ERROR: $UP"]]
 set US [lindex [refused_lines unread_step] 0]
-check {F2407-Q3 a label A[3..0..0] (a range with a step of zero): one line, with the parser's own reason for it between what the netlist does and the cure; one row} \
+check {F2407-Q3 a label A[3..0..0] (a range with a step of zero): one line, with the parser's own reason for it between the name and the cure; one row} \
   [list [llength [refused_lines unread_step]] \
-        [regexp {^Error: instance: l1: name the parser cannot read: the net label A\[3\.\.0\.\.0\] \(the netlist writes it as it stands, as one net\)\. .*step.* Correct the label$} $US] \
+        [regexp {^Error: instance: l1: name the parser cannot read: the net label A\[3\.\.0\.\.0\] on it\. .*step.* Correct the label$} $US] \
         [all_rows unread_step]] [list 1 1 [list "ERROR: [string range $US 7 end]"]]
-set UT {instance: l1: name the parser cannot read: the net label B[3.. (the netlist writes it as it stands, as one net). Correct the label (and 2 more labels with this name)}
+set UT {instance: l1: name the parser cannot read: the net label B[3.. on it. Correct the label (and 2 more labels with this name)}
 check {F2407-Q4 the same refused name on three labels: the line and the row once for the name, for the first label, and they say how many more carry it} \
   [list [refused_lines unread_twice] [all_rows unread_twice]] [list [list "Error: $UT"] [list "ERROR: $UT"]]
 set q {}
 foreach s {label elem rail_ok ranges io} { lappend q [llength [refused_lines $s]] [llength [lsearch -all -glob [all_rows $s] {*name the parser cannot read*}]] }
 check {F2407-Q5 names the parser reads (ranges, lists, repeats, vectors) on five sheets: no such line and no such row} \
   $q {0 0 0 0 0 0 0 0 0 0}
-set UX {instance: l9: name the parser cannot read: the net label B[x.. (the netlist writes it as it stands, as one net). Correct the label (and 1 more label with this name)}
+set UX {instance: l9: name the parser cannot read: the net label B[x.. on it. Correct the label (and 1 more label with this name)}
+set UM {instance: l5: name the parser cannot read: the net label 2*B[3.. on it. Correct the label (and 1 more label with this name)}
+check {F2407-Q11 (ruling R541) a multiplier that is a word, n*VCC and @n*VCC, is a parameter as a word in a range is: no line and no row; a multiplier that is a number before a name the parser refuses, 2*B[3.., has its line and its row} \
+  [list [refused_lines mult_word] [all_rows mult_word]] [list [list "Error: $UM"] [list "ERROR: $UM"]]
 check {F2407-Q10 a range that holds a parameter (DIN[width-1:0], A[max:0], the generics of the tree's own ram and nd2) is refused by the parser too, and is meant: no line and no row; a range that does not end, B[x.., on the same sheet has its line and its row} \
   [list [refused_lines param_range] [all_rows param_range]] [list [list "Error: $UX"] [list "ERROR: $UX"]]
 check {F2407-Q6 a click on the row selects the label; on the pin's row, the first instance of the symbol} \
@@ -445,7 +452,7 @@ if {$display} {
   puts "skip: F2407-D1, F2407-D2, F2407-D3, F2407-D4 -- 4 rows need a display (the report of Check and Save, the parser's box); the armed spelling is: tests/headless/run_suites.sh test_floating_bus_bits_2407"
 }
 
-set floor [expr {$display ? 53 : 49}]
+set floor [expr {$display ? 55 : 51}]
 if {$npass + $fail < $floor} {
   puts "FAIL: F2407-FLOOR ran [expr {$npass + $fail}] checks, below the floor of $floor : FAIL"
   incr fail

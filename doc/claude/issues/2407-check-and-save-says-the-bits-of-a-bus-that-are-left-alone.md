@@ -116,25 +116,26 @@ No netlist changes: nothing here is on the netlister's road.
   were, named in the code or not.
 - The bits of a global label with a bus-like name (`VP[3:0]` on a supply symbol) are
   global nets, each of them.
-- A bus net that carries a label with `verilog_type=reg` is not said as an input that is
-  not driven: the label says that code assigns the net (ruling R489; the three bridge
-  inputs of `logic/testbench.sch` on `DIN_A`, `M_A`, `ADD_A`). The same net on a label
-  without the attribute is said. Nor is such a net said as `has one connection`, the
-  row of a net of ONE bit and of a pin that is neither input nor output (ruling R527:
-  the code is the second connection; row `F2407-B10`). An output on such a net is still
-  said to drive nothing.
+- A label's `verilog_type=reg` silences nothing by itself (ruling R539). Rulings R489
+  and R527 had made it silence an input that is not driven and a net with one
+  connection; they are TAKEN BACK, because the rows they took were true: on
+  `logic/testbench.sch` the bridge inputs on `DIN_A`, `M_A`, `ADD_A` are on nets that
+  no line of the sheet's code names and that nothing drives. What silences a bus net is
+  the sheet's own code naming it (above), with or without the attribute (rows
+  `F2407-B8` to `F2407-B11`).
 
 ## A name the parser refuses, in a net label or in a pin (ruling R445)
 
-The label parser hands a name it cannot read back as it stands, as ONE name: a net label
-`B[3..` is the net `B[3..`, a pin `D[3..` a pin of one bit. It says so once in a run, in
+The label parser hands a name it cannot read back as it stands: a net label `B[3..` is
+the net `B[3..`. (A refused name that holds a comma is written to the netlist as its
+pieces, so the line does not say what the netlist makes of it: ruling R540.) It says so once in a run, in
 its box and on the terminal, and names no instance; the netlister's messages and Check
 and Save said nothing of it (a wrong label typed as the first thing of a start brought no
 box at Return, only at the next netlist). Now every such name has ONE line of the
 netlister and one ERROR row of Check and Save whose click selects it:
 
-    Error: instance: l1: name the parser cannot read: the net label B[3.. (the netlist writes it as it stands, as one net). Correct the label
-    Error: instance: x1: name the parser cannot read: pin D[3.. of symbol bb_oddpin (it is taken as a pin of one bit). Correct the pin's name in the symbol
+    Error: instance: l1: name the parser cannot read: the net label B[3.. on it. Correct the label
+    Error: instance: x1: name the parser cannot read: pin D[3.. of symbol bb_oddpin. Correct the pin's name in the symbol
 
 - Once for a name, not once for a bit or a label: a net name on several labels is said
   for the first label, with `(and 2 more labels with this name)`; a pin for the first
@@ -175,7 +176,12 @@ netlister and one ERROR row of Check and Save whose click selects it:
   a name whose range holds a parameter, a word between its brackets (`DIN[width-1:0]`,
   `A[max:0]`: the generics of the tree's own `ram` and `nd2`): the parser refuses it as
   well, but it is meant, and no line is said of it (row `F2407-Q10`). A range that does
-  not end (`B[x..`) holds no parameter and is said.
+  not end (`B[x..`) holds no parameter and is said. A multiplier that is a word (`n*VCC`,
+  `@n*VCC`) is a parameter in the same way and is passed over (ruling R541, row
+  `F2407-Q11`); a number before a refused name (`2*B[3..`) is said.
+- A net name with an empty piece (`a,,b,c`) is written to the netlist with an EMPTY name
+  between its commas, a node short on the device line. That is older than this issue and
+  open; the line of R445 names the label, and says nothing of the empty name.
 - With a `bus_replacement_char` in effect (a `netlist_options` instance; it stays in
   effect for the next sheet loaded in the window, which is older) the bits are named
   `DIN_Ax7x` and not `DIN_A[7]`: such names are not written as ranges, and a bus of 64

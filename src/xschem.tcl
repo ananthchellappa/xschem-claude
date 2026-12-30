@@ -20793,7 +20793,7 @@ proc chksave::ranges {names {written {}}} {
 # (bit for bit), the elements of a vector instance where its pin of one bit stands on a net
 # as wide as the vector; in every other case the pin and the instance are named whole and
 # the net's bits say which.
-proc chksave::lonely_finding {inst pin net lonely {code {}} {reg {}}} {
+proc chksave::lonely_finding {inst pin net lonely {code {}}} {
   set unnamed [expr {[string index $net 0] eq {#}}]
   ## the widths decide, not the spelling: `S[5]` is one net, `U5:3` (a slot of U5) one instance
   set all [chksave::bits $net]
@@ -20827,16 +20827,9 @@ proc chksave::lonely_finding {inst pin net lonely {code {}} {reg {}}} {
     if {![llength $left]} { return {} }
     set lonely $left
   }
-  ## ruling R489: a net that carries a label with verilog_type=reg is assigned by code (the
-  ## label says so): its bits are not said as an input that is not driven. Ruling R527: nor
-  ## as a net with one connection (a net of one bit, a pin that is neither input nor output):
-  ## the code is the second one. An output on such a net is still said to drive nothing.
-  if {$dir ne {out} && !$unnamed && [dict size $reg]} {
-    set left {}
-    foreach b $lonely { if {![dict exists $reg [string trimleft $b ~]]} { lappend left $b } }
-    if {![llength $left]} { return {} }
-    set lonely $left
-  }
+  ## ruling R539: a label's `verilog_type=reg` silences nothing by itself (rulings R489 and
+  ## R527 did so and are taken back: the rows they took were true, inputs that no line of
+  ## the sheet's code names). What silences a bus net is the code that names it, above.
   set pinpart $pin ; set instpart $inst
   if {$bundle} {
     set at {}
@@ -20932,7 +20925,6 @@ proc chksave::connectivity_findings {{nowaive {}}} {
   ## the bits of the global labels, as a dict: no search here is a list search (row F2407-W1
   ## times a name of 65536 bits)
   set globals [dict create]
-  set reg [dict create]
   set labels {}
   set taps {}
   set late {}
@@ -20943,10 +20935,6 @@ proc chksave::connectivity_findings {{nowaive {}}} {
       lappend labels [list $name $lab]
       if {[xschem getprop instance $name cell::global] in {true 1}} {
         foreach b [chksave::bits $lab] { dict set globals [string trimleft $b ~] 1 }
-      }
-      ## ruling R489: the bits of a label that says code assigns its net
-      if {[xschem getprop instance $name verilog_type] eq {reg}} {
-        foreach b [chksave::bits $lab] { dict set reg [string trimleft $b ~] 1 }
       }
       continue
     }
@@ -20995,7 +20983,7 @@ proc chksave::connectivity_findings {{nowaive {}}} {
   if {[dict size $alone]} { set code [chksave::code_words] }
   dict for {who lonely} $alone {
     lassign $who inst pin net
-    set d [chksave::lonely_finding $inst $pin $net $lonely $code $reg]
+    set d [chksave::lonely_finding $inst $pin $net $lonely $code]
     if {[dict size $d]} { lappend r $d }
   }
   set pinat [chksave::pin_coords]

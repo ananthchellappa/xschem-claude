@@ -220,6 +220,11 @@ asked on each (the builder's records hold the counts; none is repeated here).
 - The tapped end of a tap on an unnamed bus is a net of its own in the netlist
   (`net1[4:0]`): a load on it is `undriven node` at a netlist run (issue 2408's count).
 - A width that holds a parameter is not known when the sheet is checked: nothing is said.
+  That holds for a single range (`a[N:0]`, which the parser refuses) and, by ruling R537,
+  for a LIST with such a piece (`a,b[N:0],c,d`, `a[1:0],b[N:0]`), for which the parser
+  answers the count of the pieces it could read: that count was taken as the net's width
+  and gave a false row with a wrong cure. A multiplier that is a word (`n*VCC`) counts
+  as a parameter too. Row `E2409-S7`.
 
 ## Open
 

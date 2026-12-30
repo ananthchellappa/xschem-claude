@@ -1835,6 +1835,8 @@ static int erc_one_net(const char *list)
  * before named it; *netname gets the name to say, *nets the expanded list. An unnamed net is
  * as wide as the narrowest pin on it (set_inst_node()), and the netlist writes it as
  * net<N>_[<w-1>..0] (net_name()). The caller has silenced the parser's box. */
+static int erc_width_unknown(const char *s); /* a parameter in the name: defined with erc_refused() */
+
 static int erc_nets_of(const char *node, char **netname, char **nets)
 {
   int w, ti;
@@ -1851,6 +1853,10 @@ static int erc_nets_of(const char *node, char **netname, char **nets)
     my_strdup2(_ALLOC_ID_, nets, expandlabel(*netname, &ti));
     if(ti != w) return 0;
   } else {
+    /* ruling R537: a list with a piece that holds a parameter (`a,b[N:0],c,d`) is answered
+     * by the parser with the count of the pieces it could read, not with "cannot read": that
+     * count is no width. The width of such a net is not known here */
+    if(erc_width_unknown(node)) return 0;
     my_strdup2(_ALLOC_ID_, netname, node);
     my_strdup2(_ALLOC_ID_, nets, expandlabel(node, &w));
     if(w < 1) return 0;
@@ -1892,6 +1898,7 @@ static int erc_noconn(int i, int *t, int *w, char **netname)
   pinname = get_tok_value(xctx->sym[inst[i].ptr].rect[PINLAYER][0].prop_ptr, "name", 0);
   /* the cheap question first: a plain no-connect on a plain net fits */
   if(!strpbrk(inst[i].instname, "*,.:") && !strpbrk(node, "*,.:") && !strpbrk(pinname, "*,.:")) return 0;
+  if(erc_width_unknown(pinname) || erc_width_unknown(inst[i].instname)) return 0; /* R537 */
   expandlabel(pinname, &pm);
   if(pm < 1) return 0;
   expandlabel(inst[i].instname, &im);
@@ -2093,6 +2100,7 @@ static void erc_width_mismatch(void)
     if(tedax) continue;
     my_realloc(_ALLOC_ID_, &pins, rects);
     if(!netlist_line_of_instance(i, pins, &prefix)) continue;
+    if(erc_width_unknown(inst[i].instname)) continue; /* R537: no width to go by */
     my_strdup2(_ALLOC_ID_, &elems, expandlabel(inst[i].instname, &im));
     if(im < 1) continue;
     for(j = 0; j < rects; ++j) {
@@ -2100,6 +2108,7 @@ static void erc_width_mismatch(void)
       node = inst[i].node[j];
       if(!node || !node[0]) continue;
       pinname = get_tok_value(xctx->sym[inst[i].ptr].rect[PINLAYER][j].prop_ptr, "name", 0);
+      if(erc_width_unknown(pinname)) continue; /* R537 */
       my_strdup2(_ALLOC_ID_, &bits, expandlabel(pinname, &pm));
       if(pm < 1) continue;
       t = im * pm;
@@ -2251,8 +2260,8 @@ static void erc_width_mismatch(void)
 
 /* issue 2407 (ruling R445): A NAME THE PARSER REFUSES, IN A NET LABEL OR IN A PIN, IS SAID.
  *
- * The label parser hands a name it cannot read back as it stands, as ONE name: a net label
- * `B[3..` is the net `B[3..`, a pin `D[3..` a pin of one bit. The parser says so once in a
+ * The label parser hands a name it cannot read back as it stands: a net label `B[3..` is
+ * the net `B[3..` (one with a comma is written as its pieces). The parser says so once in a
  * run, in its box and on the terminal, and names no instance; the netlister's messages and
  * File > Check and Save said nothing of it. Here every such name gets ONE line,
  *   Error: instance: l3: name the parser cannot read: the net label B[3.. ...
@@ -2264,9 +2273,12 @@ static void erc_width_mismatch(void)
  * The line is NOT counted among the netlister's errors, as the width lines are not, and it
  * raises no box: the parser's own box comes as it did (issue 2412), not once more.
  * A name that expands to nothing (`0*a`, issue 0182) is not a refused name, and neither is
- * one whose range holds a PARAMETER (`D[width-1:0]`, `A[max:0]`): the parser refuses it too,
- * but it is meant, the width being set where the cell is used (a generic of the tree's own
- * `ram` and `nd2`). It is passed over here as erc_width_mismatch() passes it over. */
+ * one whose range holds a PARAMETER (`D[width-1:0]`, `A[max:0]`) or whose multiplier is one
+ * (`n*VCC`: ruling R541): the parser refuses it too, but it is meant, the width being set
+ * where the cell is used (a generic of the tree's own `ram` and `nd2`). It is passed over
+ * here as erc_width_mismatch() passes it over.
+ * The line says what the name is and the cure, and not what the netlist makes of it (ruling
+ * R540): a refused name with a comma is written as its pieces, not as one net. */
 extern const char *expandlabel_why; /* parselabel.l */
 
 /* does a range of the name hold a parameter, a word between its brackets? */
@@ -2282,6 +2294,30 @@ static int erc_has_parameter(const char *s)
   return 0;
 }
 
+/* does the name hold a multiplier that is a word (`n*VCC`, `@n*VCC`)? That is a parameter
+ * too (ruling R541): the count is set where the cell is used. A number before the star is
+ * no word (`2*B[3..` is said). */
+static int erc_word_multiplier(const char *s)
+{
+  const char *p, *q;
+
+  for(p = strchr(s, '*'); p; p = strchr(p + 1, '*')) {
+    for(q = p; q > s && !strchr(",(* ", q[-1]); --q) ; /* where the piece before the star begins */
+    for(; q < p; ++q) if(!isdigit((unsigned char)*q)) return 1;
+  }
+  return 0;
+}
+
+/* 1 for a name the parser would have to read (it holds one of `*,.:`) whose width is not
+ * known when the sheet is checked: a parameter stands in it, as a word between brackets or
+ * as a multiplier. Asked by the width check too (ruling R537): for a LIST with such a piece
+ * the parser answers a count of what it could read, which is no width. */
+static int erc_width_unknown(const char *s)
+{
+  if(!s || !strpbrk(s, "*,.:")) return 0;
+  return erc_has_parameter(s) || erc_word_multiplier(s);
+}
+
 /* 1 where the label parser refuses the name s (the caller holds the parser's box down) */
 static int erc_refused(const char *s)
 {
@@ -2289,7 +2325,7 @@ static int erc_refused(const char *s)
 
   if(!s || !s[0] || s[0] == '$' || !strpbrk(s, "*,.:")) return 0; /* nothing to parse */
   expandlabel(s, &m);
-  return m == -1 && !expandlabel_collapsed && !erc_has_parameter(s);
+  return m == -1 && !expandlabel_collapsed && !erc_width_unknown(s);
 }
 
 /* the name as the line writes it: cut where it is very long */
@@ -2350,7 +2386,7 @@ static void erc_refused_names(void)
     my_mstrcat(_ALLOC_ID_, &msg, "Error: instance: ", inst[i].instname,
       ": name the parser cannot read: the net label ", NULL);
     erc_refused_name(&msg, name);
-    my_mstrcat(_ALLOC_ID_, &msg, " (the netlist writes it as it stands, as one net).", NULL);
+    my_mstrcat(_ALLOC_ID_, &msg, " on it.", NULL);
     if(expandlabel_why) my_mstrcat(_ALLOC_ID_, &msg, " ", expandlabel_why, NULL);
     my_mstrcat(_ALLOC_ID_, &msg, " Correct the label", NULL);
     if(more[i] == 1) my_mstrcat(_ALLOC_ID_, &msg, " (and 1 more label with this name)", NULL);
@@ -2370,8 +2406,7 @@ static void erc_refused_names(void)
         ": name the parser cannot read: pin ", NULL);
       /* get_tok_value()'s answer does not outlive the next call: the name is written first */
       erc_refused_name(&msg, name);
-      my_mstrcat(_ALLOC_ID_, &msg, " of symbol ", get_cell(xctx->sym[k].name, 0),
-        " (it is taken as a pin of one bit).", NULL);
+      my_mstrcat(_ALLOC_ID_, &msg, " of symbol ", get_cell(xctx->sym[k].name, 0), ".", NULL);
       if(expandlabel_why) my_mstrcat(_ALLOC_ID_, &msg, " ", expandlabel_why, NULL);
       my_mstrcat(_ALLOC_ID_, &msg, " Correct the pin's name in the symbol", NULL);
       statusmsg(msg, 2);

@@ -223,6 +223,9 @@ check {E2409-S6 a net that is on no other pin: `Make the net 5 wide` stays, and 
   [list [found own_label] [found own_label_ok]] \
   [list [list "ERROR: $OL" {WARNING: Input T[4:0] of xload is not driven on this sheet (net c[2:0])}] \
         [list {WARNING: Input T[4:0] of xload is not driven on this sheet (net c[4:0])}]]
+check {E2409-S7 (ruling R537) a pin of four bits on a list with a piece that holds a parameter, a,b[N:0],c,d and a[1:0],b[N:0]: the parser answers such a name with the count of the pieces it could read, which is no width: no width line, no width row, and the netlist writes the names as it did} \
+  [list [width_lines [join [said param_list] \n]] [lsearch -all -inline -glob [found param_list] {*: width mismatch: *}] [lines_of param_list {^x[12] .*$}]] \
+  [list {} {} [list {x1 a b[N:0] c d q1 e1 bb_io4} {x2 a[1] a[0] b[N:0] a[1] q2 e2 bb_io4}]]
 
 # ---- K: the no-connect
 set OUT3 {WARNING: Output D[7:5] of xadc drives nothing (net T[7:5])}
@@ -361,7 +364,7 @@ if {$display} {
   puts "skip: E2409-D1, E2409-D2, E2409-D3 -- 3 rows need a display (the report of Check and Save, the Netlist button, the ERC window); the armed spelling is: tests/headless/run_suites.sh test_width_is_an_error_2409"
 }
 
-set floor [expr {$display ? 53 : 50}]
+set floor [expr {$display ? 54 : 51}]
 if {$npass + $fail < $floor} {
   puts "FAIL: E2409-FLOOR ran [expr {$npass + $fail}] checks, below the floor of $floor : FAIL"
   incr fail
