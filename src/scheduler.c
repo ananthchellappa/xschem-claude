@@ -8148,9 +8148,12 @@ static int xschem_cmds_g(Tcl_Interp *interp, int argc, const char *argv[], int *
             }
             if(value[0] != 0) {
               char *ss;
-              int slot;
-              if((ss = strchr(xctx->inst[inst].instname, ':')) ) {
-                sscanf(ss + 1, "%d", &slot);
+              int slot = 0;
+              /* issue 2416: the slot is used only where a number was read behind the colon
+               * of the instance name. Where none stands there (`U1:`, `U1:x`) the slot was
+               * whatever the stack held, and the answer any piece of the value or none:
+               * the value now stands as it is written, as in the places of issue 2415. */
+              if((ss = strchr(xctx->inst[inst].instname, ':')) && sscanf(ss + 1, "%d", &slot) == 1) {
                 if(strstr(value, ":")) value = find_nth(value, ":", "", 0, slot);
               }
               Tcl_SetResult(interp, (char *)value, TCL_VOLATILE);

@@ -1,6 +1,6 @@
 # 2415 — an instance name with a colon and a long text behind it wrote past a block of the size of a pointer: a long one ended the program at the load of the sheet
 
-**STAMP:** `v1 claim=fixed tree=6cbc318fe stamped=2026-12-29 fix=taken open=3`
+**STAMP:** `v1 claim=fixed tree=6cbc318fe stamped=2026-12-29 fix=taken open=2`
 
 ## What a designer saw
 
@@ -47,7 +47,7 @@ also run under valgrind: no error.
    netlist line, and `xschem instance_pin_coord` does not find its pin by that name: as it
    was, not looked into.
 2. The seven places are seven copies of the same lines; one function would hold them.
-3. An eighth place of the slotted lines only READS: `xschem getprop instance_pin`
-   (`xschem_cmds_g`, `src/scheduler.c`) takes the slot with `sscanf("%d")` and uses it
-   unset where the text behind the colon is no number. Nothing is written; the answer may
-   be any piece of the pin's number. As it was (the closing read's S2), not cured here.
+
+The eighth place of the slotted lines, which only reads (`xschem getprop instance_pin`,
+`src/scheduler.c`: it used a slot it had not read where the text behind the colon is no
+number), is cured as issue 2416 (`2416-a-text-read-into-a-block-of-fixed-size.md`).

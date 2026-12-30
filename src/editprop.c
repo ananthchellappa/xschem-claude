@@ -118,16 +118,28 @@ double atof_spice(const char *s)
 
 
 /* same as atof_spice, but recognizes 'M' as Mega, and 'm' as Milli
- * as long as not 'MEG' or 'meg' which is always Mega */
+ * as long as not 'MEG' or 'meg' which is always Mega
+ *
+ * issue 2416: the text behind the number is read with a bound, the array's own. It was
+ * read with a bare %s whatever its length, and this function is handed texts of a sheet
+ * as they are written: a graph's x1, x2, y1, y2, ypos1, ypos2 and its cursors. A graph
+ * whose x1 was a number and some hundreds of letters ended the program at the draw (the
+ * stack was written over). Only the first characters of the suffix are looked at below,
+ * so what is cut never changed an answer. atof_spice() above copies its text into an
+ * array of its own first and needs no bound.
+ * See doc/claude/issues/2416-a-text-read-into-a-block-of-fixed-size.md */
+#define ATOF_ENG_SUFFIX 99
+#define ATOF_ENG_STR_(x) #x
+#define ATOF_ENG_STR(x) ATOF_ENG_STR_(x)
 double atof_eng(const char *s)
 {
   int n;
   double a = 0.0, mul=1.0;
-  char suffix[100]={0, 0, 0, 0, 0};
+  char suffix[ATOF_ENG_SUFFIX + 1]={0, 0, 0, 0, 0};
   const char *p;
 
   if(!s) return 0.0;
-  n = sscanf(s, "%lf%s", &a, suffix);
+  n = sscanf(s, "%lf%" ATOF_ENG_STR(ATOF_ENG_SUFFIX) "s", &a, suffix);
   if(n == 0) {
     return 0.0;
   } else if(n == 1) {

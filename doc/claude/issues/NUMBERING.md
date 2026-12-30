@@ -5519,7 +5519,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 ~~**The next free number is 2414.**~~
 
-**The next free number is 2416.**
+- **2416** was TAKEN on 2026-12-29: a text read into a block of fixed size. `atof_eng()` (`src/editprop.c`) read the letters behind a number into an array of 100 characters with a bare `%s`: a graph whose `x1` is a number and 300 letters ended the program at the draw. The read has the array's bound now; every other `sscanf` and `fscanf` of the tree that reads a text is a line of the issue (bounded, or its target sized from the text). And `xschem getprop instance_pin` uses the slot of a slotted device only where it read one. Issue file: `2416-a-text-read-into-a-block-of-fixed-size.md`.
+
+~~**The next free number is 2416.**~~
+
+**The next free number is 2417.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

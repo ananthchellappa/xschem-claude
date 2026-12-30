@@ -26,6 +26,12 @@
 #             into a block of the size of a pointer wherever a pin's number is asked (a
 #             slotted device, `U1:2`): a vector name with colons wrote past it at the load
 #             of the sheet, a long one ended the program there
+#   L2404-G*  issue 2416: a text read into a block of fixed size. atof_eng() (the number
+#             with an engineering suffix of a graph's bounds and cursors) read the letters
+#             behind the number into its array with no bound: a graph whose x1 was a number
+#             and 300 letters ended the program at the draw. And `xschem getprop
+#             instance_pin` used a slot it had not read where no number stands behind the
+#             colon of the instance name
 #   L2404-Y*  issue 2412: the keyboard after the box. The box is raised when the program is
 #             idle, and by then a netlist with an ERC error has shown the Info window: the
 #             Netlist key pressed in the sheet must be in the sheet again for its next press
@@ -303,8 +309,34 @@ check {L2404-S5 ...and with nothing behind its colon, or a word, a name picks no
   [list {{loaded instances=3} {slot netlist status=0 line={{U1 a:b:c:d e:f:g:h slot}}} {slot pin-of-number a {}} {slot pin-of-number b {}} {slot pin-of-number f {}} END} \
         {{loaded instances=3} {slot netlist status=0 line={{U1:x a:b:c:d e:f:g:h slot}}} {slot pin-of-number a {}} {slot pin-of-number b {}} {slot pin-of-number f {}} END}]
 
+# ---- G: a text read into a block of fixed size (issue 2416)
+# The values are what the program before this issue answered too, wherever it lived: the
+# bound cuts letters that were never looked at.
+check {L2404-G1 a number with its suffix, as the expression evaluator reads it through atof_eng(): k, meg, u, n, x, M and m, G; a blank, no text, letters only; a number and 99, 100 and 300 letters} \
+  [kid eng - [list 1 1k 2.5meg 3u 1e-9 4.7n 1x {1 k} {} abc 1M 1m 2G "1[A 99]" "1[A 100]" "1[A 300]"]] \
+  [list 0 [list {eng 1 1} {eng 2 1000} {eng 3 2500000} {eng 4 3e-06} {eng 5 1e-09} {eng 6 4.7e-09} {eng 7 1000000} {eng 8 {1 k}} \
+    {eng 9 {}} {eng 10 abc} {eng 11 1000000} {eng 12 0.001} {eng 13 2000000000} "eng 14 1[A 99]" "eng 15 1[A 100]" "eng 16 1[A 300]" END]]
+# the pin's number asked by the pin's name: {status {the line that answers}}
+proc number_of_pin {name} {
+  set ::env(LPE_NAME2) getprop
+  set r [kid slot slot $name]
+  unset ::env(LPE_NAME2)
+  return [list [lindex $r 0] [lsearch -inline -glob [lindex $r 1] {slot number-of-pin *}]]
+}
+set PICK {0 {slot number-of-pin D b Q f}} ; set WRITTEN {0 {slot number-of-pin D a:b:c:d Q e:f:g:h}}
+check {L2404-G3 xschem getprop instance_pin on pins numbered a:b:c:d and e:f:g:h: U1:2 and U1:2:3 pick b and f; with no number behind the colon (U1:, U1:x, U1: 2) and with no colon the number stands as written; a slot that is not there (U1:9) gives none} \
+  [list [number_of_pin U1:2] [number_of_pin U1:2:3] [number_of_pin U1:] [number_of_pin U1:x] [number_of_pin {U1: 2}] [number_of_pin U1] [number_of_pin U1:9]] \
+  [list $PICK $PICK $WRITTEN $WRITTEN $WRITTEN $WRITTEN {0 {slot number-of-pin D {} Q {}}}]
+
 # ---- D: on a display
 if {$display} {
+  # A graph whose x1, y2 and first cursor are the text: loaded, drawn, written as SVG. The
+  # row reads that the child came to its end, how many graphs it drew, that the three long
+  # texts (all the number 1) give one and the same SVG, and that 1k gives another.
+  set r [kid graph - [list 1k "1[A 99]" "1[A 100]" "1[A 300]"] disp]
+  set svg {} ; foreach f [lindex $r 1] { if {[regexp {^graph [0-9]+ drawn svg=(.*)$} $f -> s]} { lappend svg $s } }
+  check {L2404-G2 a graph whose x1, y2 and cursor are a number and 99, 100 and 300 letters is drawn (the program ended there at 300), each as the number alone; 1k is drawn as another} \
+    [list [lindex $r 0] [lindex [lindex $r 1] end] [llength $svg] [llength [lsort -unique [lrange $svg 1 3]]] [expr {[lindex $svg 0] ne [lindex $svg 1]}]] {0 END 4 1 1}
   check {L2404-W10 on a display: the parser's box once, the name cut in it, with the line that says what is too long; a second netlist once more} \
     [kid netlist name "[A 66000]\[3:0\]" disp] [list 0 [list {loaded instances=3} {netlist status=0 file=1 as-written=1 boxes=1} \
       "box [list [list "Syntax error in identifier expansion: [A 400] ..." $WHY_LONG schematic:]]" {netlist-again status=0 boxes=2} END]]
@@ -372,13 +404,14 @@ if {$display} {
   check {L2404-Y1 the Netlist key pressed twice in the drawing window, on the sheet whose pin name the parser cannot read: after each press and its box the keyboard is in the drawing window and a netlist file was written} \
     [kid keys pin {D[3..} disp 120] {0 {{loaded instances=3} {key 1 keyboard=.drw written=1 boxes=1 info-window=1} {key 2 keyboard=.drw written=1 boxes=2 info-window=1} END}}
 } else {
+  puts "skip: L2404-G2 -- 1 row needs a display (a graph whose bounds are a number and hundreds of letters, drawn); the armed spelling is: tests/headless/run_suites.sh test_label_parser_ends_2404"
   puts "skip: L2404-Y1 -- 1 row needs a display (the Netlist key pressed in the drawing window, the keyboard after the parser's box); the armed spelling is: tests/headless/run_suites.sh test_label_parser_ends_2404"
   puts "skip: L2404-W10 -- 1 row needs a display (the parser's box for a piece longer than the lexer takes); the armed spelling is: tests/headless/run_suites.sh test_label_parser_ends_2404"
   puts "skip: L2404-B1, L2404-B2, L2404-B3, L2404-B4, L2404-B5, L2404-B6, L2404-B7 -- 7 rows need a display (the parser's real box, answered by its own button); the armed spelling is: tests/headless/run_suites.sh test_label_parser_ends_2404"
   puts "skip: L2404-D1, L2404-D2, L2404-D3, L2404-D4, L2404-D5, L2404-D6, L2404-D7 -- 7 rows need a display (File > Check and Save by its menu entry, the parser's box and its text); the armed spelling is: tests/headless/run_suites.sh test_label_parser_ends_2404"
 }
 
-set floor [expr {$display ? 58 : 42}]
+set floor [expr {$display ? 61 : 44}]
 if {$npass + $fail < $floor} {
   puts "FAIL: L2404-FLOOR ran [expr {$npass + $fail}] checks, below the floor of $floor : FAIL"
   incr fail

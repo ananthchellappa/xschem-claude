@@ -13,6 +13,7 @@
 #             of a symbol); not read by `expand`
 #   LPE_NAME  the name
 #   LPE_WHAT  expand | list | matrix | leak | check | netlist | chksave | menu | road | keys | slot
+#             | graph | eng
 #             matrix: LPE_NAME is a file that holds a Tcl list of names; the answer to each
 #             is written, as `{name} {answer}`, one a line, to answers.txt under LPE_DIR
 #             list: LPE_NAME is a Tcl list of names, each answered by one line of its
@@ -28,6 +29,11 @@
 #             file was written, the boxes so far.
 #             slot: a slotted device (issue 2415): LPE_NAME is the instance name, the pins
 #             of its symbol have pinnumber=a:b:c:d and pinnumber=e:f:g:h.
+#             graph (issue 2416): LPE_NAME is a Tcl list of texts; each in its turn is the
+#             x1, the y2 and the first cursor of a graph on a sheet that is loaded, drawn
+#             and written as SVG; answered by the length and the checksum of that SVG.
+#             eng (issue 2416): LPE_NAME is a Tcl list of texts, each answered by
+#             `xschem eval_expr`, which reads a number with its engineering suffix.
 # It prints `LPE <fact>` lines, the last of them `LPE END`; the fact `box` is the text of the
 # parser's box but for its last line, which is the path of the sheet. The parent reads those
 # lines and, for the parser's word on the terminal, the rest of this process's output.
@@ -69,6 +75,31 @@ if {$what eq {list}} {
     set m [lindex [split $r { }] end]
     set txt [string range $r 0 end-[expr {[string length $m] + 1}]]
     out "list [incr k] m=$m names=[llength [split $txt ,]] head=[string range $txt 0 23]"
+  }
+  out END
+  exit 0
+}
+if {$what eq {eng}} {
+  set k 0
+  foreach n $o { out "eng [incr k] [list [xschem eval_expr "expr($n)"]]" }
+  out END
+  exit 0
+}
+if {$what eq {graph}} {
+  set k 0
+  foreach n $o {
+    incr k
+    set t "v {xschem version=3.4.8RC file_version=1.2}\nG {}\nK {}\nV {}\nS {}\nE {}\n"
+    append t "B 2 0 0 400 200 {flags=graph,private_cursor y1=0 y2=\"$n\" ypos1=0 ypos2=2 divy=5 subdivy=1 unity=1 x1=\"$n\" x2=10e-6"
+    append t " divx=5 subdivx=1 node=\"\" color=\"\" dataset=-1 unitx=1 logx=0 logy=0 cursor1_x=\"$n\"}\n"
+    put $D/lpe_graph_$k.sch $t
+    xschem load $D/lpe_graph_$k.sch
+    xschem zoom_full ; xschem redraw
+    if {[info commands winfo] ne {}} { update }
+    xschem print svg $D/lpe_graph_$k.svg
+    set svg [expr {[file exists $D/lpe_graph_$k.svg] ? [string map [list $D TMP lpe_graph_$k SHEET] [get $D/lpe_graph_$k.svg]] : {}}]
+    out "graph $k drawn svg=[string length $svg]:[zlib crc32 $svg]"
+    xschem set_modify 0
   }
   out END
   exit 0
@@ -276,6 +307,10 @@ switch -- $what {
     out "slot netlist status=$st line=[list $line]"
     foreach v {a b f} {
       out "slot pin-of-number $v [list [lindex [xschem instance_pin_coord $o pinnumber $v] 0]]"
+    }
+    # issue 2416: the number of a pin, asked by the pin's name (instance 0 is the device)
+    if {[info exists ::env(LPE_NAME2)] && $::env(LPE_NAME2) eq {getprop}} {
+      out "slot number-of-pin D [list [xschem getprop instance_pin 0 D pinnumber]] Q [list [xschem getprop instance_pin 0 Q pinnumber]]"
     }
   }
   default { out "ERROR LPE_WHAT=$what" ; exit 3 }
