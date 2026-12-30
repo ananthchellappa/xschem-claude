@@ -445,15 +445,20 @@ xschem set cadsnap 10
 # cache's, newest) runs AFTER the cache's trace has dropped the cache. Its body's `xschem
 # redraw` reads the snap and so refills the cache, then the body writes 20, which fires no
 # trace because one on ::cadsnap is running. The outer write is a Tcl write in the MIDDLE of a
-# stretch drag (a read trace on ::fluid_editing, which the drag pipeline reads), so no
+# stretch drag's command (a read trace on ::replay_files_under_way, which xschem() reads after
+# invalidation 2 and before the drag takes the wires by the snap), so no
 # `xschem` entry and no C writer follow before the drag's next snap read. The observable is
 # S4's: at 20 the 7-off wire follows the device. Legs: both traces fired once, the variable
 # holds the rewrite, and the drag result is S4's snap-20 reference.
+# The hook was ::fluid_editing, read by select_attached_nets() before its first use of the snap.
+# Since issue 2428 that read is gone (the wires the user picked are noted with fluid editing off
+# too), and the next one comes after the wires are taken: a snap written there cannot take a wire
+# any more, before the issue as now, so the road to this row's result has to start earlier.
 set ::s7_user 0; set ::s7_mid 0
 proc s7_user {args} { incr ::s7_user; catch {xschem redraw}; set ::cadsnap 20 }
 proc s7_mid {args} {
     incr ::s7_mid
-    trace remove variable ::fluid_editing read s7_mid
+    trace remove variable ::replay_files_under_way read s7_mid
     set ::cadsnap 10
 }
 xschem set cadsnap 10
@@ -461,9 +466,9 @@ s4_page; xschem unselect_all; xschem select instance 0
 unset ::cadsnap; set ::cadsnap 10
 trace add variable ::cadsnap write s7_user
 xschem redraw
-trace add variable ::fluid_editing read s7_mid
+trace add variable ::replay_files_under_way read s7_mid
 xschem move_objects 40 0 stretch kissing
-catch {trace remove variable ::fluid_editing read s7_mid}
+catch {trace remove variable ::replay_files_under_way read s7_mid}
 trace remove variable ::cadsnap write s7_user
 set g [segs]
 check "S7 an older write trace that redraws and then rewrites ::cadsnap to 20, fired by a Tcl write\

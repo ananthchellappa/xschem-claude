@@ -4973,6 +4973,11 @@ binding ran under the box and freed what the netlister had just allocated.
   writes.** Asking for the nets writes `lab` into every wire's properties, also where there was
   none: a comparison with it in called sheets different that nobody had touched, and only where a
   suite asked for the nets between two moves (issue 2428, `move_back_print()`).
+- **A row that hangs on WHEN the program reads a variable turns red when a read goes away.** Row `S7` of
+  `test_drag_tclvar_reads` wrote the snap from a read trace on `fluid_editing`; the grab stopped
+  reading that one (issue 2428), so the write came after the wires were taken. List the reads of the
+  command on both commits (one read trace on every global) before blaming the drag, hang the row on
+  a read of the command's own entry, and break the program once to see the row still fail.
 
 ## 5. Registration, gates and flakes
 

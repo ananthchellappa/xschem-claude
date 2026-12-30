@@ -75,7 +75,9 @@ that crash without it: `D2352-T2`, `D2352-T3`, `B2428-A1` and `B2428-A2` (each t
 `valgrind --error-exitcode=9`, with `XSCHEM` naming a script that starts it so; expected: no
 `Invalid read` and no `Invalid write`.
 
-Suite: `tests/headless/test_drag_there_and_back_2428.tcl` (both arms). Rows turned:
+Suite: `tests/headless/test_drag_there_and_back_2428.tcl` (both arms). The hook of row `S7`
+of `test_drag_tclvar_reads` (a snap written in the middle of a drag's command) moved to an earlier read: the
+grab reads `fluid_editing` no more. Rows turned:
 `H2386-C4b`, `F2397-A3`, `D2360-S7`; the wording in the suites of issues 1817, 2352, 2355, 2357, 2360,
 2394 and 2396.
 
