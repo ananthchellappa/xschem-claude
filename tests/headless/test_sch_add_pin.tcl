@@ -200,7 +200,7 @@ if {[info commands winfo] ne {}} {
   # Q3/Q4 -- the pin form owns nothing here and must stop claiming it does, out loud.
   check "0246 Q3 non-owner pin form disarms" $addpin::armed 0
   check "0246 Q4 the 0122-E1 pause line is reachable for the pin form" $::pst0246 \
-        "placement paused (another action took over) -- edit the name or reopen to resume"
+        [expr {[info exists ::tk_version] ? {placement paused -- press p or edit the name to go on} : {placement paused -- use Symbol > Place symbol pin to go on}}]
 
   # Q6 GUARD -- the OWNER's own drain still works: queue advances "A B" -> "B" and the next
   # preview arms (1 committed lab_pin + 1 live preview = 2 instances).

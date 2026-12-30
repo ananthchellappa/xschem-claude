@@ -12,9 +12,12 @@
 ##    in hand, the lines, one click, a second click; `u` until nothing changes.
 ## E  the same pairs, the second thing given up by Escape; the first form's field edited again.
 ## O  the second form opened with nothing typed in it, and closed again: the first one's thing
-##    stays in hand. Escape typed on the sheet then gives both up, and a click arms nothing.
+##    stays in hand. Escape typed on the sheet then gives both up.
 ## T  the second form asked in another tab. W  in a window of its own: each keeps its own.
 ## F  a form's thing in hand and the key of a wire, with F3's options form; and the other way.
+## R  Create Instance comes back by itself when the command that took over has ended: a paste, a
+##    graph, a net label, a list of names, a name taken back; not while a name is left, not after
+##    Escape or Close, not in a wire command that goes on, not under a held button; its line.
 ## C  Ctrl + the middle button with the label form's label in hand and the Add Pin form up.
 ## L  with the session log on: the log of the pair, given again, makes the same sheet.
 source [file join [file dirname [info script]] scratch.tcl]
@@ -133,11 +136,14 @@ proc typed {F n} {
   focus -force $e ; settle ; event generate $e <KeyRelease-a> ; settle
 }
 proc start {F n {cv .drw}} { key $::K($F) $cv ; typed $F $n }
+proc start_by_cmd {} { xschem create_instance ; settle ; typed ciform a1 }
 ## what the form's line says: placing, paused, or its text
 proc says {F} {
   if {![winfo exists .$F]} { return none }
   set t [.$F.status cget -text]
-  if {[string match "placement paused (another action took over) -- edit the [expr {$F eq {ciform} ? {cell} : {name}}] or reopen to resume" $t]} { return paused }
+  set key [dict get {ciform i addlabel l addpin p} $F]
+  if {$t eq "placement paused -- press $key or edit the [expr {$F eq {ciform} ? {cell} : {name}}] to go on"} { return paused }
+  if {$t eq "placement paused -- click in the sheet or press i to go on"} { return click }
   if {[string match {placing *} $t]} { return placing }
   return $t
 }
@@ -172,10 +178,16 @@ foreach {a b} $PAIRS {
     onto 170 -40 ; click ; set r3 [sheet]
     xschem abort_operation ; settle
     # Create Instance goes on with its next symbol after each click, the other two are at their list's end
-    if {$b eq {ciform}} { set e2 {RA b1 b2} ; set e3 {RA b1 b2 b3} ; set n 2 } else { set e2 [list RA <b1>] ; set e3 $e2 ; set n 1 }
-    check "P1-2430 $KIND($a)'s thing in hand, then $KIND($b)'s, the first form $how: only the second one's is on the sheet and in hand, the first form's line says it is paused, the sheet is not marked; a click puts the second one's down, a click beside it nothing of the first one's; `u` walks the clicks alone (in hand, lines, marked; a click; a second click; steps and the sheet at their end; the first form's line)" \
+    # and Create Instance as the first form has its symbol in hand again once the other's list is at its end
+    set left [expr {$how eq {closed} ? {none} : {paused}}] ; set end $left
+    if {$b eq {ciform}} {
+      set e2 {RA b1 b2} ; set e3 {RA b1 b2 b3} ; set n 2
+    } elseif {$a eq {ciform} && $how ne {closed}} {
+      set e2 {RA <b1> a1} ; set e3 {RA <b1> a1 a2} ; set n 2 ; set end placing
+    } else { set e2 [list RA <b1>] ; set e3 $e2 ; set n 1 }
+    check "P1-2430 $KIND($a)'s thing in hand, then $KIND($b)'s, the first form $how: only the second one's is on the sheet and in hand, the first form's line says it is paused, the sheet is not marked; a click puts the second one's down, and Create Instance as the first form then has its symbol in hand by itself, a label or pin form nothing; the next click; `u` walks the clicks alone (in hand, lines, marked; a click; a second click; steps and the sheet at their end; the first form's line)" \
       [list $r1 $r2 $r3 [undo_all] [says $a]] \
-      [list [list [list RA [thing $b b1]] [expr {$how eq {closed} ? {none} : {paused}}] placing 0] $e2 $e3 [list $n RA] [expr {$how eq {closed} ? {none} : {paused}}]]
+      [list [list [list RA [thing $b b1]] $left placing 0] $e2 $e3 [list $n RA] $end]
   }
 }
 
@@ -190,9 +202,10 @@ foreach {a b} $PAIRS {
   key Escape
   set r3 [list [sheet] [in_hand] [xschem get modified] [says $a] [winfo exists .$b]]
   click
-  check "E1-2430 $KIND($a), $KIND($b), the first form's field edited, then the second one's: the thing asked last is the one in hand each time and the other form says it is paused; Escape on the sheet: nothing left on it, unmarked, no undo step, and a click then puts nothing down" \
-    [list $r1 $r2 $r3 [sheet] [in_hand] [lindex [undo_all] 0]] \
-    [list [list [list RA [thing $a a2]] placing paused] [list [list RA [thing $b b2]] paused placing] [list RA 0 0 paused 0] RA 0 0]
+  check "E1-2430 $KIND($a), $KIND($b), the first form's field edited, then the second one's: the thing asked last is the one in hand each time and the other form says it is paused; Escape on the sheet: nothing left on it, unmarked, no undo step, and nothing comes by itself; a click then puts nothing down (it brings Create Instance's symbol in hand, as that form's line says)" \
+    [list $r1 $r2 $r3 [sheet] [in_hand] [xschem get modified]] \
+    [list [list [list RA [thing $a a2]] placing paused] [list [list RA [thing $b b2]] paused placing] [list RA 0 0 [expr {$a eq {ciform} ? {click} : {paused}}] 0] \
+      {*}[expr {$a eq {ciform} ? [list {RA a2} 1 0] : [list RA 0 0]}]]
 }
 
 # ── O: the second form opened with nothing typed ──
@@ -204,8 +217,8 @@ foreach {a b} $PAIRS {
   key $K($b) ; key Escape
   set r3 [list [sheet] [in_hand] [says $a] [xschem get modified]]
   click ; set r4 [list [sheet] [in_hand]]
-  check "O1-2430 $KIND($a)'s thing in hand, $KIND($b) opened with nothing typed in it: the thing stays in hand, also when that form is closed again; opened again and Escape typed on the sheet: nothing in hand, the line says so, and a click arms and puts down nothing" \
-    [list $r1 $r2 $r3 $r4] [list [list [list RA [thing $a a1]] 1 placing] [list [list RA [thing $a a1]] 1 placing] [list RA 0 paused 0] [list RA 0]]
+  check "O1-2430 $KIND($a)'s thing in hand, $KIND($b) opened with nothing typed in it: the thing stays in hand, also when that form is closed again; opened again and Escape typed on the sheet: nothing in hand, the line says so, and a click puts down nothing (it brings Create Instance's symbol in hand, as that form's line says)" \
+    [list $r1 $r2 $r3 $r4] [list [list [list RA [thing $a a1]] 1 placing] [list [list RA [thing $a a1]] 1 placing] [list RA 0 [expr {$a eq {ciform} ? {click} : {paused}}] 0] [expr {$a eq {ciform} ? [list {RA a1} 1] : [list RA 0]}]]
 }
 
 # ── T: another tab; W: a window of its own ──
@@ -228,12 +241,12 @@ foreach {a b} $PAIRS {
   tab_by_hand new_schematic switch $WA ; settle
   onto 150 -100 ; settle
   set r2 [list [xschem get current_win_path] [read_in $WA] [says $a]]
-  click ; set r3 [read_in $WA]
+  click ; set r3 [read_in $WA] ; xschem abort_operation ; settle
   tab_by_hand new_schematic switch $tb ; settle
   xschem abort_operation ; settle ; xschem new_schematic switch $WA ; settle
-  check "T1-2430 $KIND($a)'s thing in hand in the first tab, $KIND($b)'s asked in a second one: in hand in the second tab alone, the first form says it is paused; the first tab in front again: nothing in hand, unmarked, a click puts nothing down, no undo step (the second tab; the first; the lines; back in the first: current, sheet, line; after a click; steps)" \
+  check "T1-2430 $KIND($a)'s thing in hand in the first tab, $KIND($b)'s asked in a second one: in hand in the second tab alone, the first form says it is paused; the first tab in front again: nothing in hand, unmarked; a click puts nothing down (it ends the second form's placing in the other tab, and Create Instance then has its symbol in hand again); no undo step (the second tab; the first; the lines; back in the first: current, sheet, line; after a click; steps)" \
     [list $r1 $r2 $r3 [lindex [undo_all] 0]] \
-    [list [list [list [list RB [thing $b b1]] 1 0] {RA 0 0} paused placing] [list $WA {RA 0 0} paused] {RA 0 0} 0]
+    [list [list [list [list RB [thing $b b1]] 1 0] {RA 0 0} paused placing] [list $WA {RA 0 0} paused] [expr {$a eq {ciform} ? {{RA a1} 1 0} : {RA 0 0}}] 0]
 }
 if {$::tabbed_interface} {
   fresh
@@ -245,9 +258,21 @@ if {$::tabbed_interface} {
   set r1 [list [read_in $tb] [says ciform] [says addlabel]]
   tab_by_hand new_schematic switch $WA ; settle ; onto 150 -100
   set r2 [list [read_in $WA] [says ciform]]
-  click ; set r3 [read_in $WA]
-  check "T2-2430 both forms up in the first tab, the symbol in hand there, and Add Wire Label's key typed in a second tab with a name still in its field: the label is in hand in the second tab; the first tab in front again: the symbol is gone and none is armed, unmarked, a click puts nothing down, no undo step" \
-    [list $r1 $r2 $r3 [lindex [undo_all] 0]] {{{{RB <b0>} 1 0} paused placing} {{RA 0 0} paused} {RA 0 0} 0}
+  click ; set r3 [read_in $WA] ; xschem abort_operation ; settle
+  check "T2-2430 both forms up in the first tab, the symbol in hand there, and Add Wire Label's key typed in a second tab with a name still in its field: the label is in hand in the second tab; the first tab in front again: the symbol is gone and none is armed while the label is in hand, unmarked; a click there ends the label's placing and brings the symbol in hand, nothing put down, no undo step" \
+    [list $r1 $r2 $r3 [lindex [undo_all] 0]] {{{{RB <b0>} 1 0} paused placing} {{RA 0 0} paused} {{RA a1} 1 0} 0}
+}
+if {$::tabbed_interface} {
+  fresh
+  start ciform a1
+  xschem new_schematic create {} $FB ; settle
+  set tb [xschem get current_win_path]
+  xschem zoom_full ; settle ; onto 150 -100
+  key l ; typed addlabel b1 ; click
+  set r1 [list [read_in $tb] [read_in $WA] [says ciform]]
+  tab_by_hand new_schematic switch $WA ; settle
+  check "T3-2430 the label put down in the second tab: nothing of Create Instance's comes in hand there; its own tab in front again: its symbol is in hand (the second tab's things, the first's; the line; the first tab)" \
+    [list $r1 [read_in $WA] [says ciform]] {{{{RB <b1>} 0 1} {RA 0 0} paused} {{RA a1} 1 0} placing}
 }
 fresh
 start ciform a1
@@ -272,8 +297,8 @@ foreach a {ciform addlabel addpin} {
   typed $a a2 ; onto 150 -100
   set r5 [list [sheet] [xschem get command_active] [winfo exists .cmdopt] [says $a]]
   xschem abort_operation ; settle
-  check "F1-2430 $KIND($a)'s thing in hand, then the key of a wire and F3: the wire is under way with its options form, the form of before says it is paused, and the click that ends the wire's piece puts nothing of the form's in hand; a wire with its options form, then the form's field edited: the wire is given up, its options form is gone, the form's thing is in hand" \
-    [list $r1 $r2 $r3 $r4 $r5] [list {RA wire paused} 1 {RA 0 paused} {wire 1} [list [list RA [thing $a a2]] move 0 placing]]
+  check "F1-2430 $KIND($a)'s thing in hand, then the key of a wire and F3: the wire is under way with its options form, the form of before says it is paused, and the click that ends the wire's piece ends the command: Create Instance has its symbol in hand again, a label or pin form nothing; a wire with its options form, then the form's field edited: the wire is given up, its options form is gone, the form's thing is in hand" \
+    [list $r1 $r2 $r3 $r4 $r5] [list {RA wire paused} 1 [expr {$a eq {ciform} ? {{RA a1} 1 placing} : {RA 0 paused}}] {wire 1} [list [list RA [thing $a a2]] move 0 placing]]
 }
 
 fresh
@@ -281,8 +306,74 @@ start ciform a1
 xschem place_symbol $DEV name=z1 ; settle
 set r1 [list [sheet] [says ciform]]
 click
-check "F2-2430 Create Instance's symbol in hand, then a symbol by the engine's own command: that one alone is in hand and the form says it is paused; the click puts it down and arms nothing of the form's" \
-  [list $r1 [sheet] [in_hand]] {{{RA z1} paused} {RA z1} 0}
+check "F2-2430 Create Instance's symbol in hand, then a symbol by the engine's own command: that one alone is in hand and the form says it is paused; the click puts it down and the form's symbol is in hand again" \
+  [list $r1 [sheet] [in_hand] [says ciform]] {{{RA z1} paused} {RA z1 a1} 1 placing}
+
+# ── R: Create Instance comes back by itself ──
+## the pointer moves a little over the sheet, no button down
+proc stir {} { onto 175 -45 ; onto 170 -40 }
+foreach {what script} {
+  {a copy of a device pasted} {xschem unselect_all ; xschem select instance 0 ; xschem copy ; start ciform a1 ; xschem paste ; settle ; onto 170 -40 ; click}
+  {a graph} {start ciform a1 ; xschem add_graph ; settle ; onto 170 -40 ; click}
+  {a net label by its own command} {start ciform a1 ; xschem net_label 1 ; settle ; onto 170 -40 ; click}
+  {a list of two names in Add Wire Label} {start ciform a1 ; start addlabel "b1 b2" ; click ; lappend mid [sheet] ; onto 180 -100 ; click}
+  {a letter typed in Add Wire Label and taken back} {start ciform a1 ; start addlabel b ; typed addlabel {}}
+  {a letter typed in Add Pin and taken back} {start ciform a1 ; start addpin b ; typed addpin {}}
+} {
+  fresh ; set mid {}
+  eval $script
+  set devs {lsearch -all -inline -not [sheet] graphs:*}
+  set r1 [list [in_hand] [says ciform] [lindex [eval $devs] end]]
+  onto 230 -40 ; click
+  check "R1-2430 Create Instance's symbol in hand, then $what: that done, the symbol is in hand again with no act, and the next click puts it down and the next one is in hand (in hand, the line, the last thing on the sheet; after the click the last two)" \
+    [list $r1 [lrange [eval $devs] end-1 end]] {{1 placing a1} {a1 a2}}
+}
+fresh
+start ciform a1 ; start addlabel "b1 b2" ; click ; stir
+check "R2-2430 the second form still has a name to put down: it is in hand, and Create Instance stays paused while the pointer moves" \
+  [list [sheet] [says ciform] [says addlabel]] {{RA <b1> <b2>} paused placing}
+foreach how {Escape Close} {
+  fresh
+  start ciform a1 ; start addlabel b1
+  if {$how eq {Escape}} { key Escape } else { .addlabel.b.close invoke ; settle }
+  stir
+  set r1 [list [sheet] [in_hand] [says ciform] [xschem get modified]]
+  click ; set r2 [list [sheet] [in_hand] [says ciform] [xschem get modified]]
+  check "R3-2430 the label in hand given up by $how: nothing comes by itself while the pointer moves, and Create Instance's line names the way; a click in the sheet brings its symbol in hand and puts nothing down" \
+    [list $r1 $r2] {{RA 0 click 0} {{RA a1} 1 placing 0}}
+}
+fresh
+set was $::persistent_command ; set ::persistent_command 1
+start ciform a1 ; key w ; onto 170 -40 ; click ; onto 230 -40 ; click ; stir
+set r1 [list [xschem get command_active] [says ciform] [sheet]]
+key Escape
+check "R4-2430 a wire command that goes on after each piece: Create Instance stays paused while it does; Escape ends both, as before, and nothing is left in hand" \
+  [list $r1 [winfo exists .ciform] [in_hand] [sheet]] {{wire paused RA} 0 0 RA}
+set ::persistent_command $was
+fresh
+start ciform a1 ; xschem add_graph ; settle ; onto 170 -40
+lassign $::P x y ; incr ::ck 2000
+event generate .drw <ButtonPress-1> -x $x -y $y -time $::ck ; settle
+event generate .drw <Motion> -x [expr {$x+2}] -y $y -state 256 ; settle
+set r1 [in_hand]
+event generate .drw <ButtonRelease-1> -x $x -y $y -state 256 -time [expr {$::ck+60}] ; settle
+check "R5-2430 the symbol does not come in hand under a button that is held: with the graph's button down, and after it is let go (in hand under the button; after)" \
+  [list [sheet] [in_hand]] {{RA a1 graphs:1} 1}
+## the line of a paused form: the key as it is bound now, the menu entry where there is none
+fresh
+start ciform a1 ; set w0 [winfo width .ciform] ; key w
+set r1 [list [.ciform.status cget -text] [expr {[winfo width .ciform] <= $w0}]]
+fresh
+bind .drw <Key-i> {} ; bind .drw <Alt-Key-j> {xschem create_instance; break}
+start_by_cmd
+key w ; set r2 [list [.ciform.status cget -text] [expr {[winfo width .ciform] <= $w0}]]
+fresh
+bind .drw <Alt-Key-j> {}
+start_by_cmd
+key w ; set r3 [list [.ciform.status cget -text] [expr {[winfo width .ciform] <= $w0}]]
+bind .drw <Key-i> {xschem create_instance; break}
+check "R6-2430 the paused line names the key that asks the form again as it is bound now, or the menu entry where no key does, and the form is no wider for it (the key i; another key; none)" \
+  [list $r1 $r2 $r3] {{{placement paused -- press i or edit the cell to go on} 1} {{placement paused -- press Alt-J or edit the cell to go on} 1} {{placement paused -- use Edit > Create Instance to go on} 1}}
 
 # ── C: Ctrl + the middle button is the Add Pin form's own ──
 fresh
@@ -305,15 +396,15 @@ if {$LOG eq {} || ![file exists $LOG]} {
   foreach {a b} $PAIRS {
     fresh
     set m [string length [rfile $LOG]]
-    start $a a1 ; start $b b1 ; click ; key Escape
+    start $a a1 ; start $b b1 ; click ; onto 170 -40 ; if {$a eq {ciform}} { click } ; key Escape
     set was [picture]
     set lines {}
     foreach l [split [string range [rfile $LOG] $m end] \n] { if {$l ne {} && [string index $l 0] ne {#}} { lappend lines $l } }
     fresh
     foreach l $lines { uplevel #0 $l }
     set n 0 ; foreach l $lines { if {[string match {*a1*} $l]} { incr n } }
-    check "L1-2430 $KIND($a), $KIND($b), one click, Escape: the lines of the session log given again make the same sheet, and none names the thing nobody put down (the same; more than the resistor is on it; lines that name it)" \
-      [list [expr {[picture] eq $was}] [llength [sheet]] $n] {1 2 0}
+    check "L1-2430 $KIND($a), $KIND($b), a click for each thing put down, Escape: the lines of the session log given again make the same sheet, and none names a thing nobody put down (the same; the things on it; lines that name the first form's)" \
+      [list [expr {[picture] eq $was}] [llength [sheet]] $n] [expr {$a eq {ciform} ? {1 3 1} : {1 2 0}}]
   }
 }
 fresh

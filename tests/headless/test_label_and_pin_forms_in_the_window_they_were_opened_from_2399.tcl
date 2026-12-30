@@ -401,7 +401,7 @@ foreach {T K FORM NS DEV AGAIN MENU WHAT} {
   set INHAND "not placing: put down what is in hand in the window in front, or press Esc there, then $AGAIN in the sheet you mean"
   set HELD   "not placing: let the command under way in the window this form was opened from end, then $AGAIN there"
   set BUSY   "not placing: let the command under way in the window in front end, then $AGAIN in the sheet you mean"
-  set PAUSED "placement paused (another action took over) -- edit the name or reopen to resume"
+  set PAUSED "placement paused -- press $K or edit the name to go on"
 
   # ── N: one window, as before ──
   set one {}
@@ -1088,7 +1088,7 @@ set m0 [in_win $WA {list [expr {([xschem get ui_state] & 16384) != 0}] [xschem g
 back_into $WA
 check "M1-2399 THE LABEL FORM'S DEBT AND A PIN'S PREVIEW in hand in its window: the pin is not the label form's to give up: the pointer back there, the pin is still in hand, no label is armed over it, and the label form says that the placing is paused (a preview in hand, a label's; the pointer back: in hand, a label's, the names on the sheet, the line, the list)" \
   [list $m0 [list [hand $WA] [xschem get wirelabel_preview] [labs $WA] [says] [field]]] \
-  [list {1 0} [list 1 0 q1 "placement paused (another action took over) -- edit the name or reopen to resume" {zz n2}]]
+  [list {1 0} [list 1 0 q1 "placement paused -- press l or edit the name to go on" {zz n2}]]
 in_win $WA {xschem abort_operation}
 catch {destroy .addlabel} ; update
 

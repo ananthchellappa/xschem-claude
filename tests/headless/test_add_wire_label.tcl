@@ -682,7 +682,7 @@ if {[info commands winfo] ne {}} {
   addlabel::after_drop 1                   ;# a stray canvas left-release
   check "0246 W9 non-owner form disarms on a foreign release" $addlabel::armed 0
   check "0246 W10 the 0122-E1 pause line is reachable again" $::st0246 \
-        "placement paused (another action took over) -- edit the name or reopen to resume"
+        [expr {[info exists ::tk_version] ? {placement paused -- press l or edit the name to go on} : {placement paused -- use Symbol > Add Wire Label to go on}}]
   check "0246 W11 GUARD a paused form keeps its queue" $addlabel::name "A B"
 
   set addlabel::armed 0 ; set addpin::armed 0

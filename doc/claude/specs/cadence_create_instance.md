@@ -249,7 +249,14 @@ right-click "Insert symbol" entry remain legacy (still a noted follow-up).
 
 Create Instance, Add Wire Label and Add Pin can be up at once. One window has one thing in hand,
 of the form asked last: arming it gives the other one's thing up with nothing left on the sheet
-and no undo step, and that form says `placement paused (another action took over) ...` and arms
-nothing at a click (`formplace::taken`, `formplace::pause`). The keep-placing loop therefore ends
-when another command takes the symbol out of hand (a wire's key, a symbol by another command); it
-goes on after an undo, a save, a netlist or the zoom box.
+and no undo step, and that form says `placement paused -- press i or edit the cell to go on` (the
+key as it is bound now, else the menu entry: `formplace::paused_line`).
+
+The keep-placing loop rests while another command has the hand (a paste, a text, a graph, a wire, a
+symbol by another command, the names of the label or pin form) and goes on BY ITSELF when that has
+ended (`ciform::waits` 1, `formplace::follow`, `formplace::resume`): the hand is empty, no command
+is active, no button is down, the form's own tab is in front and is the current window, and no
+label or pin form holds a name in hand on the same drawing area. It does not while a wire command
+goes on (`persistent_command`). After an Escape, or a label or pin form closed with its name in
+hand, nothing comes by itself: a click in the sheet, or the key, brings the symbol back
+(`ciform::waits` 2).

@@ -14171,7 +14171,18 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
    * no window current. */
   if(has_x) {
     const char *served = Tcl_GetVar(interp, "command_options_served", TCL_GLOBAL_ONLY);
+    const char *waits = Tcl_GetVar(interp, "ciform::waits", TCL_GLOBAL_ONLY);
     if(served && served[0]) tcleval("catch {command_options_follow}");
+    /* issue 2430: Create Instance waits for the command that took its symbol out of hand to end
+     * (formplace::follow, xschem.tcl). One lookup of a variable while it does not wait. */
+    if(waits && waits[0] != '0' && (event == ButtonPress || event == ButtonRelease ||
+       event == MotionNotify || event == KeyPress || event == KeyRelease || event == EnterNotify)) {
+      int down = state & (Button1Mask | Button2Mask | Button3Mask);
+      if(event == ButtonRelease && button >= 1 && button <= 3) down &= ~(Button1Mask << (button - 1));
+      if(event == ButtonPress || down) tcleval("catch {formplace::follow 0}");
+      else if(event == ButtonRelease && button == 1) tcleval("catch {formplace::follow 1 1}");
+      else tcleval("catch {formplace::follow 1}");
+    }
   }
   return 0;
 }

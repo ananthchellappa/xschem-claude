@@ -1,6 +1,6 @@
 # 2430 — Two forms up in one window left a device nobody placed
 
-**STAMP:** `v1 claim=fixed tree=58ce35c25 stamped=2026-12-30 fix=taken open=2`
+**STAMP:** `v1 claim=fixed tree=58ce35c25 stamped=2026-12-30 fix=taken open=1`
 
 Create Instance's symbol was in hand, the key of Add Wire Label was typed, and a name was typed
 in that form: the symbol stayed on the sheet as a device nobody had clicked. Now the thing asked
@@ -33,23 +33,37 @@ typed in Add Wire Label or Add Pin, left that thing on the sheet.
 - **One thing in hand in one window, of the form asked last.** The other form's thing is given
   up as Escape gives it up: nothing on the sheet, no undo step, the sheet not marked. `u`
   afterwards walks the clicks alone.
-- **The other form says so at once** in its own line, in the words these forms always had for it:
+- **The other form says so at once** in its own line, with the key that asks it again as it is
+  bound now, or its menu entry where it has no key; the form does not grow for it:
 
-  > placement paused (another action took over) -- edit the cell or reopen to resume
+  > placement paused -- press i or edit the cell to go on
 
-  (`edit the name` in Add Wire Label and Add Pin.) It arms nothing at a click. It goes on when
-  its field is edited or its key is typed, and then the other form is the one that is paused.
+  > placement paused -- use Edit > Create Instance to go on
+
+  (`edit the name` in Add Wire Label and Add Pin.)
+- **Create Instance comes back by itself.** When the command that took over has ended, its symbol
+  is in hand again with no click and no key: after the click of a paste, of a text, of a graph,
+  of a wire of one piece, after the last label or pin of the other form's list, after a text
+  whose window was closed with Escape, after a letter typed in the other form and taken back. It
+  waits while something is in hand, while a wire command goes on (`persistent_command`), while
+  the other form still has a name to put down, while a mouse button is held, and while another
+  tab is in front.
+- **After an Escape, or the other form closed with its label or pin in hand**, nothing comes by
+  itself. The line reads `placement paused -- click in the sheet or press i to go on`, and it
+  does what it says: that click puts nothing down.
+- **Add Wire Label and Add Pin** do not come back by themselves, as before: they go on at their
+  key or at a name typed.
 - **The first form may be up, hidden or closed**: the same.
 - **A second form opened with nothing typed in it takes nothing**: the first one's thing stays
   in hand until a name or a cell is given, also when the second form is closed again.
 - **Another tab of the main window**: the first form's thing is given up in its tab. **A window
   of its own** keeps its own thing in hand, as before (issue 2399, Limits).
 - **Escape on the sheet** closes the form that was opened last and gives up what is in hand; a
-  form that stays up says it is paused, and a click arms nothing.
-- **A wire, a line or a shape started by its key, a symbol inserted by its own command, a text,
-  a paste**: a form whose thing was given up for it is paused at once. Create Instance no longer
-  puts its symbol in hand over that command. An undo, a save, a netlist and the zoom box give the
-  thing up and take nothing over: after them the forms go on at a click as they did.
+  form that stays up says so and how to go on.
+- **A wire, a line or a shape started by its key, a symbol inserted by its own command**: Create
+  Instance no longer puts its symbol in hand over that command. An undo, a save, a netlist and
+  the zoom box give the thing up and take nothing over: after them the forms go on at a click as
+  they did.
 - **Ctrl + the middle button** with Add Pin up and a label in hand leaves the label in hand. It
   took the label away and armed a pin.
 - **The session log** of such a pair, given again, makes the same sheet.
@@ -68,6 +82,14 @@ moment the give-up is owed (`formplace::owe`, `had` 2) and paid when the tab is 
 with nothing armed by it. `addlabel::abort_if_placing` and `addpin::abort_if_placing` give up the
 form's own thing alone (`formplace::own`).
 
+How Create Instance comes back: `ciform::waits` is 1 while it is paused for another command. At
+the end of an event of a drawing area the engine calls `formplace::follow` (`callback()`; one
+lookup of a variable while nothing waits), and `formplace::resume` looks at idle, after the forms'
+own hooks of the button's release: the hand empty, no command active, the form's own window
+current, no name of another form in hand on the same drawing area. `ciform::waits` 2
+(`formplace::given_up`): the same look, at the release of a click alone. The paused line is made
+by `formplace::paused_line`; `formplace::again` finds a key that the menu does not show.
+
 ## Limits
 
 - A read-only window refuses the give-up, as before; the forms do not arm there.
@@ -78,17 +100,21 @@ form's own thing alone (`formplace::own`).
 - The other points of the card this came from (two windows, a replay started with a symbol in
   hand, a form's line after a click on a tab) have other causes and are as they were.
 
+## Rulings
+
+- **Create Instance after another command** (ruled on 30 December 2026): it comes back by itself
+  when that command has ended, so that no everyday sequence costs an act more than before. (The
+  first cut left it paused until its key was typed.)
+- **The one Escape that ends a wire also closes Create Instance**, as before.
+
 ## Open (the user's to decide)
 
 1. **The second form opened empty takes nothing** (built). The other way: opening it gives the
    first one's thing up already.
-2. **Create Instance is paused by a wire's key or by a symbol of another command** (built: as
-   the label and pin forms always were). The other way: it puts its symbol in hand again when
-   that command has ended.
 
 ## Tests
 
 The rows G (the engine's commands, on every arm), P (every ordered pair; the first form up,
 hidden, closed), E, O, T and W (tabs, a window), F (a wire with F3's options form; a symbol by
-the engine's command), C and L (the session log; run with `--logdir`). Seen red on the code
+the engine's command), R (Create Instance comes back by itself; its line), C and L (the session log; run with `--logdir`). Seen red on the code
 before the change, the same suite file run on a build of it.

@@ -121,7 +121,7 @@ took its symbol away.
   Symbol`) is alone in hand and stays in hand when the pointer comes into the sheet. The
   form's line then reads
 
-  > placement paused (another action took over) -- edit the cell or reopen to resume
+  > placement paused -- press i or edit the cell to go on
 
   and it reads the same where a move or a copy of the designer's own rides in the form's
   window at the pointer's return (the sentence of before would no longer be so).

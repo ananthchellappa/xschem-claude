@@ -121,8 +121,8 @@ window took it away.
   in this sheet or press l` (`press p`), in the place of a reason that is no longer so.
 - **A press on that window's toolbar or menu bar** while a form owes there: the form's name
   of before is given up before the command of the bar begins, and the form arms nothing
-  under it; its line reads `placement paused (another action took over) -- edit the name or
-  reopen to resume`, the words these forms always had for it. The line reads the same where
+  under it; its line reads `placement paused -- press l or edit the name to go on` (`press p`;
+  the words are of issue 2430). The line reads the same where
   something of the designer's own (a move, a copy, a pin of the other form) rides in the
   form's window at the pointer's return.
 - **A key typed in the form's sheet** while a form owes there (its tab in front again, the

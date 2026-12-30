@@ -318,8 +318,8 @@ commit, 0 for a pin commit, because both pin arms force it to 0, the label arm s
 
 Each form snapshots and compares **only its own part** (`addpin::drops` / `addlabel::drops` over
 `xschem get sympin_drops_pin|_label`), so a sibling's commit leaves it equal to `drop_snap` and the
-form takes the ordinary E1 path: disarm, keep the queue, and post *"placement paused (another
-action took over) — edit the name or reopen to resume"*. That last line is the one behaviour
+form takes the ordinary E1 path: disarm, keep the queue, and post *"placement paused -- press l or
+edit the name to go on"* (the words since issue 2430; the key as it is bound). That last line is the one behaviour
 change: where the non-owner used to bail silently while still claiming `armed=1`, it now says so.
 Its `armed=1` was already false at that moment — the sibling's `-place` had torn its preview down
 — and an aborted gesture must not lie about its state (0244/0267/0270).

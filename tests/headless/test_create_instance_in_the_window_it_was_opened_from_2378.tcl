@@ -753,7 +753,7 @@ in_win $WA { xschem abort_operation ; xschem select_all ; xschem move_objects st
 set m0 [expr {([in_win $WA {xschem get ui_state}] & 32) != 0}]
 back_into $WA
 set m1 [list [expr {([xschem get ui_state] & 32) != 0}] [hand $WA] [names $WA] [says]]
-set PAUSED "placement paused (another action took over) -- edit the cell or reopen to resume"
+set PAUSED "placement paused -- press i or edit the cell to go on"
 check "D3-2378 A MOVE OF THE DESIGNER'S OWN in the window of the key is not the form's to give up: the pointer back there, the move is still in hand, nothing is armed over it, and the form's line says that the placing is paused and how to go on (a move in hand there; the pointer back: the move in hand, a symbol in hand, devices, the line)" \
   [list $m0 $m1] [list 1 [list 1 0 RA $PAUSED]]
 in_win $WA {xschem abort_operation}

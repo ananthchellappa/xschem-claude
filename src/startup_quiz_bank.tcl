@@ -11193,10 +11193,11 @@ startup_quiz::add two-placing-forms-one-thing-in-hand {
        in hand.}
   ok  true
   why {One window has one thing in hand, of the form you asked last. The other form's status
-       line says that its placing is paused. Edit its cell or its name, or press its key again,
-       and its thing is back in hand (issue 2430).}
-  proof {[P_proc ::formplace::taken] && [P_body ::formplace::taken {formplace::pause $ns}]
-         && [P_body ::formplace::pause {placement paused}]
+       line says that its placing is paused. Create Instance has its symbol in hand again by
+       itself once the last name is put down; the two other forms go on at their key or at a
+       name typed (issue 2430).}
+  proof {[P_proc ::formplace::taken] && [P_body ::formplace::taken {formplace::wait $ns}]
+         && [P_body ::formplace::paused_line {placement paused}] && [P_body ::formplace::resume {ciform::arm}]
          && [P_has src/scheduler.c {leave_placement_for("Add Wire Label")}]
          && [P_has src/callback.c {tell_place_forms(what)}]}
 }

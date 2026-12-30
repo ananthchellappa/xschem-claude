@@ -36,6 +36,9 @@ namespace eval ciform {
   # a sentence of ciform::not_placed stands in the status line: the next click in the sheet the
   # form was opened from tries again (ciform::after_drop)
   variable refused       0
+  # issue 2430: 1 while the form is paused for another command and puts its symbol in hand again
+  # by itself when that has ended (formplace::resume); 2 where a click in the sheet does it
+  variable waits         0
   # what the own canvas of that window had for Escape before the form took it: {canvas script}
   variable esc_was       {}
 }
@@ -72,9 +75,8 @@ proc ciform::not_placed {why} {
   formplace::owe ciform   ;# back in its own sheet the form tries again (formplace::back)
   set armed 0
   set refused 1
-  # the key `i` is named where the main canvas has it for this form (the Cadence key file)
-  set again {use Edit > Create Instance}
-  catch { if {[string first {xschem create_instance} [bind .drw <Key-i>]] >= 0} { set again {press i} } }
+  # the key is named where the main canvas has one for this form (`i` in the Cadence key file)
+  set again [formplace::again edit Edit {Create Instance}]
   ciform::status [formplace::sentence $why $again]
   return
 }
@@ -282,6 +284,7 @@ proc ciform::is_recursive {lib cell {win {}}} {
 # from another window, the status line names the sheet the symbol waits in.
 proc ciform::arm {} {
   variable lib; variable cell; variable view; variable instname; variable armed; variable refused
+  variable waits 0
   if {![winfo exists .ciform]} { set armed 0; set refused 0; return }
   set refused 0
   set f [ciform::resolve]
@@ -380,7 +383,7 @@ proc ciform::release_place_esc {} { formplace::release_esc ciform }
 # a teardown that named nothing (0241) and left a still-open Add-Wire-Label form with no canvas
 # Escape at all (issue 0245, measured).
 proc ciform::on_destroy {} {
-  variable armed ; variable refused ; variable place
+  variable armed ; variable refused ; variable place ; variable waits 0
   catch {ciform::release_esc}
   catch {ciform::release_place_esc}
   catch {ciform::abort_in_place}   ;# issue 2378: in the tab or window the form was opened from

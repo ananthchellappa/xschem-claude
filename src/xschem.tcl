@@ -18573,8 +18573,7 @@ proc addpin::after_drop {b {w {}}} {
   # the name or reopening re-arms. Saying so is the point: the sibling's `-place` already tore this
   # form's preview down, so staying armed and silent was a lie about the gesture (0244/0267/0270).
   if {$drops == $drop_snap} {
-    set armed 0
-    addpin::status "placement paused (another action took over) -- edit the name or reopen to resume"
+    formplace::pause addpin
     return
   }
   # a drop completed -> advance the queue to the next typed name
@@ -18617,6 +18616,7 @@ proc addpin::arm {} {
   if {[string trim $current] eq {}} {
     addpin::abort_in_place
     set armed 0; set last {}
+    formplace::follow 1   ;# issue 2430: the name was taken back, nothing took over
     addpin::status "type a Pin Name (space-separated for several), then move onto the canvas"
     return
   }
@@ -18891,6 +18891,7 @@ proc formplace::back {{arm 1}} {
     set go [expr {$had == 2 ? 0 : $arm}]   ;# (2: another form took over, formplace::alone)
     if {$had && [formplace::own $ns]} { ${ns}::abort_if_placing ; incr paid } elseif {[xschem get ui_state] & 96} { set go 0 }
     if {$up && $go} { catch {${ns}::arm} ; incr paid } elseif {$up} {
+      if {$ns eq {ciform} && $had != 2} { set ::ciform::waits 0 }
       formplace::pause $ns
     }
   }
@@ -18902,12 +18903,63 @@ proc formplace::back {{arm 1}} {
 ## `placing ...`; Create Instance even put its symbol in hand again at the click that put the
 ## other form's label down. formplace::pause is a form that is not placing any more: its note is
 ## cleared, and its line says so and how to go on. (Create Instance's second road,
-## ciform::after_drop, is for a refusal's sentence, not for this line.)
+## ciform::after_drop, is for a refusal's sentence, not for this line.) The line names the key
+## that asks the form again as it is bound now, or its menu entry, in no more room than the
+## line `placing ...` took: the form does not grow.
+proc formplace::paused_line {ns} {
+  catch {menukeys::follow}
+  switch -exact -- $ns {
+    ciform   { set how [formplace::again edit Edit {Create Instance}] ; set field cell }
+    addlabel { set how [formplace::again sym Symbol {Add Wire Label}] ; set field name }
+    default  { set how [formplace::again sym Symbol {Place symbol pin}] ; set field name }
+  }
+  if {$ns eq {ciform} && $::ciform::waits == 2} {
+    return "placement paused -- click in the sheet[expr {[string match {press *} $how] ? " or $how" : {}}] to go on"
+  }
+  if {[string match {press *} $how]} { append how " or edit the $field" }
+  return "placement paused -- $how to go on"
+}
 proc formplace::pause {ns} {
   set ::${ns}::armed 0
   if {[info exists ::${ns}::last]} { set ::${ns}::last {} }
   if {[info exists ::${ns}::refused]} { set ::${ns}::refused 0 }
-  ${ns}::status "placement paused (another action took over) -- edit the [expr {$ns eq {ciform} ? {cell} : {name}}] or reopen to resume"
+  ${ns}::status [formplace::paused_line $ns]
+}
+## CREATE INSTANCE COMES BACK BY ITSELF. A designer who pastes, writes a text, draws a wire's
+## piece or puts a label down between two instances asks the form nothing: with the hand empty
+## again and no command active its symbol is in hand again. `ciform::waits` is 1 while the form
+## is paused for another command. The engine calls formplace::follow at the end of an event of
+## a drawing area (callback(), callback.c): `ok` 0 at a press (what was to come is called off,
+## no symbol comes in hand under a button that is down), 1 where no button is down any more;
+## `click` 1 at the release of the left button. The look itself is made at idle, after the
+## forms' own hooks of the release have armed their next name.
+## `waits` is 2 after an Escape, or the end of the second form with its thing still in hand:
+## something was given up, so nothing comes by itself, and a click in the sheet brings the
+## symbol back, as such a click always did.
+proc formplace::follow {ok {click 0}} {
+  variable going ; variable clicked
+  ## a motion that follows the click before the look was made does not take the click away
+  if {[info exists going]} { after cancel $going ; unset going ; if {$clicked} { set click 1 } }
+  if {$ok && $::ciform::waits} { set clicked $click ; set going [after idle [list formplace::resume $click]] }
+}
+proc formplace::resume {click} {
+  variable going
+  unset -nocomplain going
+  if {!$::ciform::waits || ($::ciform::waits == 2 && !$click)} return
+  if {![winfo exists .ciform] || $::ciform::armed} { set ::ciform::waits 0 ; return }
+  lassign [ciform::where] st win cv
+  if {$st ne {ok} || $win ne [xschem get current_win_path] || [xschem get semaphore] > 0} return
+  if {[xschem get command_active] ne {}} return
+  if {[xschem get readonly] || [string match {*.sym} [xschem get schname]]} return
+  foreach o {addlabel addpin} {
+    if {[winfo exists .$o] && [set ::${o}::armed] && [lindex [${o}::where] 2] eq $cv} return
+  }
+  catch {ciform::arm}
+}
+## a form that is paused by another command: Create Instance waits for its end
+proc formplace::wait {ns} {
+  if {$ns eq {ciform}} { set ::ciform::waits 1 }
+  formplace::pause $ns
 }
 ## Called by the engine when a command `what` took a placed thing out of hand to put its own in
 ## the place of it, or to draw (tell_place_forms(), callback.c), and after an Escape: every form
@@ -18917,10 +18969,20 @@ proc formplace::pause {ns} {
 proc formplace::taken {{what {}}} {
   if {[info commands winfo] eq {} || $what in {Undo Redo Save Netlist {Zoom box}}} return
   set num [formplace::number]
+  if {$what eq {}} { formplace::given_up }
   foreach ns {ciform addlabel addpin} {
     if {![set ::${ns}::armed] || [set ::${ns}::place] ni [list {} $num] || [formplace::own $ns]} continue
+    if {$what ne {}} { formplace::wait $ns ; continue }
+    if {$ns eq {ciform}} { set ::ciform::waits 2 }
     formplace::pause $ns
   }
+}
+## what the designer gave up by hand (Escape; a form closed with its thing in hand): a Create
+## Instance form that waits comes back at a click only, and its line says so
+proc formplace::given_up {} {
+  if {$::ciform::waits != 1} return
+  set ::ciform::waits 2
+  if {[winfo exists .ciform]} { ciform::status [formplace::paused_line ciform] }
 }
 ## The form `ns` is about to put its thing in hand in its place. A thing another form holds in
 ## hand in the same tab or window is given up by the engine at the arming; one held in ANOTHER
@@ -18935,7 +18997,7 @@ proc formplace::alone {ns} {
     lassign [formplace::where [set ::${o}::place]] st2 win2 cv2
     if {$cv2 ne {.drw} || $win2 eq $win} continue
     set left [formplace::give_up $o]
-    formplace::pause $o
+    formplace::wait $o
     if {$left ne {}} { formplace::owe $o 2 }
   }
 }
@@ -18975,6 +19037,7 @@ proc formplace::under {b state} {
 proc formplace::escape {ns} {
   set here [expr {[lindex [formplace::where [set ::${ns}::place]] 1] eq [xschem get current_win_path]}]
   ${ns}::escape
+  formplace::given_up
   if {$here} { catch {xschem escape} ; catch {formplace::taken} }
 }
 ## A tab or window was closed (delete_ctx): a form whose place it was says so at once, where
@@ -19011,7 +19074,13 @@ proc formplace::again {menu title label} {
   catch {
     set m .menubar.$menu
     for {set i 0} {$i <= [$m index end]} {incr i} {
-      if {[$m type $i] eq {command} && [$m entrycget $i -label] eq $label} { set key [$m entrycget $i -accelerator] }
+      if {[$m type $i] ne {command} || [$m entrycget $i -label] ne $label} continue
+      set key [$m entrycget $i -accelerator]
+      if {$key ne {}} continue
+      ## a menu that shows no key for the entry (Create Instance as shipped): the key the main
+      ## drawing area has for the entry's own command (issue 2430)
+      set does [menukeys::plain [$m entrycget $i -command]]
+      dict for {k what} [menukeys::form_keys .drw] { if {$what eq $does} { set key [menukeys::text $k] ; break } }
     }
   }
   if {$key ne {}} { return "press [expr {[string length $key] == 1 ? [string tolower $key] : [string map {+ -} $key]}]" }
@@ -19179,6 +19248,7 @@ proc addpin::release_esc {} { canvas_esc_release .addpin }
 # Esc / Close: end placement and dismiss the form.
 proc addpin::escape {} {
   variable armed
+  if {$armed} { formplace::given_up }   ;# issue 2430
   addpin::abort_in_place   ;# issue 2399: in the tab or window the form was opened from
   set armed 0
   catch {destroy .addpin}
@@ -19201,6 +19271,7 @@ proc addpin::canvas_escape {} {
 # Also wipe the Pin Name so a NEW invocation opens blank (never retains the previous names).
 proc addpin::on_destroy {} {
   variable armed; variable last; variable pending; variable current; variable name; variable place
+  if {$armed} { catch {formplace::given_up} }   ;# issue 2430
   catch {addpin::abort_in_place}   ;# issue 2399: in the tab or window the form was opened from
   set armed 0; set last {}; set pending {}; set current {}; set name {}
   catch {addpin::release_esc}
@@ -19691,8 +19762,7 @@ proc addlabel::after_drop {b {w {}}} {
   # not consume a queued label (see addpin::after_drop). Disarm and tell the user placement paused
   # (E1-F2); editing the name or reopening re-arms.
   if {$drops == $drop_snap} {
-    set armed 0
-    addlabel::status "placement paused (another action took over) -- edit the name or reopen to resume"
+    formplace::pause addlabel
     return
   }
   set pending [lrange $pending 1 end]
@@ -19738,6 +19808,7 @@ proc addlabel::arm {} {
   if {[string trim $current] eq {}} {
     addlabel::abort_in_place
     set armed 0; set last {}
+    formplace::follow 1   ;# issue 2430: the name was taken back, nothing took over
     addlabel::status "type a Label Name (space/comma-separated for several), then move onto the canvas"
     return
   }
@@ -19830,6 +19901,7 @@ proc addlabel::release_esc {} { canvas_esc_release .addlabel }
 # Esc / Close: end placement and dismiss the form.
 proc addlabel::escape {} {
   variable armed
+  if {$armed} { formplace::given_up }   ;# issue 2430
   addlabel::abort_in_place   ;# issue 2399: in the tab or window the form was opened from
   set armed 0
   catch {destroy .addlabel}
@@ -19846,6 +19918,7 @@ proc addlabel::canvas_escape {} {
 # blank (never retains the previous names).
 proc addlabel::on_destroy {} {
   variable armed; variable last; variable pending; variable current; variable name; variable place
+  if {$armed} { catch {formplace::given_up} }   ;# issue 2430
   catch {addlabel::abort_in_place}   ;# issue 2399: in the tab or window the form was opened from
   set armed 0; set last {}; set pending {}; set current {}; set name {}
   catch {addlabel::release_esc}
@@ -25259,6 +25332,7 @@ proc tab_by_hand {args} {
   ## issues 2378, 2399: what a form owes in the tab that came in front is paid (the pointer
   ## may rest in the sheet, and then no <Enter> comes); after the key's own command is over
   after idle {catch formplace::back}
+  formplace::follow 1   ;# issue 2430: a symbol that waited for another tab's command
   return $r
 }
 
