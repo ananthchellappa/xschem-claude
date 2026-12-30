@@ -87,8 +87,12 @@ segments; `mult` is the number of parallel copies. `L` and `W` are those of one 
   27 C with a small voltage across the resistor and the body at its lower end. It is not
   the resistance at another corner or temperature. The xhigh family falls with voltage:
   at 1 V per segment a 0.5 um long one is up to 11 % below the figure, a 10 um long one
-  0.1 %. A custom-size resistor whose `W` or `L` is a parameter shows `R=?`.
+  0.1 %. A custom-size resistor whose `W` or `L` is not made of plain numbers (a
+  parameter's name, `10u`) shows `R=?`, and so does any of them at a size that gives no
+  positive resistance.
   `tests/headless/test_sky130_poly_res_text_2419.tcl` checks the figure against a simulation.
+- On every `res_*` symbol a size typed as a sum or a quotient (`L=5+5`, `L=5/2`) prints
+  the `R=` of its value.
 - `ns` is kept a whole number from 1 to 1000: the property form (on leaving the field and
   on OK/Apply) and `xschem setprop` correct anything else, with a warning in the CIW and
   a short form of it in the schematic window's status line. 2.5 becomes 3, 0 becomes 1, a

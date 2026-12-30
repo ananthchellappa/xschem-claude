@@ -43,9 +43,9 @@ DEFINE os_ahdl <path to this repository>/xschem_libs_newsym/os_ahdl
 
 ## The rows
 
-`tests/headless/test_os_ahdl_library_2418.tcl` (both arms): every cell of the library holds a
-symbol and a view and no schematic, and the symbol's pins and parameters are the module's (found
-by a glob, so a cell added later is checked); each workarea lists the library and it is this one
+`tests/headless/test_os_ahdl_library_2418.tcl` (both arms): `adc_8bit` holds a symbol and
+a view and no schematic, and the symbol's pins and parameters are the module's; the suite neither
+counts nor reads the other cells of the library, so cells can be added with any views; each workarea lists the library and it is this one
 folder; a bench with two converters netlists in each workarea; the compile leaves the library
 byte for byte as it was; a DC sweep from -2 V to 260 V in quarter volts gives the nearest code at
 every point, with every `ngspice` found. With no compiler or no simulator the rows that need it

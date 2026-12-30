@@ -50,6 +50,15 @@ up to 6.1 % higher and the xhigh family 20 % to 22 % lower.
 with the name in it; the formula in W is a long one now and would lie across the sheet. The
 fixed-width cells print their short formula in that case, as before.
 
+**A size that gives no positive resistance** (W=0, a negative L) prints `R=?` on all twelve, never
+a negative figure.
+
+**A size typed as a quotient or a sum** (`L=5/2`, `L=5+5`, `W=0.2+0.3`) prints what its plain
+number prints, which is what the simulator takes from the netlist. Before, `L=5+5` and `W=1+1`
+went into the formula without brackets and gave a wrong figure. The ten other resistor symbols of
+the library (`res_generic_*`, `res_iso_pw`) had the same fault and the same cure; their constants
+are as they were.
+
 ## Two simulators
 
 The figures are those of the user's build (ngspice 55). The stock ngspice 45 gives the same for
@@ -63,8 +72,13 @@ symbol's.
 ## Limits
 
 * `R=` follows the sheet's W, L, `ns` and `mult` only: not the corner, not the temperature.
-* An L written as a sum (`L=5+5`) is put into the fixed-width formula as it stands, without
-  brackets, as before; write the number.
+* `R=?` stands on a custom-size resistor for every W or L that is not made of plain numbers, a
+  parameter's name or `10u`, `1k`, a quoted `'5+5'`, an empty field. The simulator takes `10u` in
+  its own way (as 1e-5 um), so no figure is the safer answer there.
+* A whole-number quotient that is not the first thing typed is divided as Tcl divides whole
+  numbers: `(5/2)` in its own brackets and `2+5/2` count 2 for the 5/2. Write 2.5 or `5.0/2`.
+* A number with a leading zero is octal to Tcl: `L=010` prints the figure of 8 (`L=08` prints no
+  figure), and the simulator takes 10.
 * A copy of these symbols in another workarea keeps its old text until it is copied again.
 
 ## Open
@@ -76,6 +90,7 @@ symbol's.
 
 `tests/headless/test_sky130_poly_res_text_2419.tcl` (both arms): the printed value of each symbol
 against recorded simulations (no simulator needed), and against a simulation made in the run of
-the very lines the netlist writes, `ns=3 mult=2` included, with every `ngspice` found: 0.1 %, and
+the very lines the netlist writes, `ns=3 mult=2` and sizes typed as quotients and sums included, with every `ngspice` found: 0.1 %, and
 0.6 % for the xhigh family where the simulator leaves that coefficient out (the suite finds out by
-a second run at 25 C). `test_sky130_res_series` holds the texts at `ns` and `mult`.
+a second run at 25 C). Every resistor symbol of the library prints the same for `5/2` and 2.5,
+`5+5` and 10. `test_sky130_res_series` holds the texts at `ns` and `mult`.

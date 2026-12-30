@@ -4,7 +4,8 @@
 # The figure stands for: the combined model library (sky130A/models/libs.tech/combined),
 # corner tt, 27 C, 1 uA through one segment, body at the lower end, times ns, over mult.
 #
-#   PR1  the symbols are found by glob: res_high_po*, res_xhigh_po*, twelve of them
+#   PR1  the twelve symbols of the two families are there (another one beside them is not
+#        this suite's)
 #   PR2  the printed value against values simulated when the constants were derived, each
 #        symbol at two lengths, the custom-size ones at three sizes: within 0.1 %
 #        (needs no simulator)
@@ -12,11 +13,15 @@
 #        formula; a sized one prints a figure
 #   PR4  the form's R row gives the figure of the sheet
 #   PR5  the printed value against a simulation made now, of the line the netlist writes:
-#        each symbol as placed, at four lengths, with ns=3 and mult=2; the custom-size ones at
-#        the five widths of the process and three between: within 0.1 %
+#        each symbol as placed, at four lengths, with ns=3 and mult=2, and at sizes
+#        typed as a quotient or a sum; the custom-size ones at the five widths of the
+#        process and three between, and at such widths: within 0.1 %
 #        (0.6 % for the xhigh family on a simulator that leaves the temperature coefficient
 #        of a resistor with an expression out, as the stock ngspice 45 does)
 #                                                       (needs ngspice)
+#   PR6  each resistor symbol of the library (a glob: the generic and p-well ones too): a
+#        quotient or a sum typed as L or W prints what the plain number prints
+#   PR7  the twelve: a size that gives no positive resistance prints `R=?`, not a figure
 # The 0.1 % is twice what the text's four figures can round away.
 # Run: tests/headless/run_suites.sh [--nogui|--logdir] test_sky130_poly_res_text_2419
 set ::autosave_backup 0
@@ -42,13 +47,15 @@ set scr [test_scratch poly_res_text_2419]
 set LIB [file join $repo sky130A xschem_libs sky130_fd_pr]
 proc symf {cell} { return [file join $::LIB $cell symbol $cell.sym] }
 
-set cells {}
-foreach f [glob -nocomplain [file join $LIB res_high_po* symbol *.sym] [file join $LIB res_xhigh_po* symbol *.sym]] {
-  lappend cells [file rootname [file tail $f]]
+set cells {} ; set gone {}
+foreach fam {res_high_po res_xhigh_po} {
+  foreach w {{} _0p35 _0p69 _1p41 _2p85 _5p73} {
+    lappend cells $fam$w
+    if {![file isfile [symf $fam$w]]} { lappend gone $fam$w }
+  }
 }
 set cells [lsort $cells]
-check {PR1 five fixed widths and one custom-size symbol in each of the two families} \
-  [list [llength $cells] [llength [lsearch -all -regexp $cells {^res_x?high_po$}]]] {12 2}
+check {PR1 five fixed widths and one custom-size symbol in each of the two families} $gone {}
 
 # the R= text of a symbol, as the sheet evaluates it
 proc r_raw {cell} {
@@ -114,6 +121,39 @@ foreach cell $cells {
 }
 check {PR4 the property form's R row and the sheet's text give one figure, for each symbol} $odd {}
 
+# ---- PR6: a size typed as a quotient or a sum
+set all [lsort [lmap f [glob -nocomplain [file join $LIB res_* symbol res_*.sym]] {file rootname [file tail $f]}]]
+proc text_of {cell w l} {
+  xschem clear force schematic
+  xschem instance [symf $cell] 0 0 0 0 [props R1 $cell $w $l]
+  return [shown R1 $cell]
+}
+set odd {} ; set n 0
+foreach cell $all {
+  set has_w [regexp -line {^W=} [get [symf $cell]]]
+  set w0 [expr {$has_w ? 2 : {}}]
+  set list [list $w0 5/2 $w0 2.5  $w0 1/2 $w0 0.5  $w0 5+5 $w0 10  $w0 1.5+1 $w0 2.5]
+  if {$has_w} { lappend list 5/2 10 2.5 10  1/2 10 0.5 10  1+1 10 2 10  0.2+0.3 10 0.5 10  5+5 10 10 10 }
+  foreach {w l wn ln} $list {
+    incr n
+    set t [text_of $cell $w $l]
+    if {[ohms $t] eq {} || $t ne [text_of $cell $wn $ln]} { lappend odd [list $cell $w $l $t] }
+  }
+}
+# four sizes a symbol, five more for one with a W of its own; a new symbol is counted too
+check "PR6 $n sizes typed as a quotient or a sum, on [llength $all] resistor symbols: each prints what its plain number prints" \
+  [list [expr {$n >= 4 * [llength $all] && [llength $all] >= [llength $cells] + 10}] [llength $odd] [lrange $odd 0 4]] {1 0 {}}
+
+# ---- PR7
+set odd {}
+foreach {cell w l} {res_high_po 0 10  res_high_po -1 10  res_high_po 1 -5  res_xhigh_po 0 10  res_xhigh_po 1 -5
+    res_high_po 1 10u  res_xhigh_po_0p35 {} 0} { if {[set t [text_of $cell $w $l]] ne {R=?}} { lappend odd [list $cell $w $l $t] } }
+foreach cell $cells {
+  if {[regexp {po$} $cell]} continue
+  if {[set t [text_of $cell {} -5]] ne {R=?}} { lappend odd [list $cell -5 $t] }
+}
+check {PR7 a zero or negative size that gives no positive resistance prints R=? on each of the twelve, and so does 10u on a custom-size one} $odd {}
+
 # ---- PR5: one sheet with all of them, netlisted; the netlist's own lines are simulated
 xschem clear force schematic
 set lab [file join $repo xschem_libs_newsym devices lab_pin symbol lab_pin.sym]
@@ -135,6 +175,9 @@ foreach cell $cells {
     foreach l {0.5 2 10 50} { place $cell $w $l {mult=1 ns=1} }
     place $cell $w 5 {mult=2 ns=3}
   }
+  set w [expr {[regexp {po$} $cell] ? 2 : {}}]
+  foreach l {5/2 1/2 5+5} { place $cell $w $l {mult=1 ns=1} }
+  if {$w ne {}} { foreach w {5/2 1/2 0.2+0.3} { place $cell $w 10 {mult=1 ns=1} } }
 }
 set print [dict create]
 foreach {i cell} $devs { dict set print $i [shown R$i $cell] }
@@ -192,9 +235,8 @@ foreach {real prog} $sims {
       lappend far [list $cell [dict get $print $i] [dict get $r $i]]
     }
   }
-  # every symbol gives six devices, a custom-size one 41
   check "PR5 $real: the printed value of $n resistors against their simulation, within 0.1 %[expr {$tc ? {} : { (xhigh 0.6 %: this simulator leaves out its temperature coefficient)}}]" \
-    [list $n [expr {$lines >= $n}] [llength $far] [lrange $far 0 3]] [list 142 1 0 {}]
+    [list $n [expr {$lines >= $n}] [llength $far] [lrange $far 0 3]] [list [expr {[llength $devs] / 2}] 1 0 {}]
 }
 
 if {$fail == 0} {

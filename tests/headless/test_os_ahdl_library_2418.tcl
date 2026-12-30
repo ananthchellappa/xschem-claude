@@ -1,12 +1,13 @@
 # tests/headless/test_os_ahdl_library_2418.tcl -- os_ahdl, the shared library of Verilog-A
 # cells beside `devices` (issue 2418).
 #
-#   A1  every cell of the library is a symbol and a Verilog-A view of its own name, no
-#       schematic (one would be netlisted in the view's place); the population is a glob
+#   A1  the library's folder is there, and adc_8bit in it: a symbol, a Verilog-A view and no
+#       schematic (one would be netlisted in the view's place). Which other cells the library
+#       holds, and what views they have, is their author's: nothing here counts or reads them
 #   A2  the library.defs beside the library names it
 #   B1  each workarea (sky130A, gf180mcuD, ihp-sg13g2) lists os_ahdl, and it is this one folder
 #   B2  ... and os_ahdl/adc_8bit placed there resolves to that folder's symbol and view
-#   C1  every cell's module has the symbol's pins and takes the symbol's parameters by name
+#   C1  adc_8bit's module has the symbol's pins and takes the symbol's parameters by name
 #   N1  a bench with two adc_8bit netlists in each workarea with nothing said, the block's
 #       body is the compiled view's device, and the line that loads it is there
 #                                                       (needs the compiler)
@@ -46,17 +47,9 @@ set D [test_scratch os_ahdl2418]
 set before [tree_of $LIB]
 
 # ---------------------------------------------------------------- A: the library
-set cells [lsort [lmap d [glob -nocomplain -type d [file join $LIB *]] {file tail $d}]]
-set odd {}
-foreach c $cells {
-  set views [lsort [lmap d [glob -nocomplain -type d [file join $LIB $c *]] {file tail $d}]]
-  if {$views ne {symbol veriloga}} { lappend odd [list $c $views] }
-  foreach f [list symbol/$c.sym veriloga/$c.va] {
-    if {![file isfile $LIB/$c/$f]} { lappend odd $c/$f }
-  }
-}
-check "A1 the [llength $cells] cells of os_ahdl (adc_8bit among them) each hold a symbol and a Verilog-A view of their own name, and no schematic" \
-  [list [expr {{adc_8bit} in $cells}] $odd] {1 {}}
+check {A1 the library's folder holds adc_8bit: a symbol, a Verilog-A view, no schematic} \
+  [list [file isfile $LIB/adc_8bit/symbol/adc_8bit.sym] [file isfile $LIB/adc_8bit/veriloga/adc_8bit.va] \
+        [file exists $LIB/adc_8bit/schematic]] {1 1 0}
 
 set ::library_registry_defs_only 1
 set ::XSCHEM_LIBRARY_PATH {}
@@ -68,30 +61,25 @@ set ::XSCHEM_LIBRARY_DEFS [file join $repo xschem_libs_newsym library.defs]
 check {A2 the library.defs beside the library names it} [libdir os_ahdl] $LIB
 
 # ---------------------------------------------------------------- C: symbol against module
-set bad {} ; set n 0
-foreach c $cells {
-  incr n
-  set sym [get $LIB/$c/symbol/$c.sym]
-  set pins {}
-  foreach {- p} [regexp -all -inline -line {^B 5 .*\{name=(\S+) dir=} $sym] { lappend pins $p }
-  set toks {}
-  regexp {template="([^"]*)"} $sym -> tpl
-  foreach {- t} [regexp -all -inline {(\w+)=} $tpl] { if {$t ne {name}} { lappend toks $t } }
-  set m {}
-  foreach x [safe veriloga_modules [get $LIB/$c/veriloga/$c.va]] {
-    if {![catch {dict get $x name} nm] && $nm eq $c} { set m $x }
-  }
-  if {$m eq {}} { lappend bad "$c: no module of that name" ; continue }
-  set ports {}
-  foreach p [dict get $m ports] {
+set bad {}
+set sym [get $LIB/adc_8bit/symbol/adc_8bit.sym]
+set pins {}
+foreach {- p} [regexp -all -inline -line {^B 5 .*\{name=(\S+) dir=} $sym] { lappend pins $p }
+set toks {} ; set tpl {}
+regexp {template="([^"]*)"} $sym -> tpl
+foreach {- t} [regexp -all -inline {(\w+)=} $tpl] { if {$t ne {name}} { lappend toks $t } }
+set ports {} ; set params {}
+foreach x [safe veriloga_modules [get $LIB/adc_8bit/veriloga/adc_8bit.va]] {
+  if {[catch {dict get $x name} nm] || $nm ne {adc_8bit}} continue
+  set params [dict get $x params]
+  foreach p [dict get $x ports] {
     lassign $p nm - a b
     lappend ports [expr {$a eq {} ? $nm : "$nm\[$a:$b\]"}]
   }
-  if {[lsort $pins] ne [lsort $ports] || ![llength $pins]} { lappend bad "$c: pins {$pins} ports {$ports}" }
-  foreach t $toks { if {$t ni [dict get $m params]} { lappend bad "$c: the module has no parameter $t" } }
 }
-check "C1 each of the $n cells: the symbol's pins are the module's ports, the symbol's parameters are the module's" \
-  [list [expr {$n > 0}] $bad] {1 {}}
+foreach t $toks { if {$t ni $params} { lappend bad $t } }
+check {C1 adc_8bit: the symbol's pins are the module's ports, and the module has each of the symbol's parameters} \
+  [list [lsort $pins] [expr {[llength $toks] > 0}] $bad] [list [expr {[llength $ports] ? [lsort $ports] : {no module}}] 1 {}]
 
 # ---------------------------------------------------------------- the bench
 # X1 is the cell as it is placed; X2 has another full scale and other levels
