@@ -4895,6 +4895,13 @@ binding ran under the box and freed what the netlister had just allocated.
   `src/netlist.c` is read by row `V1` of `test_fluid_capture_1817` as a variable a move
   depends on. Run the suites that scan a file's text for every file a change touches,
   not only the suites of the feature.
+- **Memory kept between two runs is read by the suites that run the allocation log.** The
+  memory of the last netlist was a table in C that nothing freed: row `V2` of
+  `test_own_hilight_stays_1918` reads `Total leaked memory` after a hierarchical netlist
+  and went red in the join's gate, not in the feature's suites. What must outlive a run
+  is kept in Tcl, or freed where the program frees its other state at exit; and the
+  suites of `grep -l 'leaked memory' tests/headless/test_*.tcl` are run before the commit
+  of any change that allocates.
 - **Code moved off one fence's file lands under the fences of the file it moves into.**
   The functions moved to `src/spice_netlist.c`, where row `P3` of
   `test_vhdl_component_index_1611` reads every `check_lib(1,` line: red in the neighbours'

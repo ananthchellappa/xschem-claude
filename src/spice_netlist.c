@@ -2429,17 +2429,19 @@ void erc_empty_blocks(void)
  * veriloga_use: the symbols a placement of THIS netlist netlists from (spice_netlist() marks
  *   one at the placement's own line, so a sheet's placements are known before the turn of the
  *   symbols it brought in).
- * veriloga_hint: the same of the last netlist of the same top sheet. A symbol's turn can come
+ * ::veriloga_used_last (Tcl): the same of the last netlist of the same top sheet. A symbol's turn can come
  *   before the first placement that uses it (a sheet above places it only with a schematic of
  *   its own, a sheet read later places it plainly): its block is then written with nothing
  *   inside, the placement's line says one `Error:` sentence (veriloga_use_mark()), and the
  *   next netlist of that sheet knows from here that the block is used.
  * veriloga_empty: the symbols with a view whose block was written unasked in this netlist. */
 static Str_hashtable veriloga_use = {NULL, 0};
-static Str_hashtable veriloga_hint = {NULL, 0};
 static Str_hashtable veriloga_empty = {NULL, 0};
-static char *veriloga_hint_top = NULL;
 static char *veriloga_use_top = NULL;
+/* Nothing of the marks is left in C between two netlists (the tables and the name are freed
+ * where the netlist run ends, as model_table is): what the last netlist of a top sheet used is
+ * kept in Tcl, ::veriloga_used_last {top {symbol ...}}; row V2 of test_own_hilight_stays_1918
+ * reads the memory left at exit after a hierarchical netlist. */
 
 static void veriloga_use_begin(void)
 {
@@ -2448,26 +2450,28 @@ static void veriloga_use_begin(void)
   str_hash_init(&veriloga_use, HASHSIZE);
   str_hash_init(&veriloga_empty, HASHSIZE);
   my_strdup2(_ALLOC_ID_, &veriloga_use_top, (xctx && xctx->sch[xctx->currsch]) ? xctx->sch[xctx->currsch] : "");
+  tcleval("set ::veriloga_used_now {}");
 }
 
 /* the netlist is whole: what it used is what the next netlist of that sheet starts from */
 static void veriloga_use_end(void)
 {
-  if(veriloga_hint.table) str_hash_free(&veriloga_hint);
-  veriloga_hint = veriloga_use;
-  veriloga_use.table = NULL;
-  veriloga_use.size = 0;
-  my_strdup2(_ALLOC_ID_, &veriloga_hint_top, veriloga_use_top ? veriloga_use_top : "");
+  tclsetvar("veriloga_block(q)", veriloga_use_top ? veriloga_use_top : "");
+  tcleval("set ::veriloga_used_last [list $veriloga_block(q) $::veriloga_used_now]; unset ::veriloga_used_now");
+  if(veriloga_use.table) str_hash_free(&veriloga_use);
   if(veriloga_empty.table) str_hash_free(&veriloga_empty);
+  my_free(_ALLOC_ID_, &veriloga_use_top);
 }
 
 static int veriloga_use_known(const char *name)
 {
   if(!name || !veriloga_use.table) return 1; /* no netlist of the whole hierarchy under way: ask */
   if(str_hash_lookup(&veriloga_use, name, "", XLOOKUP)) return 1;
-  if(veriloga_hint.table && veriloga_hint_top && veriloga_use_top &&
-     !strcmp(veriloga_hint_top, veriloga_use_top) &&
-     str_hash_lookup(&veriloga_hint, name, "", XLOOKUP)) return 1;
+  /* used by the last netlist of this top sheet */
+  tclsetvar("veriloga_block(q)", name);
+  tclsetvar("veriloga_block(q2)", veriloga_use_top ? veriloga_use_top : "");
+  if(tcleval("expr {[info exists ::veriloga_used_last] && [lindex $::veriloga_used_last 0] eq $veriloga_block(q2)"
+             " && [lsearch -exact [lindex $::veriloga_used_last 1] $veriloga_block(q)] >= 0}")[0] == '1') return 1;
   return 0;
 }
 
@@ -2480,6 +2484,8 @@ static int veriloga_use_mark(const char *name)
   if(!name || !veriloga_use.table) return 0;
   if(str_hash_lookup(&veriloga_use, name, "", XLOOKUP)) return 0;
   str_hash_lookup(&veriloga_use, name, "", XINSERT);
+  tclsetvar("veriloga_block(q)", name);
+  tcleval("lappend ::veriloga_used_now $veriloga_block(q)");
   if(!veriloga_empty.table || !str_hash_lookup(&veriloga_empty, name, "", XLOOKUP)) return 0;
   my_mstrcat(_ALLOC_ID_, &msg, "Error: Symbol ", name, ": the cell has no schematic and a Verilog-A view, "
     "and its subcircuit was written with nothing inside before a placement that uses it was met (the sheets "
