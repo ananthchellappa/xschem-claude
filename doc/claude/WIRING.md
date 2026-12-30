@@ -899,7 +899,11 @@ Hard ordering edges (all documented in-code, all discovered by bugs):
 - orphan-stub (g) after straighten: its target only becomes prunable once straighten
   deletes the riser it was joined to.
 - manhattanize (13) last: the relay path skipped everything; it self-gates on
-  partition-clean entry and carries its own stale-feed prune.
+  partition-clean entry and carries its own stale-feed prune. That prune goes on from the far
+  end of the stub it took out last (issue 2429): copper hung on that stub now ends free there,
+  at a place that was no START junction (a corner laid new, or the old place of a turned
+  device's pin), and the START-degree gate alone left it. A free end the user drew stays: a
+  place with START degree 1 and no pin at the START is never taken.
 
 ---
 

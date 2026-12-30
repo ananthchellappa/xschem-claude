@@ -18,14 +18,18 @@
 # over-deletion; placement asserts keep every case anti-vacuous.
 #
 # MUST run from the repo ROOT under X (move_objects + Xlib drawtemp SIGSEGVs --nogui):
-#   ./src/xschem --pipe -q --script tests/headless/test_rotate_stretch_short_0104.tcl
+#   tests/headless/run_suites.sh test_rotate_stretch_short_0104
+# In the regression since issue 2429 (the display arm alone); its row rot180-ip (-30,70) had been
+# red while no list named the suite.
+
+source [file join [file dirname [file normalize [info script]]] scratch.tcl]   ;# its watchdog
 
 set WIN .drw
 catch { set w [xschem get current_win_path]; if {$w ne {}} { set WIN $w } }
 if {[catch {winfo viewable $WIN} vv] || !$vv} {
   puts "SKIP: no viewable X window ($WIN) -- 0104 stale-anchor short test needs a real display"
+  puts "OVERALL: ok (0 checks)"
   puts "RESULT: SKIP (no X)"
-  puts "OVERALL: ok"
   exit 0
 }
 update idletasks; catch { focus -force $WIN }; update idletasks
@@ -228,8 +232,14 @@ case "rot90+flip-ip (-30,70)" 1 1 -30 70
 # is gone and this is a FULL case again (the xfail tripwire fired as designed and was promoted).
 case "rot180-ip (-30,70)" 2 0 -30 70
 case "rot270-ip (-30,70)"     3 0 -30 70
+# issue 2429: the relay lays the turned pin's feed round the pin's OLD place (-120,-50); the stale
+# feed goes, and the piece that hung on it went on standing with a free end there. The same at the
+# neighbours and with a flip.
+case "rot180-ip (-60,70)" 2 0 -60 70
+case "rot180-ip (-20,70)" 2 0 -20 70
+case "rot180+flip-ip (-30,70)" 2 1 -30 70
 
 puts ""
-if {$::fails == 0} { puts "RESULT: ALL PASS ($::nchecks checks, partition+dangle-subset+placement asserts)"; puts "OVERALL: ok" } \
-else               { puts "RESULT: $::fails FAIL ($::nchecks checks)"; puts "OVERALL: FAIL" }
+if {$::fails == 0} { puts "OVERALL: ok ($::nchecks checks)"; puts "RESULT: ALL PASS ($::nchecks checks, partition+dangle-subset+placement asserts)" } \
+else               { puts "OVERALL: FAIL"; puts "RESULT: $::fails FAIL ($::nchecks checks)" }
 exit [expr {$::fails ? 1 : 0}]

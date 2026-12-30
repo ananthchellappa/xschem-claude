@@ -6715,6 +6715,15 @@ static int fluid_start_endpoint_at(double x, double y)
   return 0;
 }
 
+/* did an instance pin stand at (x,y) at move START? */
+static int fluid_start_pin_at(double x, double y)
+{
+  int k;
+  for(k = 0; k < fluid_g.start_npinxy; ++k)
+    if(fluid_g.start_pinxy[2 * k] == x && fluid_g.start_pinxy[2 * k + 1] == y) return 1;
+  return 0;
+}
+
 /* touch-degree of (x,y) over the move-START wire snapshot: how many START spans cover it. Used to tell
  * a drag-ORPHANED junction (was >=2, now dangling) from a pre-existing user dangler tip (was <=1). */
 static int fluid_start_deg_at(double x, double y)
@@ -8996,7 +9005,8 @@ static void fluid_manhattanize_relay_diagonals(void)
       if(np > 0) {
         int *base = my_malloc(_ALLOC_ID_, np * sizeof(int));
         int *now  = my_malloc(_ALLOC_ID_, np * sizeof(int));
-        int progress = 1, rounds = 0;
+        int progress = 1, rounds = 0, chain = 0, sdeg;
+        double cx = 0.0, cy = 0.0, fx, fy;
         fluid_loop_partition(NULL, base);
         while(progress && ++rounds < 64) {
           unsigned char *prot = my_malloc(_ALLOC_ID_,
@@ -9024,9 +9034,16 @@ static void fluid_manhattanize_relay_diagonals(void)
               double ey = e ? xctx->wire[i].y2 : xctx->wire[i].y1;
               if(fluid_deg_at(ex, ey, NULL, i) != 0) continue;
               if(point_on_any_pin(ex, ey)) continue;
-              if(fluid_start_deg_at(ex, ey) < 2) continue;
+              /* issue 2429: the far end of the stub taken out last is no free end the user drew
+               * either, but for a place where one was at the START. A feed laid round the old
+               * place of a turned device's pin hung on that stub, and stayed with a free end. */
+              if((sdeg = fluid_start_deg_at(ex, ey)) < 2 &&
+                 !(chain && ex == cx && ey == cy && (sdeg == 0 || fluid_start_pin_at(ex, ey)))) continue;
+              fx = e ? xctx->wire[i].x1 : xctx->wire[i].x2;
+              fy = e ? xctx->wire[i].y1 : xctx->wire[i].y2;
               if(fluid_retract_orphan_tail(i, ex, ey, base, np, now, 1)) {
                 fltrace("FLTRACE reanchor: pruned stale feed at (%g,%g)\n", ex, ey);
+                chain = 1; cx = fx; cy = fy;
                 progress = 1;             /* indices shifted: restart the scan */
               }
             }

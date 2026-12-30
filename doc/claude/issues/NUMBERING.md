@@ -5586,7 +5586,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2428** was TAKEN on 2026-12-30: a block dragged away and back left a wire of one grid step with a free end, or could not go back; a move back to where the objects stood gives the wires of before now, and a refused move names only the ways out that were tried and are made. File: `2428-a-drag-there-and-back-leaves-the-sheet-as-it-was.md`.
 
-**The next free number is 2425.**
+- **2429** was TAKEN on 2026-12-30: a device turned by 180 degrees in a drag with its wires could leave a hook of wire with a free end at its pin's old place; it is taken out now, and the suite of issue 0104, red in no list, is in the regression. File: `2429-no-hook-at-the-old-place-of-a-turned-devices-pin.md`.
+
+~~**The next free number is 2425.**~~
+
+**The next free number is 2431.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then
