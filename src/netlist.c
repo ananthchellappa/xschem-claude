@@ -1830,34 +1830,132 @@ static int erc_one_net(const char *list)
   }
 }
 
-/* ISSUE 2401: A NET BUNDLE THAT DOES NOT FIT ITS PIN IS SAID.
+/* the nets a pin stands on, as the netlist writes them: how many, 0 where that is not known
+ * (a range that holds a parameter or does not parse). `node` is the pin's node as the pass
+ * before named it; *netname gets the name to say, *nets the expanded list. An unnamed net is
+ * as wide as the narrowest pin on it (set_inst_node()), and the netlist writes it as
+ * net<N>_[<w-1>..0] (net_name()). The caller has silenced the parser's box. */
+static int erc_nets_of(const char *node, char **netname, char **nets)
+{
+  int w, ti;
+  char num[40];
+
+  if(node[0] == '#') {
+    w = is_auto_net_name(node) ? get_unnamed_node(3, 0, atoi(node + 4)) : 1;
+    if(w < 1) return 0;
+    if(w > 1) {
+      my_snprintf(num, S(num), "_[%d..0]", w - 1);
+      my_free(_ALLOC_ID_, netname);
+      my_mstrcat(_ALLOC_ID_, netname, node + 1, num, NULL);
+    } else my_strdup2(_ALLOC_ID_, netname, node + 1);
+    my_strdup2(_ALLOC_ID_, nets, expandlabel(*netname, &ti));
+    if(ti != w) return 0;
+  } else {
+    my_strdup2(_ALLOC_ID_, netname, node);
+    my_strdup2(_ALLOC_ID_, nets, expandlabel(node, &w));
+    if(w < 1) return 0;
+  }
+  return w;
+}
+
+/* ISSUE 2409: A NO-CONNECT WAIVES BY WIDTH.
+ * A no-connect (type=noconn) says "this net is left alone on purpose": its one pin is entered
+ * in the node table as any pin, so the net has a second connection and is not said to be
+ * open. It was entered on EVERY net its net name stands for: one plain no-connect on the
+ * three bits `T[7:5]` waived all three. Now a no-connect waives the nets it sits on only when
+ * it is as wide as they are: `lnc[2:0]` on `T[7:5]`, a plain one on a net of one. One of
+ * another width waives nothing (traverse_node_hash(), node_hash.c, takes its pin off the
+ * counts; Check and Save does not count it) and is said, as a width mismatch.
+ * erc_noconn() answers 1 for a no-connect that does not fit, with its own width in *t and
+ * its net's in *w and the net's name in *netname. A width that is not known here (a name or
+ * a net that holds a parameter or does not parse, a name with a line end: issue 2403) fits:
+ * such a no-connect waives as it always did. On an unnamed net the net is as wide as the
+ * narrowest pin on it, the no-connect among them: a no-connect narrower than the pin it sits
+ * on fits that net, and the PIN is then the one that does not (erc_width_mismatch()).
+ * The caller has silenced the parser's box. */
+static int erc_noconn(int i, int *t, int *w, char **netname)
+{
+  xInstance * const inst = xctx->inst;
+  const char *node, *pinname;
+  char *nets = NULL;
+  int im, pm;
+
+  *t = *w = 0;
+  if(inst[i].ptr < 0 || !inst[i].node || !inst[i].instname || !inst[i].instname[0]) return 0;
+  if(xctx->sym[inst[i].ptr].rects[PINLAYER] < 1) return 0;
+  if(strpbrk(inst[i].instname, "\n\r")) return 0;
+  node = inst[i].node[0];
+  if(!node || !node[0]) return 0;
+  pinname = get_tok_value(xctx->sym[inst[i].ptr].rect[PINLAYER][0].prop_ptr, "name", 0);
+  /* the cheap question first: a plain no-connect on a plain net fits */
+  if(!strpbrk(inst[i].instname, "*,.:") && !strpbrk(node, "*,.:") && !strpbrk(pinname, "*,.:")) return 0;
+  expandlabel(pinname, &pm);
+  if(pm < 1) return 0;
+  expandlabel(inst[i].instname, &im);
+  if(im < 1) return 0;
+  *w = erc_nets_of(node, netname, &nets);
+  my_free(_ALLOC_ID_, &nets);
+  *t = im * pm;
+  return *w > 0 && *w != *t;
+}
+
+/* is instance `i` a no-connect that waives nothing, being of another width than its net?
+ * (issue 2409; asked by traverse_node_hash(), node_hash.c) */
+int noconn_waives_nothing(int i)
+{
+  int t, w, r;
+  int saved_parse_error = yyparse_error;
+  char *netname = NULL;
+  const char *type;
+
+  if(i < 0 || i >= xctx->instances || xctx->inst[i].ptr < 0) return 0;
+  type = xctx->sym[xctx->inst[i].ptr].type;
+  if(!type || strcmp(type, "noconn")) return 0;
+  yyparse_error = -1; /* no box: see erc_width_mismatch() */
+  r = erc_noconn(i, &t, &w, &netname);
+  yyparse_error = saved_parse_error;
+  my_free(_ALLOC_ID_, &netname);
+  return r;
+}
+
+/* ISSUE 2401: A NET BUNDLE THAT DOES NOT FIT ITS PIN IS SAID; ISSUE 2409: AS AN ERROR, AND
+ * ONLY TWO WIDTHS FIT.
  * A pin takes T nets: the elements of its instance (`RA[3..0]`: 4) times its own bits (`P`: 1,
  * `D[3..0]`: 4). The bundle on it has W nets. The netlist hands the bundle out net by net and,
  * when it is at its end, starts again from the first (spice.awk, spectre.awk, verilog.awk: bit
- * l of the i-th written element gets net `(l + bits*(i-1)) mod W`). So:
- *   - W equal to T, or W dividing T (one net for all, or the same nets for every group of
- *     elements): that is how a vector is meant to be wired. Nothing is said.
- *   - W not dividing T: the bundle runs out in the middle of the pin and starts again, and
- *     an element gets a net that was drawn for another one. Said.
- *   - W larger than T: the last W-T nets of the bundle never reach the pin. Said.
+ * l of the i-th written element gets net `(l + bits*(i-1)) mod W`).
+ * RIGHT are only (issue 2409, which replaces the rule of issue 2401):
+ *   - W equal to T: one net for every bit of every element;
+ *   - on a vector instance, W equal to the pin's own bits: every element shares the bundle
+ *     (one net for a pin of one bit, as `VCC` on the four elements of `RA[3..0]`).
+ * Everything else is an `Error:` line, on a named net as on an unnamed one: a bundle that
+ * runs out in the middle of the pin and starts again, a bundle with nets left over, and also
+ * the bundle that only DIVIDES the pin, which issue 2401 passed over as "the same nets for
+ * every group of elements": eight elements on a bundle of two, a pin of five bits on a rail
+ * (written `5*LO`; the netlist is the same, the sheet says what is meant), `3*VCC` on four
+ * elements. The cure the sentence names is what is right. For a rail on a pin of ONE
+ * element it is a label of the pin's own: a wire has one name, so a source of one bit and a
+ * pin of five bits on one wire labelled `LO` (or `5*LO`) cannot both fit; the pin of five
+ * gets a label `5*LO`, the source stays on `LO`.
+ * A no-connect is asked by its own rule (erc_noconn()): it fits only a net of its own width.
  * The netlist is not changed by one byte: this reads what the pass before it named and what
  * the element printers will read (net_name()), and says one sentence per pin, in the netlist's
- * messages, where the neighbouring warnings of this file are. It is asked on the pass that
- * says those (print_erc), once every pin of the sheet has its net.
+ * messages, where the neighbouring messages of this file are. It is asked on the pass that
+ * says those (print_erc), once every pin of the sheet has its net. The line begins `Error:`
+ * and is an ERROR row of Check and Save; it is NOT counted among the netlister's errors
+ * (prepare_netlist_structs() answers what it answered).
  *
  * WHAT IS PASSED OVER, each for what was measured (netlist_line_of_instance(), token.c, holds
  * the list of the instances and pins that are on no netlist line): a label and a pin of the
  * sheet (its one pin IS the net), an instance the format in use ignores, an instance or a pin
- * that is on no line with the instance's name, the tEDAx netlist (it expands nothing), a bundle
- * whose nets are all ONE net where the hand-out above is the one that writes the line (`3*VCC`
- * on four elements: every element is on VCC, no element gets a net drawn for another; not
- * where `exact` below is 0: a Verilog line that writes the bundle whole is said), and
- * every width that is not known here: a name, a pin or a net whose range holds a parameter or
- * does not parse (expandlabel() answers -1), an unnamed net of no known width, and an instance
- * whose name holds a line end. That is what a name script that failed leaves (`?` and a line
- * end): the name the instance was meant to have, and so its width, is not known, and `Make the
- * net 1 wide` would be the wrong cure for a net drawn for the vector the script should have
- * named. Check and Save has a line of its own for such an instance (issue 2403).
+ * that is on no line with the instance's name, the tEDAx netlist (it expands nothing; a
+ * no-connect is asked there too), and every width that is not known here: a name, a pin or a
+ * net whose range holds a parameter or does not parse (expandlabel() answers -1), an unnamed
+ * net of no known width, and an instance whose name holds a line end. That is what a name
+ * script that failed leaves (`?` and a line end): the name the instance was meant to have,
+ * and so its width, is not known, and `Make the net 1 wide` would be the wrong cure for a net
+ * drawn for the vector the script should have named. Check and Save has a line of its own
+ * for such an instance (issue 2403).
  *
  * WHAT THE SENTENCE SAYS OF THE NETLIST is said only where the hand-out above was measured to
  * be the one that writes the line (`exact`): SPICE without a spice_sym_def, Spectre, the
@@ -1875,14 +1973,13 @@ static void erc_width_mismatch(void)
 {
   xInstance * const inst = xctx->inst;
   int const instances = xctx->instances;
-  int i, j, rects, im, pm, t, w, ti, exact, left, pos;
+  int i, j, k, rects, im, pm, t, w, exact, left, pos, rail;
   int saved_parse_error = yyparse_error;
+  int const tedax = (xctx->netlist_type == CAD_TEDAX_NETLIST);
   char *pins = NULL, *elems = NULL, *bits = NULL, *nets = NULL, *netname = NULL;
   char *one = NULL, *two = NULL, *three = NULL, *msg = NULL, *prefix = NULL;
   const char *node, *pinname, *type;
-  char num[40];
 
-  if(xctx->netlist_type == CAD_TEDAX_NETLIST) return;
   yyparse_error = -1;
   for(i = 0; i < instances; ++i) {
     if(inst[i].ptr < 0 || !inst[i].node || !inst[i].instname || !inst[i].instname[0]) continue;
@@ -1902,6 +1999,29 @@ static void erc_width_mismatch(void)
       if(j >= rects) continue;
     }
     if(skip_instance(i, 1, netlist_lvs_ignore)) continue;
+    if(!strcmp(type, "noconn")) {
+      /* issue 2409: a no-connect of another width than its net waives nothing, and is said */
+      if(!erc_noconn(i, &t, &w, &netname)) continue;
+      node = inst[i].node[0];
+      my_free(_ALLOC_ID_, &msg);
+      my_mstrcat(_ALLOC_ID_, &msg, "Error: instance: ", inst[i].instname,
+        ": width mismatch: the no-connect is ", my_itoa(t), " wide and ", NULL);
+      if(node[0] == '#') {
+        my_mstrcat(_ALLOC_ID_, &msg, "the unnamed net on it is as wide as the narrowest pin on it, ",
+          my_itoa(w), NULL);
+      } else {
+        my_mstrcat(_ALLOC_ID_, &msg, "its net ", netname, " has ", my_itoa(w), NULL);
+      }
+      my_mstrcat(_ALLOC_ID_, &msg, "; it waives nothing. Make the no-connect ", my_itoa(w), " wide", NULL);
+      if(w > 1 && !strpbrk(inst[i].instname, "*,.:[")) {
+        my_mstrcat(_ALLOC_ID_, &msg, ": name it ", inst[i].instname, "[", my_itoa(w - 1), ":0]", NULL);
+      }
+      statusmsg(msg, 2);
+      inst[i].color = -PINLAYER;
+      xctx->hilight_nets = 1;
+      continue;
+    }
+    if(tedax) continue;
     my_realloc(_ALLOC_ID_, &pins, rects);
     if(!netlist_line_of_instance(i, pins, &prefix)) continue;
     my_strdup2(_ALLOC_ID_, &elems, expandlabel(inst[i].instname, &im));
@@ -1914,24 +2034,11 @@ static void erc_width_mismatch(void)
       my_strdup2(_ALLOC_ID_, &bits, expandlabel(pinname, &pm));
       if(pm < 1) continue;
       t = im * pm;
-      if(node[0] == '#') {
-        /* an unnamed net is as wide as the narrowest pin on it (set_inst_node()), and the
-         * netlist writes it as net<N>_[<w-1>..0] (net_name()) */
-        w = is_auto_net_name(node) ? get_unnamed_node(3, 0, atoi(node + 4)) : 1;
-        if(w < 1) continue;
-        if(w > 1) {
-          my_snprintf(num, S(num), "_[%d..0]", w - 1);
-          my_free(_ALLOC_ID_, &netname);
-          my_mstrcat(_ALLOC_ID_, &netname, node + 1, num, NULL);
-        } else my_strdup2(_ALLOC_ID_, &netname, node + 1);
-        my_strdup2(_ALLOC_ID_, &nets, expandlabel(netname, &ti));
-        if(ti != w) continue;
-      } else {
-        my_strdup2(_ALLOC_ID_, &netname, node);
-        my_strdup2(_ALLOC_ID_, &nets, expandlabel(node, &w));
-        if(w < 1) continue;
-      }
-      if(w <= t && t % w == 0) continue;
+      w = erc_nets_of(node, &netname, &nets);
+      if(w < 1) continue;
+      /* issue 2409: right are a net for every bit of every element, and, on a vector, the
+       * pin's own width for every element to share */
+      if(w == t || (im > 1 && w == pm)) continue;
       left = (w > t);
       exact = 1;
       if(xctx->netlist_type == CAD_SPICE_NETLIST) {
@@ -1943,13 +2050,11 @@ static void erc_width_mismatch(void)
         if((pm > 1 || (left && im == 1)) && (get_tok_value(inst[i].prop_ptr, "verilog_format", 0)[0] ||
            get_tok_value(xctx->sym[inst[i].ptr].prop_ptr, "verilog_format", 0)[0])) exact = 0;
       }
-      /* a bundle of ONE net is passed over only where the hand-out above writes the line: every
-       * element is then on that net. Where a printer writes the bundle whole (`{ VSS,VSS}` on a
-       * pin of one bit) the line holds what was drawn, and it is said as any bundle is */
-      if(exact && erc_one_net(nets)) continue;
+      /* a bundle of ONE net (`LO`, `3*VCC`): every bit the pin takes is on that net */
+      rail = (w == 1 || erc_one_net(nets));
       pinname = get_tok_value(xctx->sym[inst[i].ptr].rect[PINLAYER][j].prop_ptr, "name", 0);
       my_free(_ALLOC_ID_, &msg);
-      my_mstrcat(_ALLOC_ID_, &msg, "Warning: instance: ", inst[i].instname, ": width mismatch: pin ",
+      my_mstrcat(_ALLOC_ID_, &msg, "Error: instance: ", inst[i].instname, ": width mismatch: pin ",
         pinname, " takes ", my_itoa(t), t == 1 ? " net (" : " nets (", NULL);
       my_mstrcat(_ALLOC_ID_, &msg, my_itoa(im), im == 1 ? " element of " : " elements of ", NULL);
       my_mstrcat(_ALLOC_ID_, &msg, my_itoa(pm), pm == 1 ? " bit) and " : " bits) and ", NULL);
@@ -1961,6 +2066,10 @@ static void erc_width_mismatch(void)
       }
       if(!exact) {
         my_mstrcat(_ALLOC_ID_, &msg, "; the netlist does not connect the two bit for bit", NULL);
+      } else if(rail) {
+        /* whatever is handed out is that one net */
+        erc_nth(nets, 0, &one);
+        my_mstrcat(_ALLOC_ID_, &msg, "; the netlist connects ", t == 1 ? "it" : "all of them", " to ", one, NULL);
       } else if(left) {
         /* the first t nets are handed out to this pin, the rest never reaches it */
         erc_nth(nets, t, &one);
@@ -1985,14 +2094,29 @@ static void erc_width_mismatch(void)
       }
       if(node[0] == '#') {
         my_mstrcat(_ALLOC_ID_, &msg, ". Make the pins on this net the same width", NULL);
+        /* the usual case: a plain no-connect put on a pin of several bits. It makes the
+         * unnamed net one wide; named with as many elements as the pin takes, it fits */
+        for(k = 0; !left && k < instances; ++k) {
+          if(k == i || inst[k].ptr < 0 || !inst[k].node || !inst[k].node[0] || !inst[k].instname) continue;
+          if(!xctx->sym[inst[k].ptr].type || strcmp(xctx->sym[inst[k].ptr].type, "noconn")) continue;
+          if(strcmp(inst[k].node[0], node) || !inst[k].instname[0]) continue;
+          if(strpbrk(inst[k].instname, "*,.:[\n\r")) continue;
+          my_mstrcat(_ALLOC_ID_, &msg, ": the no-connect ", inst[k].instname, " on it is named ",
+            inst[k].instname, "[", my_itoa(t - 1), ":0]", NULL);
+          break;
+        }
       } else {
-        /* the widths that fit: t itself and what divides it (only 1 for a prime) */
-        for(ti = 2; ti < t; ++ti) if(t % ti == 0) break;
+        /* the cure names what is right: t wide, or, on a vector, as wide as the pin */
         my_mstrcat(_ALLOC_ID_, &msg, ". Make the net ", my_itoa(t), " wide", NULL);
-        if(t > 1 && ti >= t) my_mstrcat(_ALLOC_ID_, &msg, " or 1 wide", NULL);
-        else if(t > 1) {
-          my_mstrcat(_ALLOC_ID_, &msg, ", 1 wide, or a width that divides ", NULL);
-          my_mstrcat(_ALLOC_ID_, &msg, my_itoa(t), NULL);
+        if(im > 1) {
+          my_mstrcat(_ALLOC_ID_, &msg, ", or ", my_itoa(pm), " wide (every element then shares it)", NULL);
+        } else if(rail) {
+          /* a rail (`LO`, `5*LO`) on a pin of another width: one wire has one name, so the pin
+           * needs a label of its own that is as wide as it is (`5*LO` on five bits, `LO` on one) */
+          erc_nth(nets, 0, &one);
+          my_mstrcat(_ALLOC_ID_, &msg, ": give this pin a label of its own, ", NULL);
+          if(t > 1) my_mstrcat(_ALLOC_ID_, &msg, my_itoa(t), "*", NULL);
+          my_mstrcat(_ALLOC_ID_, &msg, one, NULL);
         }
       }
       statusmsg(msg, 2);

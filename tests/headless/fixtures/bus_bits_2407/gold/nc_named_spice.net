@@ -1,0 +1,6 @@
+** sch_path: <F>/nc_named.sch
+**.subckt nc_named
+VLO LO 0 0
+* noconn LO
+**.ends
+.end

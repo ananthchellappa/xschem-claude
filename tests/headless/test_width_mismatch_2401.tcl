@@ -3,28 +3,33 @@
 # chksave::name_at in src/xschem.tcl).
 #
 # A pin takes T nets: the elements of its instance times its own bits. The bundle on it has W.
-# Nothing is said where W is T or divides T; a warning where W does not divide T (the nets
-# repeat from the first) and where W is larger than T (the last nets never reach the pin).
-#   W2401-A*  vector instances of a resistor: the four sentences, word for word, and no other
+# Issue 2409 replaced the rule of issue 2401 (nothing where W is T or divides T). Right are
+# only W equal to T and, on a vector instance, W equal to the pin's own bits (every element
+# shares the bundle). Everything else is an `Error:` line: W that does not divide T (the nets
+# repeat from the first), W larger than T (the last nets never reach the pin), and W that
+# only divides T (two nets on eight elements; a rail on a pin of four bits, written `4*VCC`).
+#   W2401-A*  vector instances of a resistor: the five sentences, word for word, and no other
 #   W2401-B*  a bus pin, one element and two: the sentences, and no other
 #   W2401-N*  the netlist holds what each sentence says, and is the netlist of the code before
 #             this issue byte for byte, in every format (fixtures/width_2401/*.net)
 #   W2401-C*  where it is said: `xschem netlist -messages`, `xschem check_schematic`, the ERC
 #             window's text; what a check, a netlist run and Check and Save leave marked
 #             for the highlight
-#   W2401-P*  what is passed over: a label, a pin of the sheet, a probe, a noconn, an ignored
+#   W2401-P*  what is passed over: a label, a pin of the sheet, a probe, an ignored
 #             instance, an ignored pin, a pin that is on no netlist line, a symbol with no
-#             format string, a pin whose width holds a parameter, the tEDAx netlist
+#             format string, a pin whose width holds a parameter, the tEDAx netlist; a
+#             no-connect is asked by its own rule (issue 2409)
 #   W2401-U*  an unnamed net between two bus pins of different widths
 #   W2401-F*  the other formats: Verilog, Spectre, VHDL (a bus pin there gets no element named)
 #   W2401-K*  the cure each sentence names, followed
-#   W2401-S*  Check and Save: a warning row for it; its click selects the instance, also when
+#   W2401-S*  Check and Save: an error row for it; its click selects the instance, also when
 #             the name holds `[`, `:` or `..`; the older rows with such a name too
 #   W2401-V*  a pin of several bits where the netlist does not hand the bundle out bit by bit
 #             (a line made from verilog_format, VHDL): the sentence gives the widths and the
 #             cure and names no element; where it does (SPICE, the Verilog port list) it stays
-#   W2401-O*  a bundle whose nets are all one net (3*VCC) is passed over where the netlist
-#             hands it out net by net, and said where a line writes it whole
+#   W2401-O*  a bundle whose nets are all one net (3*VCC) on a pin of another width: said,
+#             as a rail (`the netlist connects all of them to VCC`) where the netlist hands
+#             it out net by net
 #   W2401-T*  a device with only_toplevel=true below the top is on no line there: passed over
 #   W2401-X*  a name that does not parse on a pin, a net and an instance: the check answers
 #   W2401-D*  the report window and the ERC window (display arm only)
@@ -133,17 +138,21 @@ if {[info exists ::env(W2401_GOLD_OUT)]} {
 # ---- A: vector instances of a resistor
 xschem load $D/w.sch
 set L [checked]
-set A1 {Warning: instance: RA[3..0]: width mismatch: pin P takes 4 nets (4 elements of 1 bit) and its net a[4..2] has 3; the nets repeat from the first, so RA0 gets a4. Make the net 4 wide, 1 wide, or a width that divides 4}
-set A2 {Warning: instance: RE[1..0]: width mismatch: pin P takes 2 nets (2 elements of 1 bit) and its net f[4..0] has 5; the last 3 (f2 to f0) are not connected to this pin. Make the net 2 wide or 1 wide}
-set A3 {Warning: instance: RG: width mismatch: pin P takes 1 net (1 element of 1 bit) and its net h[1..0] has 2; the last one, h0, is not connected to this pin. Make the net 1 wide}
-set A4 {Warning: instance: RH[5..0]: width mismatch: pin P takes 6 nets (6 elements of 1 bit) and its net k[3..0] has 4; the nets repeat from the first, so RH1 gets k3. Make the net 6 wide, 1 wide, or a width that divides 6}
+set A1 {Error: instance: RA[3..0]: width mismatch: pin P takes 4 nets (4 elements of 1 bit) and its net a[4..2] has 3; the nets repeat from the first, so RA0 gets a4. Make the net 4 wide, or 1 wide (every element then shares it)}
+set A2 {Error: instance: RE[1..0]: width mismatch: pin P takes 2 nets (2 elements of 1 bit) and its net f[4..0] has 5; the last 3 (f2 to f0) are not connected to this pin. Make the net 2 wide, or 1 wide (every element then shares it)}
+set A3 {Error: instance: RG: width mismatch: pin P takes 1 net (1 element of 1 bit) and its net h[1..0] has 2; the last one, h0, is not connected to this pin. Make the net 1 wide}
+set A4 {Error: instance: RH[5..0]: width mismatch: pin P takes 6 nets (6 elements of 1 bit) and its net k[3..0] has 4; the nets repeat from the first, so RH1 gets k3. Make the net 6 wide, or 1 wide (every element then shares it)}
+# issue 2409: a bundle that only divides the pin (two nets on eight elements) is said too
+set A6 {Error: instance: RD[7..0]: width mismatch: pin P takes 8 nets (8 elements of 1 bit) and its net e[1..0] has 2; the nets repeat from the first, so RD5 gets e1. Make the net 8 wide, or 1 wide (every element then shares it)}
 check {W2401-A1 three nets on four elements: the nets repeat, and the sentence names the element that gets the first net again} \
   [expr {[lsearch -exact $L $A1] >= 0}] 1
 check {W2401-A2 five nets on two elements: the last three never reach the pin} [expr {[lsearch -exact $L $A2] >= 0}] 1
 check {W2401-A3 two nets on a pin of one element} [expr {[lsearch -exact $L $A3] >= 0}] 1
 check {W2401-A4 four nets on six elements (four does not divide six)} [expr {[lsearch -exact $L $A4] >= 0}] 1
-check {W2401-A5 nothing is said where the bundle is as wide as the pin (RB), divides it (RD: two nets on eight elements) or is one net (RF)} \
-  [list [llength $L] [lsearch -glob $L {*instance: RB*}] [lsearch -glob $L {*instance: RD*}] [lsearch -glob $L {*instance: RF*}]] {4 -1 -1 -1}
+check {W2401-A5 nothing is said where the bundle is as wide as the pin (RB) or is one net that every element shares (RF)} \
+  [list [llength $L] [lsearch -glob $L {*instance: RB*}] [lsearch -glob $L {*instance: RF*}]] {5 -1 -1}
+check {W2401-A6 two nets on eight elements, which issue 2401 passed over as a bundle that divides the pin: said, with the element that gets the first net again (issue 2409)} \
+  [expr {[lsearch -exact $L $A6] >= 0}] 1
 
 # ---- N: the netlist holds what the sentences say
 lassign [netlist_of w spice] NW MW
@@ -156,15 +165,15 @@ check {W2401-N2 RE1 and RE0 get f4 and f3; f2, f1 and f0 are on no line of RE} $
 check {W2401-N3 RH1 gets k3, the first net again} [expr {[lsearch -exact $lines {RH1 k3 VSS 1k}] >= 0}] 1
 
 # ---- C: where it is said
-check {W2401-C1 `xschem netlist -messages` holds the four sentences} [width_lines $MW] [list $A1 $A2 $A3 $A4]
-check {W2401-C2 `xschem check_schematic` holds them, in the same words} [width_lines [xschem check_schematic]] [list $A1 $A2 $A3 $A4]
-check {W2401-C3 the ERC window's text (xschem get infowindow_text) holds them} [width_lines [xschem get infowindow_text]] [list $A1 $A2 $A3 $A4]
+check {W2401-C1 `xschem netlist -messages` holds the five sentences} [width_lines $MW] [list $A1 $A6 $A2 $A3 $A4]
+check {W2401-C2 `xschem check_schematic` holds them, in the same words} [width_lines [xschem check_schematic]] [list $A1 $A6 $A2 $A3 $A4]
+check {W2401-C3 the ERC window's text (xschem get infowindow_text) holds them} [width_lines [xschem get infowindow_text]] [list $A1 $A6 $A2 $A3 $A4]
 xschem unhilight_all
 xschem unselect_all
 xschem check_schematic
 xschem select_hilight_net
 check {W2401-C4 after `xschem check_schematic` the instances of the sentences are marked for the highlight, as the netlister's other warnings mark theirs, and no other (what is marked is selected and read)} \
-  [lsort [xschem selected_set]] {{RA[3..0]} {RE[1..0]} RG {RH[5..0]}}
+  [lsort [xschem selected_set]] {{RA[3..0]} {RD[7..0]} {RE[1..0]} RG {RH[5..0]}}
 xschem unselect_all
 xschem unhilight_all
 # What IS, not what is wanted: the mark does not outlive a netlist run, so the first redraw
@@ -179,29 +188,35 @@ xschem select_hilight_net
 set mc [list {*}[xschem selected_set]]
 xschem unselect_all
 xschem unhilight_all
-check {W2401-C5 a netlist run leaves none of those four instances marked; the run of Check and Save leaves all four marked} \
-  [list [lmap n {{RA[3..0]} {RE[1..0]} RG {RH[5..0]}} {expr {$n in $mn}}] [lmap n {{RA[3..0]} {RE[1..0]} RG {RH[5..0]}} {expr {$n in $mc}}]] {{0 0 0 0} {1 1 1 1}}
+check {W2401-C5 a netlist run leaves none of those five instances marked; the run of Check and Save leaves all five marked} \
+  [list [lmap n {{RA[3..0]} {RD[7..0]} {RE[1..0]} RG {RH[5..0]}} {expr {$n in $mn}}] [lmap n {{RA[3..0]} {RD[7..0]} {RE[1..0]} RG {RH[5..0]}} {expr {$n in $mc}}]] {{0 0 0 0 0} {1 1 1 1 1}}
 
 # ---- B: a bus pin
 xschem load $D/b.sch
 set L [checked]
-set B1 {Warning: instance: x1: width mismatch: pin D[3..0] takes 4 nets (1 element of 4 bits) and its net a[2..0] has 3; the nets repeat from the first, so bit D0 of x1 gets a2. Make the net 4 wide, 1 wide, or a width that divides 4}
-set B2 {Warning: instance: x3: width mismatch: pin D[3..0] takes 4 nets (1 element of 4 bits) and its net c[4..0] has 5; the last one, c0, is not connected to this pin. Make the net 4 wide, 1 wide, or a width that divides 4}
-set B3 {Warning: instance: x6[1..0]: width mismatch: pin D[3..0] takes 8 nets (2 elements of 4 bits) and its net f[5..0] has 6; the nets repeat from the first, so bit D1 of x60 gets f5. Make the net 8 wide, 1 wide, or a width that divides 8}
-set B4 {Warning: instance: x8[1..0]: width mismatch: pin D[3..0] takes 8 nets (2 elements of 4 bits) and its net h[9..0] has 10; the last 2 (h1, h0) are not connected to this pin. Make the net 8 wide, 1 wide, or a width that divides 8}
-set B5 {Warning: instance: x8[1..0]: width mismatch: pin Q takes 2 nets (2 elements of 1 bit) and its net q8[2..0] has 3; the last one, q80, is not connected to this pin. Make the net 2 wide or 1 wide}
+set B1 {Error: instance: x1: width mismatch: pin D[3..0] takes 4 nets (1 element of 4 bits) and its net a[2..0] has 3; the nets repeat from the first, so bit D0 of x1 gets a2. Make the net 4 wide}
+set B2 {Error: instance: x3: width mismatch: pin D[3..0] takes 4 nets (1 element of 4 bits) and its net c[4..0] has 5; the last one, c0, is not connected to this pin. Make the net 4 wide}
+set B3 {Error: instance: x6[1..0]: width mismatch: pin D[3..0] takes 8 nets (2 elements of 4 bits) and its net f[5..0] has 6; the nets repeat from the first, so bit D1 of x60 gets f5. Make the net 8 wide, or 4 wide (every element then shares it)}
+set B4 {Error: instance: x8[1..0]: width mismatch: pin D[3..0] takes 8 nets (2 elements of 4 bits) and its net h[9..0] has 10; the last 2 (h1, h0) are not connected to this pin. Make the net 8 wide, or 4 wide (every element then shares it)}
+set B5 {Error: instance: x8[1..0]: width mismatch: pin Q takes 2 nets (2 elements of 1 bit) and its net q8[2..0] has 3; the last one, q80, is not connected to this pin. Make the net 2 wide, or 1 wide (every element then shares it)}
+# issue 2409: two nets on a pin of four bits of ONE element, which issue 2401 passed over
+set B6 {Error: instance: x4: width mismatch: pin D[3..0] takes 4 nets (1 element of 4 bits) and its net d[1..0] has 2; the nets repeat from the first, so bit D1 of x4 gets d1. Make the net 4 wide}
 check {W2401-B1 three nets on a pin of four bits: the bit that gets the first net again} [expr {[lsearch -exact $L $B1] >= 0}] 1
 check {W2401-B2 five nets on a pin of four bits} [expr {[lsearch -exact $L $B2] >= 0}] 1
 check {W2401-B3 six nets on two elements of four bits: the bit of the element} [expr {[lsearch -exact $L $B3] >= 0}] 1
 check {W2401-B4 ten nets on two elements of four bits, and three on their two pins of one bit: one sentence for each pin} \
   [list [expr {[lsearch -exact $L $B4] >= 0}] [expr {[lsearch -exact $L $B5] >= 0}]] {1 1}
-check {W2401-B5 nothing for four on four (x2), two on four (x4), eight on eight (x5), four on eight (x7)} [llength $L] 5
+check {W2401-B5 nothing for four on four (x2), eight on eight (x5), and four on two elements of four bits, which share them (x7)} \
+  [list [llength $L] [lsearch -glob $L {*instance: x2: *}] [lsearch -glob $L {*instance: x5*}] [lsearch -glob $L {*instance: x7*}]] {6 -1 -1 -1}
+check {W2401-B6 two nets on ONE element's pin of four bits is said: the bit that gets the first net again (issue 2409)} \
+  [expr {[lsearch -exact $L $B6] >= 0}] 1
 lassign [netlist_of b spice] NB MB
 set lines [split $NB \n]
-check {W2401-N4 the spice netlist: x1 has a2 a1 a0 a2, x60 has f1 f0 f5 f4, x3 has no c0} \
+check {W2401-N4 the spice netlist: x1 has a2 a1 a0 a2, x60 has f1 f0 f5 f4, x3 has no c0, x4 has d1 d0 d1 d0} \
   [list [expr {[lsearch -exact $lines {x1 a2 a1 a0 a2 q1 busblk}] >= 0}] \
         [expr {[lsearch -exact $lines {x60 f1 f0 f5 f4 q60 busblk}] >= 0}] \
-        [expr {[lsearch -exact $lines {x3 c4 c3 c2 c1 q3 busblk}] >= 0}] [regexp {c0} $NB]] {1 1 1 0}
+        [expr {[lsearch -exact $lines {x3 c4 c3 c2 c1 q3 busblk}] >= 0}] [regexp {c0} $NB] \
+        [expr {[lsearch -exact $lines {x4 d1 d0 d1 d0 q4 busblk}] >= 0}]] {1 1 1 0 1}
 
 # ---- N: every byte of every netlist is what the code before this issue wrote
 foreach s {w b} {
@@ -234,8 +249,8 @@ mksym $D/cmtblk.sym {D[3..0]} "type=primitive\nformat=\"* @name @pinlist @symnam
 append t "C {$D/cmtblk.sym} 0 800 0 0 {name=x5\[1..0\]}\nC {devices/lab_pin.sym} -40 800 0 0 {name=l17 lab=m\[2..0\]}\nC {devices/lab_pin.sym} 40 800 0 0 {name=l18 lab=q5}\n"
 put $D/p.sch $t
 xschem load $D/p.sch
-check {W2401-P1 passed over: a pin whose width holds a parameter, a symbol with no format string, a pin that is on no netlist line, an ignored pin, an ignored instance, a probe, a noconn, a pin of the sheet, labels, a line that is a comment and holds @name} \
-  [checked] {}
+check {W2401-P1 passed over: a pin whose width holds a parameter, a symbol with no format string, a pin that is on no netlist line, an ignored pin, an ignored instance, a probe, a pin of the sheet, labels, a line that is a comment and holds @name. The plain no-connect on three nets is the one line: it is asked by its own rule (issue 2409)} \
+  [checked] {{Error: instance: l12: width mismatch: the no-connect is 1 wide and its net g[2..0] has 3; it waives nothing. Make the no-connect 3 wide: name it l12[2:0]}}
 lassign [netlist_of p spice] NP MP
 check {W2401-P2 the probe on three nets saves all three (one .save for each): nothing of the bundle is cut there} \
   [lsort [regexp -all -inline {\.save +v\([^)]*\)} $NP]] {{.save v(f0)} {.save v(f1)} {.save v(f2)}}
@@ -254,7 +269,7 @@ xschem load $D/u.sch
 set L [checked]
 lassign [netlist_of u spice] NU MU
 set un [lindex [regexp -inline {x1 (\S+) (\S+) (\S+) (\S+) q1 busblk} $NU] 1]
-set U1 "Warning: instance: x1: width mismatch: pin D\[3..0\] takes 4 nets (1 element of 4 bits) and the unnamed net on it is as wide as the narrowest pin on it, 3; the nets repeat from the first, so bit D0 of x1 gets $un. Make the pins on this net the same width"
+set U1 "Error: instance: x1: width mismatch: pin D\[3..0\] takes 4 nets (1 element of 4 bits) and the unnamed net on it is as wide as the narrowest pin on it, 3; the nets repeat from the first, so bit D0 of x1 gets $un. Make the pins on this net the same width"
 check {W2401-U1 a pin of four bits against a pin of three with no label between: the wider pin is said, with the net the netlist writes} \
   [list $L [regexp {^net\d+_2$} $un] [regexp "x1 $un \\S+ \\S+ $un q1 busblk" $NU]] [list [list $U1] 1 1]
 check {W2401-U2 the cure of that sentence: two pins of four bits on an unnamed net are silent (x3, x4)} \
@@ -262,39 +277,41 @@ check {W2401-U2 the cure of that sentence: two pins of four bits on an unnamed n
 
 # ---- F: the other formats
 xschem load $D/b.sch
-check {W2401-F1 Verilog and Spectre write a bundle out as SPICE does, and say the same five sentences} \
-  [list [expr {[checked verilog] eq [list $B1 $B2 $B3 $B4 $B5]}] [expr {[checked spectre] eq [list $B1 $B2 $B3 $B4 $B5]}]] {1 1}
+check {W2401-F1 Verilog and Spectre write a bundle out as SPICE does, and say the same six sentences} \
+  [list [expr {[checked verilog] eq [list $B1 $B2 $B6 $B3 $B4 $B5]}] [expr {[checked spectre] eq [list $B1 $B2 $B6 $B3 $B4 $B5]}]] {1 1}
 set NV [lindex [netlist_of b verilog] 0]
 check {W2401-F2 the Verilog netlist holds what they say: .D( {a2,a1,a0,a2} ) on x1, {f1,f0,f5,f4} on x60} \
   [list [regexp {x1 \(\s*\.D\( \{a2,a1,a0,a2\} \)} $NV] [regexp {x60 \(\s*\.D\( \{f1,f0,f5,f4\} \)} $NV]] {1 1}
 set LV [checked vhdl]
 check {W2401-F3 VHDL writes a bus pin with too few nets as a range, not net by net: the sentence gives the widths and the cure and names no bit} \
   [list [llength $LV] [lindex $LV 0]] \
-  [list 5 {Warning: instance: x1: width mismatch: pin D[3..0] takes 4 nets (1 element of 4 bits) and its net a[2..0] has 3; the netlist does not connect the two bit for bit. Make the net 4 wide, 1 wide, or a width that divides 4}]
+  [list 6 {Error: instance: x1: width mismatch: pin D[3..0] takes 4 nets (1 element of 4 bits) and its net a[2..0] has 3; the netlist does not connect the two bit for bit. Make the net 4 wide}]
 xschem load $D/w.sch
 set LW [checked verilog]
 check {W2401-F4 Verilog, a line made from verilog_format: a vector is handed out as in SPICE (RA0 gets a4); two nets on ONE element are written whole, so no net is called unconnected} \
   [list [expr {[lsearch -exact $LW $A1] >= 0}] [lsearch -glob $LW {*instance: RG: *not connected*}] \
-        [expr {[lsearch -exact $LW {Warning: instance: RG: width mismatch: pin P takes 1 net (1 element of 1 bit) and its net h[1..0] has 2; the netlist does not connect the two bit for bit. Make the net 1 wide}] >= 0}] \
+        [expr {[lsearch -exact $LW {Error: instance: RG: width mismatch: pin P takes 1 net (1 element of 1 bit) and its net h[1..0] has 2; the netlist does not connect the two bit for bit. Make the net 1 wide}] >= 0}] \
         [regexp {tran  RG \(  \{ h1,h0\}  ,  VSS \);} [lindex [netlist_of w verilog] 0]]] {1 -1 1 1}
 
 # ---- K: the cures the sentences name
 xschem load $D/w.sch
 set k {}
-foreach lab {a[5..2] a a[1..0]} {
+foreach lab {a[5..2] a} {
   xschem setprop instance l1 lab $lab
   lappend k [lsearch -glob [checked] {*instance: RA*}]
 }
-xschem setprop instance l1 lab {a[4..2]}
-lappend k [expr {[lsearch -glob [checked] {*instance: RA*}] >= 0}]
-check {W2401-K1 `Make the net 4 wide, 1 wide, or a width that divides 4`: a[5..2], a and a[1..0] on RA[3..0] are silent, a[4..2] is said again} \
-  $k {-1 -1 -1 1}
+foreach lab {a[1..0] a[4..2]} {
+  xschem setprop instance l1 lab $lab
+  lappend k [expr {[lsearch -glob [checked] {*instance: RA*}] >= 0}]
+}
+check {W2401-K1 `Make the net 4 wide, or 1 wide (every element then shares it)`: a[5..2] and a on RA[3..0] are silent; a[1..0], two nets that only divide the four (issue 2409), and a[4..2] are said} \
+  $k {-1 -1 1 1}
 set k {}
 foreach lab {f[1..0] f} {
   xschem setprop instance l7 lab $lab
   lappend k [lsearch -glob [checked] {*instance: RE*}]
 }
-check {W2401-K2 `Make the net 2 wide or 1 wide`: f[1..0] and f on RE[1..0] are silent} $k {-1 -1}
+check {W2401-K2 `Make the net 2 wide, or 1 wide (every element then shares it)`: f[1..0] and f on RE[1..0] are silent} $k {-1 -1}
 
 # ---- S: Check and Save
 res_sheet $D/s.sch {{RA[3..0] a[4..2]} {x1[3:0] m[2:0]} {x2[1..0] n}}
@@ -306,8 +323,8 @@ foreach d $fs {
     lappend rows [list [dict get $d sev] [string range [dict get $d text] 0 31] [dict get $d inst] [chksave::numbers $d]]
   }
 }
-check {W2401-S1 Check and Save shows a WARNING row for each, and the row is about the instance of that name, whole: RA[3..0] (number 0), x1[3:0] (number 3)} \
-  $rows {{warning {instance: RA[3..0]: width mismat} {{RA[3..0]}} 0} {warning {instance: x1[3:0]: width mismatc} {{x1[3:0]}} 3}}
+check {W2401-S1 Check and Save shows an ERROR row for each (issue 2409), and the row is about the instance of that name, whole: RA[3..0] (number 0), x1[3:0] (number 3)} \
+  $rows {{error {instance: RA[3..0]: width mismat} {{RA[3..0]}} 0} {error {instance: x1[3:0]: width mismatc} {{x1[3:0]}} 3}}
 foreach d $fs { if {[string match {*instance: x1\[3:0\]: width*} [dict get $d text]]} { chksave::show $d } }
 check {W2401-S2 a click on the row of x1[3:0] selects that instance (the name holds a colon and a bracket)} \
   [xschem selected_set] {{x1[3:0]}}
@@ -353,16 +370,21 @@ blk_sheet $D/vc.sch [list [list $D/busblk.sym {x9[1:0]} {f[5:0]} q9]]
 xschem load $D/vc.sch
 check {W2401-V5 Verilog, the port list and the colon forms: the bundle is handed out bit by bit ( {f[1],f[0],f[5],f[4]} on the second element) and the sentence names the bit} \
   [list [checked verilog] [regexp {\.D\( \{f\[1\],f\[0\],f\[5\],f\[4\]\} \)} [lindex [netlist_of vc verilog] 0]]] \
-  [list [list {Warning: instance: x9[1:0]: width mismatch: pin D[3..0] takes 8 nets (2 elements of 4 bits) and its net f[5:0] has 6; the nets repeat from the first, so bit D1 of x9[0] gets f[5]. Make the net 8 wide, 1 wide, or a width that divides 8}] 1]
+  [list [list {Error: instance: x9[1:0]: width mismatch: pin D[3..0] takes 8 nets (2 elements of 4 bits) and its net f[5:0] has 6; the nets repeat from the first, so bit D1 of x9[0] gets f[5]. Make the net 8 wide, or 4 wide (every element then shares it)}] 1]
 
 # ---- O: a bundle whose nets are all one net
 res_sheet $D/o.sch {{RA[3..0] 3*VCC} {RG 2*VSS} {RC[3..0] VCC,VCC,VDD}}
 xschem load $D/o.sch
 set o {}
 foreach t {spice verilog vhdl spectre} { lappend o [lmap l [checked $t] {regexp -inline {instance: [^:]*} $l}] }
-check {W2401-O1 three times VCC on four elements: nothing is said in four formats (no element gets a net drawn for another). Twice VSS on one: nothing in SPICE, VHDL and Spectre, where its one bit is on VSS; in Verilog, where the line writes both nets on that one bit, the sentence of the two widths. VCC,VCC,VDD on four is said in all four} \
-  [list $o [lsearch -glob [checked verilog] {*instance: RG: width mismatch: pin P takes 1 net (1 element of 1 bit) and its net 2\*VSS has 2; the netlist does not connect the two bit for bit. Make the net 1 wide}]] \
-  [list [list {{{instance: RC[3..0]}}} {{{instance: RG}} {{instance: RC[3..0]}}} {{{instance: RC[3..0]}}} {{{instance: RC[3..0]}}}] 0]
+set OALL {{{instance: RA[3..0]}} {{instance: RG}} {{instance: RC[3..0]}}}
+set OS [checked]
+check {W2401-O1 three times VCC on four elements, twice VSS on one and VCC,VCC,VDD on four are said in all four formats (issue 2409: only four nets, or one, are right on four elements). SPICE says the rail in its own words, `the netlist connects all of them to VCC`, and for twice VSS on one bit `connects it to VSS`, with the cure of a label of the pin's own; in Verilog, where the line writes both nets on that one bit, the sentence of the two widths} \
+  [list $o \
+    [expr {[lsearch -exact $OS {Error: instance: RA[3..0]: width mismatch: pin P takes 4 nets (4 elements of 1 bit) and its net 3*VCC has 3; the netlist connects all of them to VCC. Make the net 4 wide, or 1 wide (every element then shares it)}] >= 0}] \
+    [expr {[lsearch -exact $OS {Error: instance: RG: width mismatch: pin P takes 1 net (1 element of 1 bit) and its net 2*VSS has 2; the netlist connects it to VSS. Make the net 1 wide: give this pin a label of its own, VSS}] >= 0}] \
+    [expr {[lsearch -exact [checked verilog] {Error: instance: RG: width mismatch: pin P takes 1 net (1 element of 1 bit) and its net 2*VSS has 2; the netlist does not connect the two bit for bit. Make the net 1 wide: give this pin a label of its own, VSS}] >= 0}]] \
+  [list [list $OALL $OALL $OALL $OALL] 1 1 1]
 check {W2401-O2 the netlist of that sheet: every RA is on VCC, RG on VSS} \
   [lsort [regexp -all -inline -line {^R[AG]\S* \S+} [lindex [netlist_of o spice] 0]]] {{RA0 VCC} {RA1 VCC} {RA2 VCC} {RA3 VCC} {RG VSS}}
 set NOV [lindex [netlist_of o verilog] 0]
@@ -377,9 +399,13 @@ foreach t {spice spectre verilog vhdl} {
   lappend caut [llength [lsearch -all -not -glob $l $CAUT]]
 }
 set NOB [lindex [netlist_of ob verilog] 0]
-check {W2401-O4 a pin of four bits on three and on five times VCC: SPICE and Spectre hand the nets out one by one and say nothing; a Verilog line made from verilog_format writes the bundle whole ({ VCC,VCC,VCC} on four bits) and is said with the sentence of the two widths, the port list ({VCC,VCC,VCC,VCC}) is not; VHDL says that sentence for every such pin} \
-  [list $o $caut [regexp {vfblk +x1 \(\s*\{ ?VCC,VCC,VCC\}\s*,} $NOB] [regexp {\.D\( \{VCC,VCC,VCC,VCC\} \)} $NOB]] \
-  [list [list {} {} {x1 x2} {x1 x2 x3}] {0 0 0 0} 1 1]
+set OB [checked]
+check {W2401-O4 a pin of four bits on three and on five times VCC is said in all four formats (issue 2409). SPICE and Spectre hand the nets out one by one and say the rail and its cure (a label `4*VCC` of the pin's own); a Verilog line made from verilog_format writes the bundle whole ({ VCC,VCC,VCC} on four bits) and gets the sentence of the two widths, the port list ({VCC,VCC,VCC,VCC}) the rail's; VHDL says the sentence of the two widths for every such pin (the second list: the lines that are NOT that sentence)} \
+  [list $o $caut [regexp {vfblk +x1 \(\s*\{ ?VCC,VCC,VCC\}\s*,} $NOB] [regexp {\.D\( \{VCC,VCC,VCC,VCC\} \)} $NOB] $OB] \
+  [list [list {x1 x2 x3} {x1 x2 x3} {x1 x2 x3} {x1 x2 x3}] {3 3 1 0} 1 1 [list \
+    {Error: instance: x1: width mismatch: pin D[3..0] takes 4 nets (1 element of 4 bits) and its net 3*VCC has 3; the netlist connects all of them to VCC. Make the net 4 wide: give this pin a label of its own, 4*VCC} \
+    {Error: instance: x2: width mismatch: pin D[3..0] takes 4 nets (1 element of 4 bits) and its net 5*VCC has 5; the netlist connects all of them to VCC. Make the net 4 wide: give this pin a label of its own, 4*VCC} \
+    {Error: instance: x3: width mismatch: pin D[3..0] takes 4 nets (1 element of 4 bits) and its net 3*VCC has 3; the netlist connects all of them to VCC. Make the net 4 wide: give this pin a label of its own, 4*VCC}]]
 
 # ---- T: only_toplevel below the top
 put $D/osub.sym "v {xschem version=3.4.8RC file_version=1.2}\nG {}\nK {type=subcircuit\nformat=\"@name @pinlist @symname\"\ntemplate=\"name=x1\"}\nV {}\nS {}\nE {}\nL 4 -40 0 40 0 {}\nB 5 -42.5 -2.5 -37.5 2.5 {name=A dir=in}\nB 5 37.5 -2.5 42.5 2.5 {name=B dir=out}\n"
@@ -481,8 +507,8 @@ if {$display} {
   # the sheet is in the suite's scratch folder: check_and_save saves it there
   check_and_save ; update
   set txt [.chksave.t get 1.0 end]
-  check {W2401-D1 File > Check and Save: the report lists the two width rows as WARNING lines} \
-    [list [winfo ismapped .chksave] [regexp -all {WARNING: instance: [^\n]*: width mismatch: } $txt]] {1 2}
+  check {W2401-D1 File > Check and Save: the report lists the two width rows as ERROR lines (issue 2409)} \
+    [list [winfo ismapped .chksave] [regexp -all {ERROR: instance: [^\n]*: width mismatch: } $txt]] {1 2}
   set k 0 ; set tag {}
   foreach d [chksave::run] {
     if {[string match {*instance: x1\[3:0\]: width*} [dict get $d text]]} { set tag f$k }
@@ -492,7 +518,7 @@ if {$display} {
   catch {eval [.chksave.t tag bind $tag <Button-1>]}
   check {W2401-D2 a click on the line of x1[3:0] in the report selects it} [xschem selected_set] {{x1[3:0]}}
   # the line wraps in the report: its last words are in view without a scroll bar
-  set last [.chksave.t search -backwards {a width that divides 4} end]
+  set last [.chksave.t search -backwards {(every element then shares it)} end]
   check {W2401-D3 the report wraps its lines: the cure at the end of the line is on the page, not past its right edge} \
     [list [expr {$last ne {}}] [.chksave.t cget -wrap] [expr {$last ne {} && [llength [.chksave.t bbox $last]] == 4}]] {1 word 1}
   destroy .chksave ; update
@@ -519,7 +545,7 @@ if {$display} {
   puts "skip: W2401-D1, W2401-D2, W2401-D3, W2401-D4, W2401-D5 -- 5 rows need a display (the report of Check and Save, the ERC window, the parser's box); the armed spelling is: tests/headless/run_suites.sh test_width_mismatch_2401"
 }
 
-set floor [expr {$display ? 69 : 64}]
+set floor [expr {$display ? 71 : 66}]
 if {$npass + $fail < $floor} {
   puts "FAIL: W2401-FLOOR ran [expr {$npass + $fail}] checks, below the floor of $floor : FAIL"
   incr fail

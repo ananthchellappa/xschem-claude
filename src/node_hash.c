@@ -206,7 +206,10 @@ void node_hash_free(void) /* remove the whole hash table  */
  * expanded). It answers the number of tap pins it counted, and makes the table only when
  * there is one. traverse_node_hash() takes those off a net's counts before it judges the net.
  * The node table itself is as it was: print_hilight_net() (hilight.c) reads the same counts
- * to tell an input from an output, and the netlist writers read nothing of them. */
+ * to tell an input from an output, and the netlist writers read nothing of them.
+ * ISSUE 2409: the pin of a no-connect that is of another width than its net is counted here
+ * too (noconn_waives_nothing(), netlist.c): it waives nothing, so the nets it sits on are
+ * judged without it. */
 static int tap_pins_count(Int_hashtable *table)
 {
   int i, j, rects, mult, n = 0;
@@ -219,7 +222,10 @@ static int tap_pins_count(Int_hashtable *table)
   for(i = 0; i < xctx->instances; ++i) {
     if(xctx->inst[i].ptr < 0 || !xctx->inst[i].node) continue;
     type = xctx->sym[xctx->inst[i].ptr].type;
-    if(!type || strcmp(type, "bus_tap")) continue;
+    if(!type) continue;
+    /* issue 2409: a no-connect of another width than its net waives nothing: its pin is
+     * taken off the counts as a tap's are */
+    if(strcmp(type, "bus_tap") && !(!strcmp(type, "noconn") && noconn_waives_nothing(i))) continue;
     /* an instance the format in use ignores was entered with no direction */
     if(skip_instance(i, 1, lvs_ignore)) continue;
     rects = xctx->sym[xctx->inst[i].ptr].rects[PINLAYER];
@@ -293,7 +299,7 @@ int traverse_node_hash()
       * kind: a net is open with ONE such pin, undriven with inputs alone, whatever taps
       * stand on it. A net that only taps are on has no pin to say this of, and is judged
       * by all its pins, as it always was (the tapped end of a tap that leads nowhere is
-      * an open net). */
+      * an open net). Issue 2409: so with a no-connect of another width than its net. */
      d_in = entry->d.in;
      d_out = entry->d.out;
      d_inout = entry->d.inout;

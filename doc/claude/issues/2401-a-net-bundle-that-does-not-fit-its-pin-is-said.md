@@ -8,18 +8,27 @@ same: `RA3 a4`, `RA2 a3`, `RA1 a2`, `RA0 a4`. The fourth resistor is on the firs
 again, which nobody drew. Nothing said so: not the netlister, not `xschem check_schematic`,
 not File > Check and Save. Now one line says it for every such pin.
 
+## Issue 2409 replaced the rule
+
+By the user's ruling of 2026-12-29 (issue 2409) the line is an `Error:` line and an ERROR
+row, and only two widths are right: the net as wide as the pin takes, and, on a vector
+instance, the net as wide as the pin itself (every element shares it). A bundle whose
+width only DIVIDES the pin's, and a bundle whose nets are all one net, were passed over
+here and are said now. A no-connect is asked by a rule of its own. The sections below are
+in today's words; where a sentence of this issue no longer holds it says so.
+
 ## What the user sees
 
 In the netlister's messages (the ERC window, `xschem netlist -messages`, `xschem
-check_schematic`, `xschem get infowindow_text`) and as a WARNING row of File > Check and
+check_schematic`, `xschem get infowindow_text`) and as an ERROR row of File > Check and
 Save (what the sheet itself shows is under `On the sheet`, below):
 
-    Warning: instance: RA[3..0]: width mismatch: pin P takes 4 nets (4 elements of 1 bit) and its net a[4..2] has 3; the nets repeat from the first, so RA0 gets a4. Make the net 4 wide, 1 wide, or a width that divides 4
-    Warning: instance: RE[1..0]: width mismatch: pin P takes 2 nets (2 elements of 1 bit) and its net f[4..0] has 5; the last 3 (f2 to f0) are not connected to this pin. Make the net 2 wide or 1 wide
-    Warning: instance: RG: width mismatch: pin P takes 1 net (1 element of 1 bit) and its net h[1..0] has 2; the last one, h0, is not connected to this pin. Make the net 1 wide
-    Warning: instance: x6[1..0]: width mismatch: pin D[3..0] takes 8 nets (2 elements of 4 bits) and its net f[5..0] has 6; the nets repeat from the first, so bit D1 of x60 gets f5. Make the net 8 wide, 1 wide, or a width that divides 8
+    Error: instance: RA[3..0]: width mismatch: pin P takes 4 nets (4 elements of 1 bit) and its net a[4..2] has 3; the nets repeat from the first, so RA0 gets a4. Make the net 4 wide, or 1 wide (every element then shares it)
+    Error: instance: RE[1..0]: width mismatch: pin P takes 2 nets (2 elements of 1 bit) and its net f[4..0] has 5; the last 3 (f2 to f0) are not connected to this pin. Make the net 2 wide, or 1 wide (every element then shares it)
+    Error: instance: RG: width mismatch: pin P takes 1 net (1 element of 1 bit) and its net h[1..0] has 2; the last one, h0, is not connected to this pin. Make the net 1 wide
+    Error: instance: x6[1..0]: width mismatch: pin D[3..0] takes 8 nets (2 elements of 4 bits) and its net f[5..0] has 6; the nets repeat from the first, so bit D1 of x60 gets f5. Make the net 8 wide, or 4 wide (every element then shares it)
 
-Every line begins `Warning: instance: <name>: width mismatch:`, so a script can look for
+Every line begins `Error: instance: <name>: width mismatch:`, so a script can look for
 `width mismatch`. A click on the row in the report of Check and Save selects the instance,
 also when its name holds a bracket, a colon or two dots (`x1[3:0]`).
 
@@ -42,23 +51,28 @@ colours were read once from a picture of a private display, Still open 8):
 A pin takes T nets: the elements of its instance times its own bits. The bundle on it has
 W nets.
 
-* W equal to T, or W dividing T (one net for every element, or `RD[7..0]` on a bundle of
-  two): that is how a vector is wired. Nothing is said.
-* W not dividing T: the bundle is at its end in the middle of the pin and starts again from
-  its first net. Said, with the first element (and bit) that gets the first net again.
+* W equal to T, or, on a vector instance, W equal to the pin's own bits (one net for every
+  element of `RA[3..0]`): right. Nothing is said.
+* W smaller than T otherwise: the bundle is at its end in the middle of the pin and starts
+  again from its first net. Said, with the first element (and bit) that gets the first net
+  again. That holds for a W that divides T too (`RD[7..0]` on a bundle of two), which this
+  issue passed over until issue 2409.
 * W larger than T: the last W-T nets never reach the pin. Said, with their names.
+* A bundle whose nets are all ONE net (`LO`, `3*VCC`) on a pin of another width: said as
+  `the netlist connects all of them to LO`.
 
-The cure the line names is the list of widths that fit: T, 1, and for a T that is not prime
-`a width that divides T`. For a net with no label between two pins of different widths the
-net is as wide as the narrowest pin on it, and the cure is `Make the pins on this net the
-same width`.
+The cure the line names is what is right: `Make the net T wide`, on a vector instance `, or
+<the pin's bits> wide (every element then shares it)`, for a rail on one element `: give
+this pin a label of its own, 5*LO`. For a net with no label between two pins of different
+widths the net is as wide as the narrowest pin on it, and the cure is `Make the pins on
+this net the same width`.
 
 ## What was measured before a line was written
 
 What each netlist does with such a bundle, on sheets made for it (vector resistors and a
 block with a pin `D[3..0]`), by the program as it was:
 
-| format | W does not divide T | W larger than T |
+| format | W smaller than T and no width that is right | W larger than T |
 |---|---|---|
 | SPICE, Spectre | bit l of the i-th written element gets net `(l + bits*(i-1)) mod W` | the first T nets are used, the others are on no line |
 | Verilog, a module with its ports (also with colons: `.D( {f[1],f[0],f[5],f[4]} )`) | the same (`.D( {a[2],a[1],a[0],a[2]} )`) | the same |
@@ -84,20 +98,21 @@ name):
 
 * a label and a pin of the sheet: its one pin IS the net, whatever the width;
 * a symbol with no format string for the format in use (a title, a launcher, a probe that
-  only annotates) and a line that is a comment (`* noconn ...`);
+  only annotates) and a line that is a comment (a no-connect's `* noconn ...` is one; since
+  issue 2409 a no-connect is asked by its own rule, its width against its net's);
 * a line without `@name`: a code block, a probe whose line is `.save v( @@p )` (the SPICE
   netlist writes one `.save` for EVERY net of the bundle, nothing is cut), a gate written
   as an `assign`;
 * a pin that the format in use ignores (`spice_ignore=true` and its sisters), a pin the
   format string does not name, an instance the format ignores;
 * the tEDAx netlist;
-* a bundle whose nets are all ONE net (`3*VCC` on four elements, `2*VSS` on one), where
-  the netlist hands the bundle out net by net (SPICE, Spectre, the Verilog port list, a
-  vector of one-bit pins in Verilog, a pin of one bit in VHDL): every element is then on
-  that net. Where a line writes the bundle WHOLE it is said, with the sentence of the two
-  widths: a Verilog line made from `verilog_format` (`tran RG ( { VSS,VSS} , VSS )` on a
-  pin of one bit, `vfblk x1 ( { VCC,VCC,VCC} , q1 )` on a pin of four), and a pin of
-  several bits in VHDL;
+* (until issue 2409: a bundle whose nets are all ONE net, `3*VCC` on four elements, `2*VSS`
+  on one, where the netlist hands the bundle out net by net. It is said now, in the words
+  of a rail where the netlist hands it out net by net (SPICE, Spectre, the Verilog port
+  list, a vector of one-bit pins in Verilog, a pin of one bit in VHDL) and with the
+  sentence of the two widths where a line writes the bundle WHOLE: a Verilog line made
+  from `verilog_format`, `tran RG ( { VSS,VSS} , VSS )` on a pin of one bit, `vfblk x1 (
+  { VCC,VCC,VCC} , q1 )` on a pin of four, and a pin of several bits in VHDL);
 * a device with `only_toplevel=true` in a block below the top, in SPICE and Spectre: their
   writers put no line for it there (`spice_netlist()`, `spectre_netlist()`). The same sheet
   as the top is checked; Verilog and VHDL write the element below the top too, and say it;
@@ -117,7 +132,8 @@ ms before and takes 2.7 to 2.8 ms; on `gates_sky130.sch` 1.4 ms before and 1.7 m
 The scan of those sheets found one true mismatch, left as drawn:
 `xschem_library/logic/testbench.sch` (and its three copies) puts the one-bit pins of three
 `adc_bridge` instances on the buses `DIN[7:0]`, `M[7:0]` and `ADD[4:0]`; it is a Verilog
-test bench, said in the SPICE netlist only.
+test bench, said in the SPICE netlist only. (What the scan finds under the rule of issue
+2409 is in that issue's file.)
 
 ## Check and Save reads a name whole
 
@@ -145,7 +161,8 @@ and Check and Save leave marked for the highlight (C), what is passed over (P), 
 no label (U), Verilog, Spectre and VHDL (F), the cure of a sentence followed (K), the rows
 of Check and Save and their click, also on names made to mislead and on a name that holds
 the other line's words (S), a pin of several bits in Verilog and VHDL against SPICE (V), a
-bundle of one net where it is handed out net by net and where a line writes it whole (O),
+bundle of one net, said as a rail where it is handed out net by net and with the two widths
+where a line writes it whole (O),
 `only_toplevel` below the top in SPICE and Spectre and as the top (T), a name the parser
 cannot read on a pin, a net and an instance (X), the report, the ERC window and the
 parser's box on a display (D).
@@ -156,15 +173,15 @@ parser's box on a display (D).
    number is not known when the sheet is netlisted.
 2. The ERC window does not wrap its lines: the cure at the end of the sentence is reached
    with its horizontal scroll bar. The report of Check and Save wraps.
-3. Nothing is said for the tEDAx netlist, which writes a vector name and a bundle as they
-   stand.
+3. Nothing is said of a pin for the tEDAx netlist, which writes a vector name and a bundle
+   as they stand (a no-connect is asked there too: issue 2409).
 4. The sentence writes an element as the sheet expands it (`x3[0]`); the Verilog netlist
    writes that element `x3_0` and the VHDL netlist `x3_X_0`.
 5. The Verilog writer gives a vector instance with a pin of several bits on a line made
    from `verilog_format` ONE net for each element also when the bundle FITS (eight nets
    on two elements of four bits: `x21 ( e7 ,`, `x20 ( e6 ,`). Nothing is said there, as
-   before: the widths agree. The same for ONE element on such a line whose bundle divides
-   the pin (`2*VCC` on four bits: the line holds `{ VCC,VCC}`).
+   before: the widths agree. (ONE element on such a line whose bundle divides the pin,
+   `2*VCC` on four bits, is said since issue 2409.)
 6. In VHDL every pin of several bits gets the sentence of the two widths, also where the
    exact one was true: a pin written with colons on too many nets (`D[3:0]` on `e[4:0]`
    is written `D => e(4 downto 1)`, and the sentence no longer names `e[0]`).

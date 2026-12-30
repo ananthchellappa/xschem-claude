@@ -1,0 +1,24 @@
+** sch_path: <F>/nc_unnamed.sch
+**.subckt nc_unnamed
+VCODE CODE 0 13
+xadc CODE net1 net1 net1 net1 net1 net1 net1 net1 bb_adc8
+* noconn #net1
+xadc2 CODE net2_7 net2_6 net2_5 net2_4 net2_3 net2_2 net2_1 net2_0 bb_adc8
+* noconn #net2
+xload net3_4 net3_3 net3_2 net3_1 net3_0 bb_load5
+* noconn #net3
+**.ends
+
+* expanding   symbol:  bb_load5.sym # of pins=1
+** sym_path: <F>/bb_load5.sym
+** sch_path: <F>/bb_load5.sch
+.subckt bb_load5 T[4] T[3] T[2] T[1] T[0]
+*.ipin T[4],T[3],T[2],T[1],T[0]
+R[4] T[4] 0 1k
+R[3] T[3] 0 1k
+R[2] T[2] 0 1k
+R[1] T[1] 0 1k
+R[0] T[0] 0 1k
+.ends
+
+.end

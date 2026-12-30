@@ -11466,20 +11466,23 @@ startup_quiz::add overbar-on-labels-and-pins {
          && [P_has src/make_sym.awk {overbar=true}]}
 }
 
-# issue 2401: a bundle of nets that does not fit the pin of a vector instance.
+# issue 2401, and issue 2409 for the rule: a bundle of nets that does not fit the pin of a
+# vector instance.
 startup_quiz::add width-mismatch-on-a-vector-pin {
   type tf  kind shipped  topic {Vector instances}
   q   {An instance named R[3..0] is four resistors. Put a label of three nets, a[4..2], on
        one of its pins and the fourth resistor gets the first net, a4, again. File > Check
-       and Save shows a warning for it, and so do the netlister's messages.}
+       and Save shows an error for it, and so do the netlister's messages.}
   ok  true
-  why {A pin takes as many nets as its instance has elements, times its own bits. That width
-       fits, and so does one net or a width that divides it (two nets on four elements).
-       Otherwise the nets repeat from the first, or the last ones stay unconnected: the line
-       holds 'width mismatch', names the instance, the pin and the widths that fit, and a
-       click on its row selects the instance. The netlist is what it was (issue 2401).}
+  why {A pin takes as many nets as its instance has elements, times its own bits. Only that
+       width fits, and on a vector the pin's own width, which every element then shares (one
+       net on four resistors). Everything else is an error: the line holds 'width mismatch',
+       names the instance, the pin and the widths that fit, and a click on its row selects
+       the instance. The netlist is what it was (issues 2401, 2409).}
   proof {[P_has src/netlist.c {: width mismatch: pin }]
          && [P_has src/netlist.c {; the nets repeat from the first, so }]
+         && [P_has src/netlist.c {if(w == t || (im > 1 && w == pm)) continue;}]
+         && [P_has src/netlist.c {"Error: instance: ", inst[i].instname, ": width mismatch: pin "}]
          && [P_proc ::chksave::erc_instances]
          && [P_body ::chksave::erc_findings {chksave::erc_instances $body $names}]}
 }

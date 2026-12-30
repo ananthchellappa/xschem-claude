@@ -1,0 +1,24 @@
+-- sch_path: <F>/nc_named.sch
+entity nc_named is
+end nc_named ;
+
+architecture arch_nc_named of nc_named is
+
+
+signal LO : std_logic ;
+signal 0 : std_logic ;
+begin
+VLO : vsource
+generic map (
+   value => 0
+)
+port map (
+   p => LO ,
+   m => 0
+);
+
+-- noconn LO 
+-- noconn LO 
+-- noconn LO 
+end arch_nc_named ;
+

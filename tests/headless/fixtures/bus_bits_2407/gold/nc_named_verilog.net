@@ -1,0 +1,21 @@
+// sch_path: <F>/nc_named.sch
+module nc_named
+(
+
+);
+wire LO ;
+wire 0 ;
+
+vsource
+#(
+.value ( 0 )
+)
+VLO ( 
+ .p( LO ),
+ .m( 0 )
+);
+
+// noconn LO
+// noconn LO
+// noconn LO
+endmodule

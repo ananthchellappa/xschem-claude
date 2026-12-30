@@ -4734,6 +4734,31 @@ binding ran under the box and freed what the netlister had just allocated.
   net`, and a bus that only two taps are on gained one. The sheet `tap_only.sch` holds
   both and its messages are compared with those the code before wrote (row `T2408-M1`).
 
+### A rule made stricter, its cure, and a door that is measured (issue 2409)
+
+- **Follow the cure the sentence names before the sentence ships.** The first cut said of
+  a pin of five bits on `LO`: `a rail on this pin is written 5*LO`. Followed as a user
+  would, by renaming the wire's one label, the error moved to the source's pin of one bit:
+  a wire has one name. The cure is a label of the pin's own, and the sentence now says so.
+  Row `E2409-R5` holds the rename and what it gives; row `E2409-R3` the cure that works.
+- **A stricter rule changes another issue's suite: read each new answer, then argue it.**
+  `test_width_mismatch_2401.tcl` went red on most of its sentence rows. Each new expectation was derived
+  from the rule first (which instances of the sheet now fail it, and why) and only then
+  compared with what the run printed; a row whose count moved got a row that names the
+  new line (`W2401-A6`, `W2401-B6`), not only a new count.
+- **What a door WOULD do is measured with a mutant that does it.** "Would the Netlist
+  button turn red if the line counted?" was answered by a build that counts it and the
+  same probe on both builds, door by door, not by reading the code. The row that says the
+  line is NOT counted (`E2409-X1`, `E2409-D3`) is red on that build.
+- **A row that is green on the code before by nature needs a mutant, and a netlist row a
+  mutant that writes into a name.** The check writes no netlist, so no mutant of its
+  sentences reddens "the netlist is what it was"; one that cuts the node name it reads
+  does (`E2409-N1`, `E2409-R4`).
+- **A no-connect is a pin for the counts.** A rule that makes a no-connect not count
+  must be one function asked by every counter (`noconn_waives_nothing()`: the line, the
+  netlister's counts, and through the line Check and Save), or the three drift: the row
+  `E2409-G1` compares the nets Check and Save names with those the netlist run names.
+
 ## 5. Registration, gates and flakes
 
 - **An issue number can be taken between the mint check and the commit.** The checks of

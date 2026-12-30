@@ -20842,7 +20842,13 @@ proc chksave::lonely_finding {inst pin net lonely} {
 # taps nothing has two lines of its own: `its tapped end connects to nothing` (no wire and
 # no pin at that end) and `its bus end is on an unnamed net` (the bits it would take have
 # no name to be taken from).
-proc chksave::connectivity_findings {} {
+#
+# issue 2409: A NO-CONNECT WAIVES BY WIDTH. A no-connect is counted as any pin, so the net it
+# sits on has a second connection and is not said. One that is of another width than its net
+# (a plain one on the three bits `T[7:5]`) waives nothing: the netlister says so in a `width
+# mismatch` line of its own (erc_noconn(), netlist.c), and such a no-connect, named in
+# $nowaive, is not counted here, as traverse_node_hash() does not count it.
+proc chksave::connectivity_findings {{nowaive {}}} {
   variable bitcache [dict create]
   set count [dict create]
   set where [dict create]
@@ -20861,6 +20867,8 @@ proc chksave::connectivity_findings {} {
     set map [lrange [xschem instance_nodemap $name] 1 end]
     ## issue 2408: a bus tap is a connector, not a connection: neither of its ends counts
     if {$type eq {bus_tap}} { lappend taps [list $name $map] ; continue }
+    ## issue 2409: a no-connect of another width than its net waives nothing
+    if {$type eq {noconn} && $name in $nowaive} continue
     foreach {pin net} $map {
       if {$net eq {}} continue
       set seen {}
@@ -21099,10 +21107,15 @@ proc chksave::run {} {
   set own [chksave::own_symbol_findings $sch]
   set erc [chksave::erc_findings [xschem check_schematic]]
   ## issue 2402: the names the netlister says are used twice are said by its lines alone
-  set said {}
+  ## issue 2409: the instances its `width mismatch` lines name: a no-connect among them
+  ## waives nothing
+  set said {} ; set nowaive {}
   foreach d $erc {
-    if {[string first {: name used twice: } [dict get $d text]] >= 0 && [dict exists $d inst]} {
+    if {![dict exists $d inst]} continue
+    if {[string first {: name used twice: } [dict get $d text]] >= 0} {
       lappend said {*}[dict get $d inst]
+    } elseif {[string first {: width mismatch: } [dict get $d text]] >= 0} {
+      lappend nowaive {*}[dict get $d inst]
     }
   }
   set all [concat \
@@ -21111,7 +21124,7 @@ proc chksave::run {} {
     [chksave::symbol_findings] \
     [chksave::name_findings $said] \
     [chksave::unreadable_findings] \
-    [chksave::connectivity_findings]]
+    [chksave::connectivity_findings $nowaive]]
   set e {} ; set w {} ; set seen [dict create]
   foreach d $all {
     set key [list [dict get $d sev] [dict get $d text]]
