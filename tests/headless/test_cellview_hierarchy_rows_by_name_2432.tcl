@@ -335,4 +335,16 @@ ch_open ; traversal ; wm geometry .trav 700x300 ; update ; after 200 ; update
 check {CR2432-W2 the Hierarchy window 700 wide: Sym, Sch and Upd of a row are in view, and its line keeps 300 pixels} \
   [list [winfo width .trav] [ch_inside .trav [ch_row .trav $h4 Sym]] [ch_inside .trav [ch_row .trav $h4 Sch]] [ch_inside .trav [ch_row .trav $h4 Upd]] [ch_wide .trav [ch_row .trav $h4 Entry]]] {700 1 1 1 1}
 destroy .trav
+# a window nobody moved: its place is the window manager's, and `wm geometry` answers +0+0 for it
+proc ch_settle {} { update ; after 300 ; update ; after 200 ; update ; return [list [winfo rootx .cv] [winfo rooty .cv]] }
+# (the main window in the upper left corner, so that this one is put beside it)
+set g0 [wm geometry .] ; wm geometry . 600x500+0+0 ; update ; after 300 ; update
+ch_open ; cellview ; set p0 [ch_settle]
+ch_drop x1 ; ch_press $upd ; set p1 [ch_settle]
+ch_drop x6 ; ch_press $upd ; set p2 [ch_settle]
+proc ch_near {a b} { foreach i $a j $b { if {abs($i - $j) > 60} { return 0 } } ; return 1 }
+check {CR2432-W3 the Cellview window made again by Update, twice, stays where the window manager had put it (within a title bar's height or two)} \
+  [list [ch_near $p0 $p1] [ch_near $p1 $p2]] {1 1}
+wm geometry . $g0
+puts "note: the window stood at $p0, then $p1, then $p2"
 ch_done

@@ -5904,6 +5904,10 @@ proc cellview_again {derived_symbols} {
     if {[$e get] ne $made} { lappend typed $symbol [$e get] }
   }
   set geom [wm geometry .cv]
+  # a window nobody moved yet reads +0+0 wherever the window manager put it: its place on the screen
+  if {[string match {*+0+0} $geom]} {
+    set geom [winfo width .cv]x[winfo height .cv]+[winfo rootx .cv]+[winfo rooty .cv]
+  }
   cellview $derived_symbols
   wm geometry .cv $geom
   set lost {}
