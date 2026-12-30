@@ -1321,17 +1321,20 @@ proc veriloga_param_names {stmt} {
 #   text    the view's code as the compiler sees it: comments out, every `include followed
 #           (beside the including file, then beside the view), every macro expanded (with and
 #           without arguments), `ifdef `ifndef `elsif `else `endif `undef honoured with the
-#           macros of the text read so far
+#           macros of the text read so far and the names the compiler itself defines
+#           (::veriloga_compiler_macros); a string is read first: a directive's word, a
+#           comma or a bracket inside one is text
 #   files   {path size sum} of every file read, the view first (veriloga_compile's note); a
 #           standard header that is not there (constants.vams, disciplines.vams and their
 #           like, which the compiler has in itself) stands as {name -1 -}
 #   bad     {} or {file line what cure}: a place where the text cannot be read as the compiler
-#           reads it wherever it stands (a file that is not found, a directive behind other
-#           text, a test of a macro only the compiler knows)
+#           reads it wherever it stands (a file that is not found or cannot be read, a file
+#           that includes itself, a directive behind other text or other text behind one)
 #   marks   number -> {file line what name}: the places left in `text` as \x02<number>\x03, each
 #           a macro call that could not be expanded. veriloga_modules refuses one that stands
 #           where a port or a parameter can be declared and passes over the others
 #   std     1 when a standard header was passed over
+#   absent  the paths where an included file was looked for and not found (veriloga_view_read)
 
 # Comments out, strings and line ends kept: a line keeps its number.
 proc veriloga_nocomment {text} {
@@ -1386,42 +1389,41 @@ proc veriloga_pp_mark {file line what name} {
   return "\x02$k\x03"
 }
 
-# Is the macro $name defined at this place? A name with two leading underscores that the text
-# neither defines nor undefines is one of the compiler's own: the netlister cannot know it.
-# R496: the lines from a test of a macro that only the compiler knows (line index $k of $lines)
-# to its `endif: the index of that `endif when the reader loses nothing by passing ALL of them
-# over, whichever branch the compiler takes; -1 when a declaration the reader needs stands
-# among them (a module's head or end, a port, a parameter, an alias, a discipline), or a
-# macro is defined, undefined or a file included there, or a line cannot be read, or a branch
-# opens a block it does not close (the reader cuts the analog block by its begin and end).
-proc veriloga_pp_region {lines k file} {
-  set n [llength $lines] ; set depth 0 ; set bal 0
-  for {set q [expr {$k + 1}]} {$q < $n} {incr q} {
-    set l [lindex $lines $q]
-    if {[regexp {^\s*`(ifdef|ifndef|elsif|else|endif)\M} $l -> d]} {
-      if {$d in {ifdef ifndef}} { incr depth ; continue }
-      if {$depth == 0 && $bal != 0} { return -1 }
-      if {$d eq {endif}} { if {$depth == 0} { return $q } ; incr depth -1 }
-      continue
-    }
-    if {[regexp {`(define|undef|include)\M} $l]} { return -1 }
-    set x [veriloga_pp_expand $l $file [expr {$q + 1}] 0]
-    if {[regexp {\x02} $x]} { return -1 }
-    if {[regexp {\m(module|macromodule|endmodule|input|output|inout|parameter|aliasparam|function|endfunction|analog|electrical|voltage|current|magnetic|thermal|kinematic|kinematic_v|rotational|rotational_omega|ddiscrete|wire|wreal|ground)\M} $x]} { return -1 }
-    incr bal [regexp -all {\m(begin|case|casex|casez)\M} $x]
-    incr bal -[regexp -all {\m(end|endcase)\M} $x]
-  }
-  return -1
-}
-
+# Is the macro $name defined at this place? A name is defined where the text defines it, as
+# the compiler reads it; the names the compiler itself defines (::veriloga_compiler_macros) are
+# defined from the start (veriloga_read).
 proc veriloga_pp_defined {name file ln active} {
   global veriloga_pp
-  if {[dict exists $veriloga_pp(defs) $name]} { return 1 }
-  if {$active && [string match __* $name] && $name ni $veriloga_pp(undef) && $name ni $veriloga_pp(owndefs)} {
-    veriloga_pp_bad $file $ln "tests the macro `$name, which only the compiler knows: the netlister\
- cannot tell which lines the compiler reads" "Write `define $name or `undef $name before that line"
+  return [dict exists $veriloga_pp(defs) $name]
+}
+
+# The end of a string that opens at index $a of $text (the index of its closing quote, or of the
+# last character when it does not close): a backslash takes the character behind it along.
+proc veriloga_string_end {text a} {
+  set n [string length $text]
+  set j [expr {$a + 1}]
+  while {$j < $n} {
+    set c [string index $text $j]
+    if {$c eq "\\"} { incr j 2 ; continue }
+    if {$c eq "\""} { return $j }
+    incr j
   }
-  return 0
+  return [expr {$n - 1}]
+}
+
+# $line with what stands inside its strings blanked: a directive is looked for in code only
+# (`"... uncomment \"`define X\" ..."` in a $strobe is text).
+proc veriloga_nostring {line} {
+  if {[string first "\"" $line] < 0} { return $line }
+  set out {} ; set i 0 ; set n [string length $line]
+  while {$i < $n} {
+    set a [string first "\"" $line $i]
+    if {$a < 0} { append out [string range $line $i end] ; break }
+    set j [veriloga_string_end $line $a]
+    append out [string range $line $i $a] [string repeat { } [expr {$j - $a - 1}]] "\""
+    set i [expr {$j + 1}]
+  }
+  return $out
 }
 
 # One line of code with its macro calls expanded.
@@ -1462,6 +1464,14 @@ proc veriloga_pp_expand {text file ln depth} {
       set j [expr {[lindex $pm 1] + 1}] ; set d 1 ; set actual {} ; set cur {}
       while {$j < $n} {
         set ch [string index $text $j]
+        ## a string is ONE piece of an argument: a comma or a bracket inside it cuts and counts
+        ## nothing, an escaped quote stays inside
+        if {$ch eq "\""} {
+          set e [veriloga_string_end $text $j]
+          append cur [string range $text $j $e]
+          set j [expr {$e + 1}]
+          continue
+        }
         if {$ch eq "(" || $ch eq "\[" || $ch eq "\{"} { incr d } \
         elseif {$ch eq ")" || $ch eq "\]" || $ch eq "\}"} { incr d -1 ; if {$d == 0} break }
         if {$ch eq "," && $d == 1} { lappend actual $cur ; set cur {} } else { append cur $ch }
@@ -1474,11 +1484,26 @@ proc veriloga_pp_expand {text file ln depth} {
       }
       lappend actual $cur
       set i [expr {$j + 1}]
-      foreach f $formals act $actual {
-        if {$f eq {}} continue
-        regsub -all {\$} $f {\\$} fre
-        regsub -all "\\m$fre\\M" $body [string map [list \\ \\\\ & \\&] [string trim $act]] body
+      ## every formal by its actual in ONE pass over the body (an actual that holds the name of
+      ## another formal is not replaced again), and not inside a string of the body
+      set map [dict create]
+      foreach f $formals act $actual { if {$f ne {}} { dict set map $f [string trim $act] } }
+      set res {} ; set p 0
+      while {[regexp -indices -start $p {"|[A-Za-z_][A-Za-z0-9_$]*} $body mm]} {
+        lassign $mm ma mb
+        append res [string range $body $p [expr {$ma - 1}]]
+        if {[string index $body $ma] eq "\""} {
+          set e [veriloga_string_end $body $ma]
+          append res [string range $body $ma $e]
+          set p [expr {$e + 1}]
+          continue
+        }
+        set w [string range $body $ma $mb]
+        append res [expr {[dict exists $map $w] ? [dict get $map $w] : $w}]
+        set p [expr {$mb + 1}]
       }
+      append res [string range $body $p end]
+      set body $res
     }
     if {$depth > 20} {
       append out [veriloga_pp_mark $file $ln "uses the macro `$name, which expands into itself" $name]
@@ -1499,11 +1524,6 @@ proc veriloga_pp_file {file} {
   lappend veriloga_pp(files) [list $file [string length $text] [veriloga_sum $text]]
   lappend veriloga_pp(stack) $file
   set lines [split [veriloga_nocomment $text] \n]
-  ## a name of two leading underscores that this file itself defines somewhere (the guard of an
-  ## included file: `ifndef __X__ / `define __X__) is the text's own, not the compiler's
-  foreach l $lines {
-    if {[regexp {^\s*`define\s+(__[A-Za-z0-9_$]*)} $l -> own]} { lappend veriloga_pp(owndefs) $own }
-  }
   set n [llength $lines]
   set cond {} ; set active 1
   for {set k 0} {$k < $n} {incr k} {
@@ -1519,14 +1539,6 @@ proc veriloga_pp_file {file} {
       }
       switch -- $d {
         ifdef - ifndef {
-          ## a macro only the compiler knows, around lines the reader does not need: passed over
-          if {$active && $name ne {} && ![dict exists $veriloga_pp(defs) $name] && [string match __* $name]
-              && $name ni $veriloga_pp(undef) && $name ni $veriloga_pp(owndefs)
-              && [set e [veriloga_pp_region $lines $k $file]] >= 0} {
-            for {set q $k} {$q <= $e} {incr q} { append veriloga_pp(out) \n }
-            set k $e
-            continue
-          }
           set def [veriloga_pp_defined $name $file $ln $active]
           set on [expr {$d eq {ifdef} ? $def : !$def}]
           lappend cond [list $active $on]
@@ -1581,7 +1593,6 @@ proc veriloga_pp_file {file} {
  read that line as the compiler does" "Put the directive on a line of its own"
       }
       if {[dict exists $veriloga_pp(defs) $name]} { dict unset veriloga_pp(defs) $name }
-      lappend veriloga_pp(undef) $name
       append veriloga_pp(out) \n
       continue
     }
@@ -1594,6 +1605,8 @@ proc veriloga_pp_file {file} {
       foreach d [list [file dirname $file] $veriloga_pp(viewdir)] {
         set cand [file join $d $inc]
         if {[file isfile $cand]} { set found [file normalize $cand] ; break }
+        ## a place that holds no such file now: a file that comes to stand there is another text
+        if {$cand ni $veriloga_pp(absent)} { lappend veriloga_pp(absent) $cand }
       }
       if {$found eq {}} {
         if {[regexp -nocase {^(constants|disciplines?)\.(vams|va|h)$} [file tail $inc]]} {
@@ -1615,7 +1628,7 @@ proc veriloga_pp_file {file} {
       append veriloga_pp(out) \n
       continue
     }
-    if {[regexp {`(ifdef|ifndef|elsif|else|endif|include|define|undef)\M} $line -> d]} {
+    if {[regexp {`(ifdef|ifndef|elsif|else|endif|include|define|undef)\M} [veriloga_nostring $line] -> d]} {
       veriloga_pp_bad $file $ln "holds the directive `$d behind other text of its line: the netlister does\
  not read what follows it as the compiler does" "Put the directive on a line of its own"
       append veriloga_pp(out) \n
@@ -1629,15 +1642,59 @@ proc veriloga_pp_file {file} {
 proc veriloga_read {view} {
   global veriloga_pp
   catch {unset veriloga_pp}
-  array set veriloga_pp {out {} files {} bad {} std 0 nmark 0 undef {} stack {} owndefs {}}
+  array set veriloga_pp {out {} files {} bad {} std 0 nmark 0 stack {} absent {}}
   set veriloga_pp(defs) [dict create]
+  ## the names the compiler itself defines
+  global veriloga_compiler_macros
+  if {![info exists veriloga_compiler_macros]} { set veriloga_compiler_macros {__VAMS_COMPACT_MODELING__ __OPENVAF__} }
+  foreach n $veriloga_compiler_macros { dict set veriloga_pp(defs) $n [list 0 {} 1] }
   set veriloga_pp(marks) [dict create]
   set veriloga_pp(viewdir) [file dirname [file normalize $view]]
   veriloga_pp_file $view
   set r [dict create text $veriloga_pp(out) files $veriloga_pp(files) bad $veriloga_pp(bad) \
-           marks $veriloga_pp(marks) std $veriloga_pp(std)]
+           marks $veriloga_pp(marks) std $veriloga_pp(std) absent $veriloga_pp(absent)]
   unset veriloga_pp
   return $r
+}
+
+# R522: what a netlist needs of a view (a dict: bad, files, mods = veriloga_modules' answer),
+# read once and kept in ::veriloga_kept(<view>) while nothing it was read from has moved: every
+# file read has its size and its time, no file stands where an included one was looked for and
+# not found, the list of the compiler's own macros is the same. A file changed less than two
+# seconds before the read is not trusted (a second change within the same second would show
+# the same size and time): that read is not kept. A read that was refused is not kept either.
+proc veriloga_view_read {view} {
+  global veriloga_kept veriloga_compiler_macros
+  if {[info exists veriloga_kept($view)]} {
+    lassign $veriloga_kept($view) stamps absent macros ans
+    set same [expr {[info exists veriloga_compiler_macros] && $macros eq $veriloga_compiler_macros}]
+    foreach st $stamps {
+      if {!$same} break
+      lassign $st f size mt
+      if {![file isfile $f] || [file size $f] != $size || [file mtime $f] != $mt} { set same 0 }
+    }
+    foreach f $absent { if {$same && [file exists $f]} { set same 0 } }
+    if {$same} { return $ans }
+    unset veriloga_kept($view)
+  }
+  set now [clock seconds]
+  set rd [veriloga_read $view]
+  set mods {}
+  if {[dict get $rd bad] eq {}} {
+    set mods [veriloga_modules [dict get $rd text] [dict get $rd marks] [dict get $rd std]]
+  }
+  set ans [dict create bad [dict get $rd bad] files [dict get $rd files] mods $mods]
+  set keep [expr {[dict get $rd bad] eq {}}]
+  set stamps {}
+  foreach f [dict get $rd files] {
+    lassign $f path size
+    if {$size < 0} continue
+    if {[catch {set st [list $path [file size $path] [file mtime $path]]}]} { set keep 0 ; break }
+    if {$now - [lindex $st 2] < 2} { set keep 0 ; break }
+    lappend stamps $st
+  }
+  if {$keep} { set veriloga_kept($view) [list $stamps [dict get $rd absent] $veriloga_compiler_macros $ans] }
+  return $ans
 }
 
 # The text of a module's body where a port or a parameter can be declared: the functions and
@@ -1807,7 +1864,7 @@ proc veriloga_compiled_file {view dir} {
 
 # Compile $view into $osdi unless $osdi is there and was made from what is read now: the note
 # $osdi.from holds, for the view and for every file it includes to any depth, the path, the
-# size and a sum of the text ($files, veriloga_read's). "Differs", not "newer": a view put back
+# size and a sum of the text ($files, veriloga_read's), and the compiler on its last line. "Differs", not "newer": a view put back
 # with an older time, an included file that changed, a file that is gone, all compile again; a
 # second netlist with nothing changed compiles nothing. Answers {} when the compiled file is
 # there and good, else a list: a word (nocompiler, unwritable, timeout, failed), what the
@@ -1822,10 +1879,27 @@ proc veriloga_compile {view osdi {files {}}} {
   if {![llength $files]} { set files [dict get [veriloga_read $view] files] }
   set note {}
   foreach f $files { append note [join $f \t] \n }
+  ## R523: the note's last line names the compiler that made the file: its program as the
+  ## links resolve it, with size and time. Another compiler, or the same one after an update,
+  ## compiles again. With no compiler to be found, a compiled file made from the same texts is
+  ## taken as it stands.
+  set cc [auto_execok $veriloga_compiler]
+  set ccline {}
+  if {$cc ne {}} {
+    catch {
+      set exe [lindex $cc 0]
+      for {set k 0} {$k < 20 && [file type $exe] eq {link}} {incr k} {
+        set exe [file join [file dirname $exe] [file readlink $exe]]
+      }
+      set exe [file normalize $exe]
+      set ccline "compiler\t$exe\t[file size $exe]\t[file mtime $exe]\n"
+    }
+  }
   set from {}
   catch {set fd [open $osdi.from r] ; set from [read $fd] ; close $fd}
-  if {[file isfile $osdi] && $from eq $note} { return {} }
-  set cc [auto_execok $veriloga_compiler]
+  set fromcc {}
+  regexp {^(.*\n|)(compiler\t[^\n]*\n)$} $from -> from fromcc
+  if {[file isfile $osdi] && $from eq $note && ($cc eq {} || $fromcc eq $ccline)} { return {} }
   if {$cc eq {}} { return [list nocompiler {} {}] }
   set dir [file dirname $osdi]
   if {![file isdirectory $dir] || ![file writable $dir]
@@ -1850,7 +1924,7 @@ proc veriloga_compile {view osdi {files {}}} {
   }
   if {[catch {
     file rename -force -- $tmp $osdi
-    set fd [open $osdi.from w] ; puts -nonewline $fd $note ; close $fd
+    set fd [open $osdi.from w] ; puts -nonewline $fd $note$ccline ; close $fd
   } e]} {
     catch {file delete -- $tmp}
     return [list unwritable $e {}]
@@ -1909,12 +1983,13 @@ proc veriloga_block_netlist {} {
  then netlist again. $end"]
     return error
   }
-  ## the view as the compiler reads it: included files, macros, `ifdef
-  set rd [veriloga_read $view]
+  ## the view as the compiler reads it: included files, macros, `ifdef (read once while no
+  ## file of it moves: veriloga_view_read)
+  set rd [veriloga_view_read $view]
   set bad [dict get $rd bad]
   set mod {} ; set names {}
   if {$bad eq {}} {
-    foreach m [veriloga_modules [dict get $rd text] [dict get $rd marks] [dict get $rd std]] {
+    foreach m [dict get $rd mods] {
       lappend names [dict get $m name]
       if {[dict get $m name] eq $cell && $mod eq {}} { set mod $m }
     }
@@ -2121,7 +2196,13 @@ proc veriloga_block_netlist {} {
   ## takes it itself (measured on both builds: once, not twice; 1 where no placement sets it)
   set model ${cell}_va
   set body "* the Verilog-A view of cell $cell: $view\n"
-  append body "N1 [join $dnodes { }] $model m={m}\n"
+  if {[llength $mnamed]} {
+    ## R518: on the device's line `m` is then the module's own parameter (a model's: ngspice ends
+    ## the deck on it there), so that line carries no multiplier
+    append body "N1 [join $dnodes { }] $model\n"
+  } else {
+    append body "N1 [join $dnodes { }] $model m={m}\n"
+  }
   append body ".model $model $cell"
   foreach p $pairs { append body " [lindex $p 0]={[lindex $p 1]}" }
   set veriloga_block(body) $body
@@ -2129,6 +2210,9 @@ proc veriloga_block_netlist {} {
   ## declares it: the symbol's parameters without a multiplier of their own, then `m={1}` (a
   ## plain `m=1` is taken off a `.subckt` line by spice.awk; both builds read the braces)
   set veriloga_block(subparams) "[string trimright [regsub -all -nocase {(^|\s)m\s*=\s*\S+} $veriloga_block(params) {\1}]] m={1}"
+  ## R518: and the `.subckt` line of a module with a parameter named as the multiplier stays
+  ## as the symbol writes it
+  if {[llength $mnamed]} { set veriloga_block(subparams) $veriloga_block(params) }
   set veriloga_block(load) [expr {[regexp {\s} $osdi] ? "pre_osdi '$osdi'" : "pre_osdi $osdi"}]
   set say {}
   if {[llength $lost]} {
@@ -2141,10 +2225,12 @@ proc veriloga_block_netlist {} {
     if {[llength $near]} { append l " The module has [join $near {, }]: names are compared as written." }
     lappend say $l
   }
-  foreach p $mnamed {
-    lappend say "Warning: Symbol $sym: module '$cell' has a parameter named '$p' ($view). On a\
- subcircuit's line that name is the simulator's multiplier: the parameter is not handed down\
- and keeps the module's own value. Rename the parameter in the view if a placement is to set it."
+  if {[llength $mnamed]} {
+    set p [lindex $mnamed 0]
+    lappend say "Warning: Symbol $sym: module '$cell' has a parameter named '$p' ($view). ngspice\
+ takes that name for the multiplier: a multiplier set on a placement of this cell (m=2) does\
+ not reach it, and the module's own '$p' is not handed down and keeps the module's value.\
+ Rename the parameter in the view; a multiplier then works as on every other cell."
   }
   if {[info exists wrongsaid] && [llength $wrongsaid]} {
     lappend say "Warning: Symbol $sym: [join $wrongsaid {; }] ($view). The netlist is written;\

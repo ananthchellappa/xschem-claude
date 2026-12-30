@@ -213,10 +213,21 @@ check {V2405-P6 parameters from a macro of an included file, a range written wit
 check {V2405-P7 the files that were read, each with its size: the view, the standard header that is not beside it (passed over), the included file} \
   [lmap f [dg $rd files] {list [file tail [lindex $f 0]] [lindex $f 1] [regexp {^([0-9a-f]{8}|-)$} [lindex $f 2]]}] \
   [list [list pp1.va [file size $D/pp/pp1.va] 1] {disciplines.vams -1 1} [list pp1_decl.vams [file size $D/pp/pp1_decl.vams] 1]]
-put $D/pp/pp2.va "module pp2(a);\n  inout a; electrical a;\n`ifdef __OPENVAF__\n  parameter real g = 1.0;\n`endif\n  analog I(a) <+ V(a);\nendmodule\n"
-check {V2405-P8 a test of a macro that only the compiler knows cannot be read: the file, the line and the cure} \
-  [dg [safe veriloga_read $D/pp/pp2.va] bad] \
-  [list $D/pp/pp2.va 3 "tests the macro `__OPENVAF__, which only the compiler knows: the netlister cannot tell which lines the compiler reads" "Write `define __OPENVAF__ or `undef __OPENVAF__ before that line"]
+put $D/pp/pp2.va "module pp2(a);\n  inout a; electrical a;\n`ifdef __OPENVAF__\n  parameter real g = 1.0;\n`endif\n`ifdef __XYCE__\n  parameter real x = 1.0;\n`else\n  parameter real nx = 1.0;\n`endif\n  analog I(a) <+ V(a);\nendmodule\n"
+# what the reader says of a view with a list of the compiler's own macros (- : the default list)
+proc params_with {macros view} {
+  set keep {} ; catch {set keep [list $::veriloga_compiler_macros]}
+  unset -nocomplain ::veriloga_compiler_macros
+  if {$macros ne {-}} { set ::veriloga_compiler_macros $macros }
+  set rd [safe veriloga_read $view]
+  set m [lindex [safe veriloga_modules [dg $rd text] [dg $rd marks] [dg $rd std]] 0]
+  unset -nocomplain ::veriloga_compiler_macros
+  if {[llength $keep]} { set ::veriloga_compiler_macros [lindex $keep 0] }
+  return [list [dg $rd bad] [dg $m params]]
+}
+check {V2405-P8 a test of a name of two underscores is refused nowhere: a name of the list veriloga_compiler_macros is defined (by default the compiler's own), any other name only where the text defines it; a designer's own list is followed} \
+  [list [params_with - $D/pp/pp2.va] [params_with {} $D/pp/pp2.va] [params_with {__XYCE__} $D/pp/pp2.va]] \
+  {{{} {g nx}} {{} nx} {{} x}}
 put $D/pp/pp5.va "module pp5(a);\n  inout a; electrical a;\n`ifdef PP5_MORE parameter real g = 1.0; `endif\n  analog I(a) <+ V(a);\nendmodule\n"
 put $D/pp/pp6.va "`include \"pp1_decl.vams\" module pp6(a);\n  inout a; electrical a;\n  analog I(a) <+ V(a);\nendmodule\n"
 check {V2405-P10 other text behind a directive on its line (an `ifdef with its lines and its end on one line; a module behind an `include) is not read: the file, the line and the cure} \
@@ -236,8 +247,45 @@ put $D/pp/pp9.va "module pp9(a);\n  inout a; electrical a;\n  parameter real g =
 set rd [safe veriloga_read $D/pp/pp9.va]
 set m [lindex [safe veriloga_modules [dg $rd text] [dg $rd marks] [dg $rd std]] 0]
 put $D/pp/pp10.va "module pp10(a);\n  inout a; electrical a;\n  analog begin\n`ifdef __VAMS_COMPACT_MODELING__\n    if (V(a) > 0) begin\n`else\n    begin\n`endif\n      I(a) <+ V(a);\n    end\n  end\nendmodule\n"
-check {V2405-P12 a test of a macro only the compiler knows around lines that declare nothing (a statement of the analog block) is passed over, whichever branch the compiler takes; around a branch that opens a block it does not close it is refused with file and line} \
-  [list [dg $rd bad] [dg $m params] [dg $m bad] [lrange [dg [safe veriloga_read $D/pp/pp10.va] bad] 0 1]] [list {} g {} [list $D/pp/pp10.va 4]]
+check {V2405-P12 a test of the compiler's own macro around a statement of the analog block, and around a line that opens a block: read as the compiler reads it, nothing refused} \
+  [list [dg $rd bad] [dg $m params] [dg $m bad] [dg [safe veriloga_read $D/pp/pp10.va] bad]] [list {} g {} {}]
+# R519: a string is one piece of a macro call's argument
+put $D/pp/pp11.va "`include \"disciplines.vams\"\n`define PQ(nam, def, uni, des) (* units = uni, desc = des *) parameter real nam = def;\nmodule pp11(a, b);\n  inout a, b; electrical a, b;\n  `PQ(ra, 1.0, \"Ohm\", \"first, with a comma\")\n  `PQ(rb, 2.0, \"Ohm\", \"a lone ) bracket\")\n  `PQ(rc, 3.0, \"Ohm\", \"a lone \[ bracket\")\n  `PQ(rd, 4.0, \"Ohm\", \"an escaped \\\" quote, and a comma\")\n  `PQ(re, 5.0, \"\", \"\")\n  analog I(a, b) <+ V(a, b) / (ra + rb + rc + rd + re);\nendmodule\n"
+set rd [safe veriloga_read $D/pp/pp11.va]
+set m [lindex [safe veriloga_modules [dg $rd text] [dg $rd marks] [dg $rd std]] 0]
+check {V2405-P13 a string in the arguments of a macro call is one piece: a comma, a lone closing bracket, a lone opening bracket and an escaped quote inside it cut and count nothing; every parameter behind such a call is read} \
+  [list [dg $rd bad] [dg $m params] [dg $m bad]] [list {} {ra rb rc rd re} {}]
+# R520: a string is read before a directive is looked for
+put $D/pp/pp12.va "module pp12(a);\n  inout a; electrical a;\n  (* desc = \"set by `define PP12_X in the deck\" *) parameter real g = 1.0;\n`ifdef PP12_X\n  parameter real x = 1.0;\n`endif\n  analog begin\n    \$strobe(\"to see more, uncomment \\\"`define PP12_Y\\\" in the file\");\n    I(a) <+ g*V(a);\n  end\nendmodule\n"
+set rd [safe veriloga_read $D/pp/pp12.va]
+set m [lindex [safe veriloga_modules [dg $rd text] [dg $rd marks] [dg $rd std]] 0]
+check {V2405-P14 a directive's word inside a string (of an attribute, of a $strobe) is text: nothing is refused, and no macro is defined by it} \
+  [list [dg $rd bad] [dg $m params] [dg $m bad]] [list {} g {}]
+# R524: the refusals of the reader that had no row
+put $D/pp/pp13.va "module pp13(a);\n  inout a; electrical a;\n  parameter real g = 1.0; `ifdef PP13_X\n  parameter real x = 1.0;\n`endif\n  analog I(a) <+ g*V(a);\nendmodule\n"
+check {V2405-P15 a directive behind other text of its line (not in a string) is not read: the file, the line and the cure} \
+  [dg [safe veriloga_read $D/pp/pp13.va] bad] \
+  [list $D/pp/pp13.va 3 "holds the directive `ifdef behind other text of its line: the netlister does not read what follows it as the compiler does" "Put the directive on a line of its own"]
+put $D/pp/pp14.va "`define PP14_X 1\n`undef PP14_X parameter\nmodule pp14(a);\n  inout a; electrical a;\n  analog I(a) <+ V(a);\nendmodule\n"
+check {V2405-P16 other text behind an `undef on its line is not read: the file, the line and the cure} \
+  [dg [safe veriloga_read $D/pp/pp14.va] bad] \
+  [list $D/pp/pp14.va 2 "holds other text behind the directive `undef: the netlister does not read that line as the compiler does" "Put the directive on a line of its own"]
+put $D/pp/pp15.va "`include \"pp15_a.vams\"\nmodule pp15(a);\n  inout a; electrical a;\n  analog I(a) <+ V(a);\nendmodule\n"
+put $D/pp/pp15_a.vams "`include \"pp15.va\"\n"
+check {V2405-P17 a file that includes a file that is being read already (itself, through another) is refused, not read without end: the file, the line and the cure} \
+  [dg [safe veriloga_read $D/pp/pp15.va] bad] \
+  [list $D/pp/pp15_a.vams 1 "includes \"pp15.va\", a file that is being read already" "Take that include out"]
+put $D/pp/pp16.va "`include \"pp16_a.vams\"\nmodule pp16(a);\n  inout a; electrical a;\n  analog I(a) <+ V(a);\nendmodule\n"
+put $D/pp/pp16_a.vams "`define PP16_X 1\n"
+catch {file attributes $D/pp/pp16_a.vams -permissions 0000}
+if {[file readable $D/pp/pp16_a.vams]} {
+  skip {V2405-P18} {the row needs a file this user cannot read (it runs as a user whom no permission stops)}
+} else {
+  set b [dg [safe veriloga_read $D/pp/pp16.va] bad]
+  check {V2405-P18 an included file that cannot be read is refused: the file and the cure} \
+    [list [lrange $b 0 1] [string match {cannot be read (*} [lindex $b 2]] [lindex $b 3]] [list [list $D/pp/pp16_a.vams 0] 1 "Make the file readable"]
+}
+catch {file attributes $D/pp/pp16_a.vams -permissions 0644}
 put $D/pp/pp3.va "module pp3(a);\n  inout a; electrical a;\n  `NOWHERE\n  analog I(a) <+ V(a);\nendmodule\n"
 set rd [safe veriloga_read $D/pp/pp3.va]
 set m [lindex [safe veriloga_modules [dg $rd text] [dg $rd marks] [dg $rd std]] 0]
@@ -435,7 +483,7 @@ if {$keep_cc eq {}} { unset -nocomplain ::veriloga_compiler } else { set ::veril
 
 # ================================================================================ N, S, D: with the compiler
 if {!$have_cc} {
-  skip {V2405-N1 to V2405-N25, V2405-S1 to V2405-S13, V2405-D1, V2405-D2, V2405-R12 to V2405-R15, V2405-R20 to V2405-R29, V2405-U9, V2405-U10} \
+  skip {V2405-N1 to V2405-N31, V2405-S1 to V2405-S14, V2405-D1, V2405-D2, V2405-R12 to V2405-R15, V2405-R20 to V2405-R29, V2405-U9 to V2405-U12} \
     "the rows that compile a view need the compiler openvaf-r on PATH (or the one ::veriloga_compiler names)"
 } else {
   set r [netlist_of [bench vamp] spice]
@@ -452,8 +500,8 @@ if {!$have_cc} {
   check {V2405-N4 the instance lines are what they were: a value set on an instance, and the symbol's own} \
     [lines_of $text {x? in o? vamp *}] {{x1 in o1 vamp gain=3 offset=0} {x2 in o2 vamp gain=2 offset=0}}
   set vv $F/vlib/vamp/veriloga/vamp.va
-  check {V2405-N5 the compiled file and its note are in the netlist folder: the note holds the view with its size and a sum of its text, and the standard header it passed over} \
-    [list [file isfile $D/net/vlib__vamp.osdi] [regexp "^[string map {. \\.} $vv]\t[file size $vv]\t\[0-9a-f\]{8}\ndisciplines.vams\t-1\t-\n\$" [get $D/net/vlib__vamp.osdi.from]]] {1 1}
+  check {V2405-N5 the compiled file and its note are in the netlist folder: the note holds the view with its size and a sum of its text, the standard header it passed over, and on its last line the compiler with its size and time} \
+    [list [file isfile $D/net/vlib__vamp.osdi] [regexp "^[string map {. \\.} $vv]\t[file size $vv]\t\[0-9a-f\]{8}\ndisciplines.vams\t-1\t-\ncompiler\t/\[^\t\n\]+\t\[0-9\]+\t\[0-9\]+\n\$" [get $D/net/vlib__vamp.osdi.from]]] {1 1}
   # made again only when it must be (R447): by what the files hold, not by their times
   setmt $D/net/vlib__vamp.osdi [expr {[mt $vv] - 10}]
   set t1 [mt $D/net/vlib__vamp.osdi]
@@ -490,14 +538,55 @@ if {!$have_cc} {
   set r [netlist_of [sbench vinc] spice]
   check {V2405-N16 the view put back as an older file of the same size and another text: made again} \
     [list [expr {[mt $vo] != $t1}] [lindex $r 1]] {1 0}
-  # nothing changed: nothing is compiled (a compiler that fails would be heard)
+  # nothing changed: nothing is compiled (the compiled file keeps the time it is given here)
   set keep2 {} ; catch {set keep2 $::veriloga_compiler}
-  set ::veriloga_compiler $D/bin/failcc
+  setmt $vo [expr {[clock seconds] - 500}]
   set t1 [mt $vo]
   set a3 {}
   foreach k {1 2 3} { lappend a3 [lindex [netlist_of [sbench vinc] spice] 1] }
-  check {V2405-N17 three netlists with nothing changed compile nothing: with a compiler that can only fail each answers 0 and the compiled file is the file it was} \
+  check {V2405-N17 three netlists with nothing changed compile nothing: each answers 0 and the compiled file is the file it was} \
     [list $a3 [expr {[mt $vo] == $t1}]] {{0 0 0} 1}
+  # R523: the note names the compiler. Two stand-ins that count their runs and hand on to the compiler
+  proc runs_of {f} { return [llength [split [string trim [get $f]] \n]] }
+  foreach k {1 2} {
+    put $D/bin/cc$k "#!/bin/sh\necho run >> $D/bin/cc$k.runs\nexec [lindex $cc 0] \"\$@\"\n"
+    catch {file attributes $D/bin/cc$k -permissions 0755}
+    setmt $D/bin/cc$k [expr {[clock seconds] - 1000}]
+  }
+  set ::veriloga_compiler $D/bin/cc1
+  set got {}
+  lappend got [lindex [netlist_of [sbench vinc] spice] 1] [runs_of $D/bin/cc1.runs]
+  lappend got [lindex [netlist_of [sbench vinc] spice] 1] [runs_of $D/bin/cc1.runs]
+  setmt $D/bin/cc1 [expr {[clock seconds] - 900}]
+  lappend got [lindex [netlist_of [sbench vinc] spice] 1] [runs_of $D/bin/cc1.runs]
+  set ::veriloga_compiler $D/bin/cc2
+  lappend got [lindex [netlist_of [sbench vinc] spice] 1] [runs_of $D/bin/cc1.runs] [runs_of $D/bin/cc2.runs]
+  check {V2405-N29 the compiled file is made again when the compiler is another program (once), not at the next netlist, again when that program's file has another time (an update), and again for a second program; the note's last line names the compiler in use with its size and time} \
+    [list $got [lindex [split [string trim [get $vo.from]] \n] end]] \
+    [list {0 1 0 1 0 2 0 2 1} "compiler\t$D/bin/cc2\t[file size $D/bin/cc2]\t[mt $D/bin/cc2]"]
+  # R522: the read of a view is kept while none of its files moves
+  set ::nread 0
+  proc count_read args { incr ::nread }
+  catch {trace add execution veriloga_read enter count_read}
+  mkcell vkeep {{in in} {out out}} {{gain 2}} [string map {vinc vkeep VINC VKEEP} $VINC]
+  set kk $D/slib/vkeep/veriloga/vkeep_k.vams
+  set ko $D/net/slib__vkeep.osdi
+  put $kk "`define VKEEP_K 10.0\n"
+  foreach f [list $D/slib/vkeep/veriloga/vkeep.va $kk] { setmt $f [expr {[clock seconds] - 100}] }
+  set got {}
+  lappend got [lindex [netlist_of [sbench vkeep] spice] 1] $::nread
+  lappend got [lindex [netlist_of [sbench vkeep] spice] 1] $::nread
+  check {V2405-N30 a view whose files have not moved is read once: four netlists, one read} $got {0 1 0 1}
+  # the included file changed: same size, another time (now)
+  put $kk "`define VKEEP_K 20.0\n"
+  set t1 [mt $ko] ; setmt $ko [expr {$t1 - 50}] ; set t1 [mt $ko]
+  set n0 $::nread
+  set a [lindex [netlist_of [sbench vkeep] spice] 1]
+  check {V2405-N31 an included file changed with the same size is seen by its time: read again and compiled again; and a file changed less than two seconds ago is not trusted, so the netlist behind it reads once more} \
+    [list $a [expr {$::nread - $n0}] [expr {[mt $ko] != $t1}] [lindex [split [string trim [get $ko.from]] \n] 2]] \
+    [list 0 2 1 "$kk\t[file size $kk]\t[safe veriloga_sum [get $kk]]"]
+  catch {trace remove execution veriloga_read enter count_read}
+  set ::veriloga_compiler $D/bin/failcc
   # the included file gone: refused with the file and the line
   file rename -force $vk $vk.away
   check {V2405-R20 an included file that is gone: one Error line that names the file, the line and the cure; no subcircuit} \
@@ -516,14 +605,17 @@ if {!$have_cc} {
   check {V2405-N18 the cell whose parameters come from a macro of an included file: both reach the model, `gain` by the module's own name `g`; nothing is said to be lost; the bus of a range written with a macro is on its bits} \
     [list [lines_of [lindex $r 0] {.model *}] [lines_of [lindex $r 0] {N1 *}] [llength [lines_of [lindex $r 2] {Warning: Symbol*}]] [lindex $r 1]] \
     {{{.model vpp_va vpp g={gain} h={h}}} {{N1 in d[0] d[1] vpp_va m={m}}} 0 0}
-  mkcell rown {{in in} {out out}} {{gain 2}} [string map {vamp rown {parameter real offset} "`ifdef __OPENVAF__\n  parameter real extra = 1.0;\n`endif\n  parameter real offset"} $VAMP]
-  check {V2405-R22 a view that tests a macro only the compiler knows, where a parameter is declared: one Error line that names the file, the line and the cure; no subcircuit} \
-    [lrange [refusal [sbench rown] rown] 0 3] \
-    [list "[pre rown], and $D/slib/rown/veriloga/rown.va, line 12, tests the macro `__OPENVAF__, which only the compiler knows: the netlister cannot tell which lines the compiler reads. Write `define __OPENVAF__ or `undef __OPENVAF__ before that line, then netlist again. [format $END rown]" 1 0 1]
-  put $D/slib/rown/veriloga/rown.va "`undef __OPENVAF__\n[get $D/slib/rown/veriloga/rown.va]"
+  mkcell rown {{in in} {out out}} {{gain 2} {extra 1}} [string map {vamp rown {parameter real offset} "`ifdef __OPENVAF__\n  parameter real extra = 1.0;\n`endif\n  parameter real offset"} $VAMP]
   set r [netlist_of [sbench rown] spice]
-  check {V2405-R23 the cure followed (`undef before that line): the subcircuit is written and the answer is 0} \
-    [list [llength [lines_of [lindex $r 0] {.subckt rown *}]] [lindex $r 1]] {1 0}
+  check {V2405-R22 a view that tests the compiler's own macro where a parameter is declared is netlisted as the compiler reads it: the parameter of that branch reaches the model line, nothing is refused and nothing is said of it} \
+    [list [lines_of [lindex $r 0] {.model *}] [llength [lines_of [lindex $r 2] {Error:*}]] [llength [lines_of [lindex $r 2] {*extra*}]] [lindex $r 1]] \
+    {{{.model rown_va rown gain={gain} extra={extra}}} 0 0 0}
+  set ::veriloga_compiler_macros {}
+  set r [netlist_of [sbench rown] spice]
+  unset -nocomplain ::veriloga_compiler_macros
+  check {V2405-R23 with the list of the compiler's macros emptied the netlister takes the other branch: the symbol's `extra` is said to be no parameter of the module} \
+    [list [lines_of [lindex $r 0] {.model *}] [llength [lines_of [lindex $r 2] {Warning: Symbol slib/rown.sym: extra is a parameter of the symbol and no parameter of module 'rown'*}]] [lindex $r 1]] \
+    {{{.model rown_va rown gain={gain}}} 1 0}
   # R450: the sentences
   mkcell rstr {{in in} {out out}} {{gain 2} {label abc}} [string map {vamp rstr {parameter real offset} "parameter string label = \"x\";\n  parameter real offset"} $VAMP]
   check {V2405-R24 a string parameter that the symbol sets: one Error line (a subcircuit cannot hand a string down) with the cure; no subcircuit} \
@@ -591,14 +683,56 @@ if {!$have_cc} {
   xschem set netlist_name tb_late.net
   set a1 [safe xschem netlist -noalert]
   set e1 [lines_of [xschem get infowindow_text] {Error: Symbol slib/klate.sym*}]
-  xschem set netlist_name tb_late.net
-  set a2 [safe xschem netlist -noalert]
   set late_net [get $D/late/tb_late.net]
-  check {V2405-U9 the cell's own block came up before a placement that uses it was met: that netlist answers 1 with one Error line whose cure is to netlist again} \
-    [list $a1 $e1] \
-    [list 1 [list "Error: Symbol slib/klate.sym: the cell has no schematic and a Verilog-A view, and its subcircuit was written with nothing inside before a placement that uses it was met (the sheets read first place it only with a schematic of their own, or leave it out). Netlist again: the netlister now knows that the cell's own block is used."]]
-  check {V2405-U10 the cure followed (the netlist made again): it answers 0 and the cell's subcircuit holds the device} \
-    [list $a2 [llength [lines_of $late_net {N1 in out klate_va m={m}}]] [llength [lines_of $late_net {.subckt klate *}]]] {0 1 1}
+  check {V2405-U9 the cell's own block came up before a placement that uses it was met: the netlister runs its pass once more by itself, and the FIRST netlist answers 0 with no Error line of the cell, the device in the cell's subcircuit and one load line} \
+    [list $a1 $e1 [llength [lines_of $late_net {N1 in out klate_va m={m}}]] [llength [lines_of $late_net {.subckt klate *}]] [llength [lines_of $late_net {pre_osdi *}]]] {0 {} 1 1 1}
+  # the batch form: a program of its own for one netlist
+  put $D/late/rc.tcl "set XSCHEM_LIBRARY_PATH [list $XSCHEM_LIBRARY_PATH]\nset XSCHEM_LIBRARY_DEFS [list $XSCHEM_LIBRARY_DEFS]\n"
+  file mkdir $D/lateb
+  set bcode 0
+  if {[catch {exec timeout 150 [info nameofexecutable] --nolog --rcfile $D/late/rc.tcl -x -q -n -s -o $D/lateb -N tb_late_b.net $D/slib/tb_late/schematic/tb_late.sch >& $D/lateb/run.log}]} {
+    set bcode [expr {[lindex $::errorCode 0] eq {CHILDSTATUS} ? [lindex $::errorCode 2] : $::errorCode}]
+  }
+  set bnet [get $D/lateb/tb_late_b.net]
+  check {V2405-U10 the same sheet netlisted by a program of its own (xschem -x -q -n -s): it exits 0 and its file holds the device in the cell's subcircuit} \
+    [list $bcode [llength [lines_of $bnet {N1 in out klate_va m={m}}]] [llength [lines_of $bnet {.subckt klate *}]]] {0 1 1}
+  # the top sheet's own placement of the cell switched off, a subcircuit placed after it uses it
+  put $D/slib/tb_late2/schematic/tb_late2.sch [string map [list {name=x1 schematic=slib/kbody.sch} {name=x1 spice_ignore=true} "C {devices/lab_pin.sym} -80 20 0 0 {name=l3 lab=o1}\n" {}] $t]
+  xschem load $D/slib/tb_late2/schematic/tb_late2.sch
+  set ::netlist_dir $D/late
+  xschem set netlist_type spice
+  xschem set netlist_name tb_late2.net
+  set a2 [safe xschem netlist -noalert]
+  set e2 [lines_of [xschem get infowindow_text] {Error*}]
+  set late2_net [get $D/late/tb_late2.net]
+  check {V2405-U11 the top sheet's placement of the cell switched off (spice_ignore=true) and a subcircuit placed after it that uses the cell: the first netlist answers 0 and the cell's subcircuit holds the device} \
+    [list $a2 $e2 [llength [lines_of $late2_net {N1 in out klate_va m={m}}]] [llength [lines_of $late2_net {.subckt klate *}]]] {0 {} 1 1}
+  # two windows by turns: nothing is remembered from one netlist to the next
+  if {![info exists ::has_x] || !$::has_x} {
+    skip {V2405-U12} {the row opens a second window: it needs a display (the display arm runs it)}
+  } else {
+    set w1 [xschem get current_win_path]
+    xschem load $D/slib/tb_late/schematic/tb_late.sch
+    xschem new_schematic create_window {} [sbench vinc]
+    set w2 [xschem get current_win_path]
+    set turns {}
+    foreach w [list $w1 $w2 $w1 $w2 $w1] {
+      xschem new_schematic switch $w
+      set nm [file rootname [file tail [xschem get schname]]]_w.net
+      set ::netlist_dir $D/late
+      xschem set netlist_type spice
+      xschem set netlist_name $nm
+      catch {file delete $D/late/$nm}
+      set a [safe xschem netlist -noalert]
+      set tx [get $D/late/$nm]
+      lappend turns [list $a [llength [lines_of $tx {N1 in out *_va m={m}}]]]
+    }
+    xschem new_schematic switch $w2 ; xschem set modified 0
+    xschem new_schematic destroy $w2 {}
+    xschem new_schematic switch $w1
+    check {V2405-U12 two windows by turns, the sheet of that order in one and another bench in the other: every netlist answers 0 and holds its device} \
+      [list [expr {$w1 ne $w2}] $turns] {1 {{0 1} {0 1} {0 1} {0 1} {0 1}}}
+  }
   # a view as designers write them: the standard headers, an included file with a guard of its
   # own, a constant of the standard header outside a parameter
   mkcell vcst {{in in} {out out}} {{gain 2}} "`include \"constants.vams\"\n`include \"disciplines.vams\"\n`include \"vcst_decl.vams\"\nmodule vcst(in, out);\n  input in; output out; electrical in, out;\n  `VCST_P\n  localparam real one = `P_K / `P_K;\n  analog V(out) <+ one * gain * V(in);\nendmodule\n"
@@ -613,12 +747,45 @@ if {!$have_cc} {
   set vown_net [lindex $r 0]
   check {V2405-N24 a view that tests a macro only the compiler knows around a statement of its analog block: netlisted, nothing refused} \
     [list [regexp {`ifdef __VAMS_COMPACT_MODELING__} [get $D/slib/vown/veriloga/vown.va]] [llength [lines_of [lindex $r 0] {N1 in out vown_va m={m}}]] [llength [lines_of [lindex $r 2] {Error:*}]] [lindex $r 1]] {1 1 0 0}
-  # R497: a parameter of the module named as the simulator's multiplier
+  # R518: a parameter of the module named as the simulator's multiplier
   mkcell vmp {{in in} {out out}} {{gain 2} {m 1}} "`include \"disciplines.vams\"\nmodule vmp(in, out);\n  input in; output out; electrical in, out;\n  parameter real gain = 2.0;\n  parameter real m = 1.0;\n  analog V(out) <+ m * gain * V(in);\nendmodule\n"
   set r [netlist_of [sbench vmp] spice]
-  check {V2405-N25 a module with a parameter named m: ONE Warning that the multiplier takes the name and the parameter is not handed down; the model line holds no m} \
-    [list [lines_of [lindex $r 2] {Warning: Symbol slib/vmp.sym*}] [lines_of [lindex $r 0] {.model *}] [lindex $r 1]] \
-    [list [list "Warning: Symbol slib/vmp.sym: module 'vmp' has a parameter named 'm' ($D/slib/vmp/veriloga/vmp.va). On a subcircuit's line that name is the simulator's multiplier: the parameter is not handed down and keeps the module's own value. Rename the parameter in the view if a placement is to set it."] {{.model vmp_va vmp gain={gain}}} 0]
+  check {V2405-N25 a module with a parameter of its own named m: its device line carries no multiplier and its .subckt line declares none; ONE Warning says that a placement's multiplier does not reach the cell, that the module's m is not handed down, and the cure; the model line holds no m} \
+    [list [lines_of [lindex $r 2] {Warning: Symbol slib/vmp.sym*}] [lines_of [lindex $r 0] {N1 *}] [lines_of [lindex $r 0] {.subckt vmp *}] [lines_of [lindex $r 0] {.model *}] [lindex $r 1]] \
+    [list [list "Warning: Symbol slib/vmp.sym: module 'vmp' has a parameter named 'm' ($D/slib/vmp/veriloga/vmp.va). ngspice takes that name for the multiplier: a multiplier set on a placement of this cell (m=2) does not reach it, and the module's own 'm' is not handed down and keeps the module's value. Rename the parameter in the view; a multiplier then works as on every other cell."] {{N1 in out vmp_va}} {{.subckt vmp in out  gain=2}} {{.model vmp_va vmp gain={gain}}} 0]
+  # R519, R520: the names the reader takes are the names the COMPILER put into the compiled file
+  # (a parameter's name stands in that file as a string of its own)
+  proc in_osdi {file names} {
+    set b {} ; catch {set fd [open $file rb] ; set b [read $fd] ; close $fd}
+    set r {}
+    foreach n $names { lappend r [expr {[string first "\0$n\0" $b] >= 0}] }
+    return $r
+  }
+  mkcell vstr {{a inout} {b inout}} {{ra 1} {rd 4}} [string map {pp11 vstr} [get $D/pp/pp11.va]]
+  set r [netlist_of [sbench vstr] spice]
+  check {V2405-N26 the view whose macro calls hold strings with a comma, a lone bracket and an escaped quote: the symbol's parameters reach the model line, none is said to be lost, and the compiled file holds every name the reader took (and not a name no parameter has)} \
+    [list [lines_of [lindex $r 0] {.model *}] [llength [lines_of [lindex $r 2] {Warning: Symbol slib/vstr.sym*}]] [in_osdi $D/net/slib__vstr.osdi {ra rb rc rd re rf}] [lindex $r 1]] \
+    {{{.model vstr_va vstr ra={ra} rd={rd}}} 0 {1 1 1 1 1 0} 0}
+  # the compiler is ASKED which names it defines itself: a parameter on each side of a test of
+  # every name of the list, and of two names that are not on it
+  unset -nocomplain ::veriloga_compiler_macros
+  safe veriloga_read $D/pp/pp2.va
+  set asked {} ; catch {set asked $::veriloga_compiler_macros}
+  set tx "`include \"disciplines.vams\"\nmodule vask(a);\n  inout a; electrical a;\n" ; set k 0 ; set sides {} ; set want_reader {}
+  foreach n [concat $asked {__XYCE__ __NGSPICE__}] {
+    append tx "`ifdef $n\n  parameter real yes_$k = 1.0;\n`else\n  parameter real no_$k = 1.0;\n`endif\n"
+    lappend sides yes_$k no_$k
+    lappend want_reader [expr {$n in $asked ? "yes_$k" : "no_$k"}]
+    incr k
+  }
+  append tx "  analog I(a) <+ V(a);\nendmodule\n"
+  mkcell vask {{a inout}} {} $tx
+  set r [netlist_of [sbench vask] spice]
+  set rd [safe veriloga_read $D/slib/vask/veriloga/vask.va]
+  set got_reader [dg [lindex [safe veriloga_modules [dg $rd text] [dg $rd marks] [dg $rd std]] 0] params]
+  set by_reader {} ; foreach n $sides { lappend by_reader [expr {$n in $got_reader}] }
+  check {V2405-N27 the compiler asked: of a test of each name of veriloga_compiler_macros and of two other names of two underscores, the compiled file holds the parameter of exactly the side the reader took (the list's names defined, the others not)} \
+    [list [llength $asked] [expr {$got_reader eq $want_reader}] [expr {[in_osdi $D/net/slib__vask.osdi $sides] eq $by_reader}] [lindex $r 1]] {2 1 1 0}
   # ---- R446: the multiplier of a placement
   set VG "`include \"disciplines.vams\"\nmodule CELL(a);\n  inout a; electrical a;\n  parameter real gg = 1e-3;\n  analog I(a) <+ gg*V(a);\nendmodule\n"
   foreach {c ps} {vg {{gg 1e-3} {m 1}} vgu {{gg 1e-3} {M 1}} vgn {{gg 1e-3}}} { mkcell $c {{a inout}} $ps [string map [list CELL $c] $VG] }
@@ -642,6 +809,16 @@ if {!$have_cc} {
   check {V2405-N21 a multiplier on a placement (m, M, on a vector, on the subcircuit around the cell, none): the placements' lines as they were, every subcircuit of a view declares m={1} and its device takes m={m}} \
     [list $got [lindex $r 1]] \
     [list {{x1 m1 vg gg=1e-3} {x2 m2 vg gg=1e-3 m=2} {x3 m3 vg gg=1e-3 m=3} {x4 mu vgu gg=1e-3 M=2} {x5 mw vgw m=2} {x61 mv vg gg=1e-3 m=2} {x60 mv vg gg=1e-3 m=2} {x7 mn vgn gg=1e-3} {.subckt vg a  gg=1e-3 m={1}} {N1 a vg_va m={m}} {.subckt vgu a  gg=1e-3 m={1}} {N1 a vgu_va m={m}} {.subckt vgw a} {.subckt vgn a  gg=1e-3 m={1}} {N1 a vgn_va m={m}}} 0]
+  set t "${HEAD}C {devices/vsource.sym} -300 0 0 0 {name=V1 value=1.5}\nC {devices/gnd.sym} -300 30 0 0 {name=l0 lab=0}\nC {devices/lab_pin.sym} -300 -30 0 0 {name=l1 lab=in}\n"
+  append t "C {slib/vmp.sym} 0 0 0 0 {name=x1 m=2}\nC {devices/lab_pin.sym} -80 0 0 0 {name=l2 lab=in}\nC {devices/lab_pin.sym} -80 20 0 0 {name=l3 lab=out}\n"
+  append t "C {devices/res.sym} 300 0 0 0 {name=R1 value=1k}\nC {devices/lab_pin.sym} 300 -30 0 0 {name=l4 lab=in}\nC {devices/lab_pin.sym} 300 30 0 0 {name=l5 lab=mk}\n"
+  append t "C {slib/vg.sym} 300 200 0 0 {name=x2 m=2}\nC {devices/lab_pin.sym} 220 200 0 0 {name=l6 lab=mk}\n"
+  put $D/slib/tb_vmp2/schematic/tb_vmp2.sch $t
+  set r [netlist_of [sbench vmp2] spice]
+  set vmp2_net [lindex $r 0]
+  check {V2405-N28 the module with its own m beside a cell without one, both placed with m=2: the first cell's device line carries no multiplier, the second keeps m={m} and its .subckt line declares m={1}} \
+    [list [lines_of $vmp2_net {N1 *}] [lines_of $vmp2_net {.subckt v*}] [lindex $r 1]] \
+    {{{N1 in out vmp_va} {N1 a vg_va m={m}}} {{.subckt vmp in out  gain=2} {.subckt vg a  gg=1e-3 m={1}}} 0}
   set r [netlist_of [bench vcode] spice]
   check {V2405-N9 the bench of vcode: every bus port lowest index first on the device line, whichever way pin and range are written} \
     [list [lines_of [lindex $r 0] {.subckt vcode *}] [lines_of [lindex $r 0] {N1 *}]] \
@@ -702,7 +879,7 @@ if {!$have_cc} {
 
   # ------------------------------------------------------------------------------ S
   if {![llength $sims]} {
-    skip {V2405-S1 to V2405-S13} {the rows that simulate need ngspice (on PATH or /usr/bin/ngspice)}
+    skip {V2405-S1 to V2405-S14} {the rows that simulate need ngspice (on PATH or /usr/bin/ngspice)}
   }
   set sn 0
   foreach ngs $sims {
@@ -738,6 +915,9 @@ if {!$have_cc} {
     check "V2405-S12 ($ngs) that view simulates: gain 2 at 1.5 V" [vals $d {out}] {3}
     set d [op_of $ngs $vown_net vown$sn]
     check "V2405-S13 ($ngs) the view that tests a compiler's macro around a statement simulates: gain 2 at 1.5 V" [vals $d {out}] {3}
+    set d [op_of $ngs $vmp2_net vmp2$sn]
+    check "V2405-S14 ($ngs) the deck of a module with its own parameter m loads and simulates (2 * 1.5 V), and the cell beside it keeps its multiplier: 2 mS behind 1 k from 1.5 V" \
+      [vals $d {out mk}] {3 0.5}
     set d [op_of $ngs $rfmt_net rfmt$sn]
     check "V2405-S11 ($ngs) the cell whose pin stays out of the netlist (spice_ignore=true) simulates: gain 2 at 1.5 V" [vals $d {out}] {3}
   }
@@ -788,9 +968,9 @@ if {!$have_cc} {
 check {V2405-K8 the fixture folder of the tree holds what it held: no compiled file, no simulator output} \
   [expr {[tree_of $F] eq $tree_before}] 1
 
-set floor 46
+set floor 51
 if {$have_to} { incr floor 2 }
-if {$have_cc} { incr floor 41 ; incr floor [expr {13 * [llength $sims]}] ; if {[auto_execok ngspice] ne {}} { incr floor 2 } }
+if {$have_cc} { incr floor 48 ; incr floor [expr {14 * [llength $sims]}] ; if {[auto_execok ngspice] ne {}} { incr floor 2 } }
 if {$npass + $fail < $floor} {
   puts "FAIL: V2405-FLOOR ran [expr {$npass + $fail}] checks, below the floor of $floor : FAIL"
   incr fail

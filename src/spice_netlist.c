@@ -26,7 +26,9 @@ static Str_hashtable model_table = {NULL, 0}; /* safe even with multiple schemat
 
 /* issue 2405 (R449): the blocks a placement netlists from; defined beside veriloga_block_ask() */
 static void veriloga_use_begin(void);
-static void veriloga_use_end(void);
+static int veriloga_use_end(void);
+static void veriloga_use_drop(void);
+static int veriloga_use_again(void);
 static int veriloga_use_mark(const char *name);
 
 static const char *hier_psprint_mtime(const char *file_name)
@@ -1923,6 +1925,7 @@ int global_spice_netlist(int global, int alert)  /* netlister driver */
    str_hash_free(&model_table);
    undo_push_drop(undo_ptrs);
    undo_shield_pop(undo_saved); /* issue 0498: every exit path, I6 */
+   veriloga_use_drop(); /* R521: a second pass that cannot open its file ends here */
    return 1;
  }
  if(global) veriloga_use_begin(); /* R449: the blocks a placement netlists from, from here on */
@@ -2246,7 +2249,10 @@ int global_spice_netlist(int global, int alert)  /* netlister driver */
 
  if(!split_f) {
    fclose(fd);
-   if(tclgetboolvar("netlist_show")) {
+   if(global && veriloga_use_again()) {
+     /* R521: this pass is run once more (below): what it wrote is not the netlist */
+   }
+   else if(tclgetboolvar("netlist_show")) {
     tcl_call_mid("netlist", netl_filename, "show", cellname);
    }
    else {
@@ -2263,14 +2269,21 @@ int global_spice_netlist(int global, int alert)  /* netlister driver */
  auto_spec_end();
  my_free(_ALLOC_ID_, &place);
  xctx->netlist_count = 0;
- tclvareval("show_infotext ", my_itoa(err), NULL); /* critical error: force ERC window showing */
+ if(!(global && veriloga_use_again())) /* R521: the second pass says what there is to say */
+   tclvareval("show_infotext ", my_itoa(err), NULL); /* critical error: force ERC window showing */
  exit_code = err ? 10 : 0;
  /* issue 1916: a current-level run reads nothing back with pop_undo(4, 0), so the step
   * push_undo() made above is taken off here (undo_push_drop(), netlist.c): the user's next
   * Undo takes their last edit, and what they had undone can still be redone */
  if(!global) undo_push_drop(undo_ptrs);
- if(global) veriloga_use_end(); /* R449: what this netlist used is what the next one starts from */
+ /* R521: a cell with a Verilog-A view was used by a placement met behind the cell's own turn,
+  * so its block stands in this pass's file with nothing inside: the pass is run ONCE more by
+  * itself, knowing what this one used, and the answer and the file are the second pass's (its
+  * messages too: statusmsg("",2) above clears the first pass's; the dialogs of a schematic that
+  * is not there were shown already) */
+ i = global ? veriloga_use_end() : 0;
  undo_shield_pop(undo_saved); /* issue 0498: every exit path, I6 */
+ if(i) return global_spice_netlist(global, 0);
  return err;
 }
 
@@ -2426,57 +2439,83 @@ void erc_empty_blocks(void)
  * each of its placements names a schematic of its own (`schematic=` on the placement) or is
  * left out of the netlist: then nothing uses the block, the code before wrote it with nothing
  * inside, and so it is written now, with no compile, no refusal and no word.
- * veriloga_use: the symbols a placement of THIS netlist netlists from (spice_netlist() marks
+ * veriloga_use: the symbols a placement of THIS pass netlists from (spice_netlist() marks
  *   one at the placement's own line, so a sheet's placements are known before the turn of the
  *   symbols it brought in).
- * ::veriloga_used_last (Tcl): the same of the last netlist of the same top sheet. A symbol's turn can come
- *   before the first placement that uses it (a sheet above places it only with a schematic of
- *   its own, a sheet read later places it plainly): its block is then written with nothing
- *   inside, the placement's line says one `Error:` sentence (veriloga_use_mark()), and the
- *   next netlist of that sheet knows from here that the block is used.
- * veriloga_empty: the symbols with a view whose block was written unasked in this netlist. */
+ * veriloga_empty: the symbols with a view whose block was written unasked in this pass.
+ * R521: a symbol's turn can come before the first placement that uses it (a sheet above
+ *   places it only with a schematic of its own or switched off, a sheet read later places it
+ *   plainly): its block is then in the file with nothing inside. The placement's line sets
+ *   veriloga_late, and global_spice_netlist() runs the whole pass once more with
+ * veriloga_known: what the first pass used. The second pass walks the same sheets (a block
+ *   written unasked has no sheet below it), so it uses what the first one used; should it
+ *   still meet a block written with nothing inside, the placement's line says one `Error:`
+ *   sentence and the netlist counts as failed.
+ * Nothing of this is left between two netlists (the tables are freed where the netlist ends,
+ * as model_table is; row V2 of test_own_hilight_stays_1918 reads the memory left at exit
+ * after a hierarchical netlist), and nothing is remembered from one netlist to the next. */
 static Str_hashtable veriloga_use = {NULL, 0};
 static Str_hashtable veriloga_empty = {NULL, 0};
-static char *veriloga_use_top = NULL;
-/* Nothing of the marks is left in C between two netlists (the tables and the name are freed
- * where the netlist run ends, as model_table is): what the last netlist of a top sheet used is
- * kept in Tcl, ::veriloga_used_last {top {symbol ...}}; row V2 of test_own_hilight_stays_1918
- * reads the memory left at exit after a hierarchical netlist. */
+static Str_hashtable veriloga_known = {NULL, 0};
+static int veriloga_late = 0;   /* this pass met a placement of a block written with nothing inside */
+static int veriloga_second = 0; /* the pass under way (or about to start) is the second one */
 
 static void veriloga_use_begin(void)
 {
   if(veriloga_use.table) str_hash_free(&veriloga_use);
   if(veriloga_empty.table) str_hash_free(&veriloga_empty);
+  if(!veriloga_second && veriloga_known.table) str_hash_free(&veriloga_known);
   str_hash_init(&veriloga_use, HASHSIZE);
   str_hash_init(&veriloga_empty, HASHSIZE);
-  my_strdup2(_ALLOC_ID_, &veriloga_use_top, (xctx && xctx->sch[xctx->currsch]) ? xctx->sch[xctx->currsch] : "");
-  tcleval("set ::veriloga_used_now {}");
+  veriloga_late = 0;
 }
 
-/* the netlist is whole: what it used is what the next netlist of that sheet starts from */
-static void veriloga_use_end(void)
+/* everything let go (the end of a netlist, and a pass that could not start) */
+static void veriloga_use_drop(void)
 {
-  tclsetvar("veriloga_block(q)", veriloga_use_top ? veriloga_use_top : "");
-  tcleval("set ::veriloga_used_last [list $veriloga_block(q) $::veriloga_used_now]; unset ::veriloga_used_now");
   if(veriloga_use.table) str_hash_free(&veriloga_use);
   if(veriloga_empty.table) str_hash_free(&veriloga_empty);
-  my_free(_ALLOC_ID_, &veriloga_use_top);
+  if(veriloga_known.table) str_hash_free(&veriloga_known);
+  veriloga_late = 0;
+  veriloga_second = 0;
+}
+
+/* is the pass under way to be run once more? */
+static int veriloga_use_again(void)
+{
+  return veriloga_late && !veriloga_second;
+}
+
+/* the pass is whole. Answers 1 when it is to be run once more: what it used is then kept
+ * for the second pass (veriloga_known), and everything else is let go. */
+static int veriloga_use_end(void)
+{
+  if(veriloga_use_again()) {
+    if(veriloga_known.table) str_hash_free(&veriloga_known);
+    veriloga_known = veriloga_use; /* the table changes hands */
+    veriloga_use.table = NULL;
+    veriloga_use.size = 0;
+    if(veriloga_empty.table) str_hash_free(&veriloga_empty);
+    veriloga_late = 0;
+    veriloga_second = 1;
+    return 1;
+  }
+  veriloga_use_drop();
+  return 0;
 }
 
 static int veriloga_use_known(const char *name)
 {
   if(!name || !veriloga_use.table) return 1; /* no netlist of the whole hierarchy under way: ask */
   if(str_hash_lookup(&veriloga_use, name, "", XLOOKUP)) return 1;
-  /* used by the last netlist of this top sheet */
-  tclsetvar("veriloga_block(q)", name);
-  tclsetvar("veriloga_block(q2)", veriloga_use_top ? veriloga_use_top : "");
-  if(tcleval("expr {[info exists ::veriloga_used_last] && [lindex $::veriloga_used_last 0] eq $veriloga_block(q2)"
-             " && [lsearch -exact [lindex $::veriloga_used_last 1] $veriloga_block(q)] >= 0}")[0] == '1') return 1;
+  /* used by the first pass of this netlist */
+  if(veriloga_known.table && str_hash_lookup(&veriloga_known, name, "", XLOOKUP)) return 1;
   return 0;
 }
 
-/* a placement that netlists from the symbol's own block. Answers 1 (and says the sentence)
- * when that block was written with nothing inside before this placement was met. */
+/* a placement that netlists from the symbol's own block. When that block was written with
+ * nothing inside before this placement was met: the first pass notes it (the pass is run once
+ * more); the second pass answers 1 and says the sentence. */
 static int veriloga_use_mark(const char *name)
 {
   char *msg = NULL;
@@ -2484,16 +2523,18 @@ static int veriloga_use_mark(const char *name)
   if(!name || !veriloga_use.table) return 0;
   if(str_hash_lookup(&veriloga_use, name, "", XLOOKUP)) return 0;
   str_hash_lookup(&veriloga_use, name, "", XINSERT);
-  tclsetvar("veriloga_block(q)", name);
-  tcleval("lappend ::veriloga_used_now $veriloga_block(q)");
   if(!veriloga_empty.table || !str_hash_lookup(&veriloga_empty, name, "", XLOOKUP)) return 0;
+  if(!veriloga_second) {
+    veriloga_late = 1;
+    return 0;
+  }
   my_mstrcat(_ALLOC_ID_, &msg, "Error: Symbol ", name, ": the cell has no schematic and a Verilog-A view, "
-    "and its subcircuit was written with nothing inside before a placement that uses it was met (the sheets "
-    "read first place it only with a schematic of their own, or leave it out). Netlist again: the netlister "
-    "now knows that the cell's own block is used.", NULL);
+    "and its subcircuit was written with nothing inside before a placement that uses it was met, in a "
+    "second pass over the sheets too. The netlist is not right: place the cell once on the top sheet "
+    "(a placement that netlists from the cell's own symbol), then netlist again.", NULL);
   statusmsg(msg, 2);
   my_free(_ALLOC_ID_, &msg);
-  tcleval("lappend ::veriloga_refused {a cell with a Verilog-A view was met too late: netlist again}");
+  tcleval("lappend ::veriloga_refused {a cell with a Verilog-A view was met too late in two passes}");
   return 1;
 }
 
