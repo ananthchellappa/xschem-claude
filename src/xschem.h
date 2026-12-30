@@ -4941,7 +4941,8 @@ extern void netlist_empty_block_say(int i, const char *filename, int fmt); /* is
 extern void erc_empty_blocks(void); /* issue 2406: spice_netlist.c; the same lines for `xschem check_schematic` */
 /* issue 2433: spice_netlist.c; two cells of one name share one block of the netlist: said */
 extern void name_share_begin(int fmt, int global);
-extern void name_share_call(int inst);
+extern int name_share_call(int inst);
+extern int format_uses_token(const char *format, const char *tok); /* token.c */
 extern void name_share_block(const char *cell, int i);
 extern void name_share_say(void);
 extern void name_share_free(void);

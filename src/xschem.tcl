@@ -21816,7 +21816,11 @@ proc chksave::erc_findings {text} {
       } elseif {[regexp {instance:? ([^\s,:(]+)} $body -> i1]} {
         dict set d inst [list $i1]
       }
-      if {[regexp {^Symbol ([^\s:]+)} $body -> s]} { dict set d sym $s }
+      ## issue 2433: that line is about some placements of its symbol, or of several: the names
+      ## are the C code's (erc_name_share()), and the row selects these
+      if {[info exists ::name_share_rows($body)]} {
+        dict set d inst $::name_share_rows($body) ; dict set d byname 1
+      } elseif {[regexp {^Symbol ([^\s:]+)} $body -> s]} { dict set d sym $s }
       lappend r $d
     } elseif {[llength $r] && [string is space [string index $line 0]]} {
       set d [lindex $r end]

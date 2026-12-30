@@ -2807,11 +2807,11 @@ static void veriloga_empty_say(void)
  * blocks are written and the symbols are still there. Check and Save asks the same of the sheet
  * in the window (erc_name_share()).
  *
- * What is NOT said: a symbol passed over that no placement of a used block calls; one that
- * writes no block of its own in this format (`spice_primitive` and its fellows, no `format`,
- * default_schematic=ignore); a second name of the same files (a relative path, a symbolic link,
- * a schematic placed as a symbol); a copy that gives the same block (share_same_text()): the block
- * written is the one it would have. */
+ * What is NOT said: a symbol passed over that no placement of a used block calls; a placement whose
+ * line names no block of the netlist (share_call_text()); a second name of the same files (a relative
+ * path, a symbolic link, a schematic placed as a symbol); a copy that gives the same block
+ * (share_same_text()), and one whose parameters differ where the netlist is right all the same
+ * (share_params()): the block written does for it what its own would. */
 typedef struct {
   char *from;    /* the block the placement stands in, "" for the sheet the netlist is made for */
   char *to;      /* the block it calls */
@@ -2820,8 +2820,18 @@ typedef struct {
   char *attr;    /* its `schematic` attribute */
   char *file;    /* the file that attribute names, "" when it is not there */
   char *inst, *sheet;
+  char *text;    /* what its line is made from (share_call_text()) */
+  int named;     /* that text names the cell */
   int reached, differs;
+  int wrong;     /* it calls a block that is not its own (kept, where `differs` is taken off) */
 } Share_call;
+
+/* what `differs` says of a call */
+#define SHARE_PLACE 1    /* the two blocks come from two places */
+#define SHARE_PINS 2     /* one schematic, the pins of two symbols */
+#define SHARE_NONE 3     /* the first cell of the name writes no block */
+#define SHARE_OUTSIDE 4  /* the cell called writes none: it is described outside the netlist */
+#define SHARE_PARAMS 5   /* one schematic, the parameters of two symbols */
 
 typedef struct {
   int sym;                /* the symbol whose pins and parameters the block has */
@@ -2839,6 +2849,7 @@ static int share_fmt = 0;
 static char *share_from = NULL;                    /* the block being written */
 static Int_hashtable share_met = {NULL, 0};        /* the calls listed */
 static Int_hashtable share_blocks = {NULL, 0};     /* name -> symbol the block was written from */
+static int *share_of_inst = NULL;                  /* Check and Save: the call each placement makes, or -1 */
 
 void name_share_free(void)
 {
@@ -2853,6 +2864,7 @@ void name_share_free(void)
     my_free(_ALLOC_ID_, &share_calls[i].file);
     my_free(_ALLOC_ID_, &share_calls[i].inst);
     my_free(_ALLOC_ID_, &share_calls[i].sheet);
+    my_free(_ALLOC_ID_, &share_calls[i].text);
   }
   if(share_calls) my_free(_ALLOC_ID_, &share_calls);
   if(share_from) my_free(_ALLOC_ID_, &share_from);
@@ -2888,24 +2900,80 @@ static const char *share_key(const char *name)
   return key;
 }
 
-/* placement `inst` of the sheet in the context is written */
-void name_share_call(int inst)
+/* does `s` hold the word `word`? A name in front of a `=` is the name of an attribute and none. */
+static int share_word(const char *s, const char *word)
 {
-  char *attr = NULL, *key = NULL, *sym = NULL;
-  const char *base, *type;
-  int made;
-  Share_call *c;
+  const char *p;
+  size_t n = strlen(word);
 
-  if(!share_on || xctx->inst[inst].ptr < 0) return;
+  for(p = s; n && (p = strstr(p, word)); p += n) {
+    int a = p > s ? (unsigned char)p[-1] : ' ', b = (unsigned char)p[n];
+    if(!isalnum(a) && a != '_' && !isalnum(b) && b != '_' && b != '=') return 1;
+  }
+  return 0;
+}
+
+/* What the line of placement `inst` is made from: its format, or, where a VHDL or a Verilog netlist
+ * writes the line by itself, the attributes the placement has (those of its symbol's parameters are
+ * handed on). 0: no line is written, or one that calls no block (`verilog_format="assign ..."`).
+ * `*named`: the line names the cell. */
+static int share_call_text(int inst, const char *to, char **text, int *named)
+{
+  const char *def, *attr = NULL, *props[2];
+  int i, k, spice = share_fmt == CAD_SPICE_NETLIST || share_fmt == CAD_SPECTRE_NETLIST;
+
+  def = share_fmt == CAD_SPICE_NETLIST ? "format" : share_fmt == CAD_SPECTRE_NETLIST ? "spectre_format" :
+        share_fmt == CAD_VERILOG_NETLIST ? "verilog_format" : share_fmt == CAD_VHDL_NETLIST ? "vhdl_format" :
+        "tedax_format";
+  if(share_fmt != CAD_TEDAX_NETLIST)
+    attr = spice && tclgetboolvar("lvs_netlist") ? "lvs_format" : xctx->custom_format;
+  if(!attr) attr = def;
+  props[0] = xctx->inst[inst].prop_ptr;
+  props[1] = xctx->sym[xctx->inst[inst].ptr].prop_ptr;
+  my_strdup2(_ALLOC_ID_, text, "");
+  for(k = 0; k < 2; ++k) {
+    for(i = 0; i < 2; ++i) {
+      my_strdup2(_ALLOC_ID_, text, get_tok_value(props[i], attr, 2));
+      if(xctx->tok_size) break;
+    }
+    if(i < 2 || !strcmp(attr, def)) break;
+    attr = def;
+  }
+  *named = 1;
+  if((*text)[0]) {
+    *named = strstr(*text, "@sym") || share_word(*text, to);
+    return spice || *named;
+  }
+  if(spice) return 0;
+  if(share_fmt != CAD_TEDAX_NETLIST) my_strdup2(_ALLOC_ID_, text, list_tokens(props[0], 0));
+  return 1;
+}
+
+/* placement `inst` of the sheet in the context is written. The number of its call, -1 for none. */
+int name_share_call(int inst)
+{
+  char *attr = NULL, *key = NULL, *sym = NULL, *text = NULL, *to = NULL;
+  const char *base, *type;
+  int made, named, r = -1;
+  Share_call *c;
+  Int_hashentry *e;
+
+  if(!share_on || xctx->inst[inst].ptr < 0) return -1;
   type = xctx->sym[xctx->inst[inst].ptr].type;
   base = xctx->sym[xctx->inst[inst].ptr].name;
-  if(!type || strcmp(type, "subcircuit") || !base) return;
+  if(!type || strcmp(type, "subcircuit") || !base) return -1;
   my_strdup2(_ALLOC_ID_, &attr, get_tok_value(xctx->inst[inst].prop_ptr, "schematic", 0));
   /* a copy that is specialised for its settings (issue 1201) has a block of its own too */
   made = attr[0] || (!xctx->tok_size && auto_spec_name(inst));
   my_strdup2(_ALLOC_ID_, &sym, made ? get_sym_name(inst, 9999, 1, 0) : base);
-  my_mstrcat(_ALLOC_ID_, &key, share_from, "\n", base, "\n", sym, made ? "\n1" : "", NULL);
-  if(!int_hash_lookup(&share_met, key, 1, XINSERT_NOREPLACE)) {
+  my_strdup2(_ALLOC_ID_, &to, get_cell(sym, 0));
+  if(share_call_text(inst, to, &text, &named)) {
+    my_mstrcat(_ALLOC_ID_, &key, share_from, "\n", base, "\n", sym, made ? "\n1\n" : "\n0\n", text, NULL);
+    e = int_hash_lookup(&share_met, key, share_ncalls, XINSERT_NOREPLACE);
+    if(e) r = e->value;
+  }
+  if(key && r < 0) {
+    r = share_ncalls;
     if(share_ncalls >= share_maxcalls) {
       share_maxcalls += 256;
       my_realloc(_ALLOC_ID_, &share_calls, share_maxcalls * sizeof(Share_call));
@@ -2913,7 +2981,9 @@ void name_share_call(int inst)
     c = share_calls + share_ncalls++;
     memset(c, 0, sizeof(Share_call));
     my_strdup2(_ALLOC_ID_, &c->from, share_from);
-    my_strdup2(_ALLOC_ID_, &c->to, get_cell(sym, 0));
+    my_strdup2(_ALLOC_ID_, &c->to, to);
+    my_strdup2(_ALLOC_ID_, &c->text, text);
+    c->named = named;
     my_strdup2(_ALLOC_ID_, &c->sym, sym);
     my_strdup2(_ALLOC_ID_, &c->base, base);
     my_strdup2(_ALLOC_ID_, &c->attr, attr);
@@ -2927,8 +2997,11 @@ void name_share_call(int inst)
     }
   }
   my_free(_ALLOC_ID_, &attr);
-  my_free(_ALLOC_ID_, &key);
+  if(key) my_free(_ALLOC_ID_, &key);
   my_free(_ALLOC_ID_, &sym);
+  my_free(_ALLOC_ID_, &text);
+  my_free(_ALLOC_ID_, &to);
+  return r;
 }
 
 /* the block `cell` is written from symbol `i` (its placements come next) */
@@ -3019,7 +3092,8 @@ static int share_record_idle(char *s)
   if(!(sym = strchr(s, '{')) || !(p = strchr(sym, '}')) || !(attr = strchr(p, '{'))) return 0;
   *p = '\0';
   cell = get_cell(sym + 1, 0);
-  depth = !strcmp(cell, "title") || !strncmp(cell, "title-", 6) || !strcmp(cell, "launcher");
+  /* (of the library `devices`: a designer's own cell can have such a name) */
+  if(!strchr(sym, '/') || strstr(sym, "devices/")) depth = !strcmp(cell, "title") || !strncmp(cell, "title-", 6) || !strcmp(cell, "launcher");
   *p = '}';
   if(depth) return 1;
   /* (the last brace is the record's own) */
@@ -3109,15 +3183,15 @@ static int share_same_text(const char *a, const char *b)
   return same;
 }
 
-/* 2: one file; 1: two files that give the same block; 0: two places */
+/* do the two give one block: one file, or two of the same content? */
 static int share_one_file(const char *a, const char *b)
 {
   char fa[PATH_MAX], fb[PATH_MAX], *p;
   struct stat sa, sb;
 
-  if(!strcmp(a, b)) return 2;
+  if(!strcmp(a, b)) return 1;
   /* a file from the web is not looked at */
-  if(is_from_web(a) || is_from_web(b) || is_from_web(xctx->current_dirname)) return 2;
+  if(is_from_web(a) || is_from_web(b) || is_from_web(xctx->current_dirname)) return 1;
   my_strncpy(fa, a, S(fa));
   my_strncpy(fb, b, S(fb));
   /* two generators: their arguments are in the block's name, which is one */
@@ -3126,17 +3200,19 @@ static int share_one_file(const char *a, const char *b)
     if((p = strchr(fb, '('))) *p = '\0';
     my_strncpy(fa, abs_sym_path(fa, ""), S(fa));
     my_strncpy(fb, abs_sym_path(fb, ""), S(fb));
-    if(!strcmp(fa, fb)) return 2;
+    if(!strcmp(fa, fb)) return 1;
   }
   if(stat(fa, &sa) || stat(fb, &sb)) return 0;
-  if(sa.st_ino == sb.st_ino && sa.st_dev == sb.st_dev && sa.st_ino != 0) return 2;
+  if(sa.st_ino == sb.st_ino && sa.st_dev == sb.st_dev && sa.st_ino != 0) return 1;
   return share_same_text(fa, fb);
 }
 
-/* the pins of symbol `i`, in the order a line of the netlist gives them */
+/* the pins of symbol `i`, in the order a line of the netlist gives them, and the nodes of its `extra` */
 static void share_pins(char **s, int i)
 {
   int j;
+  const char *p;
+  char c[2];
 
   my_strdup2(_ALLOC_ID_, s, "");
   for(j = 0; j < xctx->sym[i].rects[PINLAYER]; ++j) {
@@ -3144,39 +3220,105 @@ static void share_pins(char **s, int i)
     my_mstrcat(_ALLOC_ID_, s, get_tok_value(prop, "name", 0), "\n", NULL);
     my_mstrcat(_ALLOC_ID_, s, get_tok_value(prop, "sim_pinnumber", 0), "\n", NULL);
   }
+  c[1] = '\0';
+  for(p = get_tok_value(xctx->sym[i].prop_ptr, "extra", 0); (c[0] = *p); ++p)
+    if(!isspace((unsigned char)c[0])) my_strcat(_ALLOC_ID_, s, c);
+    else if(p[1] && !isspace((unsigned char)p[1])) my_strcat(_ALLOC_ID_, s, " ");
 }
 
-/* 0: the two blocks are one; 1: they come from two places; 2: from one schematic, with the pins of two
- * symbols (a VHDL and a Verilog netlist connects by the pins' names: their order is nothing there) */
-static int share_differ(const Share_src *a, const Share_src *b)
+/* one value, but for its blanks? */
+static int share_same_value(const char *a, const char *b)
 {
-  char *x = NULL, *y = NULL, *extra = NULL;
-  int one, r = 0;
+  for(;; ++a, ++b) {
+    while(isspace((unsigned char)*a)) ++a;
+    while(isspace((unsigned char)*b)) ++b;
+    if(*a != *b) return 0;
+    if(!*a) return 1;
+  }
+}
 
-  one = veriloga_one_symbol(a->base, b->base);
-  /* one cell, placed twice (a name that is a relative path can lead to another place beside the symbol) */
-  if(one && !a->chosen && !b->chosen) return 0;
-  if(!one && (a->def[0] || b->def[0])) {
-    if(strcmp(a->def, b->def)) return 1;
-  } else if(!(a->def[0] && !strcmp(a->def, b->def))) {
-    int f = (a->missing && b->missing) ? 2 : share_one_file(a->place, b->place);
-    if(!f) return 1;
-    if(f == 1 && !one) { /* a copy: the parameters that stand on the block's line */
-      my_strdup(_ALLOC_ID_, &extra, get_tok_value(xctx->sym[a->sym].prop_ptr, "extra", 0));
-      my_mstrcat(_ALLOC_ID_, &x, extra ? extra : "", "\n", get_sym_template(xctx->sym[a->sym].templ, extra), NULL);
-      my_strdup(_ALLOC_ID_, &extra, get_tok_value(xctx->sym[b->sym].prop_ptr, "extra", 0));
-      my_mstrcat(_ALLOC_ID_, &y, extra ? extra : "", "\n", get_sym_template(xctx->sym[b->sym].templ, extra), NULL);
-      if(strcmp(x, y)) r = 1;
-      my_free(_ALLOC_ID_, &extra);
+/* The block of `w` in the netlist and the call `c`, whose own block would be `a`'s, have one schematic and two
+ * symbols: which parameters give the call another circuit than its own? `*names` lists them, "" for none.
+ * A parameter does where it is not of one value in the two templates, the schematic uses it, and the
+ * call does not hand its value to a block that takes it. A value xschem itself puts into the block
+ * (`@gain` on a device of the schematic) is the first symbol's whatever a call says. A parameter
+ * nobody uses may stand on a call or not: ngspice takes both. */
+static void share_params(char **names, const Share_src *w, const Share_src *a, const Share_call *c)
+{
+  char *text = NULL, *used = NULL, *list = NULL, *extra[2], *vw = NULL, *tok, *save, **r;
+  int k, i, n, spice = share_fmt == CAD_SPICE_NETLIST || share_fmt == CAD_SPECTRE_NETLIST;
+  size_t l;
+
+  my_strdup2(_ALLOC_ID_, names, "");
+  my_strdup2(_ALLOC_ID_, &used, w->def);
+  if(!w->def[0] && (text = share_read(w->place))) {
+    l = strlen(w->place);
+    if(l > 4 && !strcmp(w->place + l - 4, ".sch")) { /* what the block holds of it */
+      r = share_records(text, &n);
+      for(i = 0; i < n; ++i) my_mstrcat(_ALLOC_ID_, &used, r[i], "\n", NULL);
+      if(r) my_free(_ALLOC_ID_, &r);
+    } else my_strdup2(_ALLOC_ID_, &used, text);
+    my_free(_ALLOC_ID_, &text);
+  }
+  extra[0] = extra[1] = NULL;
+  my_strdup2(_ALLOC_ID_, &extra[0], get_tok_value(xctx->sym[w->sym].prop_ptr, "extra", 0));
+  my_strdup2(_ALLOC_ID_, &extra[1], get_tok_value(xctx->sym[a->sym].prop_ptr, "extra", 0));
+  for(k = 0; k < 2; ++k) {
+    my_strdup2(_ALLOC_ID_, &list, list_tokens(xctx->sym[k ? a->sym : w->sym].templ, 0));
+    for(tok = my_strtok_r(list, " ", "", 0, &save); tok; tok = my_strtok_r(NULL, " ", "", 0, &save)) {
+      const char *va;
+      int in_w, in_a, model = !strcmp(tok, "model") && spice;
+      if(!strcmp(tok, "name") || !strcmp(tok, "spiceprefix") || share_word(extra[k], tok)) continue;
+      my_strdup2(_ALLOC_ID_, &vw, get_tok_value(xctx->sym[w->sym].templ, tok, 0));
+      in_w = xctx->tok_size > 0;
+      va = get_tok_value(xctx->sym[a->sym].templ, tok, 0);
+      in_a = xctx->tok_size > 0;
+      if(k && in_w) continue; /* seen */
+      if(in_w && in_a && share_same_value(vw, va)) continue;
+      if(!model) { /* (`model` is the name of the block itself) */
+        int put = format_uses_token(used, tok);
+        if(share_fmt == CAD_TEDAX_NETLIST ? !put : !share_word(used, tok)) continue;
+        if(!put && in_w && share_fmt != CAD_TEDAX_NETLIST &&
+           (spice ? format_uses_token(c->text, tok) : share_word(c->text, tok))) continue;
+      }
+      my_mstrcat(_ALLOC_ID_, names, (*names)[0] ? ", " : "", tok, NULL);
     }
   }
-  if(!one && !r && share_fmt != CAD_VERILOG_NETLIST && share_fmt != CAD_VHDL_NETLIST) {
-    share_pins(&x, a->sym);
-    share_pins(&y, b->sym);
-    if(strcmp(x, y)) r = 2;
+  my_free(_ALLOC_ID_, &used);
+  my_free(_ALLOC_ID_, &list);
+  my_free(_ALLOC_ID_, &extra[0]);
+  my_free(_ALLOC_ID_, &extra[1]);
+  if(vw) my_free(_ALLOC_ID_, &vw);
+}
+
+/* `w` the block in the netlist, `a` the one the call `c` would have: 0 when the call gets its own circuit, else
+ * SHARE_PLACE, SHARE_PINS (a VHDL and a Verilog netlist connects by the pins' names: their order is nothing
+ * there) or SHARE_PARAMS, with the parameters in `*names` */
+static int share_differ(const Share_src *w, const Share_src *a, const Share_call *c, char **names)
+{
+  char *x = NULL, *y = NULL;
+  int one, r = 0;
+
+  one = veriloga_one_symbol(w->base, a->base);
+  /* one cell, placed twice (a name that is a relative path can lead to another place beside the symbol) */
+  if(one && !w->chosen && !a->chosen) return 0;
+  if(!one && (w->def[0] || a->def[0])) {
+    if(strcmp(w->def, a->def)) return SHARE_PLACE;
+  } else if(!(w->def[0] && !strcmp(w->def, a->def))) {
+    if(!(w->missing && a->missing) && !share_one_file(w->place, a->place)) return SHARE_PLACE;
   }
-  my_free(_ALLOC_ID_, &x);
-  my_free(_ALLOC_ID_, &y);
+  if(one) return 0;
+  if(share_fmt != CAD_VERILOG_NETLIST && share_fmt != CAD_VHDL_NETLIST) {
+    share_pins(&x, w->sym);
+    share_pins(&y, a->sym);
+    if(strcmp(x, y)) r = SHARE_PINS;
+    my_free(_ALLOC_ID_, &x);
+    my_free(_ALLOC_ID_, &y);
+  }
+  if(!r) {
+    share_params(names, w, a, c);
+    if((*names)[0]) r = SHARE_PARAMS;
+  }
   return r;
 }
 
@@ -3207,7 +3349,7 @@ void name_share_say(void)
   int i, j, any = 0, more = 1;
   Int_hashtable names = {NULL, 0}, met = {NULL, 0};
   Int_hashentry *e;
-  char *key = NULL, *da = NULL, *db = NULL;
+  char *key = NULL, *da = NULL, *db = NULL, *names_of = NULL;
   int *isym, *ibase;
   Share_src a, w;
 
@@ -3219,6 +3361,7 @@ void name_share_say(void)
     if(xctx->sym[i].name) int_hash_lookup(&names, share_key(xctx->sym[i].name), i, XINSERT_NOREPLACE);
   for(i = 0; i < share_ncalls; ++i) {
     Share_call *c = share_calls + i;
+    int outside;
     if(!(e = int_hash_lookup(&share_blocks, c->to, 0, XLOOKUP))) continue;
     j = e->value;
     e = int_hash_lookup(&names, share_key(c->base), 0, XLOOKUP);
@@ -3228,14 +3371,20 @@ void name_share_say(void)
     if(ibase[i] < 0) continue;
     /* its own block, as nearly every call */
     if(!c->attr[0] && isym[i] == j && !xctx->sym[j].base_name) continue;
-    if(share_writes_none(ibase[i])) continue;
-    if(!c->attr[0] && !strcmp(get_tok_value(xctx->sym[ibase[i]].prop_ptr, "default_schematic", 0), "ignore")) continue;
+    outside = share_writes_none(ibase[i]) ||
+      (!c->attr[0] && !strcmp(get_tok_value(xctx->sym[ibase[i]].prop_ptr, "default_schematic", 0), "ignore"));
+    if(outside && (!c->named || share_writes_none(j))) continue;
     my_strdup2(_ALLOC_ID_, &key, share_key(c->base));
     my_strdup2(_ALLOC_ID_, &c->base, key);
     if(isym[i] == j && xctx->sym[j].base_name && !strcmp(share_key(xctx->sym[j].base_name), c->base)) continue;
     share_source(&w, j, "", &da);
     share_call_source(&a, c, isym[i], ibase[i], &db);
-    c->differs = share_writes_none(j) ? 3 : share_differ(&w, &a);
+    if(share_writes_none(j)) c->differs = SHARE_NONE;
+    else c->differs = share_differ(&w, &a, c, &names_of);
+    if(outside) { /* a file outside the netlist describes it; its schematic, where it has one, tells whether as this block */
+      if(veriloga_one_symbol(w.base, a.base) || (!c->differs && !a.missing)) c->differs = 0;
+      else c->differs = SHARE_OUTSIDE;
+    }
     if(c->differs) any = 1;
   }
   int_hash_free(&names);
@@ -3252,12 +3401,13 @@ void name_share_say(void)
       }
     }
     int_hash_free(&met);
+    for(i = 0; i < share_ncalls; ++i) share_calls[i].wrong = share_calls[i].differs && share_calls[i].reached;
   }
   for(i = 0; any && i < share_ncalls; ++i) {
     Share_call *c = share_calls + i;
     const char *block, *defname, *attr;
     char *msg = NULL, *s1 = NULL;
-    int many = 0, empty = 0;
+    int k, many = 0, empty = 0;
     if(!c->differs || !c->reached) continue;
     e = int_hash_lookup(&share_blocks, c->to, 0, XLOOKUP);
     j = e->value;
@@ -3268,7 +3418,6 @@ void name_share_say(void)
       char filename[PATH_MAX];
       get_sch_from_sym(filename, xctx->sym + j, -1, 0);
       if(block_schematic_missing(filename) && !w.missing) {
-        int k;
         my_strdup2(_ALLOC_ID_, &key, veriloga_use_name(xctx->sym[j].name));
         for(k = 0, empty = 1; empty && k < share_ncalls; ++k)
           if(!share_calls[k].attr[0] && !strcmp(veriloga_use_name(share_calls[k].base), key)) empty = 0;
@@ -3282,7 +3431,8 @@ void name_share_say(void)
         Share_src o;
         char *dd = NULL;
         share_call_source(&o, d, isym[j], ibase[j], &dd);
-        many = share_differ(&a, &o);
+        if(c->differs == SHARE_OUTSIDE || d->differs == SHARE_OUTSIDE) many = !veriloga_one_symbol(a.base, o.base);
+        else many = share_differ(&a, &o, d, &names_of);
         my_free(_ALLOC_ID_, &dd);
       }
       d->differs = 0;
@@ -3291,16 +3441,26 @@ void name_share_say(void)
     empty_block_words(share_fmt, &block, &defname, &attr);
     my_mstrcat(_ALLOC_ID_, &msg, "Warning: Symbol ", a.base, ": ", c->inst, c->attr[0] ? " (schematic=" : "",
       c->attr, c->attr[0] ? ")" : "", " on the sheet ", c->sheet, " calls the ", block, " '", c->to, "', and the ", NULL);
-    if(c->differs == 3) {
+    if(c->differs == SHARE_NONE) {
       my_mstrcat(_ALLOC_ID_, &msg, "netlist holds none: ", w.base, ", the first cell of that name, writes none, "
         "and the one from ", NULL);
       share_place(&msg, &a);
       my_mstrcat(_ALLOC_ID_, &msg, " is left out", NULL);
-    } else if(c->differs == 2) {
+    } else if(c->differs == SHARE_PINS || c->differs == SHARE_PARAMS) {
       my_strdup2(_ALLOC_ID_, &s1, abs_sym_path(w.base, ".sym"));
-      my_mstrcat(_ALLOC_ID_, &msg, "one in the netlist has the pins of another symbol: those of ", s1, NULL);
+      my_mstrcat(_ALLOC_ID_, &msg, "one in the netlist has the ", c->differs == SHARE_PINS ? "pins" : "parameters",
+        " of another symbol: those of ", s1, NULL);
       my_strdup2(_ALLOC_ID_, &s1, abs_sym_path(a.base, ".sym"));
       my_mstrcat(_ALLOC_ID_, &msg, ", not those of ", s1, NULL);
+      if(c->differs == SHARE_PARAMS) {
+        share_params(&names_of, &w, &a, c);
+        my_mstrcat(_ALLOC_ID_, &msg, " (", names_of, ")", NULL);
+      }
+    } else if(c->differs == SHARE_OUTSIDE) {
+      my_mstrcat(_ALLOC_ID_, &msg, "one in the netlist is another cell's: it comes from ", NULL);
+      share_place(&msg, &w);
+      my_mstrcat(_ALLOC_ID_, &msg, ". ", a.base, " writes none of its own (",
+        share_writes_none(ibase[i]) ? attr : "default_schematic=ignore", ": the cell is described elsewhere)", NULL);
     } else {
       my_mstrcat(_ALLOC_ID_, &msg, "one in the netlist is not its own: it comes from ", NULL);
       share_place(&msg, &w);
@@ -3315,6 +3475,17 @@ void name_share_say(void)
       my_mstrcat(_ALLOC_ID_, &msg, "rename one of the two schematics.", NULL);
     else my_mstrcat(_ALLOC_ID_, &msg, "rename one of the two cells.", NULL);
     statusmsg(msg, 2);
+    if(share_of_inst) { /* the placements this line is about, for its row (chksave::erc_findings) */
+      Tcl_DString ds;
+      Tcl_DStringInit(&ds);
+      for(k = 0; k < xctx->instances; ++k) {
+        const Share_call *d = share_of_inst[k] < 0 ? NULL : share_calls + share_of_inst[k];
+        if(d && d->wrong && !strcmp(d->to, c->to) && xctx->inst[k].instname)
+          Tcl_DStringAppendElement(&ds, xctx->inst[k].instname);
+      }
+      Tcl_SetVar2(interp, "name_share_rows", msg + strlen("Warning: "), Tcl_DStringValue(&ds), TCL_GLOBAL_ONLY);
+      Tcl_DStringFree(&ds);
+    }
     my_free(_ALLOC_ID_, &msg);
     if(s1) my_free(_ALLOC_ID_, &s1);
   }
@@ -3323,6 +3494,7 @@ void name_share_say(void)
   my_free(_ALLOC_ID_, &key);
   my_free(_ALLOC_ID_, &da);
   my_free(_ALLOC_ID_, &db);
+  my_free(_ALLOC_ID_, &names_of);
 }
 
 /* symbol `i` of the sheet in the window, met by erc_name_share() */
@@ -3343,8 +3515,11 @@ static void share_erc_block(int i, unsigned int ign, int lvs_ignore)
 }
 
 /* For `xschem check_schematic` (File > Check and Save): the same lines for the placements of the sheet
- * in the window. The netlister itself is not run: the blocks are taken in its order, the symbols as the
- * placements bring them in, then those made for a `schematic` attribute. Two cells of one name
+ * in the window. The netlister itself is not run: the blocks are taken in its order, the symbols, then
+ * those made for a `schematic` attribute. The netlister reads its symbols anew, in the order the placements bring
+ * them in; with the undo in memory, or with `keep_symbols`, it has all the window ever took in, in that
+ * order, also one that no placement uses any more. Each symbol is asked about once. The placements each line is about go to the Tcl array
+ * name_share_rows, by the line's text. Two cells of one name
  * of which one stands on a sheet below are seen by the netlister only. */
 void erc_name_share(void)
 {
@@ -3352,6 +3527,7 @@ void erc_name_share(void)
   unsigned int ign;
 
   if(!xctx || !interp) return;
+  Tcl_UnsetVar(interp, "name_share_rows", TCL_GLOBAL_ONLY);
   switch(xctx->netlist_type) {
     case CAD_SPICE_NETLIST:   ign = SPICE_IGNORE | SPICE_SHORT; break;
     case CAD_SPECTRE_NETLIST: ign = SPECTRE_IGNORE | SPECTRE_SHORT; break;
@@ -3362,14 +3538,26 @@ void erc_name_share(void)
   }
   lvs_ignore = tclgetboolvar("lvs_ignore");
   name_share_begin(xctx->netlist_type, 1);
-  for(i = 0; i < xctx->instances; ++i) if(!skip_instance(i, 1, lvs_ignore)) name_share_call(i);
+  share_of_inst = my_malloc(_ALLOC_ID_, (xctx->instances + 1) * sizeof(int));
+  for(i = 0; i < xctx->instances; ++i) share_of_inst[i] = skip_instance(i, 1, lvs_ignore) ? -1 : name_share_call(i);
   n = xctx->symbols;
   get_additional_symbols(1);
-  for(i = 0; i < xctx->instances; ++i)
-    if(xctx->inst[i].ptr >= 0) share_erc_block(xctx->inst[i].ptr, ign, lvs_ignore);
+  if(xctx->undo_type || tclgetboolvar("keep_symbols")) {
+    for(i = 0; i < n; ++i) share_erc_block(i, ign, lvs_ignore);
+  } else {
+    int *seen = my_calloc(_ALLOC_ID_, n + 1, sizeof(int));
+    for(i = 0; i < xctx->instances; ++i) {
+      int j = xctx->inst[i].ptr;
+      if(j < 0 || seen[j]) continue;
+      seen[j] = 1;
+      share_erc_block(j, ign, lvs_ignore);
+    }
+    my_free(_ALLOC_ID_, &seen);
+  }
   for(i = n; i < xctx->symbols; ++i) share_erc_block(i, ign, lvs_ignore);
   name_share_say();
   get_additional_symbols(0);
+  my_free(_ALLOC_ID_, &share_of_inst);
   name_share_free();
 }
 

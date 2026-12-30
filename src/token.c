@@ -200,7 +200,6 @@ static int netlist_unworked_quiet = 0; /* the netlist under way is a tool's own,
  * numbers are other ones. Kept from netlist_unworked_begin() to netlist_unworked_end(). */
 static char *netlist_used = NULL;
 static char *netlist_wait = NULL;
-static int format_uses_token(const char *format, const char *tok);
 
 /* ISSUE 1989: is the netlist line of this instance worked out from the attribute `attr`, in the
  * format the netlist under way is written in? The attribute names are the element printers'
@@ -3804,7 +3803,7 @@ static const char * const unused_attr_cellparam_stoplist[] = {
  * a stray `W` -- one name hiding inside another, which is how issue 0972 was
  * filed one layer down. So the character after the match must not continue the
  * identifier. */
-static int format_uses_token(const char *format, const char *tok)
+int format_uses_token(const char *format, const char *tok)
 {
   const char *p;
   size_t n;

@@ -27,8 +27,8 @@ set here [file normalize [file dirname [info script]]]
 set D [test_scratch onename2433]
 set H "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {}\nV {}\nS {}\nF {}\nE {}\n"
 # a symbol: extra attributes, its pins in the order given
-proc tc_sym {{attr {}} {pins {in out}} {templ {name=x1 gain=2}}} {
-  set t "v {xschem version=3.4.8RC file_version=1.3}\nK {type=subcircuit\nformat=\"@name @pinlist @symname gain=@gain\"\ntemplate=\"$templ\"\n$attr}\n"
+proc tc_sym {{attr {}} {pins {in out}} {templ {name=x1 gain=2}} {pass { gain=@gain}}} {
+  set t "v {xschem version=3.4.8RC file_version=1.3}\nK {type=subcircuit\nformat=\"@name @pinlist @symname$pass\"\nspectre_format=\"@name ( @pinlist ) @symname$pass\"\ntemplate=\"$templ\"\n$attr}\n"
   foreach p $pins { append t [dict get {in "B 5 -82.5 -2.5 -77.5 2.5 {name=in dir=in}\n" out "B 5 -82.5 17.5 -77.5 22.5 {name=out dir=out}\n"} $p] }
   return $t
 }
@@ -76,13 +76,23 @@ proc tc_net {{cell amp} {fmt spice}} {
   set ::netlist_dir $::D/net ; file mkdir $::D/net ; file delete $::D/net/t.net
   xschem set netlist_type $fmt ; xschem set netlist_name t.net
   catch {xschem netlist -noalert} a
-  set ::NET [tc_get $::D/net/t.net] ; set v {}
+  set ::NET [string map [list "\n+ " { }] [tc_get $::D/net/t.net]] ; set v {}
   foreach {-> b} [regexp -all -inline "\\n\\.subckt $cell \[^\\n\]*\\n(.*?)\\.ends" $::NET] {
     lappend v [expr {[regexp {R1 in out (\S+)} $b -> r] ? $r : [regexp {N1 in out} $b] ? {device} : {empty}}]
   }
   return [list $a $v [tc_lines [xschem get infowindow_text]]]
 }
 proc tc_checked {{fmt spice}} { xschem set netlist_type $fmt ; return [tc_lines [xschem check_schematic]] }
+# the rows of Check and Save about a shared name: {kind, the placements it selects}
+proc tc_rows {} {
+  set r {}
+  foreach d [chksave::erc_findings [xschem check_schematic]] {
+    if {[tc_lines [dict get $d text]] eq {}} continue
+    set l {} ; foreach n [chksave::numbers $d] { lappend l [xschem getprop instance $n name] }
+    lappend r [list [dict get $d sev] [lsort $l]]
+  }
+  return $r
+}
 proc tc_file {lib cell {view schematic}} { return $::D/$lib/$cell/$view/$cell.[dict get {schematic sch symbol sym veriloga va} $view] }
 proc tc_say {sym who sheet cell w p {end {rename one of the two cells.}} {block subcircuit}} {
   return "Warning: Symbol $sym: $who on the sheet $sheet calls the $block '$cell', and the one in the netlist is not its own: it comes from $w, not from $p. A netlist holds one $block of a name: $end"
@@ -96,7 +106,7 @@ check {TC2433-A1 la/amp and lb/amp: the netlist is what it was, one block with t
 check {TC2433-A2 both placements call that block} [regexp -all -line {^x[12] in o[12] amp } $NET] 2
 check {TC2433-S1 Check and Save says the same line} [tc_checked] [list $say12]
 check {TC2433-S2 a row of Check and Save, a warning that selects the placements of the cell that is not in the netlist} \
-  [lmap d [chksave::erc_findings $say12] {list [dict get $d sev] [dict get $d sym] [dict exists $d inst]}] {{warning lb/amp.sym 0}}
+  [tc_rows] {{warning x2}}
 tc_bench lb/amp.sym {} la/amp.sym {}
 check {TC2433-A3 the other order: the other body, the line the other way round} [tc_net] \
   [list 0 2k [list [tc_say la/amp.sym x2 t.sch amp [tc_file lb amp] [tc_file la amp]]]]
@@ -108,13 +118,47 @@ check {TC2433-A5 many placements: one line for the name} [tc_net] [list 0 1k [li
 tc_bench la/amp.sym {} lb/amp.sym {} lc/amp.sym {}
 set l [list [tc_say lb/amp.sym x2 t.sch amp [tc_file la amp] [tc_file lb amp] {give each of them a name of its own.}]]
 check {TC2433-A6 three libraries: one line, and each needs a name of its own} [list [tc_net] [tc_checked]] [list [list 0 1k $l] $l]
+check {TC2433-S4 the row selects every placement that calls a block that is not its own: those of the two other cells} [tc_rows] {{warning {x2 x3}}}
+tc_bench la/amp.sym {} la/other.sym {} la/other.sym schematic=lb/amp.sch la/other.sym {} lb/amp.sym {}
+check {TC2433-S5 (one placement of a cell takes the schematic, others of that cell do not: these are not selected)} [tc_rows] {{warning {x3 x5}}}
 tc_bench la/amp.sym {} lb/amp.sym {} la/turn.sym {} lb/turn.sym {}
 check {TC2433-A7 two names: two lines} [llength [lindex [tc_net] 2]] 2
 tc_bench la/amp.sym {} lb/amp2.sym {}
 check {TC2433-A8 the cure followed: both bodies, no line} [list [tc_net] [lindex [tc_net amp2] 1] [tc_checked]] {{0 1k {}} 2k {}}
-tc_bench la/para.sym {} lb/para.sym {}
-check {TC2433-A9 one schematic in two copies, but the symbols' parameters differ: the block's line has the first ones} \
-  [tc_net para] [list 0 4k [list [tc_say lb/para.sym x2 t.sch para [tc_file la para] [tc_file lb para]]]]
+# two symbols on one schematic (`own` 0) or on two copies of it: `body` the resistor's value there; the template and
+# what the format hands on, of la's and of lb's symbol. {what the block and the two calls hold, the line} of both checks
+proc tc_two {own body ta pa tb pb {fmt spice} {attr {}}} {
+  foreach {l templ pass} [list la $ta $pa lb $tb $pb] {
+    tc_put $::D/$l/para/symbol/para.sym [tc_sym [expr {$own ? {} : "schematic=la/sheet.sch\n"}] {in out} "name=x1 $templ" $pass]
+    file delete -force $::D/$l/para/schematic
+    if {$own} { tc_put $::D/$l/para/schematic/para.sch [tc_sch $body] }
+  }
+  tc_put $::D/la/sheet/schematic/sheet.sch [tc_sch $body]
+  tc_bench la/para.sym $attr lb/para.sym $attr
+  set n [tc_net para $fmt] ; set c [tc_checked $fmt] ; set v {}
+  foreach re {{^\.subckt para in out *(.*)$} {^ *R1 in out (.*)$} {^x1 in o1 para *(.*)$} {^x2 in o2 para *(.*)$}} {
+    lappend v [expr {[regexp -line $re $::NET -> x] ? [string trim $x] : {-}}]
+  }
+  return [list $v [lindex $n 2] [expr {[lindex $n 2] eq $c}]]
+}
+proc tc_par {names} {
+  return [list "Warning: Symbol lb/para.sym: x2 on the sheet t.sch calls the subcircuit 'para', and the one in the netlist has the parameters of another symbol: those of [tc_file la para symbol], not those of [tc_file lb para symbol] ($names). A netlist holds one subcircuit of a name: rename one of the two cells."]
+}
+foreach own {1 0} w {{two copies of one schematic} {one schematic behind two symbols}} {
+  check "TC2433-A9-$own $w, another default for a parameter each call hands on: each gets its own value, no line" \
+    [tc_two $own {'gain*1k'} gain=2 { gain=@gain} gain=5 { gain=@gain}] {{gain=2 'gain*1k' gain=2 gain=5} {} 1}
+  check "TC2433-A13-$own $w, and the calls do not hand it on: x2 gets the first symbol's default, the line names the parameter" \
+    [tc_two $own {'gain*1k'} gain=2 {} gain=5 {}] [list {gain=2 'gain*1k' {} {}} [tc_par gain] 1]
+  check "TC2433-A14-$own $w, a parameter the first symbol has not and the schematic uses: the line" \
+    [tc_two $own {'w*1k'} gain=2 { gain=@gain} {gain=2 w=3} { gain=@gain w=@w}] [list {gain=2 'w*1k' gain=2 {gain=2 w=3}} [tc_par w] 1]
+  check "TC2433-A15-$own $w, a parameter the first symbol has not and nothing uses (a simulator takes the call): no line" \
+    [lrange [tc_two $own 1k gain=2 { gain=@gain} {gain=2 w=3} { gain=@gain w=@w}] 1 2] {{} 1}
+  check "TC2433-A16-$own $w, the same parameters in another order: no line" \
+    [lrange [tc_two $own {'gain*w'} {gain=2 w=3} { gain=@gain w=@w} {w=3 gain=2} { w=@w gain=@gain}] 1 2] {{} 1}
+}
+check {TC2433-A17 two parameters: both are named} [lindex [tc_two 1 {'gain*w'} {gain=2 w=3} {} {gain=4 w=5} {}] 1] [tc_par {gain, w}]
+check {TC2433-A18 a Verilog netlist hands on what a placement has itself: the line without, none with it} \
+  [list [llength [lindex [tc_two 1 gain gain=2 {} gain=5 {} verilog] 1]] [llength [lindex [tc_two 1 gain gain=2 {} gain=5 {} verilog gain=7] 1]]] {1 0}
 tc_bench la/turn.sym {} lb/turn.sym {}
 set l [list "Warning: Symbol lb/turn.sym: x2 on the sheet t.sch calls the subcircuit 'turn', and the one in the netlist has the pins of another symbol: those of [tc_file la turn symbol], not those of [tc_file lb turn symbol]. A netlist holds one subcircuit of a name: rename one of the two cells."]
 check {TC2433-A10 one schematic in two copies, the pins in another order: the line says so} [list [tc_net turn] [tc_checked]] [list [list 0 6k $l] $l]
@@ -161,9 +205,23 @@ set l [list "Warning: Symbol lb/prim.sym: x2 on the sheet t.sch calls the subcir
 check {TC2433-N1 the first cell of the name is described elsewhere (spice_primitive=true), so the second one's subcircuit is in no file: the line} \
   [list [tc_net prim] [tc_checked]] [list [list 0 {} $l] $l]
 tc_bench lb/prim.sym {} la/prim.sym {} lc/prim.sym {}
-check {TC2433-N2 the second one writes no subcircuit of its own (spice_primitive, default_schematic=ignore): no line} [list [tc_net prim] [tc_checked]] {{0 5k {}} {}}
+proc tc_out {sym who why {end {rename one of the two cells.}}} {
+  return [list "Warning: Symbol $sym: $who on the sheet t.sch calls the subcircuit 'prim', and the one in the netlist is another cell's: it comes from [tc_file lb prim]. $sym writes none of its own ($why: the cell is described elsewhere). A netlist holds one subcircuit of a name: $end"]
+}
+set l [tc_out la/prim.sym x2 spice_primitive=true {give each of them a name of its own.}]
+check {TC2433-N2 a cell that is described outside the netlist (spice_primitive=true) calls the block of another cell: the line, in words of its own} [list [tc_net prim] [tc_checked]] [list [list 0 5k $l] $l]
+check {TC2433-N4 (its row selects both placements that do)} [tc_rows] {{warning {x2 x3}}}
+tc_bench lb/prim.sym {} la/prim.sym {}
+set l [tc_out la/prim.sym x2 spice_primitive=true]
+check {TC2433-N5 the two of them alone} [list [tc_net prim] [tc_checked]] [list [list 0 5k $l] $l]
 tc_bench lc/prim.sym {} lb/prim.sym {}
-check {TC2433-N3 default_schematic=ignore first: the second one's subcircuit is written, no line} [list [tc_net prim] [tc_checked]] {{0 5k {}} {}}
+set l [tc_out lc/prim.sym x1 default_schematic=ignore]
+check {TC2433-N3 default_schematic=ignore first: the second one's subcircuit is written, and the first placement calls it} [list [tc_net prim] [tc_checked]] [list [list 0 5k $l] $l]
+tc_bench lb/prim.sym {} lb/prim.sym {} la/amp.sym {}
+check {TC2433-N6 (no line without the cell that is described elsewhere)} [list [tc_net prim] [tc_checked]] {{0 5k {}} {}}
+tc_put $D/la/prim/symbol/prim.sym [string map {@symname other_model} [tc_sym "spice_primitive=true\n"]]
+tc_bench lb/prim.sym {} la/prim.sym {}
+check {TC2433-N7 the line of that cell names another subcircuit: no line} [list [tc_net prim] [tc_checked]] {{0 5k {}} {}}
 
 # ---- V
 set VA [tc_get [file join $here fixtures veriloga_view vlib vamp veriloga vamp.va]]
@@ -209,6 +267,11 @@ tc_quiet {TC2433-Q15 a copy that differs only in what the block does not hold (t
 tc_put $D/le/amp/schematic/amp.sch [tc_sch 1k "C {devices/res.sym} 500 0 0 0 {name=R7 value=9k}\n"]
 tc_bench la/amp.sym {} le/amp.sym {}
 check {TC2433-Q16 (one more device in the copy: the line)} [list [llength [lindex [tc_net] 2]] [llength [tc_checked]]] {1 1}
+# a cell of the user's own with the name of a decoration is a device of the schematic
+tc_cell la launcher 1k ; tc_cell la user 1k ; tc_cell lb user 1k
+tc_put $D/lb/user/schematic/user.sch [tc_sch 1k "C {la/launcher.sym} 500 0 0 0 {name=x5}\n"]
+tc_bench la/user.sym {} lb/user.sym {}
+check {TC2433-Q19 (a cell of the user's own named launcher in the copy: the line)} [list [llength [lindex [tc_net user] 2]] [llength [tc_checked]]] {1 1}
 file mkdir $D/lf
 if {![catch {file link -symbolic $D/lf/amp $D/la/amp}]} {
   tc_put $D/library.defs "${defs}DEFINE lf lf\n"
@@ -240,6 +303,29 @@ tc_quiet {TC2433-Q14 nothing is remembered from one netlist to the next} la/amp.
 tc_bench la/amp.sym {} la/other.sym schematic=lb/amp.sch
 set n0 [xschem get symbols] ; set m0 [xschem get modified] ; tc_checked
 check {TC2433-S3 Check and Save leaves the sheet's symbols and its unsaved mark as they were} [list [xschem get symbols] [xschem get modified]] [list $n0 $m0]
+# the netlister reads its symbols anew only with the undo on disk and without keep_symbols: else a cell
+# that came into the window first is first, also where its placement is a later one
+proc tc_from {l} { return [regexp -inline {: x\d on .*} [lindex $l 0]] } ;# (a new placement's symbol is `la/amp` in one, `la/amp.sym` in the other)
+foreach ut {disk memory} {
+  foreach ks {0 1} {
+    xschem undo_type $ut ; set keep_symbols $ks
+    tc_bench la/amp.sym {} lb/amp.sym {}
+    xschem unselect_all ; xschem select instance x1 ; xschem delete ; xschem instance la/amp.sym 0 800 0 0 {name=x9}
+    set c [tc_checked] ; set n [tc_net]
+    lappend orders [lindex $n 1]
+    check "TC2433-S6 undo on $ut, keep_symbols $ks: Check and Save names the cell the netlist's line names" [list [llength $c] [string equal [tc_from $c] [tc_from [lindex $n 2]]]] {1 1}
+  }
+}
+check {TC2433-S7 (the fixture of S6: the cell in the netlist is not the same one in all of these)} [llength [lsort -unique $orders]] 2
+set keep_symbols 0 ; xschem undo_type disk
+# a symbol is asked for its block once, however many placements it has
+proc tc_ask {args} { incr ::picked }
+foreach n {2 40} {
+  tc_bench {*}[lrepeat $n la/amp.sym {}] ; set picked 0
+  trace add execution abs_sym_path enter tc_ask ; tc_checked ; trace remove execution abs_sym_path enter tc_ask
+  lappend asked $picked
+}
+check {TC2433-S8 Check and Save asks each symbol for its block once: 40 placements ask as often as 2} [list [expr {[lindex $asked 0] > 0}] [expr {[lindex $asked 0] == [lindex $asked 1]}]] {1 1}
 
 if {$fail == 0} { puts "OVERALL: ok ($npass checks)" ; puts "RESULT: ALL PASS ($npass checks)" } \
 else { puts "RESULT: $fail FAILED of [expr {$fail + $npass}]" }
