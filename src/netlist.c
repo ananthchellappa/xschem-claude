@@ -2280,6 +2280,16 @@ int prepare_netlist_structs(int for_netl)
 {
   int err = 0;
   char nn[PATH_MAX+30];
+  /* issue 2412: NOT ENTERED A SECOND TIME FOR THE SHEET IT IS AT WORK ON. Whatever runs the
+   * event loop from inside this function (a box in a callee, an `update` in a Tcl proc it
+   * comes to call) lets a binding or a timer call it again; that second call deleted and
+   * rebuilt the structures, and the first one went on with pointers that were freed
+   * (signal 11). A second call while the mark stands returns at once, before it touches
+   * the file's own state (for_netlist) or anything of the sheet: its caller gets the
+   * structures as far as the first call has made them. The mark is set after the two
+   * returns below and cleared at the one way out at the end.
+   * See doc/claude/issues/2412-second-netlist-with-an-unreadable-name-ends-the-program.md */
+  if(xctx->netlist_prep_running) return 0;
   netlist_lvs_ignore=tclgetboolvar("lvs_ignore");
   erc_incr_hilight=tclgetboolvar("incr_hilight");   /* issue 0230: once per run, not per short */
   for_netlist = for_netl;
@@ -2287,6 +2297,7 @@ int prepare_netlist_structs(int for_netl)
   else if(!for_netlist && xctx->prep_hi_structs) return 0;
 
   dbg(1, "prepare_netlist_structs(): extraction: %s\n", xctx->sch[xctx->currsch]);
+  xctx->netlist_prep_running = 1; /* issue 2412 */
 
   reset_caches(); /* update cached flags: necessary if some tcleval() is used for cached attrs */
 
@@ -2341,6 +2352,7 @@ int prepare_netlist_structs(int for_netl)
    * this is a clean-up, not a contract change.
    * See doc/claude/issues/0155-prep-netlist-structs-interp-result-contamination.md */
   Tcl_ResetResult(interp);
+  xctx->netlist_prep_running = 0; /* issue 2412: the one way out after the mark was set */
   return err;
 }
 

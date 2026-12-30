@@ -3293,6 +3293,10 @@ static int scan_animating_hilights(double now, unsigned int *sig, int *maxw, dou
   int predicate = (!sig && !maxw && !next_ms && !bx1); /* only wants "does any animate?" */
   Hilight_hashentry *entry;
   if(only_waves) *only_waves = 0;
+  /* issue 2412: asked from a binding or a timer while prepare_netlist_structs() is at work
+   * on this sheet: the nets below are not there to be read. Nothing animates for now; the
+   * next change of a highlight, or the window coming into view, asks again. */
+  if(xctx->netlist_prep_running) return 0;
   prepare_netlist_structs(0);
   for(i = 0; i < xctx->wires; ++i) {
     NetHilightStyle *st;

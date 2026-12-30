@@ -2340,6 +2340,7 @@ typedef struct {
   Selected *sel_array;
   Selected first_sel; /* first selected instance (used as master when editing multiple objects) */
   int prep_net_structs;
+  int netlist_prep_running; /* netlist.c: set while prepare_netlist_structs() works on this sheet (issue 2412) */
   int prep_hi_structs;
   int prep_hash_inst;
   int prep_hash_object;

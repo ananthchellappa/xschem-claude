@@ -20295,11 +20295,19 @@ proc alert_wait {what w {txt {}}} {
 ## is idle, over the window that was the top one when the name was met. Boxes wait for each
 ## other: two names refused in a row are two boxes one after the other, never one over the
 ## other.
+## The keyboard: a box gives the keyboard back to the widget that had it when the box CAME
+## UP, and by then the command that met the name may have shown another window (a netlist
+## with an ERC error shows the Info window, and the window manager gives it the keyboard).
+## So the widget that has the keyboard is noted when the name is MET, and when the box has
+## gone the keyboard goes to that widget, if it is still there: the Netlist key pressed in
+## the sheet is in the sheet again for its next press.
 set expandlabel_box_queue {}
 set expandlabel_box_up 0
 proc expandlabel_box_post {win msg} {
   global expandlabel_box_queue
-  lappend expandlabel_box_queue [list $win $msg]
+  set kbd {}
+  catch {set kbd [focus]}
+  lappend expandlabel_box_queue [list $win $msg $kbd]
   after idle expandlabel_box_show
 }
 proc expandlabel_box_show {} {
@@ -20307,10 +20315,11 @@ proc expandlabel_box_show {} {
   if {$expandlabel_box_up} return
   set expandlabel_box_up 1
   while {[llength $expandlabel_box_queue]} {
-    foreach {win msg} [lindex $expandlabel_box_queue 0] break
+    foreach {win msg kbd} [lindex $expandlabel_box_queue 0] break
     set expandlabel_box_queue [lrange $expandlabel_box_queue 1 end]
     if {![winfo exists $win]} { set win . }
     catch {tk_messageBox -icon error -type ok -parent $win -message $msg}
+    if {$kbd ne {} && [winfo exists $kbd]} { catch {focus $kbd} }
   }
   set expandlabel_box_up 0
 }

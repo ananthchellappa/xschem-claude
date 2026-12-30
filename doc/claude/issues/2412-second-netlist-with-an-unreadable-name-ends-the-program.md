@@ -1,6 +1,6 @@
 # 2412 — a second netlist with an instance name the parser cannot read ended the program: the parser's box ran the event loop inside the netlister
 
-**STAMP:** `v1 claim=fixed tree=e46ec3a25 stamped=2026-12-29 fix=taken open=3`
+**STAMP:** `v1 claim=fixed tree=e46ec3a25 stamped=2026-12-29 fix=taken open=2`
 
 ## What a designer saw
 
@@ -63,6 +63,28 @@ after the other. The text goes to Tcl as a word of its own, so a brace in a name
 cut it. A name longer than `PARSER_BOX_NAME` characters is cut in the box, not on the
 terminal.
 
+## The keyboard after the box
+
+The box gives the keyboard back to the widget that had it when the box came up. Raised
+when the program is idle, it comes up after the command has shown what it shows: a netlist
+with an ERC error shows the Info window, the window manager gives that window the
+keyboard, and the box put it back THERE. On a sheet whose pin name cannot be read (its
+netlist has an `undriven node`) the first press of the Netlist key left the keyboard in
+the Info window, and every later press wrote no netlist and brought no box.
+`expandlabel_box_post` now notes the widget that has the keyboard when the name is met,
+and `expandlabel_box_show` gives the keyboard to that widget, if it is still there, when
+the box has gone. Row `L2404-Y1` presses the key twice in the drawing window and reads the
+keyboard's place and the netlist file's time after each press.
+
+## The guard
+
+`prepare_netlist_structs()` marks the sheet (`netlist_prep_running` in its context) for
+the time it works. A second call while the mark stands returns at once, before it touches
+anything, and `scan_animating_hilights()` (the road of `xschem get net_hilight_animated`)
+answers `nothing animates` while it stands. The program as it is has no event loop inside
+`prepare_netlist_structs()`, so nothing in it reaches the guard; it is there for whatever
+puts one there later.
+
 ## The rows
 
 `tests/headless/test_label_parser_ends_2404.tcl`, rows `L2404-B1` to `L2404-B7` (display
@@ -83,14 +105,30 @@ Row `L2404-D3` (`a second netlist once more`) was green on the program that ende
 child puts a proc that returns at once in the box's place, so the box's event loop never
 ran. The row stays for what it reads (the text of the box); the B rows hold the road.
 
+## Limits
+
+1. The guard has NO ROW: no road of the program as it is runs the event loop inside
+   `prepare_netlist_structs()`. It is held by a recorded run of a changed program, in which
+   `expandlabel_box_post` raises the box at once (from inside the parser again), on the
+   road of row B1: without the guard `FATAL: signal 11` at the second netlist, with the
+   guard ten netlists in a row, ten boxes, the program goes on. Records:
+   `/home/analog/gbs15/R15/B11/b/repair/m1_without_guard.txt` and `m1_with_guard.txt`
+   there, of 2026-12-29.
+2. While the mark stands a second caller gets the structures as far as the first call has
+   made them. `scan_animating_hilights()` does not read them then; every other caller that
+   could come from a binding or a timer inside a preparation would. None is known.
+3. The keyboard goes back to the widget that had it when the name was met. Where the
+   program did not have the keyboard then, the box does as any box does.
+
 ## Still open
 
 1. Other boxes are raised from C: `alert_` from `has_included_subcircuit()`
    (`src/token.c`), from `src/save.c` and from `src/actions.c`. Whether one of them can
    come up in the middle of work that is not to be entered twice was not looked into here;
    none was seen to end the program.
-2. `prepare_netlist_structs()` itself does not know that it is running: a second call from
-   inside it, by whatever road runs the event loop there, would free under the first one
-   as before. No such road is known after this cure.
-3. A box raised when the program is idle can come up inside a later `update` of the same
-   command, where one is run. No `update` was found in the files of the five netlisters.
+2. A box raised when the program is idle comes up inside a later `update` of the same
+   command, where one is run. SEEN: a netlist and `xschem new_schematic create_window` in
+   one command: the box came up and was answered inside `new_schematic()`, whose window
+   sizing runs `update`; nothing ended, the program went on. A key typed ahead while a
+   long netlist runs gets there. No `update` was found in the files of the five
+   netlisters.

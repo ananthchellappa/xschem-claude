@@ -1020,6 +1020,7 @@ static void alloc_xschem_data(const char *top_path, const char *win_path)
   xctx->lastsel = 0;
   xctx->maxsel = 0;
   xctx->prep_net_structs = 0;
+  xctx->netlist_prep_running = 0;
   xctx->prep_hi_structs = 0;
   xctx->simdata = NULL;
   xctx->simdata_ninst = 0;

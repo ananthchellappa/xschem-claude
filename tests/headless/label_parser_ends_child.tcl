@@ -12,7 +12,7 @@
 #   LPE_ROLE  name | net | pin: where the name stands (an instance name, a net label, a pin
 #             of a symbol); not read by `expand`
 #   LPE_NAME  the name
-#   LPE_WHAT  expand | list | matrix | leak | check | netlist | chksave | menu | road
+#   LPE_WHAT  expand | list | matrix | leak | check | netlist | chksave | menu | road | keys | slot
 #             matrix: LPE_NAME is a file that holds a Tcl list of names; the answer to each
 #             is written, as `{name} {answer}`, one a line, to answers.txt under LPE_DIR
 #             list: LPE_NAME is a Tcl list of names, each answered by one line of its
@@ -23,6 +23,11 @@
 #             unhilight, rename:<new name>, second, first), done one after the other on the
 #             sheet. On a display the parser's box is the REAL one here: it comes up, runs
 #             its own event loop and is answered by its own button (issue 2412).
+#             keys: the Netlist key is pressed in the drawing window LPE_NAME2 times, the
+#             real box answered; after each press: where the keyboard is, whether a netlist
+#             file was written, the boxes so far.
+#             slot: a slotted device (issue 2415): LPE_NAME is the instance name, the pins
+#             of its symbol have pinnumber=a:b:c:d and pinnumber=e:f:g:h.
 # It prints `LPE <fact>` lines, the last of them `LPE END`; the fact `box` is the text of the
 # parser's box but for its last line, which is the path of the sheet. The parent reads those
 # lines and, for the parser's word on the terminal, the rest of this process's output.
@@ -43,7 +48,7 @@ set ::netlist_dir $D/sim
 # idle (issue 2412), so a count is read through `boxes`, which lets the idle work run.
 set ::LPE_boxes 0 ; set ::LPE_box_text {}
 proc boxes {} { update idletasks ; return $::LPE_boxes }
-if {[info commands tk_messageBox] ne {} && $what ne {road}} {
+if {[info commands tk_messageBox] ne {} && $what ne {road} && $what ne {keys}} {
   rename tk_messageBox LPE_real_box
   proc tk_messageBox {args} {
     incr ::LPE_boxes
@@ -96,6 +101,38 @@ if {$what eq {leak}} {
   exit 0
 }
 
+# The real box (modes road and keys): found by its window, its first line kept, answered by
+# its own button. The answer comes from a timer, so it is the box's own event loop that runs
+# it. A box is counted once and known by its window id: two boxes raised one after the other
+# have the same path.
+set ::LPE_texts {} ; set ::LPE_seen {}
+proc find_box {{w .}} {
+  if {[string match *__tk__messagebox $w] && [winfo exists $w.ok]} { return $w }
+  foreach c [winfo children $w] { set r [find_box $c] ; if {$r ne {}} { return $r } }
+  return {}
+}
+proc answer_box {} {
+  set w [find_box]
+  if {$w eq {}} {
+    set ::LPE_seen {}
+  } elseif {[winfo ismapped $w] && $::LPE_seen ne [winfo id $w]} {
+    set ::LPE_seen [winfo id $w]
+    incr ::LPE_boxes
+    catch {lappend ::LPE_texts [lindex [split [$w.msg cget -text] \n] 0]}
+    after 120 [list catch [list $w.ok invoke]]
+  }
+  after 60 answer_box
+}
+# the box is raised when the program is idle: let it come, and wait until it has gone
+proc settle {} {
+  update
+  for {set i 0} {$i < 40} {incr i} {
+    after 150 {set ::LPE_tick 1} ; vwait ::LPE_tick ; update
+    if {$i >= 1 && [find_box] eq {}} break
+  }
+}
+set gui [expr {[info commands winfo] ne {} && [info exists ::has_x] && $::has_x}]
+
 set HEAD "v {xschem version=3.4.8RC file_version=1.2}\nG {}\nK {}\nV {}\nS {}\nE {}\n"
 proc lab {x y k net} { return "C {devices/lab_pin.sym} $x $y 0 0 {name=l$k sig_type=std_logic lab=$net}\n" }
 set t $HEAD
@@ -114,6 +151,16 @@ switch -- $role {
     append s "B 5 37.5 -2.5 42.5 2.5 {name=Q dir=out}\n"
     put $D/oddpin.sym $s
     append t "C {$D/oddpin.sym} 0 0 0 0 {name=x1\[1..0\]}\n" [lab -40 0 1 {a[2..0]}] [lab 40 0 2 Q]
+  }
+  slot {
+    set s "v {xschem version=3.4.8RC file_version=1.2}\nG {}\n"
+    append s "K {type=primitive\nformat=\"@name @#0:pinnumber @#1:pinnumber @symname\"\ntemplate=\"name=U1\"}\nV {}\nS {}\nE {}\n"
+    append s "L 4 -40 0 40 0 {}\n"
+    append s "B 5 -42.5 -2.5 -37.5 2.5 {name=D dir=in pinnumber=a:b:c:d}\n"
+    append s "B 5 37.5 -2.5 42.5 2.5 {name=Q dir=out pinnumber=e:f:g:h}\n"
+    append s "T {@#0:pinnumber} -30 -20 0 0 0.2 0.2 {}\n"
+    put $D/slot.sym $s
+    append t "C {$D/slot.sym} 0 0 0 0 {name=$o}\n" [lab -40 0 1 A] [lab 40 0 2 B]
   }
   default { out "ERROR LPE_ROLE=$role" ; exit 3 }
 }
@@ -172,29 +219,6 @@ switch -- $what {
     out "menu status=$st modified=[xschem get modified] saved=[regexp {name=R99 } [get $D/odd.sch]] report=[winfo exists .chksave] boxes=[boxes]"
   }
   road {
-    # The real box: found by its window, its first line kept, answered by its own button.
-    # The answer comes from a timer, so it is the box's own event loop that runs it.
-    set ::LPE_texts {}
-    proc find_box {{w .}} {
-      if {[string match *__tk__messagebox $w] && [winfo exists $w.ok]} { return $w }
-      foreach c [winfo children $w] { set r [find_box $c] ; if {$r ne {}} { return $r } }
-      return {}
-    }
-    # A box is counted once: it is known again only after a look that found no box.
-    set ::LPE_seen {}
-    proc answer_box {} {
-      set w [find_box]
-      if {$w eq {}} {
-        set ::LPE_seen {}
-      } elseif {[winfo ismapped $w] && $::LPE_seen ne $w} {
-        set ::LPE_seen $w
-        incr ::LPE_boxes
-        catch {lappend ::LPE_texts [lindex [split [$w.msg cget -text] \n] 0]}
-        after 120 [list catch [list $w.ok invoke]]
-      }
-      after 60 answer_box
-    }
-    set gui [expr {[info commands winfo] ne {} && [info exists ::has_x] && $::has_x}]
     put $D/odd2.sch $t
     if {$gui} { update ; after 60 answer_box }
     set k 0
@@ -213,19 +237,46 @@ switch -- $what {
           default   { error "which step? $step" }
         }
       } msg]
-      # the box is raised when the program is idle: let it come, and wait until it has gone
-      if {$gui} {
-        update
-        for {set i 0} {$i < 40} {incr i} {
-          after 150 {set ::LPE_tick 1} ; vwait ::LPE_tick ; update
-          if {$i >= 1 && [find_box] eq {}} break
-        }
-      }
+      if {$gui} { settle }
       out "road [incr k] $step status=$st boxes=$::LPE_boxes"
     }
     out "texts [list $::LPE_texts]"
     out "second-window [expr {$gui ? [winfo exists .x1.drw] : -1}]"
     xschem set_modify 0
+  }
+  keys {
+    # The key goes to the drawing window as a designer's does: through callback(). Before a
+    # press every file of the netlist folder gets an old time, so that a file written by
+    # the press is known by its time.
+    proc stale {} { foreach f [glob -nocomplain $::netlist_dir/*] { file mtime $f 1000000000 } }
+    proc written {} {
+      foreach f [glob -nocomplain $::netlist_dir/*] { if {[file mtime $f] != 1000000000} { return 1 } }
+      return 0
+    }
+    # The keyboard is given to the drawing window ONCE, before the first press; after that
+    # it is where the program and the window manager leave it, and a key goes there.
+    update ; after 60 answer_box ; settle
+    focus -force .drw ; update
+    for {set k 1} {$k <= $::env(LPE_NAME2)} {incr k} {
+      stale
+      event generate .drw <KeyPress> -keysym n -x 200 -y 200 -when tail
+      settle
+      after 600 {set ::LPE_tick 1} ; vwait ::LPE_tick ; update
+      out "key $k keyboard=[focus] written=[written] boxes=$::LPE_boxes info-window=[winfo exists .infotext]"
+    }
+    xschem set_modify 0
+  }
+  slot {
+    xschem set netlist_name odd.net
+    set st [catch {xschem netlist} msg]
+    set line {}
+    if {[file exists $D/sim/odd.net]} {
+      foreach l [split [get $D/sim/odd.net] \n] { if {[string match "*slot" $l]} { lappend line $l } }
+    }
+    out "slot netlist status=$st line=[list $line]"
+    foreach v {a b c e} {
+      out "slot pin-of-number $v [list [lindex [xschem instance_pin_coord $o pinnumber $v] 0]]"
+    }
   }
   default { out "ERROR LPE_WHAT=$what" ; exit 3 }
 }

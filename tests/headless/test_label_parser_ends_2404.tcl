@@ -22,6 +22,9 @@
 #             characters) is refused with a line that says so; before, the lexer's fatal
 #             error ended the program, and a longer piece still wrote past a buffer. The
 #             edge is the lexer's own: the names just inside it are answered as before
+#   L2404-Y*  issue 2412: the keyboard after the box. The box is raised when the program is
+#             idle, and by then a netlist with an ERC error has shown the Info window: the
+#             Netlist key pressed in the sheet must be in the sheet again for its next press
 #   L2404-B*  issue 2412: the REAL box. The D rows put a proc that returns at once in the
 #             box's place, so they never met what the box's own event loop runs; a second
 #             netlist with an instance name the parser cannot read ended the program there
@@ -337,13 +340,23 @@ if {$display} {
   set s {netlist second netlist netlist first netlist netlist}
   check {L2404-B7 with a second window open on a sheet of that name: netlists in the second window, then in the first again} \
     [road name {RA[3..} $s] [road_is $s {1 1 2 3 3 4 5} [times 5 "$BOX RA\[3.."] 1]
+
+  # ---- Y: the keyboard after the box (issue 2412)
+  # The key goes to the drawing window through callback(), the real box is answered by its
+  # own button. The sheet's pin name cannot be read AND its netlist has an ERC error, so the
+  # Info window comes up beside the box. Without the keyboard given back, the first press
+  # left it in the Info window and every later press wrote no netlist.
+  set ::env(LPE_NAME2) 2
+  check {L2404-Y1 the Netlist key pressed twice in the drawing window, on the sheet whose pin name the parser cannot read: after each press and its box the keyboard is in the drawing window and a netlist file was written} \
+    [kid keys pin {D[3..} disp 120] {0 {{loaded instances=3} {key 1 keyboard=.drw written=1 boxes=1 info-window=1} {key 2 keyboard=.drw written=1 boxes=2 info-window=1} END}}
 } else {
+  puts "skip: L2404-Y1 -- 1 row needs a display (the Netlist key pressed in the drawing window, the keyboard after the parser's box); the armed spelling is: tests/headless/run_suites.sh test_label_parser_ends_2404"
   puts "skip: L2404-W10 -- 1 row needs a display (the parser's box for a piece longer than the lexer takes); the armed spelling is: tests/headless/run_suites.sh test_label_parser_ends_2404"
   puts "skip: L2404-B1, L2404-B2, L2404-B3, L2404-B4, L2404-B5, L2404-B6, L2404-B7 -- 7 rows need a display (the parser's real box, answered by its own button); the armed spelling is: tests/headless/run_suites.sh test_label_parser_ends_2404"
   puts "skip: L2404-D1, L2404-D2, L2404-D3, L2404-D4, L2404-D5, L2404-D6, L2404-D7 -- 7 rows need a display (File > Check and Save by its menu entry, the parser's box and its text); the armed spelling is: tests/headless/run_suites.sh test_label_parser_ends_2404"
 }
 
-set floor [expr {$display ? 52 : 37}]
+set floor [expr {$display ? 53 : 37}]
 if {$npass + $fail < $floor} {
   puts "FAIL: L2404-FLOOR ran [expr {$npass + $fail}] checks, below the floor of $floor : FAIL"
   incr fail
