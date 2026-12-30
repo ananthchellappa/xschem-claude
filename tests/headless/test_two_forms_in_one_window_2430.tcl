@@ -18,6 +18,8 @@
 ## R  Create Instance comes back by itself when the command that took over has ended: a paste, a
 ##    graph, a net label, a list of names, a name taken back; not while a name is left, not after
 ##    Escape or Close, not in a wire command that goes on, not under a held button; its line.
+##    R7 to R9: only in the sheet where it was in hand, never while a form waits for its answer.
+## Q  a sheet that is read-only: each form's line says so, and no error box comes.
 ## C  Ctrl + the middle button with the label form's label in hand and the Add Pin form up.
 ## L  with the session log on: the log of the pair, given again, makes the same sheet.
 source [file join [file dirname [info script]] scratch.tcl]
@@ -59,6 +61,11 @@ foreach n {A B} {
   set ::F$n [file join $FX sheet$n.sch]
   wfile [set ::F$n] "$head\nN 100 -100 200 -100 {lab=NET$n}\nC {devices/res.sym} 100 -70 0 0 {name=R$n value=1k}"
 }
+## a block with a sheet of its own below it
+wfile [file join $FX tlib sub symbol sub.sym] [string map [list "template=\"name=X1\"" "template=\"name=XS\"\nschematic=[file join $FX tlib sub schematic sub.sch]"] [rfile $DEV]]
+wfile [file join $FX tlib sub schematic sub.sch] "$head\nC {devices/res.sym} 100 -70 0 0 {name=RI value=1k}"
+set FC [file join $FX sheetC.sch]
+wfile $FC "$head\nN 100 -100 200 -100 {lab=NETC}\nC {[file join $FX tlib sub symbol sub.sym]} 100 -70 0 0 {name=XS}"
 ## what is on the sheet: a device by its name, a label or a pin by the name it carries, a text
 proc sheet {} {
   set o {}
@@ -122,6 +129,8 @@ proc onto {x y {cv .drw}} {
   event generate $cv <Motion> -x $X -y $Y ; settle
   set ::P [list $X $Y]
 }
+## the pointer moves a little over the sheet, no button down
+proc stir {} { onto 175 -45 ; onto 170 -40 }
 proc click {{cv .drw} {b 1} {state 0}} {
   lassign $::P x y ; incr ::ck 2000
   event generate $cv <ButtonPress-$b> -x $x -y $y -state $state -time $::ck ; settle
@@ -274,6 +283,22 @@ if {$::tabbed_interface} {
   check "T3-2430 the label put down in the second tab: nothing of Create Instance's comes in hand there; its own tab in front again: its symbol is in hand (the second tab's things, the first's; the line; the first tab)" \
     [list $r1 [read_in $WA] [says ciform]] {{{{RB <b1>} 0 1} {RA 0 0} paused} {{RA a1} 1 0} placing}
 }
+foreach how {Escape Close} {
+  if {!$::tabbed_interface} break
+  fresh
+  start ciform a1
+  xschem new_schematic create {} $FB ; settle
+  set tb [xschem get current_win_path]
+  xschem zoom_full ; settle ; onto 150 -100
+  key l ; typed addlabel b1
+  if {$how eq {Escape}} { key Escape } else { .addlabel.b.close invoke ; settle }
+  stir ; set r1 [read_in $tb]
+  tab_by_hand new_schematic switch $WA ; settle ; onto 170 -40
+  set r2 [list [read_in $WA] [says ciform]]
+  click
+  check "T4-2430 the label of the second tab given up there by $how: nothing comes in hand in that tab; the first tab in front again: Create Instance's symbol is in hand and the first click puts it down (the second tab; the first; after the click the first two things)" \
+    [list $r1 $r2 [lrange [sheet] 0 1]] {{RB 0 0} {{{RA a1} 1 0} placing} {RA a1}}
+}
 fresh
 start ciform a1
 xschem new_schematic create_window {} $FB ; settle
@@ -310,8 +335,6 @@ check "F2-2430 Create Instance's symbol in hand, then a symbol by the engine's o
   [list $r1 [sheet] [in_hand] [says ciform]] {{{RA z1} paused} {RA z1 a1} 1 placing}
 
 # ── R: Create Instance comes back by itself ──
-## the pointer moves a little over the sheet, no button down
-proc stir {} { onto 175 -45 ; onto 170 -40 }
 foreach {what script} {
   {a copy of a device pasted} {xschem unselect_all ; xschem select instance 0 ; xschem copy ; start ciform a1 ; xschem paste ; settle ; onto 170 -40 ; click}
   {a graph} {start ciform a1 ; xschem add_graph ; settle ; onto 170 -40 ; click}
@@ -374,6 +397,84 @@ key w ; set r3 [list [.ciform.status cget -text] [expr {[winfo width .ciform] <=
 bind .drw <Key-i> {xschem create_instance; break}
 check "R6-2430 the paused line names the key that asks the form again as it is bound now, or the menu entry where no key does, and the form is no wider for it (the key i; another key; none)" \
   [list $r1 $r2 $r3] {{{placement paused -- press i or edit the cell to go on} 1} {{placement paused -- press Alt-J or edit the cell to go on} 1} {{placement paused -- use Edit > Create Instance to go on} 1}}
+
+## the symbol in hand in the sheet `f`, then a wire of one piece whose command goes on
+proc wired {f} {
+  fresh ; set ::persistent_command 1
+  xschem load $f ; xschem set_modify 0 ; settle ; xschem zoom_full ; settle ; onto 150 -100
+  start ciform a1 ; key w ; onto 170 -40 ; click ; onto 230 -40 ; click
+}
+## the wire command ended with nothing given up: the form still waits
+proc wire_over {} { xschem abort_operation ; xschem abort_operation ; settle ; set ::ciform::waits 1 }
+proc after_it {} { stir ; set r [list [in_hand] [says ciform]] ; click ; return [concat $r [in_hand] [list [sheet]]] }
+foreach {what from script back sheetnow} {
+  {another file loaded} FA {xschem load $FB} {xschem load $FA} RB
+  {the way down into a block} FC {wire_over ; xschem unselect_all ; xschem select instance 0 ; xschem set_modify 0 ; xschem descend} {xschem go_back} RI
+  {a new sheet} FA {xschem clear force} {xschem load $FA} {}
+  {a new sheet after a new sheet, of the same name} {} {xschem clear force} {xschem load $FA} {}
+} {
+  if {$from ne {}} { wired [set $from] }
+  if {$from eq {}} { fresh ; set ::persistent_command 1 ; xschem clear force ; settle ; onto 150 -100 ; start ciform a1 ; key w ; onto 170 -40 ; click ; onto 230 -40 ; click }
+  set was_ [says ciform]
+  eval $script ; settle ; set w [xschem get command_active]
+  set r1 [concat [after_it] [list $w]]
+  xschem set_modify 0 ; eval $back ; xschem set_modify 0 ; settle
+  set r2 [after_it]
+  check "R7-2430 Create Instance waits for a wire command, then $what: no symbol comes in hand there, nor at a click, nor in the sheet of before when it is back; the form stays up and its line says how to go on (the line while it waited; there: in hand, line, in hand after a click, sheet, the command that is active; back: the first three)" \
+    [list $was_ $r1 [lrange $r2 0 2]] [list paused [list 0 paused 0 $sheetnow {}] {0 paused 0}]
+}
+wired $FC ; wire_over ; xschem unselect_all ; xschem select instance 0
+xschem set_modify 0 ; xschem descend ; settle ; stir ; start_by_cmd ; set was_ [list [sheet] [xschem get currsch]]
+key w ; onto 170 -40 ; click ; wire_over ; xschem set_modify 0
+xschem go_back ; settle
+check "R7-2430 the symbol in hand below, a wire there, then the way up: no symbol comes in the sheet above, nor at a click (below: the sheet, the level; above: in hand, line, in hand after a click)" [concat $was_ [lrange [after_it] 0 2]] {{RI a1} 1 0 paused 0}
+if {$::tabbed_interface} {
+  fresh ; set ::persistent_command 1
+  xschem new_schematic create {} $FB ; settle ; set tb [xschem get current_win_path]
+  xschem zoom_full ; settle ; onto 150 -100
+  start ciform a1 ; key w ; onto 170 -40 ; click ; wire_over
+  xschem set_modify 0 ; xschem new_schematic destroy $tb {} ; settle
+  check "R7-2430 the tab of the symbol closed while it waits: none comes in the tab that is left, nor at a click" [lrange [after_it] 0 2] {0 paused 0}
+}
+## the forms that wait: the Descend form, and one that has the grab
+set ::seen {}
+wired $FC
+wire_over ; xschem unselect_all ; xschem select instance 0
+proc in_form {} {
+  if {![winfo exists .hi_descend]} { lappend ::seen noform ; return }
+  catch {grab release .hi_descend} ; stir ; lappend ::seen [in_hand] [says ciform] ; destroy .hi_descend
+}
+after 300 in_form
+hi_descend ; settle ; lappend ::seen [in_hand] ; stir ; lappend ::seen [in_hand] [says ciform]
+check "R8-2430 the Descend form is up while Create Instance waits: no symbol comes in hand behind it; the form given up, the symbol comes with the pointer (behind the form: in hand, line; after it)" \
+  $::seen {0 paused 0 1 placing}
+wired $FA ; wire_over
+toplevel .gt ; settle ; catch {grab set .gt} ; formplace::follow 1 ; settle ; set r1 [in_hand]
+destroy .gt ; settle ; stir
+check "R9-2430 a form that has the grab is up: no symbol comes in hand; it does once that form is gone" [list $r1 [in_hand]] {0 1}
+set ::persistent_command $was
+
+# ── Q: a read-only sheet ──
+set ::boxes {}
+proc bgerror {m} { lappend ::boxes $m }
+foreach a {ciform addlabel addpin} {
+  fresh ; set ::boxes {}
+  start $a a1 ; xschem abort_operation ; xschem unselect_all ; xschem set readonly 1
+  onto 170 -40 ; if {$a eq {ciform}} { click }
+  typed $a a2 ; set r1 [list [.$a.status cget -text] [in_hand] [sheet]]
+  click ; set r2 [list [in_hand] [sheet] $::boxes]
+  xschem set readonly 0
+  typed $a a3 ; set r3 [list [in_hand] [says $a]]
+  check "Q1-2430 $KIND($a) in a sheet that is read-only: its line says so, nothing is in hand, no error box at a key or at a click; made editable, the next key puts its thing in hand (line, in hand, sheet; after a click, boxes; made editable)" \
+    [list $r1 $r2 $r3] {{{not placing: sheetA.sch is read-only (Edit > Make Editable)} 0 RA} {0 RA {}} {1 placing}}
+}
+fresh ; set ::boxes {}
+xschem load $FC ; settle ; xschem zoom_full ; settle ; onto 150 -100
+start ciform a1 ; xschem abort_operation ; xschem unselect_all ; xschem select instance 0 ; xschem descend ; xschem set readonly 1 ; settle
+onto 170 -40 ; click
+check "Q2-2430 Create Instance open, the way down into a block's sheet that is read-only, a click there: no box, its line says why (line; boxes; sheet)" \
+  [list [.ciform.status cget -text] $::boxes [sheet]] {{not placing: sub.sch is read-only (Edit > Make Editable)} {} RI}
+xschem set readonly 0
 
 # ── C: Ctrl + the middle button is the Add Pin form's own ──
 fresh

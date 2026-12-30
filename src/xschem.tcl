@@ -18637,6 +18637,7 @@ proc addpin::arm {} {
   variable overbar
   lassign [addpin::where] st win
   if {$st ne {ok}} { return [addpin::not_placed $st] }
+  if {[formplace::read_only addpin $win]} return
   set there [expr {[xschem get current_win_path] eq $win}]
   set same [expr {[list $current $d $overbar] eq $last}]
   formplace::alone addpin   ;# issue 2430
@@ -18727,7 +18728,7 @@ proc addpin::cycle_type {} {
 ## still there) it does in that place, through formplace::visit: the ONE way there and back of
 ## the three forms. A sheet loaded into that same tab or window, and a way down or up in it, is
 ## still that place: a form goes on in what its window shows, as it always did with one window.
-namespace eval formplace { variable owed {} ; variable eaten 0 ; variable came {} }
+namespace eval formplace { variable owed {} ; variable eaten 0 ; variable came {} ; variable began {} }
 ## the number of the tab or window that is current ({} where the engine gives none)
 proc formplace::number {} {
   set num {} ; catch {set num [xschem get window_number]}
@@ -18940,6 +18941,50 @@ proc formplace::pause {ns} {
 ## `waits` is 2 after an Escape, or the end of the second form with its thing still in hand:
 ## something was given up, so nothing comes by itself, and a click in the sheet brings the
 ## symbol back, as such a click always did.
+## The wait is for the sheet the symbol was in hand in: `began` is that sheet (formplace::sheet_id),
+## and a look that finds another file or another level in the window (a load, a way down or up,
+## a new sheet, the window closed) ends the wait for good: the form stays up and its line says
+## how to go on. No symbol comes either while a form waits for its answer (formplace::asked).
+proc formplace::sheet_id {} {
+  return [list [formplace::number] [xschem get currsch] [xschem get sch_path] [xschem get schname]]
+}
+proc formplace::await {n {id {}}} {
+  variable began
+  if {$id eq {}} { set id [formplace::sheet_id] }
+  set began $id
+  set ::ciform::waits $n
+}
+proc formplace::await_no_more {} {
+  if {!$::ciform::waits} return
+  set ::ciform::waits 0
+  if {[winfo exists .ciform]} { ciform::status [formplace::paused_line ciform] }
+}
+## File > New in the window that is current (clear_schematic(), actions.c)
+proc formplace::new_sheet {} {
+  if {$::ciform::place eq [formplace::number]} { formplace::await_no_more }
+}
+## a form or a menu is up that waits for its answer: one that has the grab, or one of the
+## program's own that wait without it
+proc formplace::asked {} {
+  if {[grab current] ne {}} { return 1 }
+  foreach w {hi_descend dialog graphdialog saveform symview dim inutile inutile_line ctxmenu} {
+    if {[winfo exists .$w]} { return 1 }
+  }
+  return 0
+}
+## The sheet of the tab or window `win` is read-only: the form `ns` puts nothing in hand there
+## and its line says so (the engine refuses the placing command, and that answer came up as
+## Tk's error box where a click or a key of the form had asked). Answers 1 there, else 0.
+proc formplace::read_only {ns win} {
+  set did {} ; catch { set did [formplace::visit $win {xschem get readonly}] }
+  if {[lindex $did 0] ne {ok} || ![string is true -strict [lindex $did 1]]} { return 0 }
+  set ::${ns}::armed 0
+  if {[info exists ::${ns}::last]} { set ::${ns}::last {} }
+  ## Create Instance: a click in a sheet that can be edited goes on, as after any refusal
+  if {[info exists ::${ns}::refused]} { set ::${ns}::refused 1 }
+  ${ns}::status "not placing: [formplace::sheet $win] is read-only (Edit > Make Editable)"
+  return 1
+}
 proc formplace::follow {ok {click 0}} {
   variable going ; variable clicked
   ## a motion that follows the click before the look was made does not take the click away
@@ -18947,11 +18992,17 @@ proc formplace::follow {ok {click 0}} {
   if {$ok && $::ciform::waits} { set clicked $click ; set going [after idle [list formplace::resume $click]] }
 }
 proc formplace::resume {click} {
-  variable going
+  variable going ; variable began
   unset -nocomplain going
-  if {!$::ciform::waits || ($::ciform::waits == 2 && !$click)} return
+  if {!$::ciform::waits} return
   if {![winfo exists .ciform] || $::ciform::armed} { set ::ciform::waits 0 ; return }
   lassign [ciform::where] st win cv
+  ## `later`: that sheet could not be read when the wait began; its tab has not been in front since
+  if {$began eq {later} && $win eq [xschem get current_win_path]} { set began [formplace::sheet_id] }
+  if {$st eq {gone} || ($win eq [xschem get current_win_path] && [formplace::sheet_id] ne $began)} {
+    return [formplace::await_no_more]
+  }
+  if {($::ciform::waits == 2 && !$click) || [formplace::asked]} return
   if {$st ne {ok} || $win ne [xschem get current_win_path] || [xschem get semaphore] > 0} return
   if {[xschem get command_active] ne {}} return
   if {[xschem get readonly] || [string match {*.sym} [xschem get schname]]} return
@@ -18960,9 +19011,10 @@ proc formplace::resume {click} {
   }
   catch {ciform::arm}
 }
-## a form that is paused by another command: Create Instance waits for its end
-proc formplace::wait {ns} {
-  if {$ns eq {ciform}} { set ::ciform::waits 1 }
+## a form that is paused by another command: Create Instance waits for its end. `n`, `id`: how it
+## comes back, and the sheet, where that is not the one in the window that is current
+proc formplace::wait {ns {n 1} {id {}}} {
+  if {$ns eq {ciform}} { formplace::await $n $id }
   formplace::pause $ns
 }
 ## Called by the engine when a command `what` took a placed thing out of hand to put its own in
@@ -18977,14 +19029,18 @@ proc formplace::taken {{what {}}} {
   foreach ns {ciform addlabel addpin} {
     if {![set ::${ns}::armed] || [set ::${ns}::place] ni [list {} $num] || [formplace::own $ns]} continue
     if {$what ne {}} { formplace::wait $ns ; continue }
-    if {$ns eq {ciform}} { set ::ciform::waits 2 }
+    if {$ns eq {ciform}} { formplace::await 2 }
     formplace::pause $ns
   }
 }
 ## what the designer gave up by hand (Escape; a form closed with its thing in hand): a Create
-## Instance form that waits comes back at a click only, and its line says so
+## Instance form that waits comes back at a click only, and its line says so. Given up in
+## another tab than the form's, nothing was given up in its sheet: with its tab in front again
+## the symbol is in hand, and the first click there puts it down.
 proc formplace::given_up {} {
   if {$::ciform::waits != 1} return
+  lassign [ciform::where] st win
+  if {$st eq {other}} return
   set ::ciform::waits 2
   if {[winfo exists .ciform]} { ciform::status [formplace::paused_line ciform] }
 }
@@ -19000,8 +19056,12 @@ proc formplace::alone {ns} {
     if {$o eq $ns || ![set ::${o}::armed]} continue
     lassign [formplace::where [set ::${o}::place]] st2 win2 cv2
     if {$cv2 ne {.drw} || $win2 eq $win} continue
+    ## whether the symbol is in hand there, and in which sheet: not in hand (another sheet was
+    ## loaded over it), a click brings it, as before, and nothing comes by itself
+    set was [formplace::visit $win2 {list [formplace::own $o] [formplace::sheet_id]}]
     set left [formplace::give_up $o]
-    formplace::wait $o
+    if {[lindex $was 0] ne {ok}} { set was {ok {1 later}} }   ;# (the window of a key is busy)
+    formplace::wait $o [expr {[lindex $was 1 0] ? 1 : 2}] [lindex $was 1 1]
     if {$left ne {}} { formplace::owe $o 2 }
   }
 }
@@ -19837,6 +19897,7 @@ proc addlabel::arm {} {
   variable overbar
   lassign [addlabel::where] st win
   if {$st ne {ok}} { return [addlabel::not_placed $st] }
+  if {[formplace::read_only addlabel $win]} return
   set there [expr {[xschem get current_win_path] eq $win}]
   set same [expr {[list $current $overbar] eq $last}]
   formplace::alone addlabel   ;# issue 2430

@@ -1,6 +1,6 @@
 # 2430 — Two forms up in one window left a device nobody placed
 
-**STAMP:** `v1 claim=fixed tree=58ce35c25 stamped=2026-12-30 fix=taken open=1`
+**STAMP:** `v1 claim=fixed tree=58ce35c25 stamped=2026-12-30 fix=taken open=0`
 
 Create Instance's symbol was in hand, the key of Add Wire Label was typed, and a name was typed
 in that form: the symbol stayed on the sheet as a device nobody had clicked. Now the thing asked
@@ -90,8 +90,23 @@ current, no name of another form in hand on the same drawing area. `ciform::wait
 (`formplace::given_up`): the same look, at the release of a click alone. The paused line is made
 by `formplace::paused_line`; `formplace::again` finds a key that the menu does not show.
 
+The wait is for one sheet. `formplace::await` notes the window, the file and the level it began
+at (`formplace::sheet_id`), and a look that finds another one (a load, a way down or up, the tab
+closed) ends the wait for good; File > New tells it itself (`formplace::new_sheet`, from
+`clear_schematic()`), because two new sheets can have one name. The form stays up and its line
+says how to go on. No symbol comes while a form waits for its answer (`formplace::asked`): one
+that has the grab, or the Descend form and its kin that wait without it. On a read-only sheet
+the three forms' `arm` asks `formplace::read_only` first: a line in the form, where the engine's
+refusal had come up as Tk's error box. A label or pin given up in ANOTHER tab leaves Create
+Instance waiting as it was, so its symbol is in hand when its own tab is in front again.
+
 ## Limits
 
+- A label or pin still in hand in a second tab stays the thing in hand when the first tab is in
+  front again: Create Instance's symbol is there after one click, which puts nothing down. (Put
+  in hand by the change of tab alone, it would take the label away at a mere look at the first
+  tab.)
+- A sheet saved under another name while Create Instance waits is another sheet to it.
 - A read-only window refuses the give-up, as before; the forms do not arm there.
 - Between the second form's arming and the return to the first tab, a thing whose give-up is owed
   is still in hand in the tab that is not in front (only where the window was in the middle of a
@@ -106,11 +121,8 @@ by `formplace::paused_line`; `formplace::again` finds a key that the menu does n
   when that command has ended, so that no everyday sequence costs an act more than before. (The
   first cut left it paused until its key was typed.)
 - **The one Escape that ends a wire also closes Create Instance**, as before.
-
-## Open (the user's to decide)
-
-1. **The second form opened empty takes nothing** (built). The other way: opening it gives the
-   first one's thing up already.
+- **The second form opened empty takes nothing** (ruled as built, 30 December 2026).
+- **The symbol comes back only in the sheet where it was in hand** (30 December 2026).
 
 ## Tests
 

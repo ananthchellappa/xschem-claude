@@ -300,6 +300,7 @@ proc ciform::arm {} {
   }
   lassign [ciform::where] st win
   if {$st ne {ok}} { return [ciform::not_placed $st] }
+  if {[formplace::read_only ciform $win]} return   ;# issue 2430
   if {[ciform::is_recursive $lib $cell $win]} {
     ciform::abort_in_place
     set armed 0
@@ -401,6 +402,7 @@ proc ciform::on_destroy {} {
 proc ciform::legacy {} {
   lassign [ciform::where] st win
   if {$st ne {ok}} { return [ciform::not_placed $st] }
+  if {[formplace::read_only ciform $win]} return   ;# issue 2430
   set did [formplace::visit $win {xschem place_symbol}]
   if {[lindex $did 0] ne {ok}} { ciform::not_placed [lindex $did 0] }
   return

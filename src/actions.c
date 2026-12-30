@@ -9025,6 +9025,9 @@ void clear_schematic(int cancel, int symbol)
                             * removal below, so that nothing it touches is left beside the cell */
         drop_owned_backup();
         xctx->currsch = 0;
+        /* issue 2430: a new sheet can have the name of the one before it (`untitled`), so a symbol
+         * of Create Instance that waits is told here that its sheet has gone */
+        if(has_x) tcleval("catch {formplace::new_sheet}");
         unselect_all(1);
         /* incremental_wire_reroute Phase II: if a fluid stretch gesture is still armed, tearing down
          * the buffer here must drop its move-scoped state -- else a later move_objects(RUBBER) could

@@ -259,4 +259,6 @@ is active, no button is down, the form's own tab is in front and is the current 
 label or pin form holds a name in hand on the same drawing area. It does not while a wire command
 goes on (`persistent_command`). After an Escape, or a label or pin form closed with its name in
 hand, nothing comes by itself: a click in the sheet, or the key, brings the symbol back
-(`ciform::waits` 2).
+(`ciform::waits` 2). The wait ends for good, the form still up, when its window shows another
+file or another level, and no symbol comes while a form waits for its answer. On a read-only
+sheet the form's line says so and nothing is put in hand.
