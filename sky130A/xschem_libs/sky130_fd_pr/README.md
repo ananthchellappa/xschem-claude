@@ -82,6 +82,13 @@ segments; `mult` is the number of parallel copies. `L` and `W` are those of one 
   internal nets `R1_s1[3]`, `R1_s2[3]`, ... between that bit's two nets.
 - The symbol's `R=` text is the total: one segment x `ns` / `mult`. An `ns=` text is
   shown only when `ns` is not 1.
+- For the high-resistance poly resistors (`res_high_po*`, `res_xhigh_po*`) that figure is
+  the one the combined model library (`models/libs.tech/combined`) gives in corner `tt` at
+  27 C with a small voltage across the resistor and the body at its lower end. It is not
+  the resistance at another corner or temperature. The xhigh family falls with voltage:
+  at 1 V per segment a 0.5 um long one is up to 11 % below the figure, a 10 um long one
+  0.1 %. A custom-size resistor whose `W` or `L` is a parameter shows `R=?`.
+  `tests/headless/test_sky130_poly_res_text_2419.tcl` checks the figure against a simulation.
 - `ns` is kept a whole number from 1 to 1000: the property form (on leaving the field and
   on OK/Apply) and `xschem setprop` correct anything else, with a warning in the CIW and
   a short form of it in the schematic window's status line. 2.5 becomes 3, 0 becomes 1, a

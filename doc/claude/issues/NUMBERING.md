@@ -5541,7 +5541,13 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 ~~**The next free number is 2407.**~~
 
-**The next free number is 2418.**
+- **2418** was TAKEN on 2026-12-30: `os_ahdl`, a shared library of Verilog-A cells beside `devices`: one cell, `adc_8bit`, in `xschem_libs_newsym/os_ahdl`, named by the `library.defs` of the three shipped workareas; this copy is the master.
+
+- **2419** was TAKEN on 2026-12-30: the resistance the sky130 poly resistors print. The `R=` text of the twelve `res_high_po*` and `res_xhigh_po*` symbols follows the combined model library (corner tt, 27 C, small voltage); it came from constants fitted to another library and was up to 22 % off.
+
+~~**The next free number is 2418.**~~ (2420 to 2424 are held by other work of 2026-12-30)
+
+**The next free number is 2425.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

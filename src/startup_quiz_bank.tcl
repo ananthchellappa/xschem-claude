@@ -11628,3 +11628,17 @@ startup_quiz::add os-ahdl-adc-in-every-workarea {
          && [P_has ihp-sg13g2/xschem_libs/library.defs {DEFINE os_ahdl ../../xschem_libs_newsym/os_ahdl}]
          && [P_has xschem_libs_newsym/os_ahdl/adc_8bit/veriloga/adc_8bit.va {parameter real vref        = 256.0}]}
 }
+
+# issue 2419: the printed resistance of the sky130 poly resistors is the combined library's.
+startup_quiz::add sky130-poly-resistor-text-is-nominal {
+  type tf  kind myth  topic {sky130 resistors}
+  q   {The R= a sky130 res_high_po or res_xhigh_po symbol prints on the sheet follows the corner
+       and the temperature the run is set to.}
+  ok  false
+  why {It is the resistance the combined model library gives in corner tt at 27 C, at a small
+       voltage, for the sheet's W, L, ns and mult. In a low or a high resistor corner the
+       simulated one is 13 to 15 percent away; print it from a run at that corner
+       (issue 2419).}
+  proof {[P_hasre sky130A/xschem_libs/sky130_fd_pr/res_high_po_0p35/symbol/res_high_po_0p35.sym {963\.31 \+ 994\.942 \* @L \) \* @ns / @mult }]
+         && [P_has sky130A/xschem_libs/sky130_fd_pr/README.md {corner `tt` at}]}
+}

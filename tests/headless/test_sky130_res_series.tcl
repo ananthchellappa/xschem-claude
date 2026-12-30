@@ -216,8 +216,8 @@ set r10m2 [shown res_high_po_0p69 {name=R1 L=56.2 model=res_high_po_0p69 spicepr
 check {RS7a the ns text: nothing at ns=1, nothing with no ns token, ns=10 at 10} \
   [list [shown res_high_po_0p69 "$P ns=1" $NT] [shown res_high_po_0p69 $P $NT] [shown res_high_po_0p69 "$P ns=10" $NT]] \
   {{} {} ns=10}
-check {RS7b the R text: 28.03k for one 56.2 um segment, 280.3k at ns=10, 140.2k at ns=10 mult=2} \
-  [list $r1 $r10 $r10m2] {R=28.03k R=280.3k R=140.2k}
+check {RS7b the R text: 26.99k for one 56.2 um segment, 269.9k at ns=10, 135k at ns=10 mult=2} \
+  [list $r1 $r10 $r10m2] {R=26.99k R=269.9k R=135k}
 
 # RS8 -- the form's R row
 set ::symbol [symf res_high_po_0p69]
@@ -273,7 +273,7 @@ set P10 "$P ns=10"
 check {RS11b import_split=true on the instance: the texts the sheet shows are the six of the instance without it, and so is the netlist} \
   [list [all_texts res_high_po_0p69 "$P10 import_split=true"] \
         [expr {[device_lines res_high_po_0p69 "$P10 import_split=true"] eq [device_lines res_high_po_0p69 $P10]}]] \
-  [list {B R1 {1 * 0.69 / 56.2} res_high_po_0p69 R=280.3k ns=10} 1]
+  [list {B R1 {1 * 0.69 / 56.2} res_high_po_0p69 R=269.9k ns=10} 1]
 
 # RS12 -- the helper not defined: the symbol loads it from its own library directory
 set helper [file join $repo sky130A xschem_libs sky130_fd_pr sky130_res.tcl]
@@ -352,7 +352,7 @@ set PX {name=R1 L=20 model=res_xhigh_po_1p41 spiceprefix=X mult=1}
 check {RS15 a stray W=5 on a fixed-width cell: the netlist line and the R text are those of the instance without it} \
   [list [expr {[device_lines res_xhigh_po_1p41 "$PX W=5"] eq [device_lines res_xhigh_po_1p41 $PX]}] \
         [llength [device_lines res_xhigh_po_1p41 $PX]] \
-        [shown res_xhigh_po_1p41 "$PX W=5" $RT] [shown res_xhigh_po_1p41 $PX $RT]] {1 1 R=28.37k R=28.37k}
+        [shown res_xhigh_po_1p41 "$PX W=5" $RT] [shown res_xhigh_po_1p41 $PX $RT]] {1 1 R=29.45k R=29.45k}
 
 # RS16 -- ns is a count
 set norule {}
@@ -532,7 +532,7 @@ if {[catch {winfo exists .}]} {
   set svg2 [svg_now f4c]
   check {F4 adding import_split=true to an instance changes no byte of the SVG export, whose texts are the six; changing ns from 10 to 11 does change it} \
     [list $has [expr {$svg1 eq $svg0}] [svg_texts $svg1] [expr {$svg2 eq $svg1}]] \
-    [list true 1 [lsort {B R1 {1 * 0.69 / 56.2} res_high_po_0p69 R=280.3k ns=10}] 0]
+    [list true 1 [lsort {B R1 {1 * 0.69 / 56.2} res_high_po_0p69 R=269.9k ns=10}] 0]
   if {$has_snap} {
     check {F5 adding import_split=true to an instance changes no pixel of the window; changing ns from 10 to 11 does} \
       [list [lindex [xschem window_snapshot diff 0 1] 0] [expr {[lindex [xschem window_snapshot diff 1 2] 0] > 0}]] {0 1}
