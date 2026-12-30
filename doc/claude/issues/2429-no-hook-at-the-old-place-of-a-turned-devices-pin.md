@@ -1,6 +1,6 @@
 # 2429 - No hook of wire at the old place of a turned device's pin
 
-**STAMP:** `v1 claim=fixed tree=58ce35c25 stamped=2026-12-30 fix=taken`
+**STAMP:** `v1 claim=fixed tree=58ce35c25 stamped=2026-12-30 fix=taken open=0`
 
 ## What a designer saw
 

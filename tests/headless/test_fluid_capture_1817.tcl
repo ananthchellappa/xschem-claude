@@ -820,7 +820,7 @@ group G {
         check "G1 a real drag in 25 motion steps, onto another net: a case" \
             [list [expr {[llength [cases]] - $n}] [regexp {mouse drag\n} [slurp [file join $d why.txt]]] [regexp {not a mouse drag} [slurp [file join $d why.txt]]]] {1 1 0}
         check "G2 the CIW line of a refused move names the folder" [ciw_said] \
-            "move refused: would short/merge nets -- schematic left unchanged (set fluid_enforce_invariants 0 to override; test case saved in $d). Try to move it without its wires (Edit > Move objects: the wires stay where they are)"
+            "move refused: would short/merge nets -- schematic left unchanged (set fluid_enforce_invariants 0 to override; test case saved in $d). Try another distance (dx 190 dy 0 is made), or move it without its wires (Edit > Move objects: the wires stay where they are)"
         check "G3 replayed in a fresh process without a window" [replay $d] {REPLAY: same}
         check "G4 ...and with one" [replay $d window] {REPLAY: same}
 
