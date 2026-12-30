@@ -810,6 +810,23 @@ startup_quiz::add hover-outline-on-pin {
          && [P_has src/cadence_style_rc {set en_pin_select 1}]}
 }
 
+# Issue 2420: clicks at one place go through the objects there.
+startup_quiz::add clicks-go-through-objects {
+  type tf  kind myth  topic {Pin selection}
+  q   {With the Cadence-style settings, every click on a device's terminal selects the pin; to
+       select the device you must click its body.}
+  ok  false
+  why {The first click there takes the pin. Click again, without a double click, and the next
+       object there is taken: the pin, the device, the piece of wire, whatever else lies there,
+       and round again. A drag and a double click are what they were. It is Options >
+       `Clicks at one place go through the objects there`; the Cadence-style settings switch
+       it on.}
+  proof {[P_has src/xschem.tcl {-label "Clicks at one place go through the objects there"}]
+         && [P_has src/cadence_style_rc {set click_cycles_objects 1}]
+         && [P_default click_cycles_objects 0]
+         && [P_has src/callback.c {static void click_cycle_release(int state, int mx, int my)}]}
+}
+
 # Issue 2305: a pin answers no further than one grid step from itself (ten units, or the
 # sheet's snap step where that is larger).
 startup_quiz::add pin-reach-one-grid-step {

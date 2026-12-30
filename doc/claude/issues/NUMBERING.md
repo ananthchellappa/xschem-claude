@@ -5557,6 +5557,7 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 - **2421** was TAKEN on 2026-12-30 (fixed): with the pointer over a graph on the sheet `Ctrl-S` saved nothing and said nothing, `Ctrl-R` with the Cadence keys neither: the graph took both; they are the sheet's now, except with `graph_use_ctrl_key` set.
 
 - **2422** was TAKEN on 2026-12-30: the close of the main window's first tab beside a tab detached into its own window removed that window and took its sheet into the main window. The window stays now; the main window shows its next tab, or an empty sheet. Suite `test_close_first_tab_beside_detached_window_2422`.
+- **2420** was TAKEN on 2026-12-30 (the numbers beside it are held by the other pieces of work of that day): with `click_cycles_objects` on (the Cadence-style settings) each further plain click at the same place takes the next object there, the pin, the device, the piece of wire, the rest, and round again. File: `2420-clicks-at-one-place-go-through-the-objects-there.md`.
 
 ~~**The next free number is 2418.**~~
 

@@ -175,6 +175,11 @@ clears a pin under the cursor.
 - Rubber-band / area selection picking up pins is **optional for v1** (may ship
   click-only first); if implemented it mirrors the polygon-vertex area rule.
 
+- **The next click at the same place goes on to the device** where `click_cycles_objects` is
+  on, as the Cadence-style settings have it (issue 2420,
+  [click_cycles_objects.md](click_cycles_objects.md)): the pin, its device, the piece of wire
+  there, the rest, and round again.
+
 ### 4.3 Selecting a pin (script)
 - `xschem select pin <instance> <pinindex>` selects pin `pinindex` of the named
   instance; the `unselect`/`clear` form deselects it. Returns success/failure

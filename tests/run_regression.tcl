@@ -717,6 +717,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_exit_stub_no_slant_2393" \
                  "headless/test_through_wire_stays_and_far_label_stays_2394" \
                  "headless/test_small_device_pick_and_pins_alone_2396" \
+                 "headless/test_clicks_go_through_the_objects_2420" \
                  "headless/test_a_wire_answers_within_one_grid_step_2385" \
                  "headless/test_label_on_fed_pin_leaves_no_loose_end_2397" \
                  "headless/test_no_hook_left_after_a_drag_2386" \
@@ -2742,6 +2743,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_exit_stub_no_slant_2393" \
                  "headless/test_through_wire_stays_and_far_label_stays_2394" \
                  "headless/test_small_device_pick_and_pins_alone_2396" \
+                 "headless/test_clicks_go_through_the_objects_2420" \
                  "headless/test_a_wire_answers_within_one_grid_step_2385" \
                  "headless/test_label_on_fed_pin_leaves_no_loose_end_2397" \
                  "headless/test_no_hook_left_after_a_drag_2386" \

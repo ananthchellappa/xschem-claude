@@ -431,6 +431,13 @@ only by its COUNT, so a change that keeps the count is taken for a continuation;
 a wire of no length is reached by the ring routine (`touch()` answers yes for every
 point of its row) but names no label (row LZ).
 
+## The clicks that go through the objects (issue 2420)
+
+With `click_cycles_objects` on, the first press and release of a double click can be one more
+click of a round ([click_cycles_objects.md](click_cycles_objects.md)). The double click then
+first takes again what that click takes without the round, and does what is written above. Rows
+U7 to U9 of `tests/headless/test_clicks_go_through_the_objects_2420.tcl`.
+
 ## Non-goals
 - No change to single-click selection, drag, or any non-double-click gesture.
 - No change under `cadence_compat=0` unless the user explicitly binds the new
