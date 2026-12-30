@@ -50,11 +50,11 @@ up to 6.1 % higher and the xhigh family 20 % to 22 % lower.
 with the name in it; the formula in W is a long one now and would lie across the sheet. The
 fixed-width cells print their short formula in that case, as before.
 
-**A size that gives no positive resistance** (W=0, a negative L) prints `R=?` on all twelve, never
+**A size whose formula gives no positive resistance** (W=0, most negative sizes) prints `R=?` on all twelve, never
 a negative figure.
 
 **A size typed as a quotient or a sum** (`L=5/2`, `L=5+5`, `W=0.2+0.3`) prints what its plain
-number prints, which is what the simulator takes from the netlist. Before, `L=5+5` and `W=1+1`
+number prints, which is what the simulator takes from the netlist (but for the six cells of Limits). Before, `L=5+5` and `W=1+1`
 went into the formula without brackets and gave a wrong figure. The ten other resistor symbols of
 the library (`res_generic_*`, `res_iso_pw`) had the same fault and the same cure; their constants
 are as they were.
@@ -79,6 +79,11 @@ symbol's.
   numbers: `(5/2)` in its own brackets and `2+5/2` count 2 for the 5/2. Write 2.5 or `5.0/2`.
 * A number with a leading zero is octal to Tcl: `L=010` prints the figure of 8 (`L=08` prints no
   figure), and the simulator takes 10.
+* `res_generic_m1` to `res_generic_m5` and `res_generic_l1` netlist as plain resistor lines, and there
+  ngspice stops on a bare `L=5/2`, `L=5+5` or `W=1+1`, as before this issue. Write it in braces:
+  `L={5/2}`.
+* The constants of the ten other resistor symbols (generic, p-well) are as they were and were not
+  fitted to the combined library; some are off it by more than ten percent.
 * A copy of these symbols in another workarea keeps its old text until it is copied again.
 
 ## Open
