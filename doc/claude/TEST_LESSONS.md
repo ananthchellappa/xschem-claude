@@ -4896,6 +4896,21 @@ binding ran under the box and freed what the netlister had just allocated.
   depends on. Run the suites that scan a file's text for every file a change touches,
   not only the suites of the feature.
 
+### One preference for a whole Tcl expression, and a body cut by position (issue 2414)
+
+- **In a Tcl regular expression the first quantifier's preference holds for the whole
+  expression.** `...\s*\{(.*?)\n\}` begins with a greedy `\s*`, so `(.*?)` is greedy
+  too: the "body" of the function was the rest of the file, and the rows after it were
+  asked of everything behind the function. The match is quadratic in the text: minutes for
+  `src/actions.c`, over the suite driver's bound and under the whole regression's, so the
+  suite was green in one and a `TIMEOUT` in the other. Do not mix a greedy and a
+  non-greedy quantifier in one expression; cut a body by position (`string first` at the
+  head, at its opening brace and at the first line that is `}` alone).
+- **A row that cuts a body asserts that the body is small.** `SP6a` asked only that the
+  body was not empty, which the rest of the file passes. It now asks for a length under a
+  bound as well; a mutant of the function itself then reddens `SP6b` and `SP6c`, which no
+  mutant could do while they read half the file.
+
 ## 5. Registration, gates and flakes
 
 - **An issue number can be taken between the mint check and the commit.** The checks of

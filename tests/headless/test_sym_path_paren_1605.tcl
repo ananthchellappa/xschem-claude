@@ -158,10 +158,25 @@ check "SP5 control: the UNANCHORED expression the function used to carry truncat
 set ac [file join [file dirname [info script]] .. .. src actions.c]
 set atxt {}
 if {[file exists $ac]} { set h [open $ac] ; set atxt [read $h] ; close $h }
+# The body is cut by position: from the brace that opens the function to the first line
+# that is `}` alone after it. NOT with one expression (issue 2414): in a Tcl expression the
+# preference of the FIRST quantifier holds for the whole of it, so `(.*?)` behind a greedy
+# `\s*` is greedy too, the "body" was the rest of the file, the two rows below were asked
+# of everything after the function, and the match took minutes (it is quadratic).
 set body {}
-if {[regexp {const char \*sanitized_abs_sym_path\(const char \*s, const char \*ext\)\s*\{(.*?)\n\}} $atxt -> body]} {}
-check "SP6a sanitized_abs_sym_path's body was found in src/actions.c, so SP6b/SP6c are measuring it" \
-      [expr {[string length $body] > 0}] 1
+set head {const char *sanitized_abs_sym_path(const char *s, const char *ext)}
+set i 0
+while {[set i [string first $head $atxt $i]] >= 0} {
+  set i [expr {$i + [string length $head]}]
+  set o [string first "\{" $atxt $i]
+  # the definition: nothing but blanks between the head and its brace (a declaration ends in `;`)
+  if {$o < 0 || [string trim [string range $atxt $i [expr {$o - 1}]]] ne {}} continue
+  set e [string first "\n\}" $atxt $o]
+  if {$e > $o} { set body [string range $atxt [expr {$o + 1}] [expr {$e - 1}]] }
+  break
+}
+check "SP6a sanitized_abs_sym_path's body was found in src/actions.c and is the function's own (under 2000 characters, not the rest of the file), so SP6b/SP6c are measuring it" \
+      [list [expr {[string length $body] > 0}] [expr {[string length $body] < 2000}]] {1 1}
 check "SP6b it CALLS is_generator with the null guard ahead of it, rather than re-spelling that predicate's grammar a third time" \
       [regexp {if\(s && is_generator\(s\)\)} $body] 1
 check "SP6c and it carries no copy of is_generator's own ERE, which would be the third in the tree and would drift" \
