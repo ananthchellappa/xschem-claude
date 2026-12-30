@@ -89,6 +89,11 @@ Suite: `tests/headless/test_drag_there_and_back_2428.tcl` (both arms). Rows turn
 - `move_back_print()` compares sums, not the sheets: two different sheets with the same 64 bits are
   taken for one.
 - The memory holds one sheet per window.
+- A label that the first of two drags moves and its wire holds in the second: one drag back over
+  both gives the first sheet, where the code before moved the label on from where it stood.
+- Fluid editing off, or the stock settings: an Escape between the two drags changes the selection,
+  as before, and the way back is then a move like any other in some cases.
+- When the time for the trials runs out, a refusal can name no way out without saying that it stopped.
 
 ## Open
 
