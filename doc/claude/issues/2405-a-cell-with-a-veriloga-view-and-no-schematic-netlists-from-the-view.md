@@ -222,21 +222,18 @@ repaired, and what holds now. Measured on `/usr/bin/ngspice` and on PATH's `ngsp
    the view is REFUSED with the file, the line and a cure: a macro no file defines, a macro
    called without its arguments, a directive behind other text of its line or other text
    behind a directive (`ifdef X parameter real g = 1; `endif` on one line; row `P10`), a
-   file that is not found, and a test of a macro that only the compiler knows (a name of
-   two leading underscores that the text neither defines nor undefines) around a line the
-   reader needs (Limits 12). The warning for a parameter
-   the module lacks is said only where the parameters were read whole. Rows `P6` to `P9`,
-   `N18`, `R20` to `R23`, `S10`.
+   file that is not found. A test of a name the compiler itself defines is read by a list
+   (Limit 12). The warning for a parameter the module lacks is said only where the
+   parameters were read whole. Rows `P6` to `P9`, `N18`, `R20` to `R23`, `S10`.
 4. **The view was asked for a block that no placement netlists from** (a cell whose every
    placement names a schematic of its own or is left out of the netlist): a compile, a
    refusal or a flat-netlist error on a netlist that the code before wrote without one.
    The netlister now marks a cell at the line of a placement that netlists from the cell's
    own block; a block nobody marked is written as before (rows `U1` to `U8`, golden files
    by the code before, hierarchical and flat). Where the cell's block comes up BEFORE such
-   a placement is met (the top sheet places it only with a schematic of its own and a
-   subcircuit placed after it holds a plain one), that netlist answers 1 with one line
-   whose cure is to netlist again; the netlister remembers the cells one netlist of a top
-   sheet used for the next netlist of that sheet (rows `U9`, `U10`).
+   a placement is met (the top sheet places it only with a schematic of its own, or
+   switched off, and a subcircuit placed after it holds a plain one), the netlister runs
+   its pass once more by itself: the fourth pass below, rows `U9` to `U12`.
 5. **Sentences.** A pin, a port or a parameter that differs from its partner only in the
    case of its letters is named in both spellings (rows `R26`, `N19`); two parameters of
    the module that differ only in case are refused when the symbol sets both (ngspice
@@ -256,34 +253,91 @@ repaired, and what holds now. Measured on `/usr/bin/ngspice` and on PATH's `ngsp
 
 ## Limits added by the repair pass
 
-10. **A module parameter named `m`** (or `M`: ngspice folds the case) is not handed down:
-    on a subcircuit's line that name is the simulator's multiplier. One `Warning:` line
-    says so and names the cure, to rename the parameter in the view (row `N25`).
-11. **The cells one netlist used are remembered for the next netlist of that top sheet
-    only in the running program** (a Tcl variable; nothing of it is left in C between two
-    netlists, row `V2` of `tests/headless/test_own_hilight_stays_1918.tcl`). After a sheet stops using a cell's own block, the first
-    netlist still asks the view for it (a compile, or a refusal, for a block that is not
-    used); the one after is right again.
-12. **A test of a macro that only the compiler knows** (`ifdef __X__`, `ifndef __X__`: a
-    name of two leading underscores that no file read defines or undefines) is passed over
-    with all the lines up to its `endif` where none of them is one the reader needs: a
-    statement of the analog block, in either branch (rows `P12`, `N24`, `S13`). It is
-    REFUSED, with the file, the line and the cure, where a module's head or end, a port, a
-    parameter, an alias, a discipline, a function or an analog block stands among those
-    lines, or a macro is defined or undefined or a file included there, or a line there
-    cannot be read, or a branch opens a block that it does not close (rows `P8`, `P12`,
-    `R22`); also where both branches declare the same, and for an `elsif` of such a name.
-    The cure named works (row `R23`): `define or `undef the name before that line, in the
-    view or in a view of three lines that includes the model's file. A name the same file
-    defines itself, as the guard of an included file does, is the text's own and is read
-    (rows `P11`, `N23`).
+10. **A module parameter named `m`** (or `M`: ngspice folds the case). ngspice takes that
+    name for the multiplier, and on the compiled device's line it is the module's own
+    parameter, a model's: a device line with `m={m}` ends the deck on both builds
+    (`unknown parameter (m)`). So for such a cell, and only for it, the device line
+    carries no multiplier and the `.subckt` line declares none. The deck loads and
+    simulates; a multiplier set on a placement of that cell (`m=2`) reaches nothing in it;
+    the module's own `m` is not handed down and keeps the module's value. One `Warning:`
+    line per such cell and netlist says all of it and the cure, to rename the parameter in
+    the view. Rows `N25`, `N28`, and `S14` on both builds (a cell beside it keeps its
+    multiplier).
+11. **Nothing is remembered from one netlist to the next.** Where a cell's own block comes
+    up before the first placement that uses it, every netlist of that sheet walks the
+    sheets twice (R521 below); the first pass's file is not kept and its messages are not
+    said. A second pass that still met a block written with nothing inside would say one
+    `Error:` line and the netlist would count as failed: the second pass walks the sheets
+    the first one walked, no sheet is known that reaches that line, and no row does. With
+    the memory went a first netlist refused with "Netlist again" that left a file with an
+    empty subcircuit, and a refusal for a block that a sheet had stopped using.
+12. **The names the compiler itself defines** are a list, the Tcl variable
+    `veriloga_compiler_macros` (default `__VAMS_COMPACT_MODELING__ __OPENVAF__`; row `N27`
+    asks the compiler in use: a parameter on each side of a test of every name of the list
+    and of two names that are not on it, and the compiled file holds the side the reader
+    took). A designer with another compiler sets the list in `xschemrc`. Every other name,
+    of two underscores or not, is defined only where the text defines it, and no test of a
+    name is refused (rows `P8`, `P11`, `P12`, `R22`, `N23`, `N24`, `S12`, `S13`). A list
+    that does not fit the compiler in use reads the other branch: a parameter of that
+    branch is then missed, or one the symbol sets is said to be no parameter of the module
+    (row `R23`).
 13. **A macro whose name looks like a constant of the standard headers** (`M_PI`, `P_Q`),
     used while a standard header was passed over, is taken as that header's number,
     wherever it stands (a `parameter`, a `localparam`; rows `P11`, `N23`, `S12`). The
     netlister does not read the compiler's own headers. Without such a header the same
     name is a macro no file defines, and is refused where a declaration can stand.
-14. **A view of megabytes** is read again, whole, at every netlist: the time of a netlist
-    grows with the text of its views.
+14. **The read of a view is kept in the running program** while nothing it was read from
+    has moved: every file read has its size and its time, no file stands where an included
+    one was looked for and not found, the list of Limit 12 is the same (rows `N30`, `N31`).
+    A file changed less than two seconds before the read is not trusted, and that read is
+    not kept; a refused read is not kept. A file changed with BOTH its size and its time
+    put back to what they were is not seen until another file of the view moves or the
+    program is started again (no row).
 15. **A value in quotes that holds a blank** (`m="2 * k"`) on the symbol's template is not
     taken whole off the `.subckt` line.
+16. **The note beside the compiled file names the compiler** on its last line: the program
+    as the links resolve it, its size and its time (rows `N5`, `N29`). Another program in
+    `veriloga_compiler`, or the same one after an update, compiles a view again at its
+    next netlist; a compiled file whose note has no such line (made before this) is made
+    again once. With no compiler to be found, a compiled file made from the same texts is
+    taken as it stands.
+17. **ngspice prints a warning of its own at every run** for the `.subckt ... m={1}` line
+    of a cell with a view (`Warning: m=xx on .subckt line will override multiplier m
+    hierarchy!`, both builds). The multiplier of the sheets above is not overridden: a
+    subcircuit placed with `m=2` around the cell multiplies once (row `S8`). Nothing takes
+    that line of the simulator away.
+18. **In a flat netlist** the line said for a block with nothing inside (issue 2406) still
+    names "give the cell a Verilog-A view" among its cures; a flat netlist that uses such
+    a cell is refused (Limit 3). The cure holds for a netlist that is not flat.
 
+## The fourth pass (2026-12-29, after the closing read)
+
+What the closing read found in the repair, and what holds now.
+
+1. **A string in the arguments of a macro call** (R519). The reader cut an argument at a
+   comma inside a string and counted a bracket inside one, so every parameter declared
+   through a macro with a description (`"first, with a comma"`) was lost, with an untrue
+   warning or none. `veriloga_pp_expand` now takes a string as one piece of an argument
+   (an escaped quote stays inside) and puts the arguments in in one pass, not inside a
+   string of the macro's text. Rows `P13`, and `N26` with the compiler: the compiled file
+   holds every name the reader took.
+2. **A test of a name of two underscores** (R520) was refused, or passed over, as "the
+   compiler's own": the compiler here defines two such names, and real texts test others
+   that it does not define. Limit 12 says what holds now. And a string is read before a
+   directive is looked for: `"... uncomment \"`define X\" ..."` in a `$strobe` or in an
+   attribute is text (row `P14`).
+3. **A module with a parameter named `m`** (R518): Limit 10.
+4. **The order of rows `U9`/`U10`** (R521): a first netlist that answered 1 with "Netlist
+   again" left a file with an empty subcircuit, which both simulators read without a
+   word; a program started for one netlist never got a right file. Now, when a pass ends
+   with a cell used that was not asked for, `global_spice_netlist()` runs the pass ONCE
+   more by itself, knowing what the first pass used, and the answer, the messages and the
+   file are the second pass's. Rows: `U9` (the first netlist answers 0 with the device in
+   the file), `U10` (a program of its own, `xschem -x -q -n -s`, exits 0 with the right
+   file), `U11` (the top placement switched off with `spice_ignore=true`), `U12` (two
+   windows by turns, on a display). A block nobody uses is still not asked (rows `U1` to
+   `U8`).
+5. **The compiler in the note** (R523): Limit 16. **The read kept** (R522): Limit 14.
+6. **Rows for refusals that had none** (R524): a directive behind other text of its line
+   (`P15`), other text behind an `undef` (`P16`), a file that includes a file that is being
+   read already (`P17`), an included file that cannot be read (`P18`).

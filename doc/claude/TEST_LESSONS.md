@@ -4878,8 +4878,9 @@ binding ran under the box and freed what the netlister had just allocated.
 - **A file made from other files is stale by what they hold, not by their times.** "Newer
   than its source" missed an included file that changed and a source put back as an older
   file. The note beside the compiled file holds every file read with its size and a sum
-  (`N5`, `N7`, `N16`), and "nothing is compiled" is read with a compiler that can only
-  fail (`N17`): a time under a bound would pass on a fast machine and fail on a busy one.
+  (`N5`, `N7`, `N16`), and "nothing is compiled" is read from the compiled file's own
+  time, set by the row (`N17`), and from the runs a stand-in compiler counts (`N29`): a
+  time under a bound would pass on a fast machine and fail on a busy one.
 - **A row that asks for "no part left" needs a tool that leaves a part.** The stand-in
   compiler that fails wrote nothing, so the removal of the part file could be taken out
   unseen; the row now has one that writes its file and then fails (`R19`).
@@ -4922,6 +4923,18 @@ binding ran under the box and freed what the netlister had just allocated.
   body was not empty, which the rest of the file passes. It now asks for a length under a
   bound as well; a mutant of the function itself then reddens `SP6b` and `SP6c`, which no
   mutant could do while they read half the file.
+
+- **A reader of a text takes a string first** (issue 2405, the fourth pass): a comma, a
+  bracket and a directive's word inside a string are text. A row for a macro call must hold
+  a string with each of them, and a real text read through the compiler beside the reader
+  is the check that finds what a made-up text does not.
+- **A mutant that skips a step can leave the state that hides the next row.** With the second
+  pass of the netlister switched off behind its hand-over, the row after it passed on the
+  first row's leftover; the mutant that does not note the late use at all reddens every
+  row of the order (`U9` to `U12`).
+- **A row that names "another compiler" by a stand-in that can only fail no longer shows
+  "nothing is compiled"** once the note names the compiler: give the compiled file a time
+  and read that it kept it (`N17`), and count the runs of a stand-in that hands on (`N29`).
 
 ## 5. Registration, gates and flakes
 
