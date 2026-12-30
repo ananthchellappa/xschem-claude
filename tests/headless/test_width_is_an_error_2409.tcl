@@ -229,27 +229,27 @@ set OUT3 {WARNING: Output D[7:5] of xadc drives nothing (net T[7:5])}
 set NCS {instance: lnc: width mismatch: the no-connect is 1 wide and its net T[7:5] has 3. Make the no-connect 3 wide: name it lnc[2:0]}
 check {E2409-K1 the three unused bits tapped to a no-connect of three, lnc[2:0]: it waives them, and nothing is said by Check and Save and by a netlist run} \
   [list [found noconn] [said noconn]] {{} {}}
-check {E2409-K2 the same bits on ONE plain no-connect: it waives nothing (ruling R509). Check and Save: the no-connect is an ERROR row with its cure, and the three output bits drive nothing} \
+check {E2409-K2 the same bits on ONE plain no-connect: in Check and Save it waives nothing (ruling R509). Check and Save: the no-connect is an ERROR row with its cure, and the three output bits drive nothing} \
   [found noconn_scalar] [list "ERROR: $NCS" $OUT3]
-check {E2409-K3 a netlist run of that sheet: the sentence as an `Error:` line, and T[5], T[6] and T[7] are open nets (the one no-connect does not waive the three)} \
-  [said noconn_scalar] [list "Error: $NCS" {*}[each {Warning: open net: } {T[5] T[6] T[7]}]]
+check {E2409-K3 a netlist run of that sheet: the sentence as an `Error:` line and nothing else: at the netlist run the three bits are waived as they were, and no bit is called open (ruling R526)} \
+  [said noconn_scalar] [list "Error: $NCS"]
 xschem load $F/noconn_scalar.sch
 xschem setprop instance lnc name {lnc[2:0]}
 set cured [list [rows] [said_now noconn_scalar]]
 check {E2409-K4 the cure of that sentence, followed on the sheet in memory (lnc named lnc[2:0]): no row and no line} \
   $cured {{} {}}
 set NCN {instance: lnc[2:0]: width mismatch: the no-connect is 3 wide and its net LO has 1. Make the no-connect 1 wide}
-check {E2409-K5 a no-connect of three on a net of one: said, and the net's one pin is then alone, in Check and Save and at a netlist run} \
+check {E2409-K5 a no-connect of three on a net of one: said; in Check and Save the net's one pin is then alone (R509), at a netlist run it is waived as it was and the line stands alone (R526)} \
   [list [found nc_named] [said nc_named]] \
-  [list [list "ERROR: $NCN" {WARNING: Net LO has one connection (VLO p)}] [list "Error: $NCN" {Warning: open net: LO}]]
+  [list [list "ERROR: $NCN" {WARNING: Net LO has one connection (VLO p)}] [list "Error: $NCN"]]
 set NU1 {instance: xadc: width mismatch: pin D[7:0] takes 8 nets (1 element of 8 bits) and the unnamed net on it is as wide as the narrowest pin on it, 1; the netlist connects all of them to net1. Make the pins on this net the same width: the no-connect lnc1 on it is named lnc1[7:0]}
 set NU3 {instance: lnc3[7:0]: width mismatch: the no-connect is 8 wide and the unnamed net on it is as wide as the narrowest pin on it, 5. Make the no-connect 5 wide}
 check {E2409-K6 no-connects put on a pin with no named net between. A plain one on eight outputs: the PIN is the row (the net is one wide), and its cure names the no-connect. One of eight on eight outputs: nothing. One of eight on five inputs: the no-connect is an ERROR row and waives nothing, so the five inputs are said as not driven} \
   [found nc_unnamed] [list "ERROR: $NU1" "ERROR: $NU3" {WARNING: Input T[4:0] of xload is not driven on this sheet}]
-check {E2409-K7 a netlist run of that sheet: the two sentences, and the net of the five inputs is undriven} \
-  [said nc_unnamed] [list "Error: $NU1" "Error: $NU3" {Error: undriven node: #net3}]
-check {E2409-K8 the tEDAx netlist, which expands no instance name: the no-connect's line is said there too, with the three open nets; the rail on a pin of five bits is not} \
-  [list [said noconn_scalar tedax] [said rail tedax]] [list [list "Error: $NCS" {*}[each {Warning: open net: } {T[5] T[6] T[7]}]] {}]
+check {E2409-K7 a netlist run of that sheet: the two sentences and nothing else (no `undriven node` for the five inputs: R526)} \
+  [said nc_unnamed] [list "Error: $NU1" "Error: $NU3"]
+check {E2409-K8 the tEDAx netlist, which expands no instance name: the no-connect's line is said there too, alone; the rail on a pin of five bits is not} \
+  [list [said noconn_scalar tedax] [said rail tedax]] [list [list "Error: $NCS"] {}]
 xschem load $F/noconn_scalar.sch
 xschem setprop instance lnc name {lnc[N:0]}
 set unknown [list [rows] [said_now noconn_scalar]]
@@ -270,13 +270,13 @@ check {E2409-K12 that cure followed (the no-connect named lnq[3:0]): no width ro
 
 # ---- G: Check and Save and the netlist run name the same nets
 set g {}
-foreach s {label noconn noconn_scalar nc_named rail rail_ok nc_alone} { lappend g [expr {[alone_bits $s] eq [said_bits $s]}] [llength [said_bits $s]] }
-check {E2409-G1 the nets Check and Save names as left alone are the nets a netlist run calls open, on seven sheets (each: the same, and how many): a no-connect of the wrong width waives none (three under the plain one, the rail LO under the one of three)} \
-  $g {1 3 1 0 1 3 1 1 1 0 1 0 1 1}
+foreach s {label noconn noconn_scalar nc_named rail rail_ok nc_alone} { lappend g [llength [alone_bits $s]] [llength [said_bits $s]] [expr {[alone_bits $s] eq [said_bits $s]}] }
+check {E2409-G1 the nets Check and Save names as left alone and the nets a netlist run calls open, on seven sheets (each: how many of the one, of the other, and whether they are the same nets): the same on five; under a no-connect of the wrong width Check and Save names them (three under the plain one, the rail LO under the one of three: R509) and the netlist run waives them as it did (R526)} \
+  $g {3 3 1 0 0 1 3 0 0 1 0 0 0 0 1 0 0 1 1 1 1}
 
 # ---- X: not counted among the netlister's errors
-check {E2409-X1 `xschem netlist` answers 0 on the sheet with the rail, on the one with the plain no-connect and on the one with the no-connect of three on LO, as it did (an open net is a warning); 1 on the one with the no-connect of eight on five inputs (it waives nothing, and `undriven node` is an error the netlister always counted) and on a sheet whose bus no pin drives} \
-  [list [answer rail] [answer noconn_scalar] [answer nc_named] [answer nc_unnamed] [answer nc_alone] [answer rail_ok] [answer tap_in]] {0 0 0 1 0 0 1}
+check {E2409-X1 `xschem netlist` answers 0 on the sheet with the rail, on the one with the plain no-connect, on the one with the no-connect of three on LO and on the one with the no-connect of eight on five inputs, as it did (R526: a no-connect of the wrong width changes no answer); 1 on a sheet whose bus no pin drives (`undriven node`, an error it always counted)} \
+  [list [answer rail] [answer noconn_scalar] [answer nc_named] [answer nc_unnamed] [answer nc_alone] [answer rail_ok] [answer tap_in]] {0 0 0 0 0 0 1}
 
 # ---- M: the messages where no width is wrong
 foreach s $QUIET {

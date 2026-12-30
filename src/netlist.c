@@ -1863,10 +1863,12 @@ static int erc_nets_of(const char *node, char **netname, char **nets)
  * in the node table as any pin, on EVERY net its net name stands for, so the nets have a
  * second connection and are not said to be open. One bussed no-connect covers a bus if it is
  * as wide as the bus: `lnc[2:0]` on `T[7:5]`, a plain one on a net of one. A no-connect of
- * another width is an error line with its cure, and it waives NOTHING (ruling R509): the
- * nets it sits on are judged without it (noconn_waives_nothing(), asked by
- * traverse_node_hash() and, through the line, by Check and Save), so what floats under it
- * is said beside the error.
+ * another width is ONE error line with its cure. AT THE NETLIST RUN it still waives the bits
+ * it sits on (rulings R437, R466, R526): no bit is said again for it and no count of
+ * traverse_node_hash() changes, so a sheet that netlisted clean keeps its answer (the
+ * tree's own sheets put one plain no-connect on a whole bus). IN CHECK AND SAVE it waives
+ * nothing (ruling R509): chksave::run reads this line and leaves that no-connect out of
+ * its count, so the row of what floats under it stands beside the error row.
  * erc_noconn() answers 1 for a no-connect that does not fit, with its own width in *t and
  * its net's in *w and the net's name in *netname. A width that is not known here (a name or
  * a net that holds a parameter or does not parse, a name with a line end: issue 2403) fits.
@@ -1898,25 +1900,6 @@ static int erc_noconn(int i, int *t, int *w, char **netname)
   my_free(_ALLOC_ID_, &nets);
   *t = im * pm;
   return *w > 0 && *w != *t;
-}
-
-/* is instance `i` a no-connect that waives nothing, being of another width than its net?
- * (issue 2409, ruling R509; asked by traverse_node_hash(), node_hash.c) */
-int noconn_waives_nothing(int i)
-{
-  int t, w, r;
-  int saved_parse_error = yyparse_error;
-  char *netname = NULL;
-  const char *type;
-
-  if(i < 0 || i >= xctx->instances || xctx->inst[i].ptr < 0) return 0;
-  type = xctx->sym[xctx->inst[i].ptr].type;
-  if(!type || strcmp(type, "noconn")) return 0;
-  yyparse_error = -1; /* no box: see erc_width_mismatch() */
-  r = erc_noconn(i, &t, &w, &netname);
-  yyparse_error = saved_parse_error;
-  my_free(_ALLOC_ID_, &netname);
-  return r;
 }
 
 /* is the net bundle `node` on a pin other than pin `pin` of instance `self`? A label, a pin

@@ -294,6 +294,8 @@ set XSCHEM_LIBRARY_PATH $keep_path
 check {F2407-B9 the tree's own logic test bench: its three bridge inputs on DIN_A, M_A and ADD_A (labels with verilog_type=reg) are not said as not driven; the sheet is read (its bus output that drives nothing is said)} \
   [list [llength [lsearch -all -glob $tbrows {WARNING: Input * is not driven on this sheet*}]] \
         [expr {[lsearch -glob $tbrows {WARNING: Output DOUT* of xcoderam drives nothing*}] >= 0}]] {0 1}
+check {F2407-B10 (ruling R527) a net of ONE bit whose label says verilog_type=reg has no `has one connection` row, on a resistor's pin (u1) as on an input (ck1): code drives it; the same on a label without the attribute (w1, ck2) is said} \
+  [found reg_one] [list {WARNING: Net w1 has one connection (R2 P)} {WARNING: Net ck2 has one connection (xadc2 VIN)}]
 
 # ---- Q: a name the parser refuses, in a net label or in a pin (ruling R445)
 # the lines of a netlist run of fixture $sheet that say such a name
@@ -443,7 +445,7 @@ if {$display} {
   puts "skip: F2407-D1, F2407-D2, F2407-D3, F2407-D4 -- 4 rows need a display (the report of Check and Save, the parser's box); the armed spelling is: tests/headless/run_suites.sh test_floating_bus_bits_2407"
 }
 
-set floor [expr {$display ? 52 : 48}]
+set floor [expr {$display ? 53 : 49}]
 if {$npass + $fail < $floor} {
   puts "FAIL: F2407-FLOOR ran [expr {$npass + $fail}] checks, below the floor of $floor : FAIL"
   incr fail

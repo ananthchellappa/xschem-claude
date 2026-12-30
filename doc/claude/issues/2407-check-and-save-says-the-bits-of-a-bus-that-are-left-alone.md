@@ -119,7 +119,10 @@ No netlist changes: nothing here is on the netlister's road.
 - A bus net that carries a label with `verilog_type=reg` is not said as an input that is
   not driven: the label says that code assigns the net (ruling R489; the three bridge
   inputs of `logic/testbench.sch` on `DIN_A`, `M_A`, `ADD_A`). The same net on a label
-  without the attribute is said.
+  without the attribute is said. Nor is such a net said as `has one connection`, the
+  row of a net of ONE bit and of a pin that is neither input nor output (ruling R527:
+  the code is the second connection; row `F2407-B10`). An output on such a net is still
+  said to drive nothing.
 
 ## A name the parser refuses, in a net label or in a pin (ruling R445)
 
@@ -166,7 +169,9 @@ netlister and one ERROR row of Check and Save whose click selects it:
 - R445 looks at the net name of a label or a sheet pin (`lab=`) and at the pin names of
   the symbols that the netlist takes. A net name given to a wire as an attribute, the
   `lab` of a bus tap and an instance name (issue 2403 and the parser's own line) are not
-  looked at. A name that expands to nothing (`0*a`) is not a refused name, and neither is
+  looked at. The line is not counted among the netlister's errors, as the width lines
+  are not (ruling R528): no answer of `xschem netlist` changes for it. A name that
+  expands to nothing (`0*a`) is not a refused name, and neither is
   a name whose range holds a parameter, a word between its brackets (`DIN[width-1:0]`,
   `A[max:0]`: the generics of the tree's own `ram` and `nd2`): the parser refuses it as
   well, but it is meant, and no line is said of it (row `F2407-Q10`). A range that does

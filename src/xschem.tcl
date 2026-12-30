@@ -20828,8 +20828,10 @@ proc chksave::lonely_finding {inst pin net lonely {code {}} {reg {}}} {
     set lonely $left
   }
   ## ruling R489: a net that carries a label with verilog_type=reg is assigned by code (the
-  ## label says so): its bits are not said as an input that is not driven
-  if {$dir eq {in} && [dict size $reg]} {
+  ## label says so): its bits are not said as an input that is not driven. Ruling R527: nor
+  ## as a net with one connection (a net of one bit, a pin that is neither input nor output):
+  ## the code is the second one. An output on such a net is still said to drive nothing.
+  if {$dir ne {out} && !$unnamed && [dict size $reg]} {
     set left {}
     foreach b $lonely { if {![dict exists $reg [string trimleft $b ~]]} { lappend left $b } }
     if {![llength $left]} { return {} }
@@ -20916,11 +20918,12 @@ proc chksave::code_words {} {
 #
 # issue 2409 (ruling R509): A NO-CONNECT WAIVES BY WIDTH. A no-connect is counted as any pin,
 # so the net it sits on has a second connection and is not said. One that is of another width
-# than its net (a plain one on the three bits `T[7:5]`) waives nothing: the netlister says so
-# in a `width mismatch` line of its own (erc_noconn(), netlist.c), and such a no-connect,
-# named in $nowaive, is not counted here, as traverse_node_hash() does not count it: its
-# error row AND the row of what floats under it. On a net nothing else is on it is the one
-# connection it always was (`Net sig has one connection`, the netlister's `open net`).
+# than its net (a plain one on the three bits `T[7:5]`) waives nothing HERE: the netlister
+# says so in a `width mismatch` line of its own (erc_noconn(), netlist.c), and such a
+# no-connect, named in $nowaive, is not counted: its error row AND the row of what floats
+# under it. On a net nothing else is on it is the one connection it always was (`Net sig
+# has one connection`, the netlister's `open net`). The netlist run itself counts every
+# no-connect as it always did (ruling R526): its messages and its answer are what they were.
 proc chksave::connectivity_findings {{nowaive {}}} {
   variable bitcache [dict create]
   set count [dict create]

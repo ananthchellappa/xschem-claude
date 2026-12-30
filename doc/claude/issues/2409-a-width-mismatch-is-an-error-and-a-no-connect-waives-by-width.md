@@ -11,9 +11,9 @@ Issue 2401 said a bundle that does not fit its pin as a warning, and passed over
 bundle whose width divides the pin's (one net on five bits, two nets on eight elements).
 This issue replaces that rule, by the user's ruling.
 
-(By ruling R509, which replaces R437 and R466, a no-connect of the wrong width is SAID,
-in one line with its cure, and waives NOTHING: what floats under it is said beside the
-error. See "The no-connect".)
+(By rulings R509 and R526 a no-connect of the wrong width is SAID, in one line with its
+cure. In Check and Save it waives nothing: what floats under it is said beside the error.
+At a netlist run it waives as it always did. See "The no-connect".)
 
 ## The rule
 
@@ -101,16 +101,20 @@ plain one on a net of one. One of another width is said, in ONE line with its cu
 
     Error: instance: lnc: width mismatch: the no-connect is 1 wide and its net T[7:5] has 3. Make the no-connect 3 wide: name it lnc[2:0]
 
-It waives NOTHING (ruling R509, which replaces R437 and R466; the user's words: "One
-bussed no-connect covers a bus if the width is correct"): the nets it sits on are judged
-without it, in Check and Save and at a netlist run, so what floats under it is said
-beside the error: `Output D[7:5] of xadc drives nothing (net T[7:5])` and `Warning: open
-net: T[5]` ... `T[7]` for the plain no-connect on three output bits. Under a wrong
-no-connect on inputs that nothing drives the netlist run says `Error: undriven node`,
-an error the netlister counts: the answer of `xschem netlist` is then 1 where the
-no-connect made it 0 (row `E2409-X1`). A wrong no-connect that is ALONE on a net gets
-its line beside what was always said of it (`Net sig has one connection (lnc[2:0] p)`,
-`Warning: open net: sig`), nothing more.
+IN CHECK AND SAVE it waives NOTHING (ruling R509; the user's words: "One bussed
+no-connect covers a bus if the width is correct"): the nets it sits on are counted
+without it, so what floats under it is said beside the error: `Output D[7:5] of xadc
+drives nothing (net T[7:5])` for the plain no-connect on three output bits.
+
+AT A NETLIST RUN it waives as it always did (rulings R437 and R466, which R526 puts back
+there): the line above is all that is said, no `open net` and no `undriven node` is added
+for the bits under it, and no answer of `xschem netlist` changes. A sheet that netlisted
+clean before netlists clean now (rows `E2409-K3`, `K7`, `K8`, `X1`). So under a no-connect
+of the wrong width the two do not say one thing: Check and Save names the bits, the
+netlist run does not (row `E2409-G1` holds both counts).
+
+A wrong no-connect that is ALONE on a net gets its line beside what was always said of it
+(`Net sig has one connection (lnc[2:0] p)`, `Warning: open net: sig`), nothing more.
 
 On a net with no name the net is as wide as the narrowest pin on it, the no-connect among
 them. A plain no-connect put straight on a pin of eight bits makes a net of ONE: the
@@ -153,10 +157,10 @@ counts (`undriven node`) shows no difference.
 `erc_width_mismatch()` and `erc_noconn()` (`src/netlist.c`) read what the netlister has
 named and write nothing but their lines; `erc_tap_on()` finds the tap of an unnamed bus,
 `erc_plain_noconn_on()` the plain no-connect of an unnamed net and `erc_net_shared()`
-whether a net is on another pin. `noconn_waives_nothing()` tells `traverse_node_hash()`
-(`src/node_hash.c`) which no-connect to leave out of the counts it judges a net by, and
-`chksave::run` (`src/xschem.tcl`) hands the no-connects that have a width line to
-`chksave::connectivity_findings`, which leaves them out of its count in the same way.
+whether a net is on another pin. A no-connect is a pin for the counts that
+`traverse_node_hash()` (`src/node_hash.c`) judges a net by, whatever its width. Only
+`chksave::run` (`src/xschem.tcl`) reads the no-connect's width line and hands such
+no-connects to `chksave::connectivity_findings`, which leaves them out of its count.
 
 ## What the tree's own sheets get
 
@@ -164,9 +168,8 @@ Every sheet git tracks was netlisted in five formats (SPICE, Verilog, VHDL, Spec
 tEDAx) by the program before the three issues and by this one, and Check and Save was
 asked on each (the builder's records hold the counts; none is repeated here).
 
-- No netlist differs by a byte, in any format, on any sheet. The answer of `xschem
-  netlist` differs only on the sheets of the no-connect idiom below and on the sheets
-  that hold them.
+- No netlist differs by a byte, in any format, on any sheet, and no answer of `xschem
+  netlist` differs.
 - THE PIN RULE. The six pins of `logic/testbench.sch` (and its copies) that issue 2401
   said as warnings are errors. The capacitors `C3[255:0]` of
   `sky130_tests/test_carry_lookahead` (and its copy under `sky130_tests_ase`) are on the
@@ -185,12 +188,10 @@ asked on each (the builder's records hold the counts; none is repeated here).
   `regfile`, `sign_extend`, `top`), `examples/greycnt.sch` and its copies (`l1` on
   `A[7:0]`) and `ngspice_verilog_cosim/sar_adc.sch` and its copies (`l1` on `D[5..0]`).
   Each has the no-connect's row, true by the rule, with its cure in the line (`name it
-  l4[31:0]`). By ruling R509 the no-connect waives nothing there: a netlist run of these
-  sheets says `open net` and `undriven node` for the bits under it. Where it says
-  `undriven node` (inputs that nothing drives on that sheet) the answer of `xschem
-  netlist` is 1 and the Netlist button red, on these sheets and on the sheets that hold
-  them (`mips_cpu/tb`, `tb_sar_adc`), where the no-connect made them 0 and green. Check
-  and Save adds a warning only for a bit that ONE pin is on (`mips_cpu/top`: outputs of
+  l4[31:0]`). At a netlist run the bits stay waived (ruling R526): none of these sheets
+  gets an `open net` or an `undriven node` line for them, and the Netlist button is what
+  it was. In Check and Save the no-connect waives nothing there (ruling R509), which
+  adds a warning only for a bit that ONE pin is on (`mips_cpu/top`: outputs of
   `xmips_inst` drive nothing; `greycnt`: `Net A[0] has one connection (x6 B)`); a bit
   that two pins or more are on is not looked at there (issue 2407, Limits).
 - Nothing in the drawing tells this idiom from the case the ruling was made for (a plain
@@ -201,6 +202,9 @@ asked on each (the builder's records hold the counts; none is repeated here).
 
 - A wrong no-connect ALONE on a net is `open net` at a netlist run and `Net sig has one
   connection` in Check and Save, as before, beside its width line.
+- Under a no-connect of the wrong width Check and Save names the bits that float and a
+  netlist run does not (rulings R509 and R526): inputs under it that nothing drives are
+  no `undriven node`, as before the issue.
 - The cure `name it lnc[2:0]` is written for a no-connect with a plain name; for one that
   has a vector name already the line says the width only.
 - On an unnamed net the pin's line names the first plain no-connect on that net; other
@@ -220,9 +224,8 @@ asked on each (the builder's records hold the counts; none is repeated here).
 ## Open
 
 1. The tree's own sheets that put ONE plain no-connect on a whole bus (above) show the
-   no-connect's error row, and a netlist run of them answers 1 where inputs are under
-   it, until their no-connects are named as wide as their buses. No shipped sheet was
-   edited.
+   no-connect's error row until their no-connects are named as wide as their buses. No
+   shipped sheet was edited.
 
 ## Fenced by
 

@@ -4974,7 +4974,6 @@ extern void select_line(int c, int i, unsigned short select_mode, int fast, int 
 extern void select_polygon(int c, int i, unsigned short select_mode, int fast, int override_lock );
 extern const char *net_name(int i, int j, int *mult, int hash_prefix_unnamed_net, int erc);
 extern int netlist_line_of_instance(int inst, char *pins, char **prefix); /* issues 2401, 2402 (token.c) */
-extern int noconn_waives_nothing(int inst); /* issue 2409 (netlist.c) */
 extern int record_global_node(int what, FILE *fp, const char *node);
 extern int count_items(const char *s, const char *sep, const char *quote);
 extern int get_unnamed_node(int what, int mult, int node);
