@@ -1,6 +1,6 @@
 # 2417 — the search for a new instance name has an end: a second device named `RA,RB` stopped the program
 
-**STAMP:** `v1 claim=fixed tree=fc6fe6f6d stamped=2026-12-29 fix=taken open=7`
+**STAMP:** `v1 claim=fixed tree=fc6fe6f6d stamped=2026-12-29 fix=taken open=5`
 
 ## What a designer saw
 
@@ -72,7 +72,8 @@ timeout (`new_name_search_child.tcl`), so that a search without an end is a red 
 - B: the two guards, each under a row of its own. B1, `a` then `a,c,c*2`: kept and said (red
   with the bound taken out). B2, `a*2` twice beside two wide devices that give the table more
   names than the parser takes for one name: kept and said (red with the test before the
-  search answering "not stuck": the search then runs to the count the parser refuses).
+  search answering "not stuck": the search then runs to the count the parser refuses). Since
+  issue 2423 the test of the width answers for `a*2` ahead of that one.
 - D (a display): Edit > Create Instance, `RA,RB` typed into its field, two presses in the
   sheet, Escape, a copy by the key `c`, undo by the key `u`.
 
@@ -85,6 +86,7 @@ child's timeout, K1 and K2 by the name the device then gets, and no row of S.
    `x1,x2` becomes the one device `x3`, `RA1,RB1` becomes `RA2`. The number replaces
    everything behind the first digit. Older than this issue, unchanged by it (rows S1, S7
    hold today's answer so that a change of it is seen).
+   Cured by issue 2423: `x3,x4` and `RA2,RB2`.
 2. `a*2` (a count behind a star) placed again: before, the search went on until the count
    was larger than the parser takes and the device got that unreadable name; now the name is
    kept and said. It is the one shape found whose name differs from before. Whether such a
@@ -97,6 +99,7 @@ child's timeout, K1 and K2 by the name the device then gets, and no row of S.
 5. `(a,b)` placed again: the second device is `(a,b)1`, a name the parser refuses, as before;
    the third keeps `(a,b)` and the line is said. With `a*2` (item 2) it is a second shape
    whose answer is not a readable new name.
+   Issue 2423: the second device keeps `(a,b)` too, and the line is said.
 6. The kept-and-said case is the whole name, also where some pieces had a free name: with
    `a` on the sheet, `a,c,c*2` is kept though `a1,c` were free. The same for a name that
    comes out as itself (`RA),RB`): kept and said, no new name is tried another way.
@@ -105,3 +108,4 @@ child's timeout, K1 and K2 by the name the device then gets, and no row of S.
    twice, nothing is said (the pair is coloured). `new_prop_string()` leaves early because
    `name_is_used()` answers the instance of the FIRST single name that is held, and `RD` is
    the device's own. As before this issue.
+   Cured by issue 2423: the device is renamed.

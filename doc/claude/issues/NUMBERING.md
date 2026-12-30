@@ -5548,6 +5548,9 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 ~~**The next free number is 2418.**~~ (2420 to 2424 are held by other work of 2026-12-30)
 
 **The next free number is 2425.**
+- **2423** was TAKEN on 2026-12-30 (2418 to 2422 are held by other pieces of work of that day): a copy of a device that is two devices (`x1,x2`) is two devices. `new_prop_string()` (`src/token.c`) made such a name new by one number that replaced everything behind the first digit (`x3`), and the netlist lost a device without a word. A new name holds as many single names as the old one now (`x3,x4`). Suite `test_copy_keeps_its_devices_2423`.
+
+**The next free number is 2418.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

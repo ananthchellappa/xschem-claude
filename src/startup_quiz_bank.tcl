@@ -11596,6 +11596,24 @@ startup_quiz::add veriloga-view-is-the-cells-body {
          && [P_body ::veriloga_block_netlist {"pre_osdi $osdi"}]}
 }
 
+# issue 2423: a copy of a device that is two devices is two devices.
+startup_quiz::add copy-of-two-devices {
+  type mc  kind howto  topic {Vector instances}
+  q   {A block named x1,x2 is two devices drawn once. You copy it on a sheet that holds
+       nothing else. What is the copy's name?}
+  a   {{x3,x4: two devices again}
+       {x3: one device}
+       {x1,x2: the copy keeps the name}
+       {x1_copy,x2_copy}}
+  ok  0
+  why {A new name holds as many devices as the old one, and each of them is free on the sheet.
+       So the netlist holds four devices, x1 to x4. A bus name keeps its range: the copy of
+       x[3:0] is x1[3:0]. Pasting, placing and Highlight > Rename duplicate instance names go the
+       same way (issue 2423).}
+  proof {[P_has src/token.c {static int same_width(const char *cand, const char *name, int width)}]
+         && [P_has src/token.c {fits = same_width(*new_name, name, width);}]}
+}
+
 # issue 2406: a subcircuit symbol with nothing behind it is said.
 startup_quiz::add empty-block-is-said {
   type tf  kind shipped  topic {Blocks with nothing inside}

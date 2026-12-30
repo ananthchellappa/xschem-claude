@@ -1671,6 +1671,26 @@ static int name_is_used(char *name, const char *old_basename, const char *brkt, 
   return used;
 }
 
+/* 1 if a single name of `name` is held by an instance other than `inst` (issue 2423: with
+ * `RA,RB` on the sheet, `RD,RA` holds RD itself and shares RA; name_is_used() answers the
+ * holder of the first name alone) */
+static int name_held_by_other(const char *name, int inst)
+{
+  int xmult, found = 0;
+  char *upinst = NULL, *ptr, *state, *single;
+  Int_hashentry *entry;
+  my_strdup(_ALLOC_ID_, &upinst, expandlabel(name, &xmult));
+  strtoupper(upinst);
+  ptr = upinst;
+  while(!found && (single = my_strtok_r(ptr, ",", "", 0, &state)) ) {
+    ptr = NULL;
+    entry = int_hash_lookup(&xctx->inst_name_table, single, 1, XLOOKUP);
+    found = entry && entry->value != inst;
+  }
+  my_free(_ALLOC_ID_, &upinst);
+  return found;
+}
+
 /* ISSUE 2417: THE SEARCH FOR A NEW INSTANCE NAME HAS AN END.
  * new_prop_string() makes a used name new by a number: the text before the first digit or
  * bracket, a number, the text from the first bracket on (`R5`: R1, R2, ...; `x[1:0]`:
@@ -1695,7 +1715,41 @@ static int name_is_used(char *name, const char *old_basename, const char *brkt, 
  *  - where no new name is found (`A*2`: the number is a count there, A is in every candidate)
  *    the old name stays and new_prop_string() says one line; the two instances then share a
  *    name, which erc_duplicate_names() (netlist.c) names at the next netlist.
- * A name for which the search by one number ends gets the name it got before. */
+ * A name for which the search by one number ends gets the name it got before, if that name
+ * holds as many single names as the old one (issue 2423):
+ *
+ * ISSUE 2423: A NEW NAME HOLDS AS MANY NAMES AS THE OLD ONE.
+ * The number replaces everything from the first digit to the first bracket, so `x1,x2` (two
+ * devices in one instance) became the one device x3, and the netlist lost a device without a
+ * word. new_name_by_number() is the one place that makes a name, for a whole name and for a
+ * piece, and it gives none of another width (same_width()): `x1,x2` then goes piece by piece
+ * (x3,x4), and one piece with a count behind it (`x1*2`) keeps the text behind the digits
+ * (x2*2). Where neither gives the width (`2*x1`) the name is kept and said, as above. */
+
+/* the names a text holds: one more than its commas */
+static int names_of_text(const char *t)
+{
+  int n = 1;
+  for(; *t; ++t) if(*t == ',') ++n;
+  return n;
+}
+
+/* how many single names `name` holds: counted in the text the parser hands back, for the
+ * count it answers beside the text is no width where an index is a parameter (`x[w-1:0]`).
+ * Answers 0 for a name the parser cannot read. */
+static int name_width(const char *name)
+{
+  int xmult;
+  const char *t = expandlabel(name, &xmult);
+  return xmult == -1 ? 0 : names_of_text(t);
+}
+
+/* 1 if `cand` holds as many names as `name`, whose name_width() is `width`. An old name that
+ * the parser cannot read (`x1,` while it is typed) is compared by its pieces as written. */
+static int same_width(const char *cand, const char *name, int width)
+{
+  return width ? name_width(cand) == width : names_of_text(cand) == names_of_text(name);
+}
 
 /* the single names of an instance name as the table of names keeps them, a comma before and
  * behind each: ",RA,RB,". The caller frees the text. */
@@ -1774,25 +1828,42 @@ static int new_name_search_over(int tries, int *entries)
   return tries > *entries;
 }
 
-/* A new name for the used name `name` by one number, as new_prop_string() always made it:
- * the first of base + number + brkt that no instance holds and that holds no name of `taken`.
+/* A new name for the used name `name` by one number: the first of base + number + tail that
+ * no instance holds and that holds no name of `taken`. The tail is the text from the first
+ * bracket on, as it always was; where that gives a name of another width (issue 2423) and
+ * `name` is one piece, the text behind the first run of digits.
  * Returns 1 with the name in *new_name, 0 if there is none. */
 static int new_name_by_number(const char *name, const char *taken, char **new_name)
 {
   size_t size = strlen(name) + 40;
   char *base = my_malloc(_ALLOC_ID_, size);
-  const char *brkt;
-  int q, tries = 0, entries = -1, found = 0;
+  const char *tail, *digits;
+  int q, tries = 0, entries = -1, found = 0, width, fits;
 
   /* there may be no basename (like in "[3:0]" or "12"): empty string then */
   if(sscanf(name, "%[^[0-9]", base) != 1) base[0] = '\0';
-  brkt = find_bracket(name); /* if no bracket found will point to end of string ('\0') */
+  tail = find_bracket(name); /* if no bracket found will point to end of string ('\0') */
   my_realloc(_ALLOC_ID_, new_name, size);
-  q = get_last_used_index(base, brkt);
-  if(!new_name_number_stuck(base, brkt, q, *new_name, size)) {
+  width = name_width(name);
+  for(;;) {
+    /* two numbers are asked: behind a star the number is a count and the width goes with it */
+    q = get_last_used_index(base, tail);
+    my_snprintf(*new_name, size, "%s%d%s", base, q, tail);
+    fits = same_width(*new_name, name, width);
+    if(fits) {
+      my_snprintf(*new_name, size, "%s%d%s", base, q + 1, tail);
+      fits = same_width(*new_name, name, width);
+    }
+    if(fits) break;
+    digits = name + strlen(base);
+    digits += strspn(digits, "0123456789");
+    if(digits == name + strlen(base) || digits == tail || strchr(digits, ',')) break;
+    tail = digits;
+  }
+  if(fits && !new_name_number_stuck(base, tail, q, *new_name, size)) {
     for(;; ++q) {
-      my_snprintf(*new_name, size, "%s%d%s", base, q, brkt);
-      if(name_is_used(*new_name, base, brkt, q) == -1 && !name_is_taken(*new_name, taken)) {
+      my_snprintf(*new_name, size, "%s%d%s", base, q, tail);
+      if(name_is_used(*new_name, base, tail, q) == -1 && !name_is_taken(*new_name, taken)) {
         found = 1;
         break;
       }
@@ -1805,13 +1876,16 @@ static int new_name_by_number(const char *name, const char *taken, char **new_na
 
 /* A new name for a used name of several pieces: each piece between commas that stand outside
  * brackets and parentheses is kept if nothing holds it, or made new by a number of its own.
+ * Spaces around a piece are left out: the attribute is written without quotes and would end
+ * at the first of them.
  * Returns 1 with the name in *new_name, 0 if the name is one piece, if a piece finds no name
  * or if every piece is kept (the name made is the old one: no new name). */
 static int new_name_by_pieces(const char *name, char **new_name)
 {
   const char *s, *start = name;
   char *piece = NULL, *new_piece = NULL, *taken = NULL, *list;
-  int depth = 0, pieces = 0, ok = 1;
+  int depth = 0, pieces = 0, renamed = 0, ok = 1;
+  size_t len;
 
   my_strdup2(_ALLOC_ID_, new_name, "");
   my_strdup2(_ALLOC_ID_, &taken, ",");
@@ -1819,14 +1893,18 @@ static int new_name_by_pieces(const char *name, char **new_name)
     if(*s == '[' || *s == '(') ++depth;
     else if((*s == ']' || *s == ')') && depth > 0) --depth;
     if(*s != '\0' && (*s != ',' || depth > 0)) continue;
-    my_realloc(_ALLOC_ID_, &piece, (size_t)(s - start) + 1);
-    memcpy(piece, start, (size_t)(s - start));
-    piece[s - start] = '\0';
+    while(start < s && *start == ' ') ++start;
+    len = (size_t)(s - start);
+    while(len > 0 && start[len - 1] == ' ') --len;
+    my_realloc(_ALLOC_ID_, &piece, len + 1);
+    memcpy(piece, start, len);
+    piece[len] = '\0';
     /* an empty piece (`a,,b`) is no name: nothing is asked of the table for it */
     if(!piece[0] || (name_is_used(piece, "", "", -1) == -1 && !name_is_taken(piece, taken)) ) {
       my_strdup2(_ALLOC_ID_, &new_piece, piece);
     } else {
       ok = new_name_by_number(piece, taken, &new_piece);
+      renamed = 1;
     }
     if(ok) {
       if(pieces++) my_strcat2(_ALLOC_ID_, new_name, ",");
@@ -1841,7 +1919,7 @@ static int new_name_by_pieces(const char *name, char **new_name)
   my_free(_ALLOC_ID_, &piece);
   my_free(_ALLOC_ID_, &new_piece);
   my_free(_ALLOC_ID_, &taken);
-  return ok && pieces > 1 && strcmp(*new_name, name);
+  return ok && pieces > 1 && renamed;
 }
 
 /* given a old_prop property string, return a new
@@ -1873,7 +1951,7 @@ void new_prop_string(int i, const char *old_prop, int dis_uniq_names)
   /* don't change old_prop if name does not conflict. */
   /* if no hash_names() is done and inst_table uninitialized --> use old_prop */
   is_used =  name_is_used(old_name, "", "", -1);
-  if(dis_uniq_names || is_used == -1 || is_used == i) {
+  if(dis_uniq_names || is_used == -1 || (is_used == i && !name_held_by_other(old_name, i))) {
    my_strdup(_ALLOC_ID_, &xctx->inst[i].prop_ptr, old_prop);
    my_strdup2(_ALLOC_ID_, &xctx->inst[i].instname, old_name);
    text_unworked_forget_name(xctx->inst[i].instname); /* issue 1972: an instance under this name now */

@@ -105,18 +105,19 @@ check "K2 one line says that the name is kept, on the terminal and in the status
   [list [llength [lsearch -all -exact $::kidlog $LINE]] [lindex [fact status] 0]] [list 1 $LINE]
 check "K3 the netlist's check of names used twice names them" [expr {[fact twice] > 0}] 1
 
-# ---- S: a name whose search by one number ended before gets the name it got before
+# ---- S: a name whose search by one number ended before gets the name it got before; S1 and
+# S7, which lost a device by it, get a new name for each piece (issue 2423)
 foreach {id names want} {
-  S1 {x1,x2 x1,x2}          {x1,x2 x3}
+  S1 {x1,x2 x1,x2}          {x1,x2 x3,x4}
   S2 {RB RA,RB}             {RB RA,RB1}
   S3 {RB RB RB}             {RB RB1 RB2}
   S4 {{x[1:0]} {x[1:0]}}    {{x[1:0]} {x1[1:0]}}
   S5 {{x[1,0]} {x[1,0]}}    {{x[1,0]} {x1[1,0]}}
   S6 {R1 R1 R1}             {R1 R2 R3}
-  S7 {RA1,RB1 RA1,RB1}      {RA1,RB1 RA2}
+  S7 {RA1,RB1 RA1,RB1}      {RA1,RB1 RA2,RB2}
 } {
   set st [kid place $names]
-  check "$id the names of the sheet after [list $names], as before (status 0)" \
+  check "$id the names of the sheet after [list $names] (status 0)" \
     [list $st [sheet]] [list 0 [list {*}$want]]
 }
 
@@ -154,8 +155,9 @@ set st [kid named {a a,c,c*2}]
 check "B1 `a` then `a,c,c*2`: the child ended by itself, the name is kept and said once" \
   [list $st [sheet] [llength [lsearch -all -exact $::kidlog [line a,c,c*2]]]] {0 {a a,c,c*2} 1}
 # B2: two wide devices give the table more names than the parser takes for one name; `a*2`
-# placed twice: the test before the search says at once that no number helps. Without it the
-# search runs number by number to the count the parser refuses and takes that name.
+# placed twice: no search is begun, for the number is a count and the names of two numbers are
+# not equally many (issue 2423; before that the test before the search said so). A search would
+# run number by number to the count the parser refuses and take that name.
 set st [kid named {{x[40000:0]} {y[40000:0]} a*2 a*2}]
 check "B2 `a*2` twice beside two wide devices: the child ended by itself, the name is kept and said once" \
   [list $st [lrange [sheet] 2 end] [llength [lsearch -all -exact $::kidlog [line a*2]]]] {0 {a*2 a*2} 1}
