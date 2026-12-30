@@ -553,7 +553,15 @@ the window's, and a sheet "cut in two by Netlist and Run" is this and no pass of
   pass is touched. Rows: `tests/headless/test_hover_wire_end_2330.tcl` (band N holds the
   press as it was, band W walks outline against click, row T1 holds the one call).
 - Tip/edge grabs (`grab_free_wire_vertex`, `try_grab_shape_point`) bypass
-  `select_attached_nets` → **no** `stretch_select`, no fluid pipeline.
+  `select_attached_nets` → **no** `stretch_select`, no fluid pipeline, no verdict at the END.
+  **So a wire's end is grabbed by itself only where it is FREE (issue 2427)**: where a plain
+  drag takes the wires along (`cadence_compat` or `enable_stretch`), `edit_wire_point()` says no
+  for an end on a pin or on another wire, and the press on the selected wire goes on to the armed
+  drag of the whole wire (kissing 2, `select_attached_nets()`, its line in the session log).
+  Before, that end was pulled off the pin with no word. Where a plain drag leaves the wires
+  behind, the end is grabbed as before and `end_shape_point_edit()` says that it came off, asked
+  of the nets after the END (`wire_on_net_of_place()`: with orthogonal wiring a leg of the wire
+  can stay on the pin). Rows: `tests/headless/test_wire_end_on_a_terminal_2427.tcl`.
 - Mid-drag transforms: ALT-R = `ROTATE|ROTATELOCAL` (callback.c:5100), Shift-R = `ROTATE`,
   ALT-F/Shift-F flips — they only accumulate `move_rot/move_flip`; nothing bakes until
   END/commit_now.

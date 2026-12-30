@@ -435,6 +435,19 @@ startup_quiz::add fluid-grab {
   proof {[P_default fluid_editing 1]
          && [P_has src/xschem.tcl {-label "Fluid editing (first-click tip/edge grab)"}]}
 }
+# issue 2427: a drag from the terminal a selected wire ends on.
+startup_quiz::add drag-selected-wire-from-its-terminal {
+  type mc  kind howto  topic {Moving with the wires}
+  q   {With the Cadence-style settings a wire is selected and you drag it from the terminal it
+       ends on. What happens?}
+  a   {{The wire moves, and a wire from the terminal keeps it connected}
+       {The end of the wire comes off the terminal}
+       {A new wire is begun from the terminal}}
+  ok  0
+  why {It is the drag you get from the middle of the wire. To take a wire off its terminals,
+       hold Ctrl while you drag it (issue 2427).}
+  proof {[P_has src/callback.c {!wire_endpoint_is_free(wire_n, which)) which = 0;}]}
+}
 startup_quiz::add fluid-refuse {
   type tf  kind shipped  topic {Editing}
   q   {If dragging connected objects would short two nets together or break a connection,

@@ -7210,10 +7210,12 @@ static int wire_handle_at(int n, double ax, double ay)
   return 0;
 }
 
+static int wire_endpoint_is_free(int n, int which);
+
 /* sets xctx->shape_point_selected */
 static int edit_wire_point(int state)
 {
-   int wire_n = -1;
+   int wire_n = -1, which;
    dbg(1, "edit_wire_point, ds = %g\n", xctx->cadhalfdotsize);
    /* Fluid editing: modifier-held press = copy/detach gesture, not a stretch (see
     * edit_line_point). Bail before setting shape_point_selected. */
@@ -7231,11 +7233,20 @@ static int edit_wire_point(int state)
     /* C4: tolerance zone around each endpoint (was exact snap-match). Free/connected wire
      * endpoints are still consumed earlier by grab_free_wire_vertex / add_wire_from_wire;
      * this forgiving zone applies when the wire reaches edit_wire_point (already selected,
-     * or a near-endpoint click that missed those paths). The zone is wire_handle_at()'s. */
-    switch(wire_handle_at(wire_n, ax, ay)) {
-      case 1: xctx->shape_point_selected = 1; p->sel = SELECTED1; break;
-      case 2: xctx->shape_point_selected = 1; p->sel = SELECTED2; break;
-      default: break;
+     * or a near-endpoint click that missed those paths). The zone is wire_handle_at()'s.
+     * ISSUE 2427: only a FREE end is grabbed by itself where a plain drag takes the wires along
+     * (the Cadence-style settings, or enable_stretch). An end that stands on a pin or on another
+     * wire answers no here, and the press goes on to what it does everywhere else on a selected
+     * wire: the whole wire is dragged, the wires at its ends follow and a pin gets a wire to it.
+     * The grab moved that end alone, off the pin, and nothing said so. Where a plain drag leaves
+     * the wires behind the grab is what it was, and the release says that the end came off
+     * (end_shape_point_edit()). */
+    which = wire_handle_at(wire_n, ax, ay);
+    if(which && (tclgetboolvar("cadence_compat") || tclgetboolvar("enable_stretch")) &&
+       !wire_endpoint_is_free(wire_n, which)) which = 0;
+    if(which) {
+      xctx->shape_point_selected = 1;
+      p->sel = (which == 1) ? SELECTED1 : SELECTED2;
     }
     if(xctx->shape_point_selected) {
       /* move one wire selected point (undo push owned by move_objects START) */
@@ -9630,6 +9641,31 @@ static int wire_after_end_edit(unsigned int id, int have_point, double px, doubl
   return -1;
 }
 
+/* issue 2427: is wire n on the net of what stands at x,y: the pin there, else another wire there?
+ * Read from the nets made anew. An end pulled aside with orthogonal wiring can leave a leg of its
+ * wire on the pin, and an end that slides along a wire stays joined to it. Nothing there: yes. */
+static int wire_on_net_of_place(int n, double x, double y)
+{
+  int i, r, rects;
+  double px, py;
+  const char *node = NULL;
+  prepare_netlist_structs(0);
+  for(i = 0; i < xctx->instances && !node; i++) {
+    if(xctx->inst[i].ptr < 0 || !xctx->inst[i].node) continue;
+    rects = (xctx->inst[i].ptr + xctx->sym)->rects[PINLAYER];
+    for(r = 0; r < rects; r++) {
+      get_inst_pin_coord(i, r, &px, &py);
+      if(px == x && py == y) { node = xctx->inst[i].node[r]; break; }
+    }
+  }
+  for(i = 0; i < xctx->wires && !node; i++) {
+    if(i != n && touch(xctx->wire[i].x1, xctx->wire[i].y1, xctx->wire[i].x2, xctx->wire[i].y2, x, y))
+      node = xctx->wire[i].node;
+  }
+  if(!node) return 1;
+  return n >= 0 && xctx->wire[n].node && !strcmp(node, xctx->wire[n].node);
+}
+
 /* issue 2237: the release of a grabbed point of a line, a rectangle, a polygon or an arc.
  * With nothing moved and the grab not turned or flipped it is NO EDIT, as on a wire's end
  * (the WIRE arm of end_shape_point_edit() says why): the move is given up as Escape gives it
@@ -9719,6 +9755,11 @@ static void end_shape_point_edit(void)
         double px = (end1 ? w->x1 : w->x2) + xctx->deltax, py = (end1 ? w->y1 : w->y2) + xctx->deltay;
         double fx = end1 ? w->x2 : w->x1, fy = end1 ? w->y2 : w->y1;
         int i, unmarked = 0;
+        /* issue 2427: where the grabbed end stood on a pin or on another wire (edit_wire_point()
+         * lets that through only where a plain drag leaves the wires behind) the END can take the
+         * wire off there; asked below, of the nets it left */
+        double ox = end1 ? w->x1 : w->x2, oy = end1 ? w->y1 : w->y2;
+        int joined = moved && have_point && !wire_endpoint_is_free(n, end1 ? 1 : 2);
         if(!moved && !xctx->move_rot && !xctx->move_flip) {
           /* issue 2237: A PRESS AND A RELEASE ON THE END WITH NOTHING MOVED IS NO EDIT. The END
            * would push an undo step (the step is the END's, not the press's) and lay the wire
@@ -9738,6 +9779,13 @@ static void end_shape_point_edit(void)
           move_objects(END,0,0,0);
           edited = 1;
           n = wire_after_end_edit(wid, have_point, px, py, fx, fy);
+          if(joined && !wire_on_net_of_place(n, ox, oy)) {
+            char msg[200];
+            my_snprintf(msg, S(msg), "the end of the wire was taken off what it was joined to at "
+                        "%g,%g. Undo brings it back", ox, oy);
+            tclvareval("if {[info procs ciw_echo] ne {}} {ciw_echo {", msg, "}}", NULL);
+            tcleval("catch {xschem::short_say {The end came off: Undo brings it back}}");
+          }
         }
         xctx->constr_mv=0;
         tcleval("set constr_mv 0" );

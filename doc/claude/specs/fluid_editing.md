@@ -86,6 +86,7 @@ when**:
 | polygon vertex | ✅ yes | `edit_polygon_point` @5892 — not gated on prior selection |
 | wire endpoint (free) | ✅ yes | `grab_free_wire_vertex` @5866 (cadence fast-path, issue 0017) |
 | wire endpoint (connected) | draws a new branch wire | `add_wire_from_wire` @5871 |
+| wire endpoint (connected), the wire already selected | the whole wire is dragged with its connections (issue 2427); with the stock settings the end alone, and a sentence says it came off | `edit_wire_point` |
 | **rect corner** | ❌ needs pre-select | `edit_rect_point`, gated `cond = already_selected` (5896) |
 | **line endpoint** | ❌ needs pre-select | `edit_line_point`, same `cond` |
 | **arc** any point | ❌ never | **no `edit_arc_point` exists** |
