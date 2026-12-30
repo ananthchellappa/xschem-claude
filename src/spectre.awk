@@ -230,7 +230,8 @@ function process(        i,j, iprefix, saveinstr, savetype, saveanalysis)
 
  if(  tolower($1) ~ /subckt/) {
   # remove m=.. from subcircuit definition since m= is a multiplier not a param
-  sub(/ m=[0-9]+/," ",$0)
+  # issue 2424: a value that begins as a number goes whole (see spice.awk, the same rule)
+  sub(/ m=\.?[0-9][^ \t,]*/," ",$0)
   gsub(","," ",$0)
   for(i = 1; i <= NF; i++) {
     $i = q($i)

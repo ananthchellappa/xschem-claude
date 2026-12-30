@@ -5550,7 +5550,9 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 **The next free number is 2425.**
 - **2423** was TAKEN on 2026-12-30 (2418 to 2422 are held by other pieces of work of that day): a copy of a device that is two devices (`x1,x2`) is two devices. `new_prop_string()` (`src/token.c`) made such a name new by one number that replaced everything behind the first digit (`x3`), and the netlist lost a device without a word. A new name holds as many single names as the old one now (`x3,x4`). Suite `test_copy_keeps_its_devices_2423`.
 
-**The next free number is 2418.**
+- **2424** was TAKEN on 2026-12-30: the netlist filter takes the whole multiplier off a subcircuit's line. `src/spice.awk` and `src/spectre.awk` took ` m=` and digits off a `.subckt` line, so a symbol's `m=0.5` left the word `.5` there and the simulator ended the deck. A value that begins as a number goes whole now. Suite `test_netlist_filter_multiplier_2424`.
+
+**The next free number is 2425.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

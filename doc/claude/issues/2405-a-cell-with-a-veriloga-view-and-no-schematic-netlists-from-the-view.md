@@ -268,6 +268,7 @@ repaired, and what holds now. Measured on `/usr/bin/ngspice` and on PATH's `ngsp
     issue) leaves `.5` on that line; the closing reader measured that both ngspice builds
     read the deck without a word about it and simulate (no row). The cure is the warning's:
     rename the parameter. `spice.awk` is not changed here.
+    (Issue 2424, 2026-12-30: the rule takes the whole value now, nothing is left of `m=0.5`.)
 11. **Nothing is remembered from one netlist to the next.** Where a cell's own block comes
     up before the first placement that uses it, every netlist of that sheet walks the
     sheets twice (R521 below); the first pass's file is not kept and its messages are not
