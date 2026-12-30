@@ -12083,11 +12083,13 @@ static int label_ride_joins(const Label_ride *r, int root, double x, double y)
  *  3. the grid point of the run nearest to (nx,ny); of two as near, the one farther from its old place,
  *     so that a label dragged along a slanted wire goes along;
  *  4. with no grid point on the run: the place it had, for a label that is dragged (LEASH) and whose
- *     wire stayed; else the nearest end of a wire of the run. A wire's end is on the wire whatever the grid. */
+ *     wire stayed; else the nearest end of a wire of the run: to (nx,ny), or for a label of
+ *     a wire of which one end moved (r->part) to its old place, or a label near the end that stays leaps
+ *     to the moved one. A wire's end is on the wire whatever the grid. */
 static void label_ride_settle(const Label_ride *r, int wi, double nx, double ny, double *tx, double *ty)
 {
   double x1, y1, x2, y2, ex, ey, wx, wy, len2, t, lo, hi, n, best = -1.0, away = 0.0;
-  double snap = tclgetdoublevar("cadsnap");
+  double snap = tclgetdoublevar("cadsnap"), gx = nx, gy = ny;
   int k, e, byx, root, dir, straight;
   if(!ride_net.end) return;
   wx = xctx->wire[wi].x1; wy = xctx->wire[wi].y1;
@@ -12143,12 +12145,17 @@ static void label_ride_settle(const Label_ride *r, int wi, double nx, double ny,
         break;
       }
     }
-    if(best >= 0.0) return;
+    if(best >= 0.0) {                    /* an end of the run is no choice of step 3 for an r->part label */
+      if(r->mode != LABEL_RIDE_RIDE || !r->part ||
+         !((*tx == x1 && *ty == y1) || (*tx == x2 && *ty == y2))) return;
+      best = -1.0;
+    }
     if(r->mode == LABEL_RIDE_LEASH && label_ride_place_ok(root, r->ax, r->ay)) {
       *tx = r->ax; *ty = r->ay;
       return;
     }
   }
+  if(r->mode == LABEL_RIDE_RIDE && r->part) { gx = r->ax; gy = r->ay; }
   for(k = 0; k < xctx->wires; ++k) {
     const xWire *o = &xctx->wire[k];
     double ox = o->x2 - o->x1, oy = o->y2 - o->y1;
@@ -12158,7 +12165,7 @@ static void label_ride_settle(const Label_ride *r, int wi, double nx, double ny,
       double x = e ? o->x2 : o->x1, y = e ? o->y2 : o->y1, d, at;
       at = ((x - x1) * (x2 - x1) + (y - y1) * (y2 - y1)) / len2;
       if(at < -1e-9 || at > 1.0 + 1e-9) continue;                     /* in the line, not in the run */
-      d = (x - nx) * (x - nx) + (y - ny) * (y - ny);
+      d = (x - gx) * (x - gx) + (y - gy) * (y - gy);
       if(best < 0.0 || d < best) { best = d; *tx = x; *ty = y; }
     }
   }

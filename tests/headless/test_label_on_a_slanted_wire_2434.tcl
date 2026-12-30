@@ -117,6 +117,12 @@ group P {
     check "P2 the wire has none: the label is on its nearer end" [list [wires] [at l1] [nets]] {0,-10,60,0 {0 -10} {OUT OUT}}
     sheet stock [two 50] ; move R1 {0 -10} stretch
     check "P3 the same, the other end nearer" [list [at l1] [nets]] {{60 0} {OUT OUT}}
+    foreach m {stock slant} { foreach {far d} {{70 60} {-60 -10}  {70 60} {-60 10}} {
+        lassign $far x lx
+        sheet $m "N 0 0 $x 0 {}\nC {devices/res.sym} 0 30 0 0 {name=R1 value=1k}\nC {devices/res.sym} $x 30 0 0 {name=R2 value=1k}\nC {devices/lab_pin.sym} $lx 0 0 0 {name=l1 lab=OUT}\n"
+        move R1 $d stretch
+        check "P11 ($m, $d) no grid point, a label near the end that stays does not leap to the moved pin" [list [at l1] [nets]] {{70 0} {OUT OUT}}
+    }}
     sheet stock "[two 30]N 30 -100 30 -5 {}\nC {devices/lab_pin.sym} 30 -100 0 0 {name=l2 lab=OTHER}\n"
     move R1 {0 -20} stretch
     check "P4 another net's wire passes over the only grid point: the label is not put there, the nets stay two" \

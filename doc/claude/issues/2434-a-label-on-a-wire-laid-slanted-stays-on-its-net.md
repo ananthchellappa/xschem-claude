@@ -20,8 +20,8 @@ compares exactly: the pin was on it or not by the rounding of the division.
 
 - **The label goes to the grid point of the slanted wire nearest to that place.**
 - **A label whose own place is still on its net** (the free far end of the wire) stays there.
-- **Where the wire passes no grid point between its ends**, the label goes to the nearer end; a label
-  that you drag yourself stays where it was.
+- **Where the wire passes no grid point between its ends**, the label goes to the end nearer to where it
+  stood; a label that you drag yourself stays where it was.
 - A grid point where another net's wire passes over is not taken: the label's pin would join the two.
 - A slanted wire that the drag itself lays straight takes its label along on the straight wire.
 - One undo gives the wire and the label back, and a drag back to the old place too (issue 2428).
@@ -34,7 +34,13 @@ The grid is the snap in use. The wires, and moves that leave a wire straight, ar
   is slanted only by the last resort of the router. A label that would come beside such a wire is left as it
   was: many of these moves are refused for that label, and they stay refused. Where such a move is
   made all the same, the label can still stand beside its wire (Open 1).
-- Two labels can come to one place, where the wire has one grid point or none.
+- Two labels can come to one place, their names printed over each other, where the wire has one grid
+  point or none: no other point of such a wire is exact. In a reader's trial with the stock settings
+  291 of 2594 connected moves ended so (89 before). The move back gives the old places.
+- **With fluid editing on and orthogonal wiring off**, moves that were refused for the label are made now
+  (164 of 5604 such moves in the same trial). In 38 readings a sheet pin (or a label on its point) that stood
+  inside the wire was left beside it, where the refusal had saved it. The device pins keep their
+  net by the label's name.
 - A device pin that rests on the inside of a wire, with no wire end there, comes off when the wire is
   slanted. That is another fault, older, and not touched.
 - With fluid editing on the router can lay anew a wire that the move did not hold; a label on that wire
