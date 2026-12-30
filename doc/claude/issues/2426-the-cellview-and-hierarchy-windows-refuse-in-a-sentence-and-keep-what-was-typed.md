@@ -1,6 +1,6 @@
 # 2426 — The Cellview and the Hierarchy window refuse in one sentence, stay up, and keep the lines that were typed
 
-**STAMP:** `v1 claim=fixed tree=58ce35c25 stamped=2026-12-30 fix=taken open=3`
+**STAMP:** `v1 claim=fixed tree=58ce35c25 stamped=2026-12-30 fix=taken open=2`
 
 Found beside issues 2383 and 2398 (their Limits name the first two).
 
@@ -40,7 +40,8 @@ schematic is read-only`.
   file holds; save it, then press Upd again.` The window stands as it was.
 - **`Upd`** with a changed line where the sheet's file cannot be written: `NOT changed: the
   file of the sheet tf.sch cannot be written on the disk; make the file writable, then press
-  Upd again (the line of x4 is left as typed).`
+  Upd again (the line of x4 is left as typed).` (Where the window is read-only too, which it is
+  when it was opened on such a file, the sentence adds that cure.)
 - **The lines typed in the other rows** go back into the rows of the same blocks (the place in
   the hierarchy, the instance's name, its symbol and its sheet: `traversal_typed`,
   `traversal_retype`). They are not applied. A line whose row is gone, because the change took
@@ -59,12 +60,12 @@ window, as issue 2398's.
 
 ## Open (the user's to decide)
 
-1. **`Upd` with a changed line in a read-only WINDOW whose file can be written** writes the
-   sheet's file, and the window is editable afterwards. It did so before; not changed. The other
-   way: refuse it as `Update` is refused.
-2. **The words of the sentences.**
-3. **`Upd` one or more levels down** makes the sheet in the window the top sheet (issue 2398,
+1. **The words of the sentences.**
+2. **`Upd` one or more levels down** makes the sheet in the window the top sheet (issue 2398,
    Open 4); not changed.
+
+`Upd` with a changed line in a read-only WINDOW whose file can be written was the third
+question; it is ruled and done: refused as `Update` is (issue 2432).
 
 ## Tests
 

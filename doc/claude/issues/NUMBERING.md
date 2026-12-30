@@ -5572,7 +5572,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2431** was TAKEN on 2026-12-30: a cell with a Verilog-A view and no schematic was written empty with no word where another placement called its block (two libraries with a cell of one name, a `schematic` attribute that names the cell's own missing schematic): one Warning line now, also from Check and Save. File: `2431-a-cell-with-a-verilog-a-view-is-not-written-empty-without-a-word.md`.
 
-**The next free number is 2432.**
+~~**The next free number is 2432.**~~
+
+- **2432** was TAKEN on 2026-12-30: the Cellview window paired its rows with the symbols by number, so with a block deleted or another tab in front `Update` wrote each line into the neighbour's symbol file with nothing typed; the Hierarchy window's `Upd` wrote a sheet's file under unsaved edits in another tab, and from a read-only window. A row is found by its name now, only a changed line is applied, and the rest is one sentence each. File: `2432-the-cellview-and-hierarchy-windows-write-only-to-the-file-their-row-names.md`.
+
+**The next free number is 2433.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

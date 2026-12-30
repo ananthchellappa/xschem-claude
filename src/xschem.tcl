@@ -5426,6 +5426,30 @@ proc unsaved_sheet_say {over msg} {
   if {![winfo exists $over]} { set over . }
   catch {tk_messageBox -parent $over -type ok -icon warning -message $msg}
 }
+## Issue 2432: THE TWO WINDOWS STAY UP WHILE THE SHEET IN FRONT CHANGES. {} when the sheet in
+## front is the one the window was made for (`sheet`), else the sentence of a button that
+## would then have worked on another sheet's blocks: what is not done, and the way back.
+proc other_sheet_words {what window sheet button} {
+  set now {}
+  catch {set now [xschem get schname]}
+  if {$sheet eq $now} { return {} }
+  set a [file tail $sheet] ; set b [file tail $now]
+  if {$a eq $b} { set a $sheet ; set b $now }
+  return "$what: the $window window was made for the sheet $a, and the sheet in front is $b; bring $a to the front, then press $button again."
+}
+## 1 when another tab or window holds unsaved edits of the file `f`, on the sheet it shows or
+## on one above it: a write to the file goes under them, and their own save then over it.
+proc file_unsaved_elsewhere {f} {
+  if {[catch {xschem get unsaved_elsewhere} held]} { return 0 }
+  set f [file normalize $f]
+  foreach e $held {
+    set g [file normalize [lindex $e 1]]
+    if {$g eq $f} { return 1 }
+    # (one file under two names)
+    if {![catch {file stat $f a ; file stat $g b}] && $a(dev) == $b(dev) && $a(ino) == $b(ino)} { return 1 }
+  }
+  return 0
+}
 ## the sentence of the editor that the Cellview window's `Sch` opens for reading on a sheet
 ## with unsaved edits. Its first step is to close the editor: while the editor stands the
 ## sheet's window is busy and takes no key, so the sheet cannot be saved under it.
@@ -5438,15 +5462,19 @@ proc cellview_editor_reads {sheet} {
 ## scheduler.c) and the way back to the sheet was never run: Tk's error box, and the symbol
 ## in the window under the sheet's title. A symbol file that cannot be written was the save's
 ## alert, about edits "still in the window" that were not, and the sheet marked unsaved with
-## nothing edited. Asked before anything is loaded: {} or {what is so, the cure}.
+## nothing edited. And (issue 2432) the symbol open in another tab with unsaved edits. Asked
+## before anything is loaded: {} or {what is so, the cure, whose: window or symbol}.
 proc cellview_stopped {sheet symbol} {
   if {![catch {xschem get readonly} ro] && [string is true -strict $ro]} {
-    return [list "the window of [file tail $sheet] is read-only" {make it editable (Edit > Make Editable)}]
+    return [list "the window of [file tail $sheet] is read-only" {make it editable (Edit > Make Editable)} window]
   }
   set f {}
   catch {set f [abs_sym_path $symbol]}
   if {$f ne {} && [save_file_unwritable $f]} {
-    return [list "the file of the symbol [file tail $symbol] cannot be written on the disk" {make the file writable}]
+    return [list "the file of the symbol [file tail $symbol] cannot be written on the disk" {make the file writable} unwritable]
+  }
+  if {$f ne {} && [file_unsaved_elsewhere $f]} {
+    return [list "the symbol [file tail $symbol] has unsaved edits in another tab or window" {save it there} elsewhere]
   }
   return {}
 }
@@ -5463,7 +5491,9 @@ proc cellview_save_back {over current} {
   return 0
 }
 
-proc cellview_setlabels {w symbol derived_symbol} {
+## the colours of a row's line, and with `apply` the line written into the symbol's file where
+## it names another schematic. 1: written.
+proc cellview_setlabels {w symbol derived_symbol {apply 0}} {
   global dark_gui_colorscheme netlist_type
   if {$dark_gui_colorscheme} {
     set instfg orange1
@@ -5497,8 +5527,8 @@ proc cellview_setlabels {w symbol derived_symbol} {
       $w configure -bg $symbg
     }
   }
-  puts ===============
-  if {$sym_sch ne $new_sch && $sym_spice_sym_def eq {}} {
+  set done_ 0
+  if {$apply && $sym_sch ne $new_sch && $sym_spice_sym_def eq {}} {
     # issue 2398: applying the line reads the sheet again from its file. On a sheet with
     # unsaved edits nothing is changed or written and the line is left as typed; one
     # sentence for one press of `Update`, however many lines were changed.
@@ -5507,21 +5537,21 @@ proc cellview_setlabels {w symbol derived_symbol} {
         set ::cellview_unsaved_said 1
         unsaved_sheet_say .cv "NOT changed: the sheet [file tail $current] has unsaved edits; save it, then press Update again (the changed lines of the Cellview window are left as typed)."
       }
-      return
+      return 0
     }
-    # issue 2426: the same for a read-only window. A symbol whose file cannot be written stops
-    # its own line only; `cellview` names all of them once, at the end of the press.
+    # issue 2426: the same for a read-only window. A symbol whose file cannot be written, or
+    # that another tab holds with unsaved edits (issue 2432), stops its own line only;
+    # `cellview_update` names all of them once, at the end of the press.
     set stop_ [cellview_stopped $current $symbol]
     if {[llength $stop_]} {
-      if {![string is true -strict [xschem get readonly]]} {
-        lappend ::cellview_unwritable [file tail $symbol]
+      if {[lindex $stop_ 2] ne {window}} {
+        lappend ::cellview_stop([lindex $stop_ 2]) [file tail $symbol]
       } elseif {![info exists ::cellview_unsaved_said] || !$::cellview_unsaved_said} {
         set ::cellview_unsaved_said 1
         unsaved_sheet_say .cv "NOT changed: [lindex $stop_ 0]; [lindex $stop_ 1], then press Update again (the changed lines of the Cellview window are left as typed)."
       }
-      return
+      return 0
     }
-    puts "Changing schematic attribute in symbol"
     xschem load -keep_symbols -nodraw -noundoreset $symbol
     set oldprop [xschem get schsymbolprop]
     if { $new_sch eq $default_sch } {
@@ -5533,22 +5563,30 @@ proc cellview_setlabels {w symbol derived_symbol} {
     xschem set_modify 3 ;# set only modified flag to force a save, do not update window/tab titles
     # no! cellview_setlabels called from cellview inside a "foreach {i symbol} $syms {...}"
     # xschem remove_symbols ;# purge all symbols to force a reload from disk
-    cellview_save_back .cv $current ;# issue 2426: the sheet comes back also when the save did not happen
+    set done_ [cellview_save_back .cv $current] ;# issue 2426: the sheet comes back also when the save did not happen
     set netlist_type $save_netlist_type
     xschem set netlist_type $netlist_type
     xschem netlist -keep_symbols -noalert;# traverse the hierarchy and retain all encountered symbols
-    puts "get netlist"
   }
-  puts sym_sch=$sym_sch
-  puts default_sch=$default_sch
-  puts new_sch=$new_sch
-  puts symbol=$symbol
+  return $done_
 }
 
 proc cellview_edit_item {symbol w} {
   global netlist_type
   set save_netlist_type [xschem get netlist_type]
-  set sym_spice_sym_def  [xschem getprop symbol $symbol spice_sym_def 2]
+  # issue 2432: the symbol is asked of the sheet the window was made for. With another sheet in
+  # front, or the block gone from it, a row that names a schematic opens what it names; a row
+  # whose text is in the symbol says why it cannot.
+  set why_ [other_sheet_words {NOT opened} Cellview $::cellview_sheet Sch]
+  if {$why_ ne {} || [catch {xschem getprop symbol $symbol spice_sym_def 2} sym_spice_sym_def]} {
+    set row_ [lindex [lsearch -inline -exact -index 1 $::cellview_rows $symbol] 3]
+    if {[lindex $row_ 0]} {
+      if {$why_ eq {}} { set why_ "NOT opened: the block [file tail $symbol] is not on the sheet [file tail $::cellview_sheet] any more; press Update to make the rows again." }
+      unsaved_sheet_say .cv $why_
+      return
+    }
+    set sym_spice_sym_def {}
+  }
   if {[xschem is_generator [$w get]]} {
     set f [$w get]
     regsub {\(.*} $f {} f
@@ -5577,6 +5615,11 @@ proc cellview_edit_item {symbol w} {
     if {$new_sym_def ne $old_sym_def} {
       ## another tab came in front while the form waited: nothing is loaded, saved or changed there
       if {[xschem get window_number] ne $own_} { catch {form_other_tab_say {Symbol spice_sym_def}} ; return }
+      ## issue 2432: and another sheet in the same window
+      if {[other_sheet_words {} Cellview $::cellview_sheet Sch] ne {}} {
+        unsaved_sheet_say .cv "NOT saved: the window shows another sheet than when the editor was opened, and the text typed in the editor is not kept; bring [file tail $::cellview_sheet] to the front, then press Sch again."
+        return
+      }
       # issue 2398: the editor holds no grab, so the sheet can get an edit while it stands.
       # Asked again here, where the sheet would be read again: nothing is saved or changed.
       if {[sheet_unsaved_edits]} {
@@ -5604,78 +5647,25 @@ proc cellview_edit_item {symbol w} {
 
 proc cellview_edit_sym {w} {
   set sym [$w cget -text]
-  set res [catch {xschem symbol_base_name $sym} base_name]
-  if {$res == 0} {
-    if {$base_name ne {}} {
-      set sym $base_name
-    }
-  }
+  # issue 2432: the row's own symbol, as found when the row was made, whatever sheet is in front
+  set base_name [lindex [lsearch -inline -exact -index 1 $::cellview_rows $sym] 3 1]
+  if {$base_name ne {}} { set sym $base_name }
   by_hand {xschem load_new_window $sym}
 }
 
-# derived_symbols: empty or 'derived_symbols'
-# upd: never set by caller (used iinternally to update)
-proc cellview { {derived_symbols {}} {upd 0}} {
-  global nolist_libs dark_gui_colorscheme netlist_type
-
-  set save_netlist_type [xschem get netlist_type]
-  set ::cellview_unsaved_said 0 ;# issue 2398: one sentence for one press of `Update`
-  set ::cellview_unwritable {} ;# issue 2426: the symbols of changed lines whose file cannot be written
-
-  if {$dark_gui_colorscheme} {
-    set instfg orange1
-    set symfg SeaGreen1
-    set symbg SeaGreen4
-    set missingbg IndianRed4
-  } else {
-    set instfg orange4
-    set symfg SeaGreen4
-    set symbg SeaGreen1
-    set missingbg IndianRed1
-  }
-  if {[info tclversion] >= 8.5} {
-    set font {TkDefaultFont 10 bold} ;# Monospace
-  } else {
-    set font fixed
-  }
-
-  set netlist_type $save_netlist_type
-  xschem set netlist_type $netlist_type
-  xschem reload_symbols ;# purge unused symbols
-  xschem netlist -keep_symbols -noalert;# traverse the hierarchy and retain all encountered symbols
-  if {!$upd} {
-    catch {destroy .cv}
-    toplevel .cv
-    wm geometry .cv 800x200
-    update
-    raise .cv
-    frame .cv.top
-    label .cv.top.sym -text {   SYMBOL} -width 30 -bg grey60 -anchor w -padx 4 -font $font
-    label .cv.top.sch -text SCHEMATIC -width 45 -bg grey60 -anchor w -padx 4 -font $font
-    label .cv.top.pad -text {      } -width 4 -bg grey60 -font $font
-    pack .cv.top.sym .cv.top.sch -side left -fill x -expand 1
-    pack .cv.top.pad -side left -fill x
-    frame .cv.center
-    set sf [sframe .cv.center]
-  } else {
-    set sf .cv.center.f.scrl
-  }
-
-  set syms [join [lsort -index 1 [xschem symbols $derived_symbols]]]
-  # puts "syms=$syms"
-  foreach {i symbol} $syms {
+## The blocks the Cellview window has a row for, of the sheet in front and all below it: a list
+## of {number symbol base_name schematic spice_sym_def}.
+proc cellview_blocks {derived_symbols} {
+  global nolist_libs
+  set blocks {}
+  foreach {i symbol} [join [lsort -index 1 [xschem symbols $derived_symbols]]] {
     if { [catch {set base_name [xschem symbol_base_name $symbol]}] } {
       set base_name $symbol
-    }
-    # puts "i=$i, symbol=$symbol"
-    set derived_symbol 0
-    if {$base_name ne {}} {
-      set derived_symbol 1
     }
     if { [catch {xschem get_sch_from_sym -1 $symbol} abs_sch ]} {
       set abs_sch [abs_sym_path [add_ext $symbol .sch]]
     }
-    if {$derived_symbol} {
+    if {$base_name ne {}} {
       set abs_sym [abs_sym_path $base_name]
     } else {
       set abs_sym [abs_sym_path $symbol]
@@ -5688,72 +5678,107 @@ proc cellview { {derived_symbols {}} {upd 0}} {
       }
     }
     if {$skip} { continue }
-    set sym_sch [rel_sym_path $abs_sch]
     if {[catch {xschem getprop symbol $symbol type} type]} {
       puts "error: $symbol not found: $type"
+      continue
     }
-    set type [xschem getprop symbol $symbol type]
-    set sym_spice_sym_def [xschem getprop symbol $symbol spice_sym_def 2]
-    if {$type eq {subcircuit}} {
-
-      if {!$upd} {
-        frame $sf.f$i
-        pack $sf.f$i -side top -fill x
-        label  $sf.f$i.l -text $symbol -width 30 -anchor w -padx 4 -borderwidth 1 \
-          -relief sunken -pady 1 -font $font
-        if {$derived_symbol} {
-          $sf.f$i.l configure -fg $instfg
-        }
-        # puts $sf.f$i.s
-        entry $sf.f$i.s -width 45 -borderwidth 1 -relief sunken -font $font
-        button $sf.f$i.sym -text Sym -padx 4 -borderwidth 1 -pady 0 -font $font \
-               -command "cellview_edit_sym $sf.f$i.l"
-        button $sf.f$i.sch -text Sch -padx 4 -borderwidth 1 -pady 0 -font $font \
-               -command "cellview_edit_item $symbol $sf.f$i.s"
-        if {$sym_spice_sym_def eq {}} {
-          $sf.f$i.s insert 0 $sym_sch
-        } else {
-          if {$derived_symbol} {
-            $sf.f$i.s insert 0 {defined in instance spice_sym_def}
-          } else {
-            $sf.f$i.s insert 0 {defined in symbol spice_sym_def}
-          }
-        }
-      }
-
-      if {[xschem is_generator [ $sf.f$i.s get]]} {
-        set f [ $sf.f$i.s get]
-        regsub {\(.*} $f {} f
-      } elseif { $sym_spice_sym_def eq {}} {
-        set f [abs_sym_path [$sf.f$i.s get]]
-      } else {
-        set ff [split $sym_spice_sym_def \n]
-        if {[llength $ff] > 5} {
-          set ff [lrange $ff 0 4]
-          lappend ff ...
-        }
-        set f [join $ff \n]
-      }
-      balloon $sf.f$i.s $f
-
-      cellview_setlabels $sf.f$i.s $symbol $derived_symbol
-      if {!$upd} {
-        pack $sf.f$i.l $sf.f$i.s -side left -fill x -expand 1
-        pack $sf.f$i.sch $sf.f$i.sym -side left
-      }
+    if {$type ne {subcircuit}} { continue }
+    lappend blocks [list $i $symbol $base_name [rel_sym_path $abs_sch] [xschem getprop symbol $symbol spice_sym_def 2]]
+  }
+  return $blocks
+}
+## a row's line as the window writes it
+proc cellview_line {block} {
+  lassign $block i symbol base_name sym_sch sym_spice_sym_def
+  if {$sym_spice_sym_def eq {}} { return $sym_sch }
+  if {$base_name ne {}} { return {defined in instance spice_sym_def} }
+  return {defined in symbol spice_sym_def}
+}
+## the balloon and the colours of a row
+proc cellview_row_show {e block} {
+  lassign $block i symbol base_name sym_sch sym_spice_sym_def
+  if {[xschem is_generator [$e get]]} {
+    set f [$e get]
+    regsub {\(.*} $f {} f
+  } elseif { $sym_spice_sym_def eq {}} {
+    set f [abs_sym_path [$e get]]
+  } else {
+    set ff [split $sym_spice_sym_def \n]
+    if {[llength $ff] > 5} {
+      set ff [lrange $ff 0 4]
+      lappend ff ...
     }
+    set f [join $ff \n]
+  }
+  balloon $e $f
+  cellview_setlabels $e $symbol [expr {$base_name ne {}}]
+}
+
+# derived_symbols: empty or 'derived_symbols'
+# upd: 1 is the window's button `Update` (cellview_update)
+proc cellview { {derived_symbols {}} {upd 0}} {
+  global dark_gui_colorscheme netlist_type
+
+  if {$upd} { return [cellview_update $derived_symbols] }
+  set save_netlist_type [xschem get netlist_type]
+
+  if {$dark_gui_colorscheme} {
+    set instfg orange1
+  } else {
+    set instfg orange4
+  }
+  if {[info tclversion] >= 8.5} {
+    set font {TkDefaultFont 10 bold} ;# Monospace
+  } else {
+    set font fixed
   }
 
-  if {$upd} {
-    if {[llength $::cellview_unwritable]} {
-      set n_ [llength $::cellview_unwritable]
-      unsaved_sheet_say .cv "NOT changed: the [expr {$n_ > 1 ? {files of the symbols} : {file of the symbol}}] [join $::cellview_unwritable {, }] cannot be written on the disk; make [expr {$n_ > 1 ? {the files} : {the file}}] writable, then press Update again ([expr {$n_ > 1 ? {their lines are} : {its line is}}] left as typed)."
+  set netlist_type $save_netlist_type
+  xschem set netlist_type $netlist_type
+  xschem reload_symbols ;# purge unused symbols
+  xschem netlist -keep_symbols -noalert;# traverse the hierarchy and retain all encountered symbols
+  catch {destroy .cv}
+  toplevel .cv
+  wm geometry .cv 800x200
+  update
+  raise .cv
+  frame .cv.top
+  label .cv.top.sym -text {   SYMBOL} -width 30 -bg grey60 -anchor w -padx 4 -font $font
+  label .cv.top.sch -text SCHEMATIC -width 45 -bg grey60 -anchor w -padx 4 -font $font
+  label .cv.top.pad -text {      } -width 4 -bg grey60 -font $font
+  pack .cv.top.sym .cv.top.sch -side left -fill x -expand 1
+  pack .cv.top.pad -side left -fill x
+  frame .cv.center
+  set sf [sframe .cv.center]
+
+  # issue 2432: the sheet the window is made for, and what each row stands for: its line's
+  # widget, its symbol, the line as the window wrote it, {the text is in the symbol; the base symbol}
+  set ::cellview_sheet [xschem get schname]
+  set ::cellview_rows {}
+  foreach block [cellview_blocks $derived_symbols] {
+    lassign $block i symbol base_name sym_sch sym_spice_sym_def
+    frame $sf.f$i
+    pack $sf.f$i -side top -fill x
+    label  $sf.f$i.l -text $symbol -width 30 -anchor w -padx 4 -borderwidth 1 \
+      -relief sunken -pady 1 -font $font
+    if {$base_name ne {}} {
+      $sf.f$i.l configure -fg $instfg
     }
-    return
+    entry $sf.f$i.s -width 45 -borderwidth 1 -relief sunken -font $font
+    button $sf.f$i.sym -text Sym -padx 4 -borderwidth 1 -pady 0 -font $font \
+           -command "cellview_edit_sym $sf.f$i.l"
+    button $sf.f$i.sch -text Sch -padx 4 -borderwidth 1 -pady 0 -font $font \
+           -command [list cellview_edit_item $symbol $sf.f$i.s]
+    $sf.f$i.s insert 0 [cellview_line $block]
+    lappend ::cellview_rows [list $sf.f$i.s $symbol [cellview_line $block] [list [expr {$sym_spice_sym_def ne {}}] $base_name]]
+    cellview_row_show $sf.f$i.s $block
+    # (the buttons first: they keep their place in a narrow window, and the line gives way)
+    pack $sf.f$i.sym $sf.f$i.sch -side right
+    pack $sf.f$i.l $sf.f$i.s -side left -fill x -expand 1
   }
 
   frame .cv.bottom
-  button .cv.bottom.update -text Update -command "cellview [list $derived_symbols] 1; xschem reload_symbols"
+  button .cv.bottom.update -text Update -command [list cellview $derived_symbols 1]
   pack .cv.bottom.update -side left
   label .cv.bottom.status -text {STATUS LINE}
   pack .cv.bottom.status -fill x -expand yes
@@ -5768,10 +5793,118 @@ proc cellview { {derived_symbols {}} {upd 0}} {
   bind .cv <ButtonPress-5> { sframeyview .cv.center scroll 0.1}
   bind .cv <Escape> {destroy .cv}
 }
+
+## THE BUTTON `Update` (issue 2432). A row was paired with the symbol that had the row's NUMBER
+## at that moment: with a block deleted, or another tab in front, the numbers were other
+## symbols', and each row's line was written into its neighbour's symbol file with nothing
+## typed and no word; with a block placed there was no row of that number (Tk's error box).
+##  * Another sheet in front than the one the window was made for: one sentence, nothing done.
+##  * Only a line that does not read as the window wrote it is applied, to the symbol its row
+##    names. A row nobody typed in shows what its symbol says now.
+##  * Blocks that came or went: the window is made again, with the lines typed and not applied.
+proc cellview_update {derived_symbols} {
+  global netlist_type
+  set why [other_sheet_words {NOT changed} Cellview $::cellview_sheet Update]
+  if {$why ne {}} { unsaved_sheet_say .cv $why ; return }
+  set save_netlist_type [xschem get netlist_type]
+  set ::cellview_unsaved_said 0 ;# issue 2398: one sentence for one press of `Update`
+  array unset ::cellview_stop ;# issue 2426: the symbols of changed lines that cannot be written
+  set netlist_type $save_netlist_type
+  xschem set netlist_type $netlist_type
+  xschem reload_symbols ;# purge unused symbols
+  xschem netlist -keep_symbols -noalert;# traverse the hierarchy and retain all encountered symbols
+  set there {}
+  foreach block [cellview_blocks $derived_symbols] { lappend there [lindex $block 1] }
+  set rows {}
+  set wrote 0
+  foreach row $::cellview_rows {
+    lassign $row e symbol made more
+    if {[$e get] ne $made && $symbol in $there
+        && [cellview_setlabels $e $symbol [expr {[lindex $more 1] ne {}}] 1]} {
+      set made [$e get]
+      set wrote 1
+    }
+    lappend rows [list $e $symbol $made $more]
+  }
+  set ::cellview_rows $rows
+  foreach {kind one many cure} {
+    unwritable {the file of the symbol %s cannot be written} {the files of the symbols %s cannot be written} {make %s writable}
+    elsewhere {the symbol %s has unsaved edits in another tab or window} {the symbols %s have unsaved edits in other tabs or windows} {save %s there}
+  } {
+    if {![info exists ::cellview_stop($kind)]} { continue }
+    set names $::cellview_stop($kind)
+    set n_ [expr {[llength $names] > 1}]
+    set disk_ [expr {$kind eq {unwritable} ? { on the disk} : {}}]
+    set it_ [expr {$kind eq {unwritable} ? ($n_ ? {the files} : {the file}) : ($n_ ? {them} : {it})}]
+    unsaved_sheet_say .cv "NOT changed: [format [expr {$n_ ? $many : $one}] [join $names {, }]]$disk_; [format $cure $it_], then press Update again ([expr {$n_ ? {their lines are} : {its line is}}] left as typed)."
+  }
+  # what the symbols say now (read from their files again where one was written)
+  if {$wrote} {
+    xschem reload_symbols
+    xschem netlist -keep_symbols -noalert
+  }
+  set blocks [cellview_blocks $derived_symbols]
+  set names {}
+  foreach block $blocks { lappend names [lindex $block 1] }
+  set had {}
+  foreach row $::cellview_rows { lappend had [lindex $row 1] }
+  if {[lsort $names] ne [lsort $had]} {
+    cellview_again $derived_symbols
+  } else {
+    set rows {}
+    foreach row $::cellview_rows {
+      lassign $row e symbol made more
+      set block [lsearch -inline -exact -index 1 $blocks $symbol]
+      set line [cellview_line $block]
+      if {[$e get] eq $made} { $e delete 0 end ; $e insert 0 $line }
+      lappend rows [list $e $symbol $line [list [expr {[lindex $block 4] ne {}}] [lindex $block 2]]]
+      cellview_row_show $e $block
+    }
+    set ::cellview_rows $rows
+  }
+  xschem reload_symbols
+}
+## the window made again where it stands, with the lines that are typed and not applied
+proc cellview_again {derived_symbols} {
+  set typed {}
+  foreach row $::cellview_rows {
+    lassign $row e symbol made
+    if {[$e get] ne $made} { lappend typed $symbol [$e get] }
+  }
+  set geom [wm geometry .cv]
+  cellview $derived_symbols
+  wm geometry .cv $geom
+  set lost {}
+  foreach {symbol line} $typed {
+    set e [lindex [lsearch -inline -exact -index 1 $::cellview_rows $symbol] 0]
+    if {$e eq {}} { lappend lost "$symbol: $line" ; continue }
+    $e delete 0 end
+    $e insert 0 $line
+  }
+  if {[llength $lost]} {
+    unsaved_sheet_say .cv "Typed and not applied, and not in the window any more, because the block is not on the sheet or below it now: [join $lost {; }]"
+  }
+}
 ############ /cellview
 
 ############ traversal
-proc traversal_setlabels {w parent_sch instname inst_sch sym_sch default_sch
+## Issue 2432: does the FILE of the sheet hold one device of that name, of that symbol? The file
+## is read the quiet way (the level and the undo steps stay), and where the answer is no the
+## window's sheet is read back the same way. Asked for a window with no unsaved edit only.
+proc traversal_row_there {parent_sch current instname symbol} {
+  if {![file isfile [abs_sym_path $parent_sch]]} { return 0 }
+  xschem load -keep_symbols -nodraw -noundoreset $parent_sch
+  set found {}
+  set n [xschem get instances]
+  for {set i 0} {$i < $n} {incr i} {
+    if {[xschem getprop instance $i name] eq $instname} { lappend found [xschem getprop instance $i cell::name] }
+  }
+  # (one symbol with and without `.sym`: a sheet of file version 1.0, issue 2425)
+  if {[llength $found] == 1 && [regsub {\.sym$} [lindex $found 0] {}] eq [regsub {\.sym$} $symbol {}]} { return 1 }
+  xschem load -keep_symbols -nodraw -noundoreset $current
+  return 0
+}
+proc traversal_setlabels {w parent_sch instname symbol inst_sch sym_sch default_sch
                           inst_spice_sym_def sym_spice_sym_def {pressed 0}} {
   global traversal dark_gui_colorscheme netlist_type
   set sf .trav.center.f.scrl
@@ -5809,8 +5942,24 @@ proc traversal_setlabels {w parent_sch instname inst_sch sym_sch default_sch
       # issue 2426: the sheet's file cannot be written: `setprop` raised here (the load of such a
       # file makes the window read-only), and Tk's error box said so in the program's words
       if {[save_file_unwritable [abs_sym_path $parent_sch]]} {
-        unsaved_sheet_say .trav "NOT changed: the file of the sheet [file tail $parent_sch] cannot be written on the disk; make the file writable, then press Upd again$typed_."
+        unsaved_sheet_say .trav "NOT changed: the file of the sheet [file tail $parent_sch] cannot be written on the disk; make the file writable[expr {[string is true -strict [xschem get readonly]] ? { and the window editable (Edit > Make Editable)} : {}}], then press Upd again$typed_."
         return 0
+      }
+      # issue 2432: a read-only window, as `Update` of the Cellview window (the load below made
+      # it editable, at the top level, and the sheet's file was written); the file open in
+      # another tab with unsaved edits; and the row's device not in the file any more, asked of
+      # the file (answer 2: traversal_upd makes the window again and says what was typed).
+      if {[string is true -strict [xschem get readonly]]} {
+        unsaved_sheet_say .trav "NOT changed: the window of [file tail $current] is read-only; make it editable (Edit > Make Editable), then press Upd again$typed_."
+        return 0
+      }
+      if {[file_unsaved_elsewhere [abs_sym_path $parent_sch]]} {
+        unsaved_sheet_say .trav "NOT changed: the sheet [file tail $parent_sch] has unsaved edits in another tab or window; save it there, then press Upd again$typed_."
+        return 0
+      }
+      if {![traversal_row_there $parent_sch $current $instname $symbol]} {
+        xschem set netlist_type $save_netlist_type
+        return 2
       }
       xschem load -undoreset -nodraw $parent_sch
       if { [$w get] eq  $sym_sch} {
@@ -6132,6 +6281,7 @@ proc traversal_body {only_subckts all_hierarchy} {
   set traversal(cnt) 0
   set traversal(rows) {} ;# issue 2426: what each row stands for (traversal_typed, traversal_retype)
   set traversal(from) [xschem get sch_path]
+  set traversal(sheet) [xschem get schname] ;# issue 2432
   set save_keep $keep_symbols
   set keep_symbols 1
   xschem unselect_all own
@@ -6204,9 +6354,15 @@ proc traversal_editor_reads {kind {name {}} {sheet {}}} {
 ##  * a line typed in another row and not yet applied was gone with the old window. The typed
 ##    lines go back into the rows of the same blocks; one whose block is not there any more
 ##    (the change took it out of the hierarchy) is said.
+## Issue 2432: with another sheet in front than the one the window was made for nothing is done,
+## in one sentence. A line that reads as the window made it applies nothing, whatever the row.
 proc traversal_upd {only_subckts all_hierarchy w args} {
   global traversal
-  if {![traversal_setlabels $w {*}$args 1]} { return }
+  set why [other_sheet_words {NOT changed} Hierarchy $traversal(sheet) Upd]
+  if {$why ne {}} { unsaved_sheet_say .trav $why ; return }
+  set row [lsearch -inline -exact -index 1 $traversal(rows) $w]
+  set done [traversal_setlabels $w {*}$args [expr {[$w get] ne [lindex $row 2]}]]
+  if {!$done} { return }
   set why [quiet_walk_refusal]
   if {$why ne {}} {
     if {$why eq [quiet_walk_sentence]} {
@@ -6215,7 +6371,7 @@ proc traversal_upd {only_subckts all_hierarchy w args} {
     unsaved_sheet_say .trav $why
     return
   }
-  set typed [traversal_typed $w]
+  set typed [traversal_typed [expr {$done == 2 ? {} : $w}]]
   set traversal(geom) [winfo geometry .trav]
   destroy .trav
   traversal $only_subckts $all_hierarchy
@@ -6251,7 +6407,7 @@ proc traversal_retype {typed} {
     }
   }
   if {[llength $lost]} {
-    unsaved_sheet_say .trav "Typed and not applied, and not in the window any more, because its row is not there after this Upd or is there twice: [join $lost {; }]"
+    unsaved_sheet_say .trav "Typed and not applied, and not in the window any more, because the device is not there now or its name is there twice: [join $lost {; }]"
   }
 }
 
@@ -6335,14 +6491,15 @@ proc hier_traversal {{level 0} {only_subckts 0} {all_hierarchy 1}} {
               editdata [list $inst_spice_sym_def] [list "Instance spice_sym_def attribute: $instname"] none 1 [list [traversal_editor_reads instance $instname $parent_sch]]
             }"
     button $sf.f$cnt.upd -text Upd  -padx 4 -borderwidth 1 -pady 0 -font $font \
-      -command [list traversal_upd $only_subckts $all_hierarchy $sf.f$cnt.s $parent_sch $instname $inst_sch \
+      -command [list traversal_upd $only_subckts $all_hierarchy $sf.f$cnt.s $parent_sch $instname $symbol $inst_sch \
         $sym_sch $default_sch $inst_spice_sym_def $sym_spice_sym_def]
 
-    traversal_setlabels $sf.f$cnt.s $parent_sch $instname $inst_sch $sym_sch \
+    traversal_setlabels $sf.f$cnt.s $parent_sch $instname $symbol $inst_sch $sym_sch \
                         $default_sch $inst_spice_sym_def $sym_spice_sym_def
+    # (the buttons first: they keep their place in a narrow window, and the line gives way)
+    pack $sf.f$cnt.upd $sf.f$cnt.bsch $sf.f$cnt.bsym -side right
     pack $sf.f$cnt.i -side left -fill x -expand 1
     pack $sf.f$cnt.l $sf.f$cnt.s -side left -fill x
-    pack $sf.f$cnt.bsym $sf.f$cnt.bsch $sf.f$cnt.upd -side left
     set done_print 1
     if {$type eq {subcircuit} && $all_hierarchy} {
       xschem select instance $i fast nodraw

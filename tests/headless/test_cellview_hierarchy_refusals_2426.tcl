@@ -201,10 +201,11 @@ if {![file writable $L/tf.sch]} {
   set r [ch_press [ch_row .trav $h4 Upd]]
   set s1 [ch_sheet] ; set l1 [ch_line .trav $h4] ; set same [ch_same]
   file attributes $L/tf.sch -permissions 0644
+  xschem set readonly 0 ;# Edit > Make Editable
   set r2 [ch_press [ch_row .trav $h4 Upd]]
-  check {CH2426-H4 Upd with a changed line where the sheet's file cannot be written: one sentence, the line as typed; the file made writable, Upd again: the line is applied} \
+  check {CH2426-H4 Upd with a changed line where the sheet's file cannot be written: one sentence, the line as typed; the file made writable and the window editable, Upd again: the line is applied} \
     [list $r $s1 $l1 $same $r2 [ch_line .trav $h4] [regexp {name=x4 *\n?schematic=colib/sd2.sch} [ch_get $L/tf.sch]]] \
-    [list {{} {{.trav {NOT changed: the file of the sheet tf.sch cannot be written on the disk; make the file writable, then press Upd again (the line of x4 is left as typed).}}}} $RO colib/sd2.sch 1 {{} {}} colib/sd2.sch 1]
+    [list {{} {{.trav {NOT changed: the file of the sheet tf.sch cannot be written on the disk; make the file writable and the window editable (Edit > Make Editable), then press Upd again (the line of x4 is left as typed).}}}} $RO colib/sd2.sch 1 {{} {}} colib/sd2.sch 1]
 }
 
 # ---- T: the typed lines of the other rows
@@ -222,7 +223,7 @@ ch_type .trav $h7 colib/sw2.sch
 set r [ch_press [ch_row .trav $h7 Upd]]
 check {CH2426-T3 Upd of x7 to a schematic with no block in it: the row of x1 inside is gone, and its typed line is said} \
   [list $r [ch_line .trav $h71]] \
-  {{{} {{.trav {Typed and not applied, and not in the window any more, because its row is not there after this Upd or is there twice: x7.x1: colib/below.sch}}}} {no row}}
+  {{{} {{.trav {Typed and not applied, and not in the window any more, because the device is not there now or its name is there twice: x7.x1: colib/below.sch}}}} {no row}}
 ch_open tg.sch
 xschem unselect_all ; xschem select instance 0 ; xschem descend
 traversal

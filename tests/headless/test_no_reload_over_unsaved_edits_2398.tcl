@@ -587,10 +587,12 @@ seq $steps
   set U2 [road u2 upd before 1 {}]
   check "U2-2398 THE SAME WITH THE AUTOSAVE ON AND THE WIRE DRAWN BEFORE THE WINDOW WAS ASKED FOR ($WHAT)" \
     [got $U2] [list 0 [list {} {} {} [list {box over .trav} $SAYU] [list 1 $LINE2 $LINE2] {2 2 1} {1 1} $KEPT {tf.sch 0} {{} tf~.sch {0 0 0} 1} 0 [list $SAYU] {}]]
-  set SAYU0 {NOT changed: the sheet tq.sch has unsaved edits; save it, then press Upd again.}
+  # (issue 2432: a line that reads as the window made it applies nothing, so the sentence is
+  # the one of the window that cannot be made again)
+  set SAYU0 {The Hierarchy window is NOT made again: the sheet tq.sch has unsaved edits that no autosave file holds; save it, then press Upd again.}
   set U4 [road u4 updrow wire 0 {xschem load [file join $::fx tq.sch]}]
   check "U4-2398 `Upd` IN THE ROW OF A DEVICE THAT IS NO BLOCK AND CARRIES A SCHEMATIC OF ITS OWN (`traversal 0`; its line is empty, as the window made it), ON A SHEET WITH A WIRE THAT IS NOT SAVED: nothing is changed or written, and the sentence does not speak of a line that was typed (it ended `(the line of R1 is left as typed)`, in a row nobody typed in) ($WHAT)" \
-    [got $U4] [list 0 [list {} {} {} [list {box over .trav} $SAYU0] [list 1 {} $LINE] {2 2 1} {1 1} {? {} {}} {tq.sch 0} {{} {} {0 0 0} 1} 0 [list $SAYU0] {}]]
+    [got $U4] [list 0 [list {} {} {} [list {box over .trav} $SAYU0] [list 1 {} $LINE] {2 2 1} {1 1} {? {} {}} {tq.sch 0} {{} {} {0 0 0} 1} 0 {} {}]]
   set U3 [road u3 upd none 1 {xschem load [file join $::fx tg.sch] ; xschem wire 0 150 100 150 ; xschem select instance x8 ; xschem descend ; update}]
   check "U3-2398 ONE LEVEL DOWN, THE SHEET IN THE WINDOW SAVED AND THE SHEET ABOVE IT NOT (a wire drawn on tg.sch, then the way down into its block; the autosave on): the Hierarchy window's `Upd` after a line was changed changes nothing, the window is still one level down, and the way up shows the sheet above with its wire (`Upd` made the sheet in the window the top sheet and left the sheet above) ({$WHAT; the sheet above after the way up: {its name; its wires; its unsaved mark}})" \
     [list [got $U3] [lindex [line_of $U3 up] 1]] [list [list 0 [list {} {} {} [list {box over .trav} $SAYA] [list 1 $LINE2 $LINE2] {1 1 1} {0 0} $KEPT {tf.sch 1} {{} tg~.sch {0 0 0} 1} 0 [list $SAYA] {}]] {tg.sch 2 1}]
