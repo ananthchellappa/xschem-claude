@@ -262,12 +262,17 @@ repaired, and what holds now. Measured on `/usr/bin/ngspice` and on PATH's `ngsp
     only in the running program.** After a sheet stops using a cell's own block, the first
     netlist still asks the view for it (a compile, or a refusal, for a block that is not
     used); the one after is right again.
-12. **A test of a macro that only the compiler knows** (`ifdef __X__`) is refused where the
-    netlister meets it, also where both branches declare the same ports and parameters.
-    The cure named works: `define or `undef the name before that line.
+12. **A test of a macro that only the compiler knows** (`ifdef __X__`: a name of two leading
+    underscores that no file read defines or undefines) is refused where the netlister
+    meets it, also where both branches declare the same ports and parameters. The cure
+    named works: `define or `undef the name before that line (in the view, or in a view of
+    three lines that includes the model's file). A name the same file defines itself, as
+    the guard of an included file does, is the text's own and is read (rows `P11`, `N23`).
 13. **A macro whose name looks like a constant of the standard headers** (`M_PI`, `P_Q`),
-    used in a parameter's value while a standard header was passed over, is taken as that
-    header's. The netlister does not read the compiler's own headers.
+    used while a standard header was passed over, is taken as that header's number,
+    wherever it stands (a `parameter`, a `localparam`; rows `P11`, `N23`, `S12`). The
+    netlister does not read the compiler's own headers. Without such a header the same
+    name is a macro no file defines, and is refused where a declaration can stand.
 14. **A view of megabytes** is read again at every netlist (115 ms for a text of 2 MB here,
     its compile included once).
 15. **A value in quotes that holds a blank** (`m="2 * k"`) on the symbol's template is not

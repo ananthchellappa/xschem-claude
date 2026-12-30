@@ -223,6 +223,15 @@ check {V2405-P10 other text behind a directive on its line (an `ifdef with its l
   [list [dg [safe veriloga_read $D/pp/pp5.va] bad] [lrange [dg [safe veriloga_read $D/pp/pp6.va] bad] 0 1] [lindex [dg [safe veriloga_read $D/pp/pp6.va] bad] 3]] \
   [list [list $D/pp/pp5.va 3 "holds other text behind the directive `ifdef (or no name for it): the netlister does not read that line as the compiler does" "Put the directive on a line of its own"] \
         [list $D/pp/pp6.va 1] "Put the directive on a line of its own"]
+put $D/pp/pp7_decl.vams "`ifndef __PP7_DECL__\n`define __PP7_DECL__\n`define PP7_P parameter real r = 1k;\n`endif\n"
+put $D/pp/pp7.va "`include \"constants.vams\"\n`include \"disciplines.vams\"\n`include \"pp7_decl.vams\"\n`include \"pp7_decl.vams\"\nmodule pp7(a, b);\n  inout a, b; electrical a, b;\n  `PP7_P\n  localparam real vt = `P_K * 300.0 / `P_Q;\n  analog I(a,b) <+ V(a,b) / r;\nendmodule\n"
+set rd [safe veriloga_read $D/pp/pp7.va]
+set m [lindex [safe veriloga_modules [dg $rd text] [dg $rd marks] [dg $rd std]] 0]
+put $D/pp/pp8.va "module pp8(a, b);\n  inout a, b; electrical a, b;\n  parameter real r = 1k;\n  localparam real vt = `P_K * 300.0 / `P_Q;\n  analog I(a,b) <+ V(a,b) / r;\nendmodule\n"
+set rd8 [safe veriloga_read $D/pp/pp8.va]
+set m8 [lindex [safe veriloga_modules [dg $rd8 text] [dg $rd8 marks] [dg $rd8 std]] 0]
+check {V2405-P11 the guard of an included file (a name of two underscores that the file itself defines) is the text's own, and a constant of a standard header that was passed over is a number in a localparam too; without that header the same constant is a macro no file defines} \
+  [list [dg $rd bad] [dg $m params] [dg $m bad] [lrange [dg $m8 bad] 0 1] [lindex [dg $m8 bad] 3]] [list {} r {} [list $D/pp/pp8.va 4] P_K]
 put $D/pp/pp3.va "module pp3(a);\n  inout a; electrical a;\n  `NOWHERE\n  analog I(a) <+ V(a);\nendmodule\n"
 set rd [safe veriloga_read $D/pp/pp3.va]
 set m [lindex [safe veriloga_modules [dg $rd text] [dg $rd marks] [dg $rd std]] 0]
@@ -420,7 +429,7 @@ if {$keep_cc eq {}} { unset -nocomplain ::veriloga_compiler } else { set ::veril
 
 # ================================================================================ N, S, D: with the compiler
 if {!$have_cc} {
-  skip {V2405-N1 to V2405-N22, V2405-S1 to V2405-S11, V2405-D1, V2405-D2, V2405-R12 to V2405-R15, V2405-R20 to V2405-R29, V2405-U9, V2405-U10} \
+  skip {V2405-N1 to V2405-N23, V2405-S1 to V2405-S12, V2405-D1, V2405-D2, V2405-R12 to V2405-R15, V2405-R20 to V2405-R29, V2405-U9, V2405-U10} \
     "the rows that compile a view need the compiler openvaf-r on PATH (or the one ::veriloga_compiler names)"
 } else {
   set r [netlist_of [bench vamp] spice]
@@ -584,6 +593,14 @@ if {!$have_cc} {
     [list 1 [list "Error: Symbol slib/klate.sym: the cell has no schematic and a Verilog-A view, and its subcircuit was written with nothing inside before a placement that uses it was met (the sheets read first place it only with a schematic of their own, or leave it out). Netlist again: the netlister now knows that the cell's own block is used."]]
   check {V2405-U10 the cure followed (the netlist made again): it answers 0 and the cell's subcircuit holds the device} \
     [list $a2 [llength [lines_of $late_net {N1 in out klate_va m={m}}]] [llength [lines_of $late_net {.subckt klate *}]]] {0 1 1}
+  # a view as designers write them: the standard headers, an included file with a guard of its
+  # own, a constant of the standard header outside a parameter
+  mkcell vcst {{in in} {out out}} {{gain 2}} "`include \"constants.vams\"\n`include \"disciplines.vams\"\n`include \"vcst_decl.vams\"\nmodule vcst(in, out);\n  input in; output out; electrical in, out;\n  `VCST_P\n  localparam real one = `P_K / `P_K;\n  analog V(out) <+ one * gain * V(in);\nendmodule\n"
+  put $D/slib/vcst/veriloga/vcst_decl.vams "`ifndef __VCST_DECL__\n`define __VCST_DECL__\n`define VCST_P parameter real gain = 2.0;\n`endif\n"
+  set r [netlist_of [sbench vcst] spice]
+  set vcst_net [lindex $r 0]
+  check {V2405-N23 a view with the standard headers, an included file guarded by a name of two underscores and a constant of the header in a localparam: netlisted, the parameter of the included file on the model line, nothing refused} \
+    [list [lines_of [lindex $r 0] {.model *}] [llength [lines_of [lindex $r 2] {Error:*}]] [lindex $r 1]] {{{.model vcst_va vcst gain={gain}}} 0 0}
   # ---- R446: the multiplier of a placement
   set VG "`include \"disciplines.vams\"\nmodule CELL(a);\n  inout a; electrical a;\n  parameter real gg = 1e-3;\n  analog I(a) <+ gg*V(a);\nendmodule\n"
   foreach {c ps} {vg {{gg 1e-3} {m 1}} vgu {{gg 1e-3} {M 1}} vgn {{gg 1e-3}}} { mkcell $c {{a inout}} $ps [string map [list CELL $c] $VG] }
@@ -667,7 +684,7 @@ if {!$have_cc} {
 
   # ------------------------------------------------------------------------------ S
   if {![llength $sims]} {
-    skip {V2405-S1 to V2405-S11} {the rows that simulate need ngspice (on PATH or /usr/bin/ngspice)}
+    skip {V2405-S1 to V2405-S12} {the rows that simulate need ngspice (on PATH or /usr/bin/ngspice)}
   }
   set sn 0
   foreach ngs $sims {
@@ -699,6 +716,8 @@ if {!$have_cc} {
     set d [op_of $ngs $vpp_net vpp$sn]
     check "V2405-S10 ($ngs) parameters from a macro of an included file reach the module: gain=3 by its second name, h=2 through the function that doubles it, at 1.5 V" \
       [vals $d {d[0] d[1]}] {4.5 6}
+    set d [op_of $ngs $vcst_net vcst$sn]
+    check "V2405-S12 ($ngs) that view simulates: gain 2 at 1.5 V" [vals $d {out}] {3}
     set d [op_of $ngs $rfmt_net rfmt$sn]
     check "V2405-S11 ($ngs) the cell whose pin stays out of the netlist (spice_ignore=true) simulates: gain 2 at 1.5 V" [vals $d {out}] {3}
   }
@@ -749,9 +768,9 @@ if {!$have_cc} {
 check {V2405-K8 the fixture folder of the tree holds what it held: no compiled file, no simulator output} \
   [expr {[tree_of $F] eq $tree_before}] 1
 
-set floor 44
+set floor 45
 if {$have_to} { incr floor 2 }
-if {$have_cc} { incr floor 38 ; incr floor [expr {11 * [llength $sims]}] ; if {[auto_execok ngspice] ne {}} { incr floor 2 } }
+if {$have_cc} { incr floor 39 ; incr floor [expr {12 * [llength $sims]}] ; if {[auto_execok ngspice] ne {}} { incr floor 2 } }
 if {$npass + $fail < $floor} {
   puts "FAIL: V2405-FLOOR ran [expr {$npass + $fail}] checks, below the floor of $floor : FAIL"
   incr fail

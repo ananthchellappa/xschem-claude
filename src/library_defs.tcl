@@ -1391,7 +1391,7 @@ proc veriloga_pp_mark {file line what name} {
 proc veriloga_pp_defined {name file ln active} {
   global veriloga_pp
   if {[dict exists $veriloga_pp(defs) $name]} { return 1 }
-  if {$active && [string match __* $name] && $name ni $veriloga_pp(undef)} {
+  if {$active && [string match __* $name] && $name ni $veriloga_pp(undef) && $name ni $veriloga_pp(owndefs)} {
     veriloga_pp_bad $file $ln "tests the macro `$name, which only the compiler knows: the netlister\
  cannot tell which lines the compiler reads" "Write `define $name or `undef $name before that line"
   }
@@ -1473,6 +1473,11 @@ proc veriloga_pp_file {file} {
   lappend veriloga_pp(files) [list $file [string length $text] [veriloga_sum $text]]
   lappend veriloga_pp(stack) $file
   set lines [split [veriloga_nocomment $text] \n]
+  ## a name of two leading underscores that this file itself defines somewhere (the guard of an
+  ## included file: `ifndef __X__ / `define __X__) is the text's own, not the compiler's
+  foreach l $lines {
+    if {[regexp {^\s*`define\s+(__[A-Za-z0-9_$]*)} $l -> own]} { lappend veriloga_pp(owndefs) $own }
+  }
   set n [llength $lines]
   set cond {} ; set active 1
   for {set k 0} {$k < $n} {incr k} {
@@ -1590,7 +1595,7 @@ proc veriloga_pp_file {file} {
 proc veriloga_read {view} {
   global veriloga_pp
   catch {unset veriloga_pp}
-  array set veriloga_pp {out {} files {} bad {} std 0 nmark 0 undef {} stack {}}
+  array set veriloga_pp {out {} files {} bad {} std 0 nmark 0 undef {} stack {} owndefs {}}
   set veriloga_pp(defs) [dict create]
   set veriloga_pp(marks) [dict create]
   set veriloga_pp(viewdir) [file dirname [file normalize $view]]
@@ -1641,9 +1646,9 @@ proc veriloga_items {body} {
 }
 
 # The first place of $text (a module's header, or its items) that could not be read and where a
-# declaration can stand: {} or the mark's {file line what name}. In a `parameter` statement a
-# constant of a standard header that was passed over (`M_PI, `P_Q) is a number: no name hides
-# in it.
+# declaration can stand: {} or the mark's {file line what name}. A constant of a standard
+# header that was passed over (`M_PI, `P_Q) is a number wherever it stands (a `parameter`, a
+# `localparam`): no name hides in it.
 proc veriloga_unread {text marks std} {
   set i 0
   while {[regexp -indices -start $i {\x02([0-9]+)\x03} $text m km]} {
@@ -1651,9 +1656,7 @@ proc veriloga_unread {text marks std} {
     set i [expr {[lindex $m 1] + 1}]
     if {![dict exists $marks $k]} continue
     set mark [dict get $marks $k]
-    set s [string last {;} $text [lindex $m 0]]
-    set stmt [string range $text [expr {$s + 1}] [lindex $m 0]]
-    if {$std && [regexp {^[\s\x02\x03 0-9]*parameter\M} $stmt] && [regexp {^[MP]_[A-Z0-9_]+$} [lindex $mark 3]]} continue
+    if {$std && [regexp {^[MP]_[A-Z0-9_]+$} [lindex $mark 3]]} continue
     return $mark
   }
   return {}
