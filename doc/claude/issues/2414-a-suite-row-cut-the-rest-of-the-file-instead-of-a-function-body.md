@@ -1,6 +1,6 @@
 # 2414 — A suite's row cut the rest of the file instead of a function's body
 
-**STAMP:** `v1 claim=fixed tree=9a40a155c stamped=2026-12-29 fix=taken open=0`
+**STAMP:** `v1 claim=fixed tree=c01735084 stamped=2026-12-29 fix=taken open=0`
 
 ## What was seen
 
