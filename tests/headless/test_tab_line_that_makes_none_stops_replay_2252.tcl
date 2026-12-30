@@ -149,7 +149,11 @@ proc door {lines} {
   rename ::ciw_echo {}
   if {$had} { rename ::ciw_echo_2252 ::ciw_echo }
   rep "door $c $r [ends]"
-  rep [string map [list $::d/ {} $::fx/ {}] [lsearch -inline -glob $::said {# repl*}]]
+  # (a stop's sentence names the log by its whole path where the line has room for it and by its
+  # last two names where not: here always by the two, or the answer hangs on how long the
+  # path of this folder is, down to the digits of the process number in it)
+  set in [format {STOPPED in %c} 123]
+  rep [string map [list $in$::d/ $in[file tail $::d]/ $::d/ {} $::fx/ {}] [lsearch -inline -glob $::said {# repl*}]]
   set ::stoplen [string length [lsearch -inline -glob $::said {# repl*}]]
 }
 # every tab but the first is let go without a question at the end
