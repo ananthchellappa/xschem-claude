@@ -451,7 +451,7 @@ if {!$GUI} {
                 rename load_file_dialog {} ; catch {rename load_file_dialog_kept load_file_dialog}
                 set ::new_file_browser $nfb
                 set uw [under_way m] ; rk k:Control_L+p w:300 ; settle 8
-                puts "KID ipin [list [concat [list $uw] [after_door move {Net label}]]]"
+                puts "KID ipin [list [concat [list $uw] [after_door move {Pin}]]]"
                 set uw [under_way m] ; rk k:Alt_L+Shift_L+l w:300 ; settle 8
                 puts "KID netlabel [list [concat [list $uw] [after_door move {Net label}]]]"
                 set uw [under_way m] ; catch {xschem net_label 1} ; settle 8
@@ -518,7 +518,7 @@ if {!$GUI} {
                 [fact $kfacts insert] {{1 1} {1 devices/res} 1 {0 1 1 0} {1 1}}
             set pin {{1 1} 1 {0 1 1 0} {1 1}}
             set a {} ; foreach d {ipin netlabel netlabel1 addlabel addpin} { set f [fact $kfacts $d] ; lappend a [list [lindex $f 0] [lindex $f 2] [lindex $f 3] [lindex $f 4]] }
-            check "N2410-M10 A PIN OR A LABEL TAKEN IN HAND IN THE MIDDLE OF A MOVE GIVES IT UP FIRST, AS THE SYMBOL DOES (real keys; for each of: the key of an input pin Ctrl-P, the key of a net label Alt-Shift-L, `xschem net_label 1` by a script, the Add Wire Label form by its key `l` and a name typed, the Add Pin form by its key `p` and a name typed): {a move is under way, the block is off its place}; the Command window said `<the door's word>: move given up, as Escape does`; after a real Escape {nothing in hand, the block is back, the devices as before, the sheet not modified}; after a real `u` {the block where it was, the devices as before}" \
+            check "N2410-M10 A PIN OR A LABEL TAKEN IN HAND IN THE MIDDLE OF A MOVE GIVES IT UP FIRST, AS THE SYMBOL DOES (real keys; for each of: the key of an input pin Ctrl-P, the key of a net label Alt-Shift-L, `xschem net_label 1` by a script, the Add Wire Label form by its key `l` and a name typed, the Add Pin form by its key `p` and a name typed): {a move is under way, the block is off its place}; the Command window said `<the word of the thing taken in hand>: move given up, as Escape does` (`Pin` at the key of a pin, `Net label` at a net label's key and verb, `Add Wire Label`, `Add Pin`); after a real Escape {nothing in hand, the block is back, the devices as before, the sheet not modified}; after a real `u` {the block where it was, the devices as before}" \
                 $a [list $pin $pin $pin $pin $pin]
             check "N2410-M12 A FORM THAT ISSUES ITS `-place` AT EVERY KEY SAYS THE SENTENCE ONCE, AND NOT AT ALL WITH NO MOVE UNDER WAY (real keys, two letters typed into the Add Wire Label form and into the Add Pin form): {the sentence's count in mid-move: the label's form, the pin's form; the count of any `given up, as Escape does` with no move under way: the label's form, the pin's form}" \
                 [fact $kfacts quiet] {1 1 0 0}

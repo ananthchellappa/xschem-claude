@@ -73,6 +73,15 @@ line, as for its neighbours. The key is listed in `doc/claude/specs/cadence_bind
 - **Not in the Command Palette, not in a menu, not in `keybindings.csv`.** Like its three
   neighbours the key is a line of the key file and is moved by editing that line.
 - **The stock keys have no such key.** Without the Cadence key file the chord does nothing.
+- **A pin taken in hand in a symbol view has no row.** The Add Pin form's arming there
+  (`xschem add_symbol_pin -place`) gives a move or a copy up first by the same line as in a
+  schematic; with that line taken out the suite stays green. It holds by hand (the closing
+  read's measure: a line in a move, then the form's arming: `Add Pin: move given up, as Escape
+  does`, and after Escape the drawing as it was).
+- **The sentence names what is taken in hand**: `Pin` at the keys of a pin, `Net label` at
+  the key of a net label and at `xschem net_label 0` and `1`, `Add Pin` and `Add Wire Label`
+  at the two forms, `Add graph`, `Insert symbol`. The older sentences of the same doors (a
+  wire, a shape, a placement or a paste given up) say `Net label` at a pin's key as before.
 
 ## Ruled (R455 and R458 of the batch's rulings)
 

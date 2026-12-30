@@ -5113,8 +5113,9 @@ void place_net_label(int type)
   /* issue 2410 -- and a MOVE or a COPY under way: given up first, as at the symbol's doors
    * (the `place_symbol` branch of scheduler.c says why). Measured by the keys of an input
    * pin and of a net label in a move under way: the block stayed where the pointer was,
-   * with no undo step. Row N2410-M10 of tests/headless/test_noconn_key_2410.tcl. */
-  leave_move_copy_for("Net label");
+   * with no undo step. Row N2410-M10 of tests/headless/test_noconn_key_2410.tcl. The
+   * sentence names what is taken in hand: a pin (types 2 and 3) or a net label. */
+  leave_move_copy_for(type >= 2 ? "Pin" : "Net label");
   if(!place_symbol(-1, lab, xctx->mousex_snap, xctx->mousey_snap, 0, 0, NULL, 4, 1, 1/*to_push_undo*/))
     return; /* nothing was placed: nothing is taken in hand */
   move_objects(START,0,0,0);

@@ -40,7 +40,7 @@ namespace eval ciform {
   variable esc_was       {}
 }
 
-proc ciform::status {msg} { catch {.ciform.status configure -style TLabel -text $msg} }
+proc ciform::status {msg} { catch {formplace::unwrap ciform} ; catch {.ciform.status configure -style TLabel -text $msg} }
 
 proc ciform::placing {} { return [expr {[xschem get ui_state] & 8192}] }
 proc ciform::abort_if_placing {} { if {[ciform::placing]} { catch {xschem abort_operation} } }

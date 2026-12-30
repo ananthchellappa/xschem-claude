@@ -95,10 +95,19 @@ reader of attributes.
   it, the sentence is longer than any of the three forms is wide; on one line it made the form
   as wide as itself. The status line wraps at its own width, so the form is no wider with the
   sentence than before it and stays within a small screen (row K2, seen red with the wrap
-  taken out on a screen of 1366 by 768).
-- **The Add Wire Label form's own rule of names is as it was**: it refuses a range written
-  with two dots (`RA[3..0]`) with its own words, `... fix it to place (use [] or <> for
-  buses)`, and the parser is asked only about names that rule lets through.
+  taken out on a screen of 1366 by 768). The wrap goes with that sentence: the form's next
+  sentence of its own is on one line as it always was (row W1).
+- **The Add Wire Label form's own rule of names is as it was, but for a range that holds a
+  parameter** (ruling R554). It refuses a range written with two dots (`RA[3..0]`) with its
+  own words, `... fix it to place (use [] or <> for buses)`, and the parser is asked only
+  about names that rule lets through. The rule took numbers only between the brackets and so
+  refused `DIN[width-1:0]` and `A[max:0]`, which the tree's own cells carry and the other two
+  forms let through: a name of the rule's shape (a base, one pair of brackets, one colon) with
+  a word in a bound is now passed on to the parser's question, the one helper of all three
+  forms (rows L3, L4; L5 holds the refusals that stay).
+- **A word as multiplier is refused by all three forms** (`n*VCC`): the label parser does not
+  read it (`xschem expandlabel_why n*VCC` answers `syntax error`), and the forms go by the
+  parser. Nothing was built for it.
 - **In the Add Pin form a list of names is judged name by name**, each when it becomes the
   pin in hand.
 - **The property form is not changed.** It raises no box at a key. At OK, a name the parser

@@ -18151,7 +18151,7 @@ proc overbar_first {ns} {
   set ob [expr {[info exists ::overbar_default] && [overbar_true $::overbar_default] ? 1 : 0}]
 }
 
-proc addpin::status {msg} { catch {.addpin.status configure -style TLabel -text $msg} }
+proc addpin::status {msg} { formplace::unwrap addpin ; catch {.addpin.status configure -style TLabel -text $msg} }
 
 # START_SYMPIN (xschem.h) = 16384: an Add-Pin preview is attached to the cursor.
 proc addpin::placing {} { return [expr {[xschem get ui_state] & 16384}] }
@@ -18708,10 +18708,15 @@ proc formplace::name_of {field} {
 ## with the parser's reason behind it (a piece too long) it is longer than the form is wide,
 ## and a status line of one line made the form as wide as the sentence (wider than a small
 ## screen, its buttons out of view). The wrap length is the status line's own width, the
-## form's asked width before it is drawn, never more than the screen's.
+## form's asked width before it is drawn, never more than the screen's. The wrap length the
+## status line had before is kept, and formplace::unwrap puts it back when the refusal's
+## sentence goes: every other sentence of the form is on one line, as it always was (a long
+## one widens the form).
 proc formplace::say_unread {ns name why} {
+  variable wrap0
   catch {ttk::style configure AddLabelErr.TLabel -background #c0392b -foreground white}
   catch {
+    if {![info exists wrap0($ns)]} { set wrap0($ns) [.$ns.status cget -wraplength] }
     set wl [winfo width .$ns.status]
     if {$wl < 50} { set wl [winfo reqwidth .$ns] }
     set most [expr {[winfo screenwidth .$ns] - 60}]
@@ -18719,6 +18724,16 @@ proc formplace::say_unread {ns name why} {
     .$ns.status configure -wraplength [expr {$wl - 12}]
   }
   catch {.$ns.status configure -style AddLabelErr.TLabel -text [formplace::unread $name $why]}
+  return
+}
+## The status line of the form `ns` is given back the wrap length it had before a refusal's
+## sentence (formplace::say_unread); nothing is done where no refusal stood. Called by each
+## form's own status procs before they write their sentence.
+proc formplace::unwrap {ns} {
+  variable wrap0
+  if {![info exists wrap0($ns)]} return
+  catch {.$ns.status configure -wraplength $wrap0($ns)}
+  unset wrap0($ns)
   return
 }
 ## A form's hook of the button's release (`script`) on the own drawing area `cv` of a window
@@ -19111,9 +19126,9 @@ namespace eval addlabel {
   variable esc_was        {}
 }
 
-proc addlabel::status {msg} { catch {.addlabel.status configure -style TLabel -text $msg} }
+proc addlabel::status {msg} { formplace::unwrap addlabel ; catch {.addlabel.status configure -style TLabel -text $msg} }
 # Placement-time syntax error: red status line, keep the bad name so the user can fix it in place.
-proc addlabel::status_error {msg} { catch {.addlabel.status configure -style AddLabelErr.TLabel -text $msg} }
+proc addlabel::status_error {msg} { formplace::unwrap addlabel ; catch {.addlabel.status configure -style AddLabelErr.TLabel -text $msg} }
 
 # START_SYMPIN (xschem.h) = 16384: a preview is attached to the cursor.
 proc addlabel::placing {} { return [expr {[xschem get ui_state] & 16384}] }
@@ -19250,6 +19265,21 @@ proc addlabel::name_ok1 {n} {
   set n [string map {< \[ > \]} $n]
   return [regexp {^[^][{}<>;:]+(\[[0-9]+(:[0-9]+)?\])?$} $n]
 }
+## issue 2411 (ruling R554): A RANGE THAT HOLDS A PARAMETER IS NOT THE FORM'S TO JUDGE. The rule
+## above takes numbers only between the brackets, so it refused `DIN[width-1:0]` and `A[max:0]`,
+## names the tree's own cells carry and the Create Instance and Add Pin forms let through. A
+## name of the rule's own shape (a base, ONE pair of brackets, ONE colon) with a word in a bound
+## is passed on instead: addlabel::arm then asks the label parser about it by the one helper
+## the other two forms ask about every name (formplace::unreadable), and the parser's answer
+## decides. Every other refusal stays the rule's: an open bracket, a two-dot range, a second
+## colon, a dot or nothing in a bound, a name that begins with `#`. This proc says the SHAPE
+## only; what stands in the bounds is the parser's to read.
+proc addlabel::range_of_words {n} {
+  if {[string index $n 0] eq "#"} { return 0 }
+  set n [string map {< \[ > \]} $n]
+  if {![regexp {^[^][{}<>;:]+\[([^][{}<>;:.]+):([^][{}<>;:.]+)\]$} $n -> hi lo]} { return 0 }
+  return [regexp {[A-Za-z_]} "$hi $lo"]
+}
 
 # Re-arm the next label after each committed canvas drop (mirror of addpin::after_drop). A no-op
 # unless a preview is armed and a drop just COMMITTED (a refused drop leaves the preview attached,
@@ -19336,14 +19366,15 @@ proc addlabel::arm {} {
   }
   # Enforce syntax at placement time: an invalid head does NOT arm a preview (nothing to drop) --
   # red status prompts the user to fix the name; editing the field re-runs start_pass -> arm.
-  if {![addlabel::name_ok $current]} {
+  if {![addlabel::name_ok $current] && ![addlabel::range_of_words $current]} {
     addlabel::abort_in_place     ;# never leave a stale preview attached to the cursor
     set armed 0; set last {}
     addlabel::status_error "'$current' has a syntax error -- fix it to place (use \[\] or <> for buses)"
     return
   }
   # issue 2411: a name that rule lets through and the label parser cannot read (`2*`, on the
-  # way to `2*A`) is not put in hand either and raises no box (formplace::unreadable)
+  # way to `2*A`) is not put in hand either and raises no box (formplace::unreadable). A range
+  # that holds a parameter (addlabel::range_of_words) is judged here and nowhere else.
   set why [formplace::unreadable $current]
   if {$why ne {}} {
     addlabel::abort_in_place

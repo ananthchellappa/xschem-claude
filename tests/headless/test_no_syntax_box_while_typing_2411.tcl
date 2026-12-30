@@ -193,7 +193,7 @@ group K {
 }
 
 if {!$GUI} {
-    if {$KID eq {}} { puts "skip: B2411-N1 B2411-N2 B2411-N3 B2411-C1 B2411-C2 B2411-C3 B2411-C4 B2411-C5 B2411-C6 B2411-C7 B2411-C8 B2411-P1 B2411-P2 B2411-P3 B2411-P4 B2411-L1 B2411-L2 B2411-K2 -- the parser's box, the forms and real keys need a display" }
+    if {$KID eq {}} { puts "skip: B2411-N1 B2411-N2 B2411-N3 B2411-C1 B2411-C2 B2411-C3 B2411-C4 B2411-C5 B2411-C6 B2411-C7 B2411-C8 B2411-P1 B2411-P2 B2411-P3 B2411-P4 B2411-L1 B2411-L2 B2411-L3 B2411-L4 B2411-L5 B2411-K2 B2411-W1 -- the parser's box, the forms and real keys need a display" }
 } else {
     # ── the parser's own box is where it was ──
     group N {
@@ -271,8 +271,32 @@ if {!$GUI} {
     }
     proc st {ns} { set s {} ; catch {set s [.$ns.status cget -text]} ; return $s }
 
+    # ── the wrap goes with the refusal's sentence: every other sentence is one line, as before ──
+    if {$KID eq {}} {
+        group W {
+            proc wide {ns} { update idletasks ; update ; settle 3 ; list [winfo width .$ns] [.$ns.status cget -wraplength] }
+            set plain [string repeat {a plain sentence longer than the form is wide } 3]
+            set a {} ; set fig {}
+            foreach {ns open say} {ciform ciform::open ciform::status addpin addpin::open addpin::status addlabel addlabel::open addlabel::status} {
+                bench ; xschem zoom_full ; settle 4
+                catch $open ; until [list expr "\[winfo exists .$ns\] && \[winfo ismapped .$ns\]"] 3000 ; settle 8
+                lassign [wide $ns] w0 wl0
+                $say $plain ; lassign [wide $ns] w1 wl1
+                $say {} ; settle 2
+                formplace::say_unread $ns [string repeat x 40] {One piece of this name is too long. Write less.} ; lassign [wide $ns] w2 wl2
+                $say $plain ; lassign [wide $ns] w3 wl3
+                lappend a [list [expr {$w1 > $w0}] [expr {$w2 <= $w0}] [expr {$w3 == $w1}] [expr {$wl3 eq $wl0}]]
+                lappend fig [list $ns $w0 $w1 $w2 $w3 $wl0 $wl2 $wl3]
+                catch {destroy .$ns} ; catch {xschem abort_operation} ; settle 4
+            }
+            puts "note: B2411-W1 each form {form, width at first, with a plain long sentence, with the refusal, with the plain sentence again, wrap length at first, with the refusal, after it}: $fig"
+            check "B2411-W1 THE WRAP GOES WITH THE REFUSAL'S SENTENCE (the three forms; a plain sentence longer than the form is wide, said by the form's own status proc before and after a refusal): {the plain sentence widens the form, the refusal's sentence does not, the plain sentence after the refusal makes the form as wide as before it, the status line's wrap length is as it was at first}" \
+                $a [list {1 1 1 1} {1 1 1 1} {1 1 1 1}]
+        }
+    }
+
     if {!$XT} {
-        if {$KID eq {}} { puts "skip: B2411-C1 B2411-C2 B2411-C3 B2411-C4 B2411-C5 B2411-C6 B2411-C7 B2411-C8 B2411-P1 B2411-P2 B2411-P3 B2411-P4 B2411-L1 B2411-L2 B2411-K2 -- real keys need XTEST on an Xvfb of this machine and python3 ($probe)" }
+        if {$KID eq {}} { puts "skip: B2411-C1 B2411-C2 B2411-C3 B2411-C4 B2411-C5 B2411-C6 B2411-C7 B2411-C8 B2411-P1 B2411-P2 B2411-P3 B2411-P4 B2411-L1 B2411-L2 B2411-L3 B2411-L4 B2411-L5 B2411-K2 -- real keys need XTEST on an Xvfb of this machine and python3 ($probe)" }
     } else {
         # ── the Create Instance form ──
         group C {
@@ -414,6 +438,45 @@ if {!$GUI} {
             lassign [typed $E {RA[3..0]} {list [pin_hand] [st addlabel]}] b steps
             check "B2411-L2 THE FORM'S OWN RULE OF NAMES SAYS WHAT IT SAID: RA\[3..0\] typed whole is refused in the status line with the form's own words, nothing in hand, no box" \
                 [list [llength $b] [lindex $steps end]] [list 0 [list 0 {'RA[3..0]' has a syntax error -- fix it to place (use [] or <> for buses)}]]
+            # a range that holds a parameter (the tree's own cells carry such labels) and a word as
+            # multiplier are let through, as the other two forms let them; the pointer on a wire
+            proc onsheet {X Y} {
+                set z [xschem get zoom]
+                set x [expr {[winfo rootx .drw] + round(($X + [xschem get xorigin]) / $z)}]
+                set y [expr {[winfo rooty .drw] + round(($Y + [xschem get yorigin]) / $z)}]
+                raise [winfo toplevel .drw] ; settle 3
+                rk m:[expr {$x + 9}],[expr {$y + 7}] m:$x,$y w:150 ; settle 5
+            }
+            set nb {} ; set got {}
+            foreach nm {A[max:0] ADD[dim-1:0] DIN[width-1:0]} {
+                box_back
+                lassign [typed $E $nm {list [pin_hand] [st addlabel]}] b steps
+                lappend nb [llength $b] ; lappend got [lindex $steps end]
+            }
+            set row {} ; foreach s $steps { lappend row [lindex $s 0] }
+            check "B2411-L3 A RANGE THAT HOLDS A PARAMETER IS LET THROUGH BY THE ADD WIRE LABEL FORM TOO (real keys, one at a time, Label Name): A\[max:0\], ADD\[dim-1:0\], DIN\[width-1:0\] typed whole: no box at any key; at the last key the label is in hand and the form says it is placing the whole name; for DIN\[width-1:0\] {in hand after each key}: at the letters of DIN, not while the bracket is open, at the closing bracket; with the bracket still open the form's own words" \
+                [list $nb $got $row [lindex $steps end-1]] \
+                [list {0 0 0} [list [list 1 "placing 'A\[max:0\]'$tail"] [list 1 "placing 'ADD\[dim-1:0\]'$tail"] [list 1 "placing 'DIN\[width-1:0\]'$tail"]] \
+                    {1 1 1 0 0 0 0 0 0 0 0 0 0 1} [list 0 {'DIN[width-1:0' has a syntax error -- fix it to place (use [] or <> for buses)}]]
+            set ::BOXES {}
+            onsheet 0 -60
+            rk bd:1 w:60 bu:1 w:300 ; settle 10
+            catch {destroy .addlabel} ; catch {xschem abort_operation} ; settle 4
+            set nlab 0 ; for {set i 0} {$i < [xschem get instances]} {incr i} { if {[xschem getprop instance $i lab] eq {DIN[width-1:0]}} { incr nlab } }
+            check "B2411-L4 ONE REAL PRESS ON A WIRE PUTS THAT LABEL DOWN UNDER ITS NAME: {labels DIN\[width-1:0\] on the sheet once the form is closed, the boxes that came up}" \
+                [list $nlab $::BOXES] [list 1 {}]
+            bench ; xschem zoom_full ; settle 4 ; into .drw
+            catch {addlabel::open} ; until {expr {[winfo exists .addlabel] && [winfo ismapped .addlabel]}} 3000 ; settle 8
+            set got {}
+            foreach nm {A. 2* n*VCC A[a..b] A[3:0:1] A[1.5:0] A[:0] #A[w:0]} {
+                box_back
+                lassign [typed $E $nm {list [pin_hand] [st addlabel]}] b steps
+                lappend got [concat [llength $b] [lindex $steps end]]
+            }
+            set own { has a syntax error -- fix it to place (use [] or <> for buses)}
+            check "B2411-L5 EVERY OTHER REFUSAL OF THE FORM STAYS, WITH ITS SENTENCE (real keys, each typed whole; {boxes, in hand, the status line}): A., 2* and a word as multiplier (n*VCC, which the other two forms refuse by the same question) by the parser's question; a two-dot range of words, a second colon, a bound with a dot, an empty bound and a name that begins with # by the form's own words" \
+                $got [list [list 0 0 {'A.' has a syntax error -- fix it to place}] [list 0 0 {'2*' has a syntax error -- fix it to place}] [list 0 0 {'n*VCC' has a syntax error -- fix it to place}] \
+                    [list 0 0 "'A\[a..b\]'$own"] [list 0 0 "'A\[3:0:1\]'$own"] [list 0 0 "'A\[1.5:0\]'$own"] [list 0 0 "'A\[:0\]'$own"] [list 0 0 "'#A\[w:0\]'$own"]]
             catch {destroy .addlabel} ; catch {xschem abort_operation} ; settle 4
         }
         # ── the child's part: the long text PASTED into each form by real keys (Ctrl-V) ──

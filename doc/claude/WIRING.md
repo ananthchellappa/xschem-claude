@@ -717,8 +717,8 @@ gesture's snapshot leaked (`fluid_gesture_arm() re-armed`); rows `N2410-M1` to `
 `tests/headless/test_noconn_key_2410.tcl`; row `N2410-M9` holds the stock Insert key.
 **The other things taken in hand lost the block the same way, by measure with real keys, and
 give the move up by the same call since that issue's last pass**: the net label's arm
-(`place_net_label()` in actions.c, word `Net label`: the keys of the pins and of a
-net label, `xschem net_label`), the Add Pin form's arming in a schematic and its twin in a
+(`place_net_label()` in actions.c: word `Pin` at the keys of the pins, `Net label` at the key
+of a net label; `xschem net_label`), the Add Pin form's arming in a schematic and its twin in a
 symbol view (scheduler.c, word `Add Pin`), the Add Wire Label form's arming (word `Add Wire
 Label`) and `xschem add_graph` (word `Add graph`); rows `N2410-M10` and `N2410-M11`. Each
 call stands after the door's older gates and before the thing is in hand, so a placement or a
