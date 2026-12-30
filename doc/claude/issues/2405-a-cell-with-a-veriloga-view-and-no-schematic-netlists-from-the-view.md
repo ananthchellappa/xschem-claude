@@ -320,7 +320,8 @@ What the closing read found in the repair, and what holds now.
    warning or none. `veriloga_pp_expand` now takes a string as one piece of an argument
    (an escaped quote stays inside) and puts the arguments in in one pass, not inside a
    string of the macro's text. Rows `P13`, and `N26` with the compiler: the compiled file
-   holds every name the reader took.
+   holds every name the reader took. An argument is put in as it is written (row `P19`: a
+   range written `010` is ten, not the 8 that Tcl's `expr` makes of it).
 2. **A test of a name of two underscores** (R520) was refused, or passed over, as "the
    compiler's own": the compiler here defines two such names, and real texts test others
    that it does not define. Limit 12 says what holds now. And a string is read before a

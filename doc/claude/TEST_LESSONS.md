@@ -4928,6 +4928,10 @@ binding ran under the box and freed what the netlister had just allocated.
   bracket and a directive's word inside a string are text. A row for a macro call must hold
   a string with each of them, and a real text read through the compiler beside the reader
   is the check that finds what a made-up text does not.
+- **`expr` hands a text that reads as a number on as that number**, also through `?:`:
+  `expr {$c ? $a : $b}` answers 8 for `010`, 16 for `0x10`, 1.5 for `1.50`. Where a text
+  must stay as written, choose with `if` and `append` (row `P19` of issue 2405: a range
+  written `010` through a macro was read as 8).
 - **A mutant that skips a step can leave the state that hides the next row.** With the second
   pass of the netlister switched off behind its hand-over, the row after it passed on the
   first row's leftover; the mutant that does not note the late use at all reddens every
