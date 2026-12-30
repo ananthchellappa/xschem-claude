@@ -64,7 +64,7 @@ took its symbol away.
 - **Nothing is put in hand, and one sentence in the form's status line**, where the place
   the form was opened from cannot take the symbol:
 
-  > not placing: press i in the sheet you mean (the window this form was opened from is closed)
+  > not placing: press i in the sheet you mean (the sheet this form was opened from is closed)
 
   > not placing: press i in the sheet you mean (the window this form was opened from shows another sheet now)
 

@@ -18662,7 +18662,7 @@ proc formplace::again {menu title label} {
 ## line, and a form made narrow by hand cuts its end.)
 proc formplace::sentence {why again} {
   switch -exact -- $why {
-    gone    { return "not placing: $again in the sheet you mean (the window this form was opened from is closed)" }
+    gone    { return "not placing: $again in the sheet you mean (the sheet this form was opened from is closed)" }
     other   { return "not placing: $again in the sheet you mean (the window this form was opened from shows another sheet now)" }
     inhand  { return "not placing: put down what is in hand in the window in front, or press Esc there, then $again in the sheet you mean" }
     held    { return "not placing: let the command under way in the window this form was opened from end, then $again there" }
@@ -27230,13 +27230,14 @@ proc run_close_ask {again} {
 # `<cell>: UNSAVED data: want to exit?` with OK and Cancel, which cannot save and whose first
 # button, and Return, dropped the edits, while the first button of Quit's box saves them. Now
 # a close that ENDS xschem (`xschem get close_ends`: the main window's own sheet and no other
-# schematic to bring into it) calls quit_xschem, the one function of that road: `Ask Save`
+# schematic open anywhere, in a tab or in a window of its own) calls quit_xschem, the one function of that road: `Ask Save`
 # with Yes, Cancel and No for each sheet with unsaved edits, then `Save State?` for each
 # unsaved session, a Cancel anywhere leaves all as it was (issue 1978), a sheet that changed
 # after its No is asked about again (issue 1998). THE ORDER at the close button is therefore
 # Quit's: the box of a running campaign (campaign_close_ask, asked by the caller), the box of
-# a running simulation, the sheets, then `Save State?`. A close that only closes a tab or
-# brings another window's sheet into the main window asks what it always asked: 1 is returned
+# a running simulation, the sheets, then `Save State?`. A close that only closes a tab, or
+# that leaves the main window empty beside other windows (issue 2422), or that brings another
+# window's sheet into it (separate windows, no tabs) asks what it always asked: 1 is returned
 # and the caller goes on with `xschem exit closewindow`. Returns 0 when the close was dealt
 # with here (xschem has ended, or a question was answered Cancel, or a box is up). `xschem
 # exit` typed or run by a script does not ask.
@@ -27362,7 +27363,7 @@ proc main_window_close {} {
       # main window is cleared and stays, and its status line says so, with the way to end
       set stays_ [one_tab_stands]
       if {[llength [hierarchy_unsaved_sheets]]} { close_schematic_window button } elseif {!$stays_ || ![close_one_tab button]} { xschem exit closewindow }
-      if {$stays_} { catch { if {[string match untitled* [file tail [xschem get schname]]] && ![xschem get modified]} { xschem statusmsg -hold {The main window stays, with an empty sheet: other windows are open. File > Quit Xschem ends xschem.} } } }
+      if {$stays_} { catch { if {[string match untitled* [file tail [xschem get schname]]] && ![xschem get modified]} { xschem statusmsg -hold {The main window stays, empty: other windows are open. To end xschem: File > Quit Xschem.} } } }
     }
   }
   if {$old eq {}} return

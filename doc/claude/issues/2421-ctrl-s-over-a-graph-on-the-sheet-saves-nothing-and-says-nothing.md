@@ -61,6 +61,8 @@ With the pointer over a graph on a sheet:
 The rule is `chord_is_the_sheets()` in `src/callback.c`. The row `key 115 ctrl graph graph.forward`
 stays in the binding table, because the viewer's key filter reads it. A row of the user's that gives
 `Ctrl-S` another action over a graph (`xschem bind`) is carried out as before.
+A row of the user's for `Ctrl-S` on the sheet runs over a graph too, and where it is the run of ASE-L a
+busy window says so over the graph as beside it.
 
 ## Other ways to swap the two cursors of a graph on a sheet
 
@@ -71,6 +73,9 @@ stays in the binding table, because the viewer's key filter reads it. A row of t
 
 ## Limits
 
+- **While the mouse drags in a graph (a cursor, an axis, the window along X) both chords do what they
+  did before**: the save would have ended the drag half way where objects are selected. `Ctrl-S` saves
+  nothing there and says nothing; press it again after the release.
 - **With the Cadence keys no key swaps the cursors of a graph on a sheet** (plain `s` is the wire
   there), and no menu entry does it. Each cursor can still be dragged.
 - `Ctrl-F`, `Ctrl-M`, `Ctrl-T`, `Ctrl-A` and Ctrl with the arrows stay the graph's over a graph.

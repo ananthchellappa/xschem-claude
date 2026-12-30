@@ -29,11 +29,11 @@ the session, a window's as well as a tab's (only a Waveform Viewer's was left ou
   one, as at the close of the only tab of a session. No window goes. xschem does not end, also not
   by the main window's close button and not by `xschem exit closewindow`: that would have closed
   the other windows with no question. After the close button the status line says
-  `The main window stays, with an empty sheet: other windows are open. File > Quit Xschem ends xschem.`
+  `The main window stays, empty: other windows are open. To end xschem: File > Quit Xschem.`
 - An edited sheet is asked about as before, and Cancel leaves everything as it was.
 - With no window detached, and with a Waveform Viewer's window alone beside the tab, nothing changed.
 - A form that puts things in hand (Create Instance, Add Wire Label, Add Pin) and was opened from
-  the sheet that is closed so says that its window is closed (`only_place_closed()` tells
+  the sheet that is closed so says that this sheet is closed (`only_place_closed()` tells
   `formplace::place_closed`). This holds at the close of a session's only tab too, where the form
   went on naming the closed sheet as the one to click in.
 - The session log holds the close's line in the new state too (`xschem exit`, or `xschem exit
@@ -44,6 +44,8 @@ the session, a window's as well as a tab's (only a Waveform Viewer's was left ou
 
 ## Limits
 
+- **No command brings a detached sheet back into the main window.** The close of the first tab was
+  the only way it came back. Now: save the sheet, close its window, open it again as a tab.
 - **With separate windows (View > `Tabbed interface` off) the main window still takes the sheet and
   the place of another window** when it is closed: there every sheet is a window, and what is seen
   is that the closed one goes. Row C8 of `test_close_window_force`.

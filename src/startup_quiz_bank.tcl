@@ -1061,7 +1061,7 @@ startup_quiz::add first-tab-close-leaves-detached-window {
        and its close button then does not end xschem: File > Quit Xschem does (issue 2422).}
   proof {[P_has src/xinit.c {WITH TABS ONLY A TAB OF THE MAIN WINDOW IS SWAPPABLE}]
          && [P_has src/scheduler.c {closewindow && !other_schematic_open()}]
-         && [P_body ::main_window_close {The main window stays, with an empty sheet}]}
+         && [P_body ::main_window_close {The main window stays, empty: other windows are open}]}
 }
 startup_quiz::add tabs-off {
   type mc  kind howto  topic {Windows and tabs}
@@ -11122,7 +11122,7 @@ startup_quiz::add create-instance-places-in-its-own-window {
        in that sheet the symbol is in hand again by itself (issue 2378).}
   proof {[P_proc ::ciform::note_place]
          && [P_body ::ciform::arm {set did [formplace::visit $win}]
-         && [P_body ::formplace::sentence {the window this form was opened from is closed}]
+         && [P_body ::formplace::sentence {the sheet this form was opened from is closed}]
          && [P_proc ::formplace::back] && [P_body ::ciform::not_placed {formplace::owe ciform}]}
 }
 
@@ -11164,7 +11164,7 @@ startup_quiz::add label-and-pin-forms-place-in-their-own-window {
   proof {[P_proc ::addlabel::note_place] && [P_proc ::addpin::note_place]
          && [P_body ::addlabel::arm {set did [formplace::visit $win}]
          && [P_body ::addpin::arm {set did [formplace::visit $win}]
-         && [P_body ::formplace::sentence {the window this form was opened from is closed}]
+         && [P_body ::formplace::sentence {the sheet this form was opened from is closed}]
          && [P_proc ::formplace::back] && [P_body ::addlabel::not_placed {formplace::owe addlabel}]
          && [P_body ::addpin::not_placed {formplace::owe addpin}]}
 }

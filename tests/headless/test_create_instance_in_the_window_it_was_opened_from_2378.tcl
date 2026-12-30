@@ -493,8 +493,8 @@ key_i
 set r3 [list [says] [hand $WA]]
 check "R1-2378 THE WINDOW OF THE KEY IS CLOSED while the form is up: the fields typed arm nothing in the window that is left, and the form says one sentence that names the way out; a click in the window that is left arms nothing and says it again; the way out (the key in the sheet that is meant) arms there (in hand before; the window closed; the sentence, in hand, armed; after a click; after the key)" \
   [list $h0 $gone $r1 $r2 $r3] \
-  [list {0 1} 1 [list "not placing: press i in the sheet you mean (the window this form was opened from is closed)" 0 0] \
-        [list "not placing: press i in the sheet you mean (the window this form was opened from is closed)" 0 RA] [list $PLACING 1]]
+  [list {0 1} 1 [list "not placing: press i in the sheet you mean (the sheet this form was opened from is closed)" 0 0] \
+        [list "not placing: press i in the sheet you mean (the sheet this form was opened from is closed)" 0 RA] [list $PLACING 1]]
 
 t_reset 0
 go $WA
@@ -699,7 +699,7 @@ type_fields
 set s1 [says]
 bind .drw <Key-i> $ki
 check "R6-2378 THE WAY OUT IS NAMED AS IT CAN BE TAKEN: where the key `i` does not open the form (the stock keys), the sentence names the menu's entry" \
-  $s1 "not placing: use Edit > Create Instance in the sheet you mean (the window this form was opened from is closed)"
+  $s1 "not placing: use Edit > Create Instance in the sheet you mean (the sheet this form was opened from is closed)"
 
 # ── D: a symbol the form had in hand before a sentence ──
 set INHAND "not placing: put down what is in hand in the window in front, or press Esc there, then press i in the sheet you mean"
@@ -796,7 +796,7 @@ foreach w [ctxs] { in_win $w {xschem set_modify 0} }
 uplevel #0 [wm protocol . WM_DELETE_WINDOW] ; update ; after 300 ; update
 check "X2-2378 THE FORM'S SHEET CLOSED BY THE MAIN WINDOW'S CLOSE BUTTON while another window is current: the form stays and says at once that its window is closed, with no key and no click (before: current, the line; after: the form, its line)" \
   [list $s0 [winfo exists .ciform] [says]] \
-  [list [list $WB "placing tlib/dev (symbol) in 'sheetA.sch' — click its canvas to place; Esc to finish"] 1 "not placing: press i in the sheet you mean (the window this form was opened from is closed)"]
+  [list [list $WB "placing tlib/dev (symbol) in 'sheetA.sch' — click its canvas to place; Esc to finish"] 1 "not placing: press i in the sheet you mean (the sheet this form was opened from is closed)"]
 catch {destroy .ciform} ; update
 set WA .drw   ;# issue 2422: the main window is cleared and stays; the other window stays too
 # (a window closed with a thing in hand leaves the engine's one record of a gesture under way

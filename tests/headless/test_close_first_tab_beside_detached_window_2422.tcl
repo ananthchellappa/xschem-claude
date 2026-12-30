@@ -194,6 +194,8 @@ check "E1 xschem exit closewindow with windows of their own open and no other ta
   [list 0 [list {front untitled tabs untitled:0 buttons 1 windows b.sch:2* d.sch:1 boxes 0/0} {same windows 1} 2]]
 check "E1b the close button on that empty main window says why it stays" \
   [child E1b 0 "$MK(3)\ndoor B ; rep \[string match {*other windows are open*Quit Xschem*} \[xschem get statusmsg\]\] ; leave"] {0 1}
+check "E1c that sentence is whole in the status line of a main window 1110 pixels wide, with the Cadence settings (the size at the start on a screen of 1366x768)" \
+  [child E1c 0 "source [list [file join [file dirname [file normalize [info script]]] .. .. src cadence_style_rc]]\nwm geometry . 1110x650\n$MK(3)\ndoor B ; set l .statusbar.1 ; rep \[list \[string match {*Quit Xschem.} \[\$l cget -text\]\] \[expr {\[font measure \[\$l cget -font\] \[\$l cget -text\]\] <= \[winfo width \$l\] ? {whole} : \[list \[font measure \[\$l cget -font\] \[\$l cget -text\]\] in \[winfo width \$l\]\]}\] \[winfo width .\]\] ; leave"] {0 {{1 whole 1110}}}
 check "E2 the windows closed, the close button ends xschem" \
   [child E2 0 "$MK(3)\ngo \$wb ; xschem set_modify 0 ; xschem new_schematic destroy \$wb ; xschem new_schematic destroy \$wd ; update ; go .drw ; rep \[st\] ; door B ; rep {still here} ; leave"] \
   [list 0 [list {front a.sch tabs a.sch:1 buttons 1 windows  boxes 0/0}]]

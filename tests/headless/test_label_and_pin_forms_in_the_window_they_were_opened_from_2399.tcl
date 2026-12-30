@@ -396,7 +396,7 @@ foreach {T K FORM NS DEV AGAIN MENU WHAT} {
   p p .addpin   addpin   p {press p} {Place symbol pin} {ADD PIN}
 } {
   set D12 "RA ${DEV}1 ${DEV}2"
-  set GONE   "not placing: $AGAIN in the sheet you mean (the window this form was opened from is closed)"
+  set GONE   "not placing: $AGAIN in the sheet you mean (the sheet this form was opened from is closed)"
   set OTHER  "not placing: $AGAIN in the sheet you mean (the window this form was opened from shows another sheet now)"
   set INHAND "not placing: put down what is in hand in the window in front, or press Esc there, then $AGAIN in the sheet you mean"
   set HELD   "not placing: let the command under way in the window this form was opened from end, then $AGAIN there"
@@ -596,7 +596,7 @@ foreach {T K FORM NS DEV AGAIN MENU WHAT} {
   set s0 [says]
   menu_key $MENU $mk
   check "R6$T-2399 $WHAT, THE WAY OUT IS NAMED AS IT CAN BE TAKEN: where the menu shows no key for the form, the sentence names the menu's entry" \
-    $s0 "not placing: use Symbol > $MENU in the sheet you mean (the window this form was opened from is closed)"
+    $s0 "not placing: use Symbol > $MENU in the sheet you mean (the sheet this form was opened from is closed)"
 
   t_reset 0
   go $WA

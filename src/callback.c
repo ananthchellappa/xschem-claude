@@ -10159,11 +10159,15 @@ static void standalone_group_transform(int what, double c_snap)
  * key in as Control-s (wviewer::key_chord, wave_viewer.tcl), so the table's row
  * `key 115 ctrl graph graph.forward` stays and the difference is made here. Not with
  * graph_use_ctrl_key set, where every graph key is typed with Control. A row of the user's that
- * gives the chord another action over a graph is carried out as it stands. */
+ * gives the chord another action over a graph is carried out as it stands.
+ * Not while the mouse drags in a graph (GRAPHPAN): a save, with objects selected, ends in
+ * unselect_all(), which clears ui_state and with it the drag, half way: the chord does there
+ * what it did before. */
 static int chord_is_the_sheets(KeySym key, int kmods, int cadence_compat)
 {
   InputBinding *b;
   if(kmods != ControlMask || xctx->wave_viewer || tclgetboolvar("graph_use_ctrl_key")) return 0;
+  if(xctx->ui_state & GRAPHPAN) return 0;
   if(key != 's' && !(key == 'r' && cadence_compat)) return 0;
   b = find_binding(DEV_KEY, (int)key, kmods, ACTX_OVER_GRAPH);
   return !b || !strcmp(b->action_id, "graph.forward");
@@ -10209,7 +10213,8 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
        !(xctx->semaphore >= 2 && key_chord_is_idle_only((int)key, kmods) &&
          !(key_chord_carries_run((int)key, kmods) &&
            key_chord_answers_busy((int)key, kmods,
-              find_binding(DEV_KEY, (int)key, kmods, ACTX_OVER_GRAPH)
+              find_binding(DEV_KEY, (int)key, kmods, ACTX_OVER_GRAPH) &&
+              !chord_is_the_sheets(key, kmods, cadence_compat) /* issue 2421 */
               ? current_input_ctx(event, key, state, button) : ACTX_CANVAS)))) {
       ActionEvent ae;
       ae.device = DEV_KEY; ae.code = (int)key; ae.mods = kmods;

@@ -18,6 +18,10 @@
 #   W1        the typed command xschem swap_cursors is another way to the swap
 #   M1        a guard: Ctrl-F over the graph is still the graph's zoom
 #   B1        a busy window: Ctrl-S over the graph saves nothing, as beside it
+#   B2        a user's row of the ASE-L run for Ctrl-S on the sheet, a busy window: the sentence over
+#             the graph as beside it
+#   D1 D2     Ctrl-S and Ctrl-R while the mouse holds a cursor of the graph, an object selected: the
+#             key does nothing and the drag goes on to its release (a save would end it half way)
 if {[catch {winfo exists .}]} { puts "RESULT: SKIP (needs Tk/X; real key events on a canvas)"; flush stdout; exit 0 }
 source [file join [file dirname [info script]] scratch.tcl]
 set fail 0; set npass 0
@@ -49,6 +53,10 @@ proc ::tk_messageBox {args} { set i [lsearch -exact $args -message] ; lappend ::
 proc ::save_file_dialog {args} { lappend ::boxes save_as ; return {} }
 proc ::save_as_cellview_dialog {args} { lappend ::boxes save_as ; return {} }
 proc ::alert_ {args} { return 1 }
+# what the run of ASE-L says, read and passed on
+set ::said {}
+rename ::ase::echo ::ase::echo_2421
+proc ::ase::echo {args} { lappend ::said [lindex $args 0] ; catch {uplevel 1 [linsert $args 0 ::ase::echo_2421]} ; return 1 }
 
 wm geometry . 1100x800+0+0 ; update
 proc at {x y} { set z [xschem get zoom] ; list [expr {int(($x+[xschem get xorigin])/$z)}] [expr {int(($y+[xschem get yorigin])/$z)}] }
@@ -80,6 +88,34 @@ proc curs {} { return [list [expr {[xschem get graph_flags] & 6}] [xschem get cu
 proc on_disk {} { set f [open $::sch] ; set t [read $f] ; close $f ; return [regexp -all -line {^N } $t] }
 # what the sheet is: unsaved, wires in the file, the cursors
 proc st {} { return [list [xschem get modified] [on_disk] [curs]] }
+
+# the pixel at which button 1 takes the cursor A, pressed there
+proc grab {} {
+  set y [lindex [at 0 -200] 1] ; focus -force .drw ; update
+  for {set x [lindex [at 0 0] 0]} {$x < [lindex [at 800 0] 0]} {incr x 3} {
+    incr ::tm 700 ; event generate .drw <Motion> -x $x -y $y -state 0 -time $::tm
+    incr ::tm 700 ; event generate .drw <ButtonPress> -button 1 -x $x -y $y -time $::tm
+    if {[xschem get graph_flags] & 16} { return [list $x $y] }
+    event generate .drw <ButtonRelease> -button 1 -x $x -y $y -state 256 -time $::tm ; update
+  }
+  return {0 0}
+}
+# {the drag is live, the cursor A moved with it, saved wires} after the key; the same after the release
+# outside the graph
+proc drag_key {ks} {
+  fresh 2 ; xschem unselect_all ; xschem select wire 0 ; lassign [grab] x y
+  event generate .drw <Motion> -x [incr x 30] -y $y -state 256 ; update ; set a [xschem get cursor1_x]
+  event generate .drw <KeyPress> -keysym $ks -state 260 -x $x -y $y
+  event generate .drw <KeyRelease> -keysym $ks -state 260 -x $x -y $y ; update
+  event generate .drw <Motion> -x [incr x 30] -y $y -state 256 ; update ; set b [xschem get cursor1_x]
+  set r [list [expr {([xschem get ui_state] & 32768) != 0}] [expr {$a > 1e-9 && $b > $a}] [on_disk] $::boxes]
+  set y [lindex [at 0 100] 1]
+  event generate .drw <Motion> -x $x -y $y -state 256
+  event generate .drw <ButtonRelease> -button 1 -x $x -y $y -state 256 ; update
+  lappend r [expr {([xschem get ui_state] & 32768) != 0}] [expr {[xschem get graph_flags] & 0x36}]
+  return $r
+}
+set tm 1000
 
 foreach prof {stock Cadence} {
   if {$prof eq {Cadence}} { source [file join $repo src cadence_style_rc] ; update }
@@ -140,6 +176,18 @@ foreach prof {stock Cadence} {
 
   fresh 2 ; xschem set semaphore 2 ; key over s 4 ; set b1 [st] ; xschem set semaphore 0
   check "B1.$prof a window in the middle of a command: Ctrl-S over the graph does nothing" $b1 [list 1 1 $c(2)]
+
+  # (the sentence is said once a second for a key held down: hence the wait)
+  xschem bind key 115 ctrl canvas ase.netlist_and_run
+  foreach w {over beside} { fresh 2 ; after 1300 {set ::waited 1} ; vwait ::waited ; xschem set semaphore 2 ; set ::said {} ; key $w s 4 ; set b2($w) [regexp -all {the editor is busy} $::said] ; xschem set semaphore 0 }
+  xschem unbind key 115 ctrl canvas
+  check "B2.$prof Ctrl-S made the key of the ASE-L run, the window in the middle of a command: `the editor is busy` is said over the graph as beside it" \
+    [list $b2(over) $b2(beside)] {1 1}
+
+  foreach {row ks chord} {D1 s Ctrl-S D2 r Ctrl-R} {
+    check "$row.$prof $chord while the mouse holds a cursor of the graph, a wire selected: nothing is done and the drag goes on, to its release beside the graph" \
+      [drag_key $ks] {1 1 1 {} 0 6}
+  }
 }
 
 catch { xschem set_modify 0 }

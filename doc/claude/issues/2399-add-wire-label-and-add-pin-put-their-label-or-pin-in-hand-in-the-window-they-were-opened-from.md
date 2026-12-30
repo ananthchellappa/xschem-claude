@@ -72,7 +72,7 @@ window took it away.
   form's foot), where the place the form was opened from cannot take the name. For Add Wire
   Label:
 
-  > not placing: press l in the sheet you mean (the window this form was opened from is closed)
+  > not placing: press l in the sheet you mean (the sheet this form was opened from is closed)
 
   > not placing: press l in the sheet you mean (the window this form was opened from shows another sheet now)
 

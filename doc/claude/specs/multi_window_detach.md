@@ -100,7 +100,7 @@ that makes an otherwise GUI-only behavior unit-testable.
    untouched — only the render target changes. If the source group is left with one
    context, its tab strip hides.
 
-3. **Re-attach / move a tab between windows.**
+3. **Re-attach / move a tab between windows.** (Not built: see MW7.)
    `xschem new_schematic attach <win_path> <dest_top_path>` — the reverse: re-home a
    context into an existing group, rebinding window/GCs/bar. The drag gesture
    (dropping a tab onto another window's strip, or tearing it off) builds on the
@@ -143,8 +143,8 @@ Headless, X required (creates toplevels), `tests/headless/` harness
 - **MW6** after detach, a redraw in **both** windows succeeds (`xschem draw` /
   zoom) — i.e. GCs were validly recreated against the new window (no BadDrawable),
   proving the render-target swap, not just a data move.
-- **MW7** `attach` moves a detached context back into a target group; `xschem
-  windows` reflects the regrouping; both strips update.
+- **MW7** NOT BUILT: there is no `attach` command, so nothing moves a detached context back into a
+  group of tabs. The sheet is saved, its window closed, and it is opened again as a tab (issue 2422).
 - **MW8** mode-lock relaxed: with ≥2 contexts the "Tabbed interface" menu item is
   **not** disabled.
 
