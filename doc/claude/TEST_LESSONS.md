@@ -4625,6 +4625,28 @@ on the socket was empty too.
   under a section must load its own fixture (the Spectre row of `only_toplevel` first read
   the block as the top, and was red for a reason of its own).
 
+### A row that puts a proc in a modal box's place does not meet what the box's event loop runs (issue 2412)
+
+A box (`tk_messageBox`, `alert_`, any `tkwait`) runs the event loop until it is answered:
+bindings, timers and idle work of the whole program run while the C function that raised
+it stands in the middle of its work. A row that replaces the box by a proc that returns at
+once (`proc tk_messageBox {args} { incr ::n ; return ok }`) reads the box's text and count
+and nothing else: row `L2404-D3` said `a second netlist once more` and was green on a
+program that ended with signal 11 at exactly that second netlist, where a `<Visibility>`
+binding ran under the box and freed what the netlister had just allocated.
+
+* A row about a road with a box in it meets the REAL box: find it by its window
+  (`*__tk__messagebox`, button `.ok`, text in `.msg`) from an `after` script and invoke its
+  own button, so that it is the box's event loop that runs the answer. The child's mode
+  `road` in `tests/headless/label_parser_ends_child.tcl` is the model; count a box once
+  (it is still mapped for a moment after its button was invoked).
+* Such a row runs in a child with a timeout: a box nobody answers stands until the timeout.
+* A box that is raised when the program is idle (the parser's, since this issue) is not up
+  when the command returns: a row with a stand-in proc reads its count after
+  `update idletasks`, a row with the real box waits until no box is found.
+* Do the road twice and three times, and with a mark on the sheet: this fault needed the
+  marks a first netlist leaves.
+
 ### A row about input that does not end runs in a bounded child (issue 2404)
 
 - **A row that hands the program a name it may never finish (or may take all memory for)

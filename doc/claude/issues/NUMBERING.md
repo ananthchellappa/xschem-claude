@@ -5509,6 +5509,8 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 ~~**The next free number is 2404.**~~
 
+- **2412** was TAKEN on 2026-12-29, the first of two taken together (2412 and 2413; the pointer below is moved with the second, and the numbers it passes over on its way are recorded where they are taken): a second netlist with an instance name the parser cannot read ended the program. `expandlabel()` raised its box itself from the middle of `prepare_netlist_structs()`; the box's event loop ran a `<Visibility>` binding that asked `net_hilight_has_animation()`, whose scan prepared the sheet a second time and freed the node names under the first call (signal 11). The parser now hands its box to Tcl, which raises it when the program is idle. Issue file: `2412-second-netlist-with-an-unreadable-name-ends-the-program.md`.
+
 **The next free number is 2405.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**

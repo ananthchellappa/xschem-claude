@@ -100,6 +100,38 @@ const char *expandlabel_why = NULL;
 extern int yyparse(void) ;
 extern int yylex();
 
+/* issue 2412: the parser's box is HANDED to Tcl (expandlabel_box_post in xschem.tcl), which
+ * raises it once the program is idle; it is not raised from here. A box runs the event
+ * loop, and expandlabel() is called from the middle of work that is not to be entered a
+ * second time: prepare_netlist_structs() had allocated the node names of the instances
+ * when the box came up, a <Visibility> binding of the window under the box asked
+ * net_hilight_has_animation(), whose scan called prepare_netlist_structs() again, and
+ * delete_netlist_structs() freed those names under the first call (signal 11 at the second
+ * netlist of a sheet with an instance name the parser cannot read). The text goes over as
+ * a Tcl word of its own, so a brace in the name cannot end it. A name longer than
+ * PARSER_BOX_NAME characters is cut in the box (never on the terminal): a box taller than
+ * the screen cannot be answered with the pointer.
+ * See doc/claude/issues/2412-second-netlist-with-an-unreadable-name-ends-the-program.md */
+#define PARSER_BOX_NAME 400
+static void expandlabel_box(const char *s, const char *why)
+{
+  char *msg = NULL;
+  const char *sch = xctx->sch[xctx->currsch] ? xctx->sch[xctx->currsch] : "";
+  const char *cut = "";
+  size_t n = strlen(s), l, k;
+
+  if(tcleval("info commands expandlabel_box_post")[0] == '\0') return;
+  if(n > PARSER_BOX_NAME) { n = PARSER_BOX_NAME; cut = " ..."; }
+  l = n + strlen(sch) + (why ? strlen(why) : 0) + 100;
+  msg = my_malloc(_ALLOC_ID_, l);
+  my_snprintf(msg, l, "Syntax error in identifier expansion: ");
+  k = strlen(msg);
+  memcpy(msg + k, s, n);
+  my_snprintf(msg + k + n, l - k - n, "%s%s%s\nschematic:\n%s", cut, why ? "\n" : "", why ? why : "", sch);
+  tcl_call("expandlabel_box_post", xctx->top_path[0] ? xctx->top_path : ".", msg, NULL);
+  my_free(_ALLOC_ID_, &msg);
+}
+
 void clear_expandlabel_data(void)
 {
   my_free(_ALLOC_ID_, &dest_string.str);
@@ -162,20 +194,11 @@ const char *expandlabel(const char *s, int *m)
   * error-message branch would leave every later failure's state in place. */
  reset_lexer();
  if(yyparse_error==1) {
-   char *cmd = NULL;
-   size_t l;
    const char *why = expandlabel_why; /* issue 2404: one more line where the parser has a reason */
    yyparse_error = -1;
-   l = strlen(s)+400+(why ? strlen(why) : 0);
-   cmd = my_malloc(_ALLOC_ID_, l);
    fprintf(errfp, "syntax error in %s\n", s);
    if(why) fprintf(errfp, "  %s\n", why);
-   my_snprintf(cmd, l,
-     "tk_messageBox -icon error -type ok -parent [xschem get topwindow] "
-     "-message {Syntax error in identifier expansion: %s%s%s\nschematic:\n%s}",
-     s, why ? "\n" : "", why ? why : "", xctx->sch[xctx->currsch]);
-   if(has_x) tcleval(cmd);
-   my_free(_ALLOC_ID_, &cmd);
+   if(has_x) expandlabel_box(s, why); /* issue 2412: handed over, raised when idle */
  }
  if(parselabel_debug >= 3)
    fprintf(errfp, "expandlabel(): returning %s  from %s mult=%d\n",dest_string.str, s, dest_string.m);

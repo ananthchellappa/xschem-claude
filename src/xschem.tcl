@@ -20288,6 +20288,33 @@ proc alert_wait {what w {txt {}}} {
   catch {xschem wait_unmark $mark_}
   if {$rc_} { error $res_ }
 }
+## issue 2412: the label parser's box (`Syntax error in identifier expansion`).
+## expandlabel() (parselabel.l) hands the box over to expandlabel_box_post and goes on: a box
+## runs the event loop, and the parser is called from inside work that is not to be entered a
+## second time (prepare_netlist_structs(), a redraw). The box is raised here once the program
+## is idle, over the window that was the top one when the name was met. Boxes wait for each
+## other: two names refused in a row are two boxes one after the other, never one over the
+## other.
+set expandlabel_box_queue {}
+set expandlabel_box_up 0
+proc expandlabel_box_post {win msg} {
+  global expandlabel_box_queue
+  lappend expandlabel_box_queue [list $win $msg]
+  after idle expandlabel_box_show
+}
+proc expandlabel_box_show {} {
+  global expandlabel_box_queue expandlabel_box_up
+  if {$expandlabel_box_up} return
+  set expandlabel_box_up 1
+  while {[llength $expandlabel_box_queue]} {
+    foreach {win msg} [lindex $expandlabel_box_queue 0] break
+    set expandlabel_box_queue [lrange $expandlabel_box_queue 1 end]
+    if {![winfo exists $win]} { set win . }
+    catch {tk_messageBox -icon error -type ok -parent $win -message $msg}
+  }
+  set expandlabel_box_up 0
+}
+
 proc alert_ {txtlabel {position +200+300} {nowait {0}} {yesno 0}} {
   global has_x
   set tctx::rcode 1

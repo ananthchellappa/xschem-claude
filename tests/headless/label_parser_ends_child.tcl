@@ -12,13 +12,17 @@
 #   LPE_ROLE  name | net | pin: where the name stands (an instance name, a net label, a pin
 #             of a symbol); not read by `expand`
 #   LPE_NAME  the name
-#   LPE_WHAT  expand | list | matrix | leak | check | netlist | chksave | menu
+#   LPE_WHAT  expand | list | matrix | leak | check | netlist | chksave | menu | road
 #             matrix: LPE_NAME is a file that holds a Tcl list of names; the answer to each
 #             is written, as `{name} {answer}`, one a line, to answers.txt under LPE_DIR
 #             list: LPE_NAME is a Tcl list of names, each answered by one line of its
 #             multiplicity, the names its answer holds and its first characters;
 #             leak: LPE_NAME is how many times each name of a list the parser refuses is
 #             handed to it (the parent reads the allocation log of two such processes)
+#             road: LPE_STEPS is a list of steps (netlist, check, chksave, redraw, hilight,
+#             unhilight, rename:<new name>, second, first), done one after the other on the
+#             sheet. On a display the parser's box is the REAL one here: it comes up, runs
+#             its own event loop and is answered by its own button (issue 2412).
 # It prints `LPE <fact>` lines, the last of them `LPE END`; the fact `box` is the text of the
 # parser's box but for its last line, which is the path of the sheet. The parent reads those
 # lines and, for the parser's word on the terminal, the rest of this process's output.
@@ -35,9 +39,11 @@ file mkdir $D/sim
 set ::netlist_dir $D/sim
 
 # The parser's box (`Syntax error in identifier expansion`) is modal: on a display it is
-# counted here, never shown.
+# counted here, never shown, on every road but `road`. The program raises it once it is
+# idle (issue 2412), so a count is read through `boxes`, which lets the idle work run.
 set ::LPE_boxes 0 ; set ::LPE_box_text {}
-if {[info commands tk_messageBox] ne {}} {
+proc boxes {} { update idletasks ; return $::LPE_boxes }
+if {[info commands tk_messageBox] ne {} && $what ne {road}} {
   rename tk_messageBox LPE_real_box
   proc tk_messageBox {args} {
     incr ::LPE_boxes
@@ -115,24 +121,24 @@ out "loaded instances=[xschem get instances]"
 switch -- $what {
   check {
     xschem check_schematic
-    out "check alive boxes=$::LPE_boxes"
+    out "check alive boxes=[boxes]"
     out "box [list [lrange [split $::LPE_box_text \n] 0 end-1]]"
     xschem check_schematic
-    out "check-again alive boxes=$::LPE_boxes"
+    out "check-again alive boxes=[boxes]"
   }
   netlist {
     xschem set netlist_name odd.net
     set st [catch {xschem netlist} msg]
     set f $D/sim/odd.net
     set txt [expr {[file exists $f] ? [get $f] : {}}]
-    out "netlist status=$st file=[file exists $f] as-written=[expr {[string first $o $txt] >= 0}] boxes=$::LPE_boxes"
+    out "netlist status=$st file=[file exists $f] as-written=[expr {[string first $o $txt] >= 0}] boxes=[boxes]"
     out "box [list [lrange [split $::LPE_box_text \n] 0 end-1]]"
     set st [catch {xschem netlist} msg]
-    out "netlist-again status=$st boxes=$::LPE_boxes"
+    out "netlist-again status=$st boxes=[boxes]"
   }
   chksave {
     set st [catch {chksave::run} fs]
-    out "chksave status=$st findings=[expr {$st ? -1 : [llength $fs]}] boxes=$::LPE_boxes"
+    out "chksave status=$st findings=[expr {$st ? -1 : [llength $fs]}] boxes=[boxes]"
   }
   menu {
     # File > Check and Save, by its menu entry, on a sheet that has an edit to save
@@ -160,7 +166,63 @@ switch -- $what {
     out "menu entry=[expr {$e ne {}}] modified-before=[xschem get modified]"
     set st 9
     if {$e ne {}} { set st [catch {[lindex $e 0] invoke [lindex $e 1]} msg] ; update }
-    out "menu status=$st modified=[xschem get modified] saved=[regexp {name=R99 } [get $D/odd.sch]] report=[winfo exists .chksave] boxes=$::LPE_boxes"
+    out "menu status=$st modified=[xschem get modified] saved=[regexp {name=R99 } [get $D/odd.sch]] report=[winfo exists .chksave] boxes=[boxes]"
+  }
+  road {
+    # The real box: found by its window, its first line kept, answered by its own button.
+    # The answer comes from a timer, so it is the box's own event loop that runs it.
+    set ::LPE_texts {}
+    proc find_box {{w .}} {
+      if {[string match *__tk__messagebox $w] && [winfo exists $w.ok]} { return $w }
+      foreach c [winfo children $w] { set r [find_box $c] ; if {$r ne {}} { return $r } }
+      return {}
+    }
+    # A box is counted once: it is known again only after a look that found no box.
+    set ::LPE_seen {}
+    proc answer_box {} {
+      set w [find_box]
+      if {$w eq {}} {
+        set ::LPE_seen {}
+      } elseif {[winfo ismapped $w] && $::LPE_seen ne $w} {
+        set ::LPE_seen $w
+        incr ::LPE_boxes
+        catch {lappend ::LPE_texts [lindex [split [$w.msg cget -text] \n] 0]}
+        after 120 [list catch [list $w.ok invoke]]
+      }
+      after 60 answer_box
+    }
+    set gui [expr {[info commands winfo] ne {} && [info exists ::has_x] && $::has_x}]
+    put $D/odd2.sch $t
+    if {$gui} { update ; after 60 answer_box }
+    set k 0
+    foreach step $::env(LPE_STEPS) {
+      set st [catch {
+        switch -glob -- $step {
+          netlist   { xschem set netlist_name odd.net ; xschem netlist }
+          check     { xschem check_schematic }
+          chksave   { xschem set_modify 1 ; if {$gui} { check_and_save ; update ; catch {destroy .chksave} } else { chksave::run } }
+          redraw    { xschem redraw }
+          hilight   { xschem select instance 0 ; xschem hilight }
+          unhilight { xschem unhilight_all ; xschem unselect_all }
+          rename:*  { xschem setprop instance 0 name [string range $step 7 end] }
+          second    { xschem new_schematic create_window {} $D/odd2.sch ; xschem new_schematic switch .x1.drw }
+          first     { xschem new_schematic switch .drw }
+          default   { error "which step? $step" }
+        }
+      } msg]
+      # the box is raised when the program is idle: let it come, and wait until it has gone
+      if {$gui} {
+        update
+        for {set i 0} {$i < 40} {incr i} {
+          after 150 {set ::LPE_tick 1} ; vwait ::LPE_tick ; update
+          if {$i >= 1 && [find_box] eq {}} break
+        }
+      }
+      out "road [incr k] $step status=$st boxes=$::LPE_boxes"
+    }
+    out "texts [list $::LPE_texts]"
+    out "second-window [expr {$gui ? [winfo exists .x1.drw] : -1}]"
+    xschem set_modify 0
   }
   default { out "ERROR LPE_WHAT=$what" ; exit 3 }
 }

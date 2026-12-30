@@ -18,6 +18,13 @@
 #             instead; a plain syntax error keeps the line it had
 #   L2404-D*  on a display: File > Check and Save saves; the parser's box and its text, for
 #             both reasons, at a netlist and at a check (display arm only)
+#   L2404-B*  issue 2412: the REAL box. The D rows put a proc that returns at once in the
+#             box's place, so they never met what the box's own event loop runs; a second
+#             netlist with an instance name the parser cannot read ended the program there
+#             (signal 11) and D3 stayed green. Here the box comes up, runs its event loop and
+#             is answered by its own button, on every road a refused name takes: an instance
+#             name, a net label, a pin name; netlists, checks, Check and Save, redraws and
+#             highlights in a row; the name changed between; a second window open
 # Run: tests/headless/run_suites.sh [--nogui|--logdir] test_label_parser_ends_2404
 #
 # EVERY ROW THAT HANDS A NAME TO THE PARSER RUNS IN A CHILD PROCESS
@@ -242,11 +249,47 @@ if {$display} {
   check {L2404-D7 a plain syntax error at a netlist: the box has the two lines it had and no third} \
     [kid netlist name {a[3..} disp] [list 0 [list {loaded instances=3} {netlist status=0 file=1 as-written=1 boxes=1} \
       "box [list [list {Syntax error in identifier expansion: a[3..} schematic:]]" {netlist-again status=0 boxes=2} END]]
+
+  # ---- B: the real box, answered by its own button (issue 2412)
+  # A road is a list of steps done one after the other in one child; after every step the
+  # child says how many boxes came up so far. Every step ends with status 0, and the child
+  # reaches its last line: before issue 2412 the second netlist of B1 ended the program.
+  set BOX {Syntax error in identifier expansion:}
+  proc road {role name steps} { set ::env(LPE_STEPS) $steps ; return [kid road $role $name disp 120] }
+  proc road_is {steps counts texts second} {
+    set f {{loaded instances=3}} ; set k 0
+    foreach s $steps c $counts { lappend f "road [incr k] $s status=0 boxes=$c" }
+    lappend f "texts [list $texts]" "second-window $second"
+    return [list 0 [concat $f END]]
+  }
+  proc times {n text} { set l {} ; for {set i 0} {$i < $n} {incr i} { lappend l $text } ; return $l }
+  set s {netlist netlist netlist}
+  check {L2404-B1 an instance name the parser cannot read, three netlists in a row: the box each time, answered by its own button, and the program goes on} \
+    [road name {RA[3..} $s] [road_is $s {1 2 3} [times 3 "$BOX RA\[3.."] 0]
+  set s {netlist netlist}
+  check {L2404-B2 the same for a step of zero} \
+    [road name {RA[3..0..0]} $s] [road_is $s {1 2} [times 2 "$BOX RA\[3..0..0\]"] 0]
+  set s {netlist {rename:RB[2..} netlist {rename:RC[1..0..0]} netlist rename:RD netlist}
+  check {L2404-B3 the name changed between the netlists: each box names the name of its netlist, and a name the parser reads brings none} \
+    [road name {RA[3..} $s] [road_is $s {1 1 2 2 3 3 3} [list "$BOX RA\[3.." "$BOX RB\[2.." "$BOX RC\[1..0..0\]"] 0]
+  set s {check check netlist check chksave chksave redraw hilight netlist hilight redraw netlist unhilight netlist}
+  check {L2404-B4 checks, netlists, Check and Save, redraws and highlights in a row on that instance name} \
+    [road name {RA[3..} $s] [road_is $s {1 1 2 2 2 2 2 2 3 3 3 4 4 5} [times 5 "$BOX RA\[3.."] 0]
+  set s {netlist netlist netlist check chksave hilight netlist redraw netlist}
+  check {L2404-B5 the same where the name is a net label} \
+    [road net {A[3..} $s] [road_is $s {1 2 3 3 3 3 4 4 5} [times 5 "$BOX A\[3.."] 0]
+  set s {netlist netlist check chksave hilight netlist netlist}
+  check {L2404-B6 the same where the name is a pin of a symbol} \
+    [road pin {D[3..} $s] [road_is $s {1 2 2 2 2 3 4} [times 4 "$BOX D\[3.."] 0]
+  set s {netlist second netlist netlist first netlist netlist}
+  check {L2404-B7 with a second window open on a sheet of that name: netlists in the second window, then in the first again} \
+    [road name {RA[3..} $s] [road_is $s {1 1 2 3 3 4 5} [times 5 "$BOX RA\[3.."] 1]
 } else {
+  puts "skip: L2404-B1, L2404-B2, L2404-B3, L2404-B4, L2404-B5, L2404-B6, L2404-B7 -- 7 rows need a display (the parser's real box, answered by its own button); the armed spelling is: tests/headless/run_suites.sh test_label_parser_ends_2404"
   puts "skip: L2404-D1, L2404-D2, L2404-D3, L2404-D4, L2404-D5, L2404-D6, L2404-D7 -- 7 rows need a display (File > Check and Save by its menu entry, the parser's box and its text); the armed spelling is: tests/headless/run_suites.sh test_label_parser_ends_2404"
 }
 
-set floor [expr {$display ? 32 : 25}]
+set floor [expr {$display ? 39 : 25}]
 if {$npass + $fail < $floor} {
   puts "FAIL: L2404-FLOOR ran [expr {$npass + $fail}] checks, below the floor of $floor : FAIL"
   incr fail
