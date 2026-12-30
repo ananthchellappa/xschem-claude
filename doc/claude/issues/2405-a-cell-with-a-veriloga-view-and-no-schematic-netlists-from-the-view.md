@@ -260,11 +260,11 @@ repaired, and what holds now. Measured on `/usr/bin/ngspice` and on PATH's `ngsp
     carries no multiplier. Since issue 2424 the symbol's `m` is declared on the `.subckt`
     line (`m={0.5}`) and handed to the module on the model line (`m={m}`): the module works
     with the symbol's value, or with the placement's (`m=3`), and nothing is multiplied.
-    An `m` on a block AROUND the cell takes the place of that value: the simulator hands it
-    down. Where the symbol sets no `m`, where the module has both `m` and `M`, and where the
+    An `m` on a block AROUND the cell changes that value: the simulator hands it down
+    (issue 2424, limit 6). Where the symbol sets no `m`, where the module has both `m` and `M`, and where the
     parameter is a string, nothing is declared or handed down and the module keeps its own
     value. One `Warning:` line per such cell and netlist says which of the two it is and the
-    cure, to rename the parameter. Rows `N25`, `N28`, `N33`, and `S14` to `S16` on both builds.
+    cure, to rename the parameter. Rows `N25`, `N28`, `N33`, and `N34`, `S14` to `S17` on both builds.
 11. **Nothing is remembered from one netlist to the next.** Where a cell's own block comes
     up before the first placement that uses it, every netlist of that sheet walks the
     sheets twice (R521 below); the first pass's file is not kept and its messages are not

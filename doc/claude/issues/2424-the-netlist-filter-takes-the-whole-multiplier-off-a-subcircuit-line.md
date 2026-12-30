@@ -35,9 +35,11 @@ reached nothing and the module worked with its own value. `veriloga_block_netlis
 gain=2 m={0.5}`), and hands it to the module on the model line (`m={m}`). Simulated on stock
 ngspice and on the newest build: the module works with 0.5 where the placement sets no `m`, 0.5
 for `m=0.5`, 3 for `m=3`, and with its own value where the symbol sets no `m`.
+A value with blanks in it is read whole where it stands in braces or apostrophes (`m={0.25 * 2}`),
+for a module without an `m` of its own too, where a cut left `* 2}` on the line before.
 
-ngspice also takes the name for the multiplier, so an `m=2` on a block AROUND the cell takes the
-place of the cell's value (measured on both; row `S16` of the suite of issue 2405). One
+ngspice also takes the name for the multiplier, so an `m=2` on a block AROUND the cell changes
+the cell's value (measured on both; limit 6, row `S16` of the suite of issue 2405). One
 `Warning:` line of the netlist says so with the cure: rename the parameter in the view and on
 the symbol.
 
@@ -45,7 +47,7 @@ the symbol.
 
 `tests/headless/test_netlist_filter_multiplier_2424.tcl`, on both arms: F and G one line through
 each filter, N a sheet with such a block in both
-formats, S the current by the stock simulator. Rows `N25`, `N28`, `N33` and `S14` to `S16` of
+formats, S the current by the stock simulator. Rows `N25`, `N28`, `N33`, `N34` and `S14` to `S17` of
 `test_veriloga_view_netlist_2405.tcl` hold the module with an `m` of its own.
 
 ## What was compared
@@ -70,7 +72,9 @@ once the two trees' paths are one text. No sheet there has a line with the fault
    for `m=2`; `m=0.5` ended the deck before. The cure is `m={0.5}` in the symbol, which stays on the
    line. `m=.5` stays on it too, as before. The other side: with an `m` on that line a block
    that does not read it loses its instance's multiplier.
-6. ngspice, both builds: where a block is placed with an `m` that stands in the netlist, the `m` of
-   the placements inside it is replaced, not multiplied (a block of 1k placed with `m=2` inside a
-   block placed with `m=2` draws 2 mA at 1 V, not 4). The simulator's reading, for plain
-   resistors too; nothing is said by xschem.
+6. A placement's `m` inside a block that is itself placed with an `m` in the netlist depends on
+   ngspice's mode, on both builds: with `ngbehavior` set to `hs` or `hsa` the two are multiplied,
+   in every other mode, the default too, the outer one replaces the inner one (1k placed with
+   `m=2` inside a block placed with `m=3`, at 1 V: 6 mA and 3 mA). A plain block and a cell with a
+   Verilog-A view read the same. Where the outer block declares an `m` on its own `.subckt`
+   line, the outer multiplier is dropped in both (2 mA). xschem says nothing of it.

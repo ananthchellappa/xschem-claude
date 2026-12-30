@@ -2158,11 +2158,12 @@ proc veriloga_block_netlist {} {
   ## a parameter of the module named as the simulator's multiplier (ngspice folds the case)
   set mnamed {}
   foreach p $mp { if {[string equal -nocase $p m]} { lappend mnamed $p } }
-  ## issue 2424: the symbol's value of it, which the block hands to the module. Not where the
+  ## issue 2424: the symbol's value of it (blanks and all where it stands in braces or
+  ## apostrophes), which the block hands to the module. Not where the
   ## module has both `m` and `M` (one name to ngspice) or where the parameter is a string
   set mval {}
   if {[llength $mnamed] == 1 && [lindex $mnamed 0] ni [dict get $mod strings]} {
-    regexp -nocase {(?:^|\s)m\s*=\s*(\S+)} $veriloga_block(params) -> mval
+    regexp -nocase {(?:^|\s)m\s*=\s*(\{[^\}]*\}|'[^']*'|\S+)} $veriloga_block(params) -> mval
   }
   ## the line that loads the compiled file: ngspice takes a path with a blank in single quotes
   ## and cannot take these at all (measured on both builds)
@@ -2224,7 +2225,7 @@ proc veriloga_block_netlist {} {
   ## ngspice knows `m` only in a subcircuit that some line calls with one, so the `.subckt` line
   ## declares it: the symbol's parameters without a multiplier of their own, then `m={1}` (a
   ## number without braces is taken off a `.subckt` line by spice.awk; both builds read the braces)
-  set veriloga_block(subparams) [string trimright [regsub -all -nocase {(^|\s)m\s*=\s*\S+} $veriloga_block(params) {\1}]]
+  set veriloga_block(subparams) [string trimright [regsub -all -nocase {(^|\s)m\s*=\s*(?:\{[^\}]*\}|'[^']*'|\S+)} $veriloga_block(params) {\1}]]
   ## R518: the `.subckt` line of a module with a parameter named as the multiplier declares the
   ## symbol's value, in braces for the same reason, or nothing where the symbol sets none
   if {![llength $mnamed]} {
@@ -2250,7 +2251,7 @@ proc veriloga_block_netlist {} {
  takes that name for the multiplier."
     if {$mval ne {}} {
       append l " An m set on the symbol or on a placement of this cell is the module's '$p' and\
- multiplies nothing, and an m set on a block around this cell (m=2) takes its place. Rename the\
+ multiplies nothing, and an m set on a block around this cell (m=2) changes that value. Rename the\
  parameter in the view and on the symbol; both then work."
     } else {
       append l " A multiplier set on a placement of this cell (m=2) does not reach it, and the\

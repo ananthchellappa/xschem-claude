@@ -509,7 +509,7 @@ if {$keep_cc eq {}} { unset -nocomplain ::veriloga_compiler } else { set ::veril
 
 # ================================================================================ N, S, D: with the compiler
 if {!$have_cc} {
-  skip {V2405-N1 to V2405-N33, V2405-S1 to V2405-S16, V2405-D1, V2405-D2, V2405-R12 to V2405-R15, V2405-R20 to V2405-R29, V2405-U9 to V2405-U12} \
+  skip {V2405-N1 to V2405-N34, V2405-S1 to V2405-S17, V2405-D1, V2405-D2, V2405-R12 to V2405-R15, V2405-R20 to V2405-R29, V2405-U9 to V2405-U12} \
     "the rows that compile a view need the compiler openvaf-r on PATH (or the one ::veriloga_compiler names)"
 } else {
   set r [netlist_of [bench vamp] spice]
@@ -779,7 +779,7 @@ if {!$have_cc} {
   set VMPW "module 'vmp' has a parameter named 'm' ($D/slib/vmp/veriloga/vmp.va), and ngspice takes that name for the multiplier."
   check {V2405-N25 a module with a parameter of its own named m: its device line carries no multiplier, its .subckt line declares the symbol's m in braces and the model line hands it to the module (issue 2424); ONE Warning says what an m does on the symbol, on a placement and on a block around the cell, and the cure} \
     [list [lines_of [lindex $r 2] {Warning: Symbol slib/vmp.sym*}] [lines_of [lindex $r 0] {N1 *}] [lines_of [lindex $r 0] {.subckt vmp *}] [lines_of [lindex $r 0] {.model *}] [lindex $r 1]] \
-    [list [list "Warning: Symbol slib/vmp.sym: $VMPW An m set on the symbol or on a placement of this cell is the module's 'm' and multiplies nothing, and an m set on a block around this cell (m=2) takes its place. Rename the parameter in the view and on the symbol; both then work."] {{N1 in out vmp_va}} {{.subckt vmp in out  gain=2 m={1}}} {{.model vmp_va vmp gain={gain} m={m}}} 0]
+    [list [list "Warning: Symbol slib/vmp.sym: $VMPW An m set on the symbol or on a placement of this cell is the module's 'm' and multiplies nothing, and an m set on a block around this cell (m=2) changes that value. Rename the parameter in the view and on the symbol; both then work."] {{N1 in out vmp_va}} {{.subckt vmp in out  gain=2 m={1}}} {{.model vmp_va vmp gain={gain} m={m}}} 0]
   # R519, R520: the names the reader takes are the names the COMPILER put into the compiled file
   # (a parameter's name stands in that file as a string of its own)
   proc in_osdi {file names} {
@@ -878,6 +878,15 @@ if {!$have_cc} {
   check {V2405-N33 (issue 2424) the symbol's m=0.5 is declared in braces and handed to the module; where the symbol sets no m nothing is declared or handed down, and the Warning says so} \
     [list [lines_of $vmh_net {.subckt vmh* in out *gain*}] [lines_of $vmh_net {.model *}] [lines_of $vmh_net {N1 *}] [llength [lsearch -all -glob [lines_of [lindex $r 2] {Warning: Symbol slib/vmhn.sym*}] {*A multiplier set on a placement of this cell (m=2) does not reach it, and the module's own 'm' is not handed down and keeps the module's value.*}]] [lindex $r 1]] \
     {{{.subckt vmh in out  gain=2 m={0.5}} {.subckt vmhn in out  gain=2}} {{.model vmh_va vmh gain={gain} m={m}} {.model vmhn_va vmhn gain={gain}}} {{N1 in out vmh_va} {N1 in out vmhn_va}} 1 0}
+  # a value of m that holds blanks, in braces and in apostrophes, read whole: a module with its own
+  # m (vmhb, vmhq) and one without (vmhg)
+  foreach {c v} {vmhb {\\"\{0.25 * 2\}\\"} vmhq {\\"'0.25 * 2'\\"}} { mkcell $c {{in in} {out out}} [list [list m $v] {gain 2}] [string map [list CELL $c] $VMH] }
+  mkcell vmhg {{in in} {out out}} [list [list m {\\"\{0.25 * 2\}\\"}] {gain 2}] [string map {CELL vmhg {parameter real m = 7.0} {parameter real k = 1.0} {m * gain} {k * gain}} $VMH]
+  set r [vmh_sheet vmh5 {braced vmhb {name=x1} quoted vmhq {name=x2} other vmhb {name=x3 m=3} plain vmhg {name=x4}}]
+  set vmhb_net [lindex $r 0]
+  check {V2405-N34 (issue 2424) a value of m with blanks in it goes whole: declared as the symbol writes it for a module with its own m, taken off for one without} \
+    [list [lmap l [lines_of $vmhb_net {.subckt vmh*}] { regsub -all { +} $l { } }] [lindex $r 1]] \
+    {{{.subckt vmhb in out gain=2 m={0.25 * 2}} {.subckt vmhq in out gain=2 m='0.25 * 2'} {.subckt vmhg in out gain=2 m={1}}} 0}
   set vmho_net [lindex [vmh_sheet vmh4 {around vmho {name=x1 m=2}}] 0]
   set r [netlist_of [bench vcode] spice]
   check {V2405-N9 the bench of vcode: every bus port lowest index first on the device line, whichever way pin and range are written} \
@@ -939,7 +948,7 @@ if {!$have_cc} {
 
   # ------------------------------------------------------------------------------ S
   if {![llength $sims]} {
-    skip {V2405-S1 to V2405-S16} {the rows that simulate need ngspice (on PATH or /usr/bin/ngspice)}
+    skip {V2405-S1 to V2405-S17} {the rows that simulate need ngspice (on PATH or /usr/bin/ngspice)}
   }
   set sn 0
   foreach ngs $sims {
@@ -982,7 +991,10 @@ if {!$have_cc} {
     check "V2405-S15 ($ngs) (issue 2424) the m the module works with, at gain 2 and 1 V: the symbol's 0.5 with no m on the placement, m=0.5, m=3, the module's own 7 where the symbol sets none, m=3 inside a block" \
       [vals $d {none half three bare down}] {1 1 6 14 6}
     set d [op_of $ngs $vmho_net vmho$sn]
-    check "V2405-S16 ($ngs) (issue 2424) what the Warning says: an m=2 on a block around the cell takes the place of the cell's m=3" [vals $d {around}] {4}
+    check "V2405-S16 ($ngs) (issue 2424) what the Warning says: an m=2 on a block around the cell changes the cell's m=3, to 2 with no ngbehavior set" [vals $d {around}] {4}
+    set d [op_of $ngs $vmhb_net vmhb$sn]
+    check "V2405-S17 ($ngs) (issue 2424) a symbol's m of 0.25 * 2 in braces and in apostrophes is 0.5 for the module, a placement's m=3 is 3, and a cell without an m of its own simulates beside them" \
+      [vals $d {braced quoted other plain}] {1 1 6 2}
     set d [op_of $ngs $rfmt_net rfmt$sn]
     check "V2405-S11 ($ngs) the cell whose pin stays out of the netlist (spice_ignore=true) simulates: gain 2 at 1.5 V" [vals $d {out}] {3}
   }
