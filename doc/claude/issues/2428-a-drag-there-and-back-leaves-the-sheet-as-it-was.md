@@ -18,11 +18,18 @@
   of them, and the places of the labels. It may take several steps (40 right, 20 left, 20 left). With
   the button still held at the old place the old wires show already. It is never refused. The drag
   back is an edit with its own undo step. The same with fluid editing off and the stock settings.
-- Any edit, undo or redo in between, another pick, a turn or a flip, and it is a move like any other.
-  What was edited in between is never taken back.
+- The block may be clicked first and then dragged, and picked anew in between or not: what counts is
+  what the user picked. The wire ends that a move without fluid editing leaves selected on the pins
+  of the block are no pick of their own.
+- **The wires of before are given only where nothing but these moves happened.** Any edit, undo or redo
+  in between, another pick, a turn or a flip, a symbol read again, a device moved by a door that takes
+  no undo step, and it is a move like any other. What was edited in between is never taken back.
+- A net label that a drag leaves where it was (its wire holds it) moves by the opposite drag, as before
+  this issue: a move that left an object of the pick in place keeps no sheet.
 - **A refusal tries the ways out before it names them**, on the sheet with nothing drawn and nothing
   left behind: the move before it undone and the whole distance made in one drag; a plain drag, where
-  the move added no wire; and the distances next to it, up to three grid steps more or less, of which
+  the move added no wire; and the distances next to it (of a turned or flipped move with the same
+  turn), up to three grid steps more or less, of which
   it names the first that is made:
 
       ... Try another distance (dx 0 dy 50 is made), or move it without its wires (Edit > ...)
@@ -43,8 +50,29 @@ risk 22). The sentences were written in advance and asked nothing.
 - `Move_back` (`src/xschem.h`), `move_back_*()` (`src/move.c`): the sheet before a move that takes
   wires along is kept; `move_objects()` at a live step and at the END asks `move_back_is_home()`.
   Places and wires alone are taken from the kept sheet.
-- `move_trial()`, `move_trial_near()`, `move_advice()` (`src/move.c`). Trials stop after 0.4 s of
-  processor time; a way that was not tried is not named.
+- `move_back_print()`: 64 bits over every object with its id, place and properties, and over the
+  symbols that are used with their pins. Taken where the sheet is kept, at the next START and where
+  the way back is asked; not equal, no way back. The name of a wire's net in its `lab` is left out
+  (asking for the nets writes it). `move_back_drop()` where a hand reads symbols again.
+- `move_pick_note()`: what the user picked, by type, id and state. `move_back_all_moved()`: no object of
+  the pick stands where the kept sheet has it.
+- `move_trial()`, `move_trial_near()`, `move_advice()` (`src/move.c`). Before EVERY trial it is
+  asked whether it can end inside `fluid_trial_seconds` (0.3 s of processor time, the refused move
+  itself counted, the longest trial so far taken as the length of the next); a way that was not
+  tried is not named. A turn or flip is tried with its own pivot (`trial_turn`).
+
+Measured on a loaded PC, eight example sheets: 117 refused moves, median 93 ms, longest 288 ms (before
+this issue 20 and 178 ms, with no trial); 215 refused turns and flips, median 91 ms, longest 371 ms
+(one trial can take longer than the longest before it). All 218 distances and plain drags that were
+named in them were made when followed, with no pin on another net.
+
+**A crash on the way, never in a commit.** A trial from the kept sheet was given a pointer into
+`xctx->move_back`, which `move_trial()` had just set aside and zeroed: signal 11 in
+`sheet_back_apply()`. Cured: the kept sheet is laid before the memory is set aside. The rows that end in
+that crash without it: `D2352-T2`, `D2352-T3`, `B2428-A1` and `B2428-A2` (each takes the way
+"undo the move before it"). By hand, for a pointer that only reads freed memory: the suite under
+`valgrind --error-exitcode=9`, with `XSCHEM` naming a script that starts it so; expected: no
+`Invalid read` and no `Invalid write`.
 
 Suite: `tests/headless/test_drag_there_and_back_2428.tcl` (both arms). Rows turned:
 `H2386-C4b`, `F2397-A3`, `D2360-S7`; the wording in the suites of issues 1817, 2352, 2355, 2357, 2360,
@@ -54,10 +82,11 @@ Suite: `tests/headless/test_drag_there_and_back_2428.tcl` (both arms). Rows turn
 
 - An edit between the two drags, and the way back is laid anew: the wire of one grid step can still
   come (risk 22 stays for that case).
-- With the stock settings and a wire picked together with the block, sideways there and back can
-  leave that wire longer by the distance, as before.
 - A step part of the way back is a move like any other and can be refused, with its sentence.
-- A turned or flipped move that is refused names only the move without its wires: nothing is tried.
+- With a net label in the pick that a drag leaves in place, the whole pick goes back as a move of its
+  own, with the bends and stubs that can bring.
+- `move_back_print()` compares sums, not the sheets: two different sheets with the same 64 bits are
+  taken for one.
 - The memory holds one sheet per window.
 
 ## Open

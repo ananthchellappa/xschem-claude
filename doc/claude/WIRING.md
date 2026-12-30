@@ -619,7 +619,12 @@ it runs after the ids were freed and works from a copy (`ref_uid`) taken just be
 before a move that took wires along (END, accept arm: the enforcement snapshot is handed over, or
 one is taken where there is none, fluid editing off included), what was picked, the way gone since
 and `modify_seq` with `cur_undo_ptr`. `move_back_start()` arms it at the next START only if
-nothing was declared, undone or redone since and the pick is the same; a live step or an END whose
+nothing was declared, undone or redone since, the pick is the same and the sheet still has the print
+(`move_back_print()`: objects, ids, places, properties, the pins of the symbols in use) it was left with;
+the print is asked again where the set is home. A door that changes the sheet and tells nobody is
+so seen without being known. The pick is the USER's (`move_pick_note()`): wire ends on the pins of
+picked devices, which an END without fluid editing leaves selected, are not in it. A move that left
+an object of the pick where it was keeps nothing (`move_back_all_moved()`); a live step or an END whose
 total brings the set home (`move_back_is_home()`) takes the kept places and wires
 (`sheet_back_apply()`) in place of the whole pipeline. So a pass sees no such move, and
 release == stepwise holds because both ask the same. Texts, properties and symbols are never taken
@@ -629,6 +634,8 @@ from its own END with `has_x` 0, no draw, a dummy `push_undo`, `modify_hold`, th
 case off, and puts back the sheet, the four id counters, the undo triple, the START notes and the
 `fluid_last_move_*` answers. `drag_elements` is down in a trial: with it up, the END of a button's
 drag returns before it reads the distance it was given. State added to a gesture that outlives its END belongs in that list.
+The turn, the flip and the pivot of the refused move go with the trial (`trial_turn`), and every trial is
+asked for first (`trial_time()`, `fluid_trial_seconds`).
 
 **A run through a moved pin, by the door that adds no wire (issue 2394).** The ELEMENT arm's
 through-run skip (`wire_through_tap_arm()`) is the armed doors' alone, because only they put a

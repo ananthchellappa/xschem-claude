@@ -13176,9 +13176,10 @@ static int move_pick_same(const Move_pick *a, const Move_pick *b)
 
 static void move_pick_copy(Move_pick *to, const Move_pick *from)
 {
-  to->n = from->n;
-  my_realloc(_ALLOC_ID_, &to->id, (from->n + 1) * 3 * sizeof(unsigned int));
-  if(from->n > 0) memcpy(to->id, from->id, 3 * from->n * sizeof(unsigned int));
+  int n = from->n > 0 ? from->n + from->more : 0;
+  to->n = from->n; to->more = from->more;
+  my_realloc(_ALLOC_ID_, &to->id, (n + 1) * 3 * sizeof(unsigned int));
+  if(n > 0) memcpy(to->id, from->id, 3 * n * sizeof(unsigned int));
 }
 
 static const unsigned int *move_pick_find(const Move_pick *p, int type, unsigned int id)
@@ -13218,15 +13219,16 @@ static void move_pick_ends(unsigned char *on, double x, double y, double tol, in
  * editing off, and with the stock settings, they stay selected by that end after the move (and after
  * a mere click that began one). So a wire of which only ends are selected that stand on a pin of a
  * picked device, or on an end of a wire picked whole, is not a pick of its own: the stretch takes
- * those ends in any case. n = -1: a part of another object is picked, no memory for that.
+ * those ends in any case. One of them selected whole is noted behind the pick (more), to be selected
+ * again with the kept sheet. n = -1: a part of another object is picked, no memory for that.
  * At START: called before connect_by_kissing() adds its short wires. */
 static void move_pick_note(Move_pick *p)
 {
-  int k, r, n = 0, partial = 0;
+  int k, r, n = 0, more = 0, partial = 0;
   double tol = tclgetcadsnap() / 2.0, x, y;
   unsigned char *pin = NULL, *end = NULL;
 
-  my_realloc(_ALLOC_ID_, &p->id, (xctx->lastsel + 1) * 3 * sizeof(unsigned int));
+  my_realloc(_ALLOC_ID_, &p->id, (2 * xctx->lastsel + 1) * 3 * sizeof(unsigned int));
   for(k = 0; k < xctx->lastsel; ++k)
     if(xctx->sel_array[k].type == WIRE && move_pick_wire_sel(xctx->sel_array[k].n)) partial = 1;
   if(partial) {
@@ -13254,7 +13256,13 @@ static void move_pick_note(Move_pick *p)
         if(!sel) continue;
         if(sel == SELECTED) r = pin[i] == (SELECTED1 | SELECTED2);
         else r = !(sel & ~(pin[i] | end[i]));
-        if(r) continue;
+        if(r) {
+          if(sel == SELECTED) {
+            unsigned int *u = p->id + 3 * (xctx->lastsel + more++);
+            u[0] = WIRE; u[1] = id; u[2] = sel;
+          }
+          continue;
+        }
         break;
       case ELEMENT: sel = xctx->inst[i].sel; id = xctx->inst[i].id; break;
       case xTEXT:   sel = xctx->text[i].sel; id = xctx->text[i].id; break;
@@ -13269,7 +13277,11 @@ static void move_pick_note(Move_pick *p)
     ++n;
   }
   my_free(_ALLOC_ID_, &pin); my_free(_ALLOC_ID_, &end);
-  p->n = n;
+  p->n = n; p->more = n > 0 ? more : 0;
+  if(p->more) {
+    memmove(p->id + 3 * n, p->id + 3 * xctx->lastsel, 3 * more * sizeof(unsigned int));
+    qsort(p->id + 3 * n, more, 3 * sizeof(unsigned int), move_pick_cmp);
+  }
   if(n > 0) qsort(p->id, n, 3 * sizeof(unsigned int), move_pick_cmp);
 }
 
@@ -13489,6 +13501,11 @@ static void sheet_back_apply(const Undo_slot *s, unsigned int kiss0, unsigned in
     a->prop_ptr = NULL; a->node = NULL;
     my_strdup(_ALLOC_ID_, &a->prop_ptr, b->prop_ptr);
     u = move_pick_find(pick, WIRE, a->id);
+    if(!u && pick->n > 0 && pick->more) {
+      unsigned int key[2];
+      key[0] = WIRE; key[1] = a->id;
+      u = bsearch(key, pick->id + 3 * pick->n, pick->more, 3 * sizeof(unsigned int), move_pick_cmp);
+    }
     a->sel = u ? u[2] : 0;
     ++n;
   }

@@ -9,7 +9,7 @@ namespace eval fluid_case {
   # tests/headless/test_fluid_capture_1817.tcl fails when one is missing.
   variable vars {
     autotrim_wires cadgrid cadsnap disable_unique_names draw_crosshair fluid_editing
-    fluid_enforce_invariants fluid_idempotence_violation incr_hilight label_ride
+    fluid_enforce_invariants fluid_idempotence_violation fluid_trial_seconds incr_hilight label_ride
     label_splits_wires live_cursor2_backannotate lvs_ignore erc_open_net_is_error
     erc_shorted_output_is_error orthogonal_wiring spiceprefix tabbed_interface tabstop
     wire_exit_stub
@@ -21,7 +21,7 @@ namespace eval fluid_case {
   }
   # recorded, but a replay leaves them as they are: they do not shape a move
   variable keep {
-    draw_crosshair fluid_idempotence_violation netlist_type tabbed_interface undo_type
+    draw_crosshair fluid_idempotence_violation fluid_trial_seconds netlist_type tabbed_interface undo_type
   }
   variable last {}      ;# what the last save recorded, for a replay to compare
   variable map          ;# a replay's symbol references -> the copies in the case

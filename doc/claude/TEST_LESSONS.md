@@ -4969,6 +4969,10 @@ binding ran under the box and freed what the netlister had just allocated.
 - **`run_suites.sh` prints verdict and `FAIL:`/`skip:` lines only**: a crash is `NORESULT` with no
   reason. Run the script once with `gated_xschem.sh` and `XSCHEM=` a wrapper that calls `gdb -batch
   -ex run -ex bt --args` for the place (issue 2428: a pointer into a struct that had been set aside).
+- **Two readings of a sheet compared for "nothing happened in between" must leave out what a reading
+  writes.** Asking for the nets writes `lab` into every wire's properties, also where there was
+  none: a comparison with it in called sheets different that nobody had touched, and only where a
+  suite asked for the nets between two moves (issue 2428, `move_back_print()`).
 
 ## 5. Registration, gates and flakes
 
