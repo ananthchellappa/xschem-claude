@@ -14094,6 +14094,30 @@ static unsigned int wire_along_stays(void)
   return xctx->wire[w].id;
 }
 
+/* issue 2451: a net label picked with that wire (id `along`). Where the move puts short wires at what it leaves,
+ * a label stops at the end of the wire (label_ride_apply()); where it adds none, no record of the label is
+ * there, and it went past the end and hung loose. The same rule here: the end it went past. */
+static void wire_along_labels(unsigned int along)
+{
+  int i, w = -1;
+  if(!along) return;
+  for(i = 0; i < xctx->wires; ++i) if(xctx->wire[i].id == along) { w = i; break; }
+  if(w < 0) return;
+  for(i = 0; i < xctx->instances; ++i) {
+    double x, y, x1 = xctx->wire[w].x1, y1 = xctx->wire[w].y1, x2 = xctx->wire[w].x2, y2 = xctx->wire[w].y2;
+    if(!xctx->inst[i].sel || xctx->inst[i].ptr < 0 || !inst_is_netlabel(i)) continue;
+    if((xctx->inst[i].ptr + xctx->sym)->rects[PINLAYER] < 1) continue;
+    get_inst_pin_coord(i, 0, &x, &y);
+    if(touch(x1, y1, x2, y2, x, y) || !touch(x1, y1, x2, y2, x - xctx->deltax, y - xctx->deltay)) continue;
+    if((x - x1) * (x - x1) + (y - y1) * (y - y1) > (x - x2) * (x - x2) + (y - y2) * (y - y2)) { x1 = x2; y1 = y2; }
+    xctx->inst[i].x0 += x1 - x;
+    xctx->inst[i].y0 += y1 - y;
+    symbol_bbox(i, &xctx->inst[i].x1, &xctx->inst[i].y1, &xctx->inst[i].x2, &xctx->inst[i].y2);
+    xctx->prep_hash_inst = xctx->prep_net_structs = xctx->prep_hi_structs = 0;
+    xctx->need_reb_sel_arr = 1;
+  }
+}
+
 /* did such a drag leave everything where it was: only wires and labels picked, and each label, picked or
  * riding, as in s, the sheet before it? Then it is no edit. */
 static int wire_along_idle(const Undo_slot *s)
@@ -15645,7 +15669,7 @@ void move_objects(int what, int merge, double dx, double dy)
     * re-derives from the TOTAL delta, so this is never applied twice to the same geometry -- the
     * "absolute, never +=" rule of §5.3, and release == stepwise is asserted by test_label_ride.tcl
     * N8 (LEASH) and V43 (RIDE). The rider set is NOT freed here: the gesture is still open. */
-   if(commit_now) { label_ride_apply(along); label_ride_drop_tails(); }
+   if(commit_now) { label_ride_apply(along); wire_along_labels(along); label_ride_drop_tails(); }
    /* --- END-only post-commit finalizers. A live fluid RUBBER step (commit_now) keeps the gesture
     * state and only repaints. stretch_select / stretch_grabbed_xy MUST be cleared/freed HERE, not
     * inside the shared commit above -- they scope the reroute (remove_move_orphan_wires reads
@@ -15694,6 +15718,7 @@ void move_objects(int what, int merge, double dx, double dy)
       * next edit. Names are re-derived by fluid_check_move_invariants' prepare_netlist_structs
       * below; only the hilight-hash insert is early. */
      label_ride_apply(along);
+     wire_along_labels(along);
      label_ride_drop_tails();                           /* issue 2397 */
      label_ride_free();
      idle = idle_snapped && wire_along_idle(&idle_snap);

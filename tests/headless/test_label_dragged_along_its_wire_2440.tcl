@@ -80,6 +80,12 @@ group A {
         sheet $m $W ; drag 60.01 0.01 [list $d 0] kissing stretch
         check "A6 ($m) dragged by $d, far past the end: it stops at the end" [list [wires] [at l1] [nets R1 P R2 P]] [list 0,0,120,0 [list $x 0] {OUT OUT}]
     }}
+    # issue 2451: the wire and its label both picked, by the door that adds no short wires and by the other
+    foreach m {first plain user} { foreach door {stretch {stretch kissing}} { foreach {d x} {{180 0} 120  {-180 0} 0  {30 0} 90} {
+        sheet $m "[res R1 0 30][res R2 120 30]N 0 0 120 0 {}\n[lab l1 60 0 OUT]"
+        xschem unselect_all ; xschem select wire 0 ; xschem select instance l1 ; xschem move_objects {*}$d {*}$door ; catch {xschem rebuild_connectivity 0}
+        check "A7 ($m, $door) the wire and its label picked, moved by $d: the label stops at the end" [list [wires] [at l1] [nets R1 P R2 P]] [list 0,0,120,0 [list $x 0] {OUT OUT}]
+    } } }
     sheet plain "N 0 0 100 100 {}\n[res R1 0 -30][res R2 100 130][lab l1 50 50 OUT]" ; drag 50.01 50.01 {-20 -20} kissing stretch
     check "A5 a slanted wire, along its line" [list [wires] [at l1] [nets R1 M R2 P]] {0,0,100,100 {30 30} {OUT OUT}}
 }
