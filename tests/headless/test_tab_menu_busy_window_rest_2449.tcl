@@ -526,6 +526,32 @@ leave
     [list 0 "answer 0 tabs {$TWO} front .drw tb.sch form {Edit Properties} asked {} log {} status {Press OK or Cancel in the form `Edit Properties` first: nothing was closed (Close tab)} said 1" \
       "answer 1 tabs {$TWO} front .drw tb.sch form {Edit Properties} asked {} log {} status {Press OK or Cancel in the form `Edit Properties` first: nothing was closed (Close schematic)}" {status gone}]
   check "T2449-F5 THE FORM OF ANOTHER TAB does not stop the close of this one and stays up" [line_of $r other] {answer 1 tabs {.drw=t2.sch} form {Edit Properties}}
+  # the line as the engine keeps it, one for each tab (the bar shows the last one said by any)
+  set r [child f8 1 $FX ok "$U[string map [list] {
+proc line {} { set s [string trim [xschem get statusmsg]] ; return [expr {[string match {mouse = *} $s] ? {} : $s}] }
+edited ; xschem set_modify 0 ; xschem new_schematic switch .x1.drw ; xschem set_modify 0 ; xschem new_schematic switch .drw
+xschem new_schematic switch .x1.drw ; xschem set_modify 0 ; inst_form 1
+xschem new_schematic switch .drw ; update
+rep "behind: answer [tab_ctx_cmd .tabs.x1 close] front [xschem get current_win_path] status {[line]}"
+slickprop::cancel ; update
+rep "left: {[line]}"
+rep "gone: answer [tab_ctx_cmd .tabs.x0 close] tabs {[tabs]} status {[line]}"
+leave
+}]"]
+  fxput $FX $fx0
+  check "T2449-F8 THE FORM WITH A TYPED VALUE IS OF A TAB BEHIND: its `Close tab` is refused and the line is the one of the tab IN FRONT (it went to the tab behind, unseen); Cancel takes it down, and it does not come up with the other tab, no form up (it did)" \
+    [list [line_of $r behind] [line_of $r left] [line_of $r gone]] \
+    [list "answer 0 front .drw status {Press OK or Cancel in the form `Edit Properties` first: nothing was closed (Close tab)}" "{}" "answer 1 tabs {.drw=t2.sch} status {}"]
+  set r [child f9 1 $FX ok "$U[string map [list] {
+proc line {} { set s [string trim [xschem get statusmsg]] ; return [expr {[string match {mouse = *} $s] ? {} : $s}] }
+edited ; xschem set_modify 0 ; xschem new_schematic switch .x1.drw ; xschem set_modify 0 ; xschem new_schematic switch .drw
+inst_form 1
+set a [tab_ctx_cmd .tabs.x0 close] ; set b [line]
+rep "stale: $a [string match {Press OK*} $b] [tab_ctx_cmd .tabs.x1 close] {[line]} [up]"
+leave
+}]"]
+  fxput $FX $fx0
+  check "T2449-F9 A CLOSE THAT GOES THROUGH TAKES DOWN `nothing was closed` of the refusal before it (it stayed)" [line_of $r stale] {0 1 1 {} Edit Properties}
   set r [child f4 1 $FX cancel "$U[string map [list] {
 edited
 inst_form 0

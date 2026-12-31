@@ -54,6 +54,8 @@ pointer; every one was still there.
 
 ## Limits
 
+- **Another file loaded into a tab under its form with a typed value** (by a script): `Close tab` says to press OK or
+  Cancel, and OK is refused there, because the sheet is not the form's any more. Cancel is the way out.
 - **The tab is not made behind the form.** The new tab could be made without coming in front, but
   the engine makes a tab by making it the current one, loads and draws the sheet there, and does
   not leave a busy window: it would take a second way through `create_new_tab()` that loads

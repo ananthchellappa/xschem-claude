@@ -24224,8 +24224,8 @@ proc tab_ctx_cmd {tab_but what} {
       # tab left with its form up for a new one): the entry closed the tab at once, or
       # behind its box, and the form stayed on the screen over another sheet. Now it is
       # refused with the sentence of the other busy cases (close_under_form).
-      if {[close_under_form tab $filename]} {
-        if {$old ne $win_path} {
+      if {[close_under_form tab $filename [expr {$old ne $win_path ? [list xschem new_schematic switch $old {} 0] : {}}]]} {
+        if {$old ne $win_path && [xschem get current_win_path] ne $old} {
           xschem new_schematic switch $old {} 0 ;# no draw
           # a busy tab is not left again: it stays the current one, so it is what is shown
           if {[xschem get current_win_path] eq $win_path} { catch {xschem redraw} }
@@ -24286,6 +24286,7 @@ proc tab_ctx_cmd {tab_but what} {
           catch {main_window_current}
         } elseif {$other && [xschem get current_win_path] eq $old} { catch {tab_line_log} }
       }
+      if {$did_} { form_line_gone }   ;# this one went: `nothing was closed` of a press before is stale
     } elseif {$what eq {detach}} {
       # tear this tab off into its own top-level window (draggable to another
       # monitor). doc/claude/specs/multi_window_detach.md
@@ -24369,7 +24370,7 @@ proc tab_ctx_cmd {tab_but what} {
 ## A form that holds nothing typed does not stop the door: close_own_form tells it (`instance`,
 ## `pin`, or empty: none is up, or it is another tab's), and close_own_form_down closes it once its
 ## sheet has gone, as a form of a closed window goes. It stayed up over the next tab's sheet.
-proc close_under_form {door f} {
+proc close_under_form {door f {back {}}} {
   if {[newwin_other_command_waits]} {
     tab_busy_say [expr {$door eq {tab} ? {front} : {file}}] $f
     return 1
@@ -24379,6 +24380,8 @@ proc close_under_form {door f} {
   if {!$typed} { catch {set typed [schpin::holds_typed 1]} }
   if {!$typed} { form_line_gone ; return 0 }
   set form [property_form_up]
+  # $back puts the tab in front back first: the line belongs where the person looks
+  if {$back ne {}} { catch {uplevel 1 $back} }
   set name {this sheet} ; if {$f ne {}} { set name "'[file tail $f]'" }
   set entry [expr {$door eq {tab} ? {Close tab} : {Close schematic}}]
   set again [expr {$door eq {tab} ? {choose Close tab in the tab's menu again} : {choose File > Close schematic again}}]
