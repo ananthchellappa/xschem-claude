@@ -7081,7 +7081,7 @@ startup_quiz::add ctrl-w-under-quits-form-closes-tab {
        the Quit then asked about the bench again and did not end.}
   proof {[P_body ::close_schematic_window {if {[quit_second_press]} return}]
          && [P_proc ::close_schematic_entry] && [P_body ::close_schematic_entry quit_second_press]
-         && [P_body ::tab_ctx_cmd {if {[quit_second_press]} { return }}]
+         && [P_body ::tab_ctx_cmd {if {[quit_second_press]} { return 0 }}]
          && [P_has src/actions.csv {close_schematic_entry,,,Close the current schematic window}]}
 }
 startup_quiz::add quit-xschem-in-script-without-display {
