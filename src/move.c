@@ -13926,16 +13926,23 @@ static void wire_rest_split(void)
     if((!e1 && w->sel != SELECTED2) || (w->x1 == w->x2 && w->y1 == w->y2)) continue;
     nx = (e1 ? w->x1 : w->x2) + xctx->deltax; ny = (e1 ? w->y1 : w->y2) + xctx->deltay;
     for(i = 0; i < xctx->instances; ++i) {
-      const char *type;
       if(xctx->inst[i].sel || xctx->inst[i].ptr < 0) continue;
-      type = (xctx->inst[i].ptr + xctx->sym)->type;
-      if(!type || !IS_PIN(type)) continue;
       for(p = 0; p < (xctx->inst[i].ptr + xctx->sym)->rects[PINLAYER]; ++p) {
         double x, y;
         get_inst_pin_coord(i, p, &x, &y);
         if(!wire_rest_inside(w, x, y)) continue;
+        /* a net label goes along with the wire (label_ride_apply()), but not one that something
+         * else holds: on a crossing it is what ties the two wires */
+        if(inst_is_netlabel(i) && !label_ride_anchor_held(x, y, i)) continue;
         wire_rest_near(w, nx, ny, x, y, &best, &px, &py);
       }
+    }
+    for(i = 0; i < n; ++i) {                                    /* the end of a wire that stays there */
+      const xWire *o = &xctx->wire[i];
+      if(i == k || (o->sel && o->sel != SELECTED1 && o->sel != SELECTED2)) continue;
+      if(o->x1 == o->x2 && o->y1 == o->y2) continue;
+      if(o->sel != SELECTED1) wire_rest_near(w, nx, ny, o->x1, o->y1, &best, &px, &py);
+      if(o->sel != SELECTED2) wire_rest_near(w, nx, ny, o->x2, o->y2, &best, &px, &py);
     }
     if(best < 0.0) continue;
     m = wire_store_split(k, px, py, 0);                         /* may move xctx->wire */

@@ -8575,6 +8575,23 @@ startup_quiz::add label-on-a-slanted-wire {
          && [P_has src/move.c {if(found && (!(tx == nx && ty == ny) || label_ride_joins(r, wi, tx, ty)))}]
          && [P_file tests/headless/test_label_on_a_slanted_wire_2434.tcl]}
 }
+startup_quiz::add port-inside-a-wire-that-is-bent {
+  type mc  kind howto  topic {Moving with the wires}
+  q   {With the settings of a first start and "Enable stretch" on, a level wire ties two resistors. In
+       its middle stand an input pin of the cell and the end of a wire to a third device. You
+       drag one resistor up. What happens to the wire?}
+  a   {{It is slanted from the moved resistor to that place; from there on it stays level, all on one net}
+       {It is slanted from end to end, and the pin and the third device are left beside it}
+       {The pin and the third device go along to the slanted wire}
+       {It is taken away and you draw it again}}
+  ok  0
+  why {What rests on the inside of a wire stays where it is and keeps its net: the wire bends there. Only
+       a net label goes along with the part that is slanted. With orthogonal wiring the wire gets a
+       level and an upright piece instead of the slanted one.}
+  proof {[P_has src/move.c {static void wire_rest_split(void)}]
+         && [P_has src/move.c {wire_rest_split();}]
+         && [P_file tests/headless/test_tap_on_a_slanted_wire_2439.tcl]}
+}
 startup_quiz::add drag-that-would-change-the-nets-is-refused {
   type mc  kind howto  topic {Wires on a dragged device}
   q   {You drag a block down by the pitch of its pins, and the wires on its pins bend to

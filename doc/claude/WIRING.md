@@ -2174,6 +2174,18 @@ spec digest). Enforcement TODAY:
   a wire with the label's own name (read with the label lifted off, or a dragged label names the
   other wire itself) and the wires of a label that stood on both at the START (`Label_ride.tie`).
   Rows of `test_label_never_joins_two_nets_2436.tcl`.
+- P1 **what rests on the inside of a held wire (issues 2438, 2439)**: a wire held by one end is laid straight to its other
+  end when wires are not kept orthogonal, and what touched it between was left beside it. `wire_rest_split()` runs
+  once per commit (END and each live step), right before the leg and attempt snapshots, when the distance is known and
+  the undo step is taken: it cuts such a wire at the place nearest to the held end where something that
+  stays rests: a pin of a device or a sheet pin, a wire's end that is not taken along, a net label that something
+  else holds (`label_ride_anchor_held()`: it ties a crossing). The held piece keeps the wire's index, id and
+  selection; the rest is a new, unselected wire. No cut: where the wire as it will lie holds the place (`trim_wires()`
+  welds a piece left in line), where a wire of another net passes that place with no end (the cut's end would join the
+  two: a device pin on a crossing does not), with `autotrim_wires` (the wire is in pieces there already), and with
+  `orthogonal_wiring`. With orthogonal wiring and no autotrim it was tried: more of the nets are kept, but moves that
+  kept their nets before do not any more, or are refused. Not covered: a wire carried whole (`connect_by_kissing()` puts short wires at its ends
+  only), and a moving device's own second pin on the inside of the wire it holds by the end.
 - P1 **label strand, `cadence_compat` regression as of S2**: `wire_label_ride.md` S2 (2026-08-06)
   stops a `type=label` pin splitting a wire (`break_wires_at_attach_points`) and stops it blocking
   the collinear rejoin (`any_inst_pin_at`'s new skip-labels arg), behind
