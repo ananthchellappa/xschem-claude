@@ -1090,8 +1090,10 @@ int save(int confirm, int fast)
 
   /* current schematic exists on disk ... */
   if(!stat(name, &buf)) {
-    /* ... and modification time on disk has changed since file loaded ... */
-    if(xctx->time_last_modify && xctx->time_last_modify != buf.st_mtime) {
+    /* ... and it has changed since file loaded (issue 2453: sheet_file_changed(), save.c) ... */
+    /* (within one second of the read the door goes its own way: its own question first, and
+     * save_schematic() asks about the file; a sheet with no edit has nothing to save) */
+    if(xctx->time_last_modify != buf.st_mtime && sheet_file_changed()) {
       /* ... so force a save. save_schematic() will again ask to save if file has been written externally */
       force = 1;
       confirm = 0;

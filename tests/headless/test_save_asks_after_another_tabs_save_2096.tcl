@@ -435,7 +435,9 @@ group O {
 
 # ── X: A CHANGE NO TAB OF THIS XSCHEM MADE: THE OLDER BOX, ALONE ────────────────────
 # one tab with an edit (R1 deleted); the file's time is moved by another program
-proc outside {} { reset ; del R1 ; upd ; file mtime $::TB [expr {$::T0 + 30}] }
+# (issue 2453: the bytes change too: a file with a new time alone is not asked about)
+proc written_outside {f t} { set h [open $f a] ; puts $h {} ; close $h ; file mtime $f $t }
+proc outside {} { reset ; del R1 ; upd ; written_outside $::TB [expr {$::T0 + 30}] }
 group X {
     outside
     set a [press {no} {save_door}]
@@ -615,13 +617,13 @@ group B {
     }
     reset
     set r [box_do escape]
-    check "A2096-B1 THE BOX: `Ask Save` with the two buttons Yes and No, the question's words, inside the screen, its text wrapped; Escape answers No" \
+    check "A2096-B1 THE BOX: `Ask Save` with the buttons Save anyway, Reload from disk and Cancel (issue 2453; before: Yes and No), the question's words, inside the screen, its text wrapped; Escape answers No" \
         [list $r $::box_seen [winfo exists .dialog]] \
-        [list no [list {Ask Save} {Yes No} [save_saved_elsewhere_words $::TB] 1 1] 0]
+        [list no [list {Ask Save} {{Save anyway} Cancel {Reload from disk}} [save_saved_elsewhere_words $::TB] 1 1] 0]
     check "A2096-B2 the box closed by its corner answers No" [list [box_do corner] [winfo exists .dialog]] {no 0}
-    check "A2096-B3 THE KEYS OF THIS BOX: the button No answers No; Return answers NO and the default ring is on No (a Return pressed afresh after the door's own box no longer writes over the other tab's save); the key y answers Yes" \
+    check "A2096-B3 THE KEYS OF THIS BOX: the button Cancel answers no; Return answers NO and the default ring is on Cancel (a Return pressed afresh after the door's own box no longer writes over the other tab's save); the key y answers Yes" \
         [list [box_do no] [box_do return] $::box_keys [box_do y]] \
-        [list no no {Return No Escape No y Yes n No ring No} yes]
+        [list no no {Return No Escape No y Yes n No ring Cancel} yes]
     set r [box_do short-no]
     check "A2096-B4 THE BOX DRAGGED TO ITS LEAST HEIGHT keeps both buttons in view (the text is cut, not the buttons)" \
         [list $r $::box_short] {no {1 1}}
@@ -689,7 +691,7 @@ group B {
     set r [jbox_do {save_saved_elsewhere_ask $::TB}]
     check "A2096-B4x THE JOIN (items A and X): THE TEN-LINE BOX ON A 1366x768 SCREEN, BY THE POINTER AT ITS LOWER RIGHT CORNER: it comes up INSIDE the screen by the test that counts the frame (issue 2155), and DRAGGED TO ITS LEAST HEIGHT there it keeps both buttons whole inside its edge and stays inside (the pointer is at the corner; the answer; the buttons; by the pointer it would pass both edges; inside as it came up; {made shorter, the buttons in view, inside})" \
         [list [expr {$::jb_ptr eq [list [expr {$jx1 - 6}] [expr {$jy1 - 6}]]}] $r $::jb(kids) $::jb(by) $::jb(full) $::jb(short)] \
-        [list 1 no {Yes No} 1 1 {1 1 1}]
+        [list 1 no {{Save anyway} Cancel {Reload from disk}} 1 1 {1 1 1}]
     # the box of a two-tab Quit, put up by the Quit itself: the bench in two tabs, an edit in each
     reset
     xschem new_schematic create {} $::TB ; upd ; set jw1 [cur]
@@ -711,9 +713,9 @@ group B {
     outside
     set ::answers {}
     set r [box_do escape {save_door}]
-    check "A2096-B7 THE BOX `Save anyway?` (the older box): Yes and No; Return is Yes as before; ESCAPE NOW ANSWERS No: nothing written, the sheet and its mark stay" \
-        [list [lindex $::box_seen 1] [lindex [split [lindex $::box_seen 2] \n] 2] $::box_keys [has R1] [xschem get modified] [saved_has $::TB R1] [winfo exists .dialog]] \
-        [list {Yes No} {Save anyway?} {Return Yes Escape No y Yes n No ring {}} 0 1 1 0]
+    check "A2096-B7 THE BOX `Save anyway?` (the older box; issue 2453: the three buttons and the keys of the box above); ESCAPE ANSWERS Cancel: nothing written, the sheet and its mark stay" \
+        [list [lindex $::box_seen 1] [lindex [split [lindex $::box_seen 2] \n] 1] $::box_keys [has R1] [xschem get modified] [saved_has $::TB R1] [winfo exists .dialog]] \
+        [list {{Save anyway} Cancel {Reload from disk}} {Has been changed since opening.} {Return No Escape No y Yes n No ring Cancel} 0 1 1 0]
     xschem set_modify 0
     check "A2096-B8 the two marks of the box are off again after it" [list $::ask_save_escape_is_no $::ask_save_return_is_no] {0 0}
 }
@@ -772,8 +774,8 @@ group L {
         set n0 [llength [loglines]]
         set a [press {yes} {xschem save}]
         set new [lrange [loglines] $n0 end]
-        check "A2096-L3 THE LOG AFTER Yes: `xschem save`, as for any save" \
-            [list $a [expr {[lsearch -exact $new {xschem save}] >= 0}] [lsearch -glob $new {# not saved*}]] {new 1 -1}
+        check "A2096-L3 THE LOG AFTER Yes: `xschem save anyway` (issue 2453: a replay writes the file, asked nothing)" \
+            [list $a [expr {[lsearch -exact $new {xschem save anyway}] >= 0}] [lsearch -glob $new {# not saved*}]] {new 1 -1}
         file delete -force $rec
 
         # A DOOR THAT A No STOPPED LEAVES NO LIVE LINE: File > Clear Schematic and File > Open at
@@ -812,7 +814,7 @@ after 500 { catch {replay_action_log_run {@REC@}} ; update ; r_out ended }
             reset
             set n0 [llength [loglines]]
             xschem select_at 200 0 ; xschem delete ; upd
-            file mtime $::TB [expr {$::T0 + 30}]
+            written_outside $::TB [expr {$::T0 + 30}]
             set ::loadform 0
             set a [press $ans $script]
             set new [lrange [loglines] $n0 end]

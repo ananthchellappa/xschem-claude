@@ -299,6 +299,7 @@ void mem_clear_undo(void)
   op_values_undo_cleared(); /* issue 1962 */
   undo_park_cleared(); /* issue 2008: a list put aside for this level or one below it is given up */
   xctx->cut_undo_cur = -1; /* issue 2005: the place of a cut's step is not known any more */
+  xctx->undo_reread_ptr = 0; /* issue 2453 */
   xctx->cur_undo_ptr = 0;
   xctx->tail_undo_ptr = 0;
   xctx->head_undo_ptr = 0;
@@ -542,6 +543,7 @@ void mem_push_undo(void)
 
   if(xctx->no_undo)return;
   if(!xctx->head_undo_ptr) xctx->undo_level = xctx->currsch; /* issue 2008: a list that starts here is this sheet's */
+  undo_reread_pushed(); /* issue 2453 */
   mem_init_undo();
   slot = xctx->cur_undo_ptr%MAX_UNDO;
   mem_serialize_slot(&xctx->uslot[slot]);
@@ -737,6 +739,7 @@ void mem_pop_undo(int redo, int set_modify_status)
     xctx->cur_undo_ptr--; /* will be restored at end */
   }
   slot = xctx->cur_undo_ptr%MAX_UNDO;
+  undo_reread_popped(redo); /* issue 2453 */
   mem_restore_slot(&xctx->uslot[slot], set_modify_status);
   if(redo == 2) xctx->cur_undo_ptr++; /* restore undo stack pointer */
   /* issue 1918: the highlights are no part of the undo history, on either engine: they live

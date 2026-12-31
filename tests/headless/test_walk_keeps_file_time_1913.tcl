@@ -84,6 +84,9 @@ proc ask_save {args} {
     return {}
 }
 
+# issue 2453: the save of these rows is a hand's; a script's is not asked and writes nothing over a changed file
+proc ::save_file_changed_ask {f told} { if {$told} { return yes } ; return [save_changed_file_box [save_file_changed_words $f]] }
+
 # THE WALKS: a name, the netlist type it needs, and the command
 set WALKS {
     list_hierarchy       spice    {xschem list_hierarchy}
@@ -123,7 +126,7 @@ proc one_walk {eng name type cmd} {
     set ::asked {}
     catch {xschem save}
     check "Q $eng, $name: another writer changed the file; on the user's save the editor asks, once, and on Cancel the other writer's resistor is still in the file" \
-        [list [llength $::asked] [string match {*Has been changed since opening.*Save anyway?} [lindex $::asked 0]] \
+        [list [llength $::asked] [string match {*Has been changed since opening.*Save anyway *} [lindex $::asked 0]] \
               [string match *ROTHER* [rfile $f]] [regexp -all {\nN 0 840 100 840} [rfile $f]]] {1 1 1 0}
     xschem set modified 0
     xschem undo_type disk

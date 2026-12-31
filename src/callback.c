@@ -11292,6 +11292,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
            * before. A save that worked takes that status line down (save_readonly_clear). */
           if(xctx->readonly && xctx->modified) tcleval("catch {save_readonly_say}");
           save_schematic_declined(1); /* issue 2096: asked afresh by this save */
+          save_over_changed(0); save_over_changed(-1); /* issue 2453 */
           wrote_ = save(0, 0);
           if(!xctx->readonly && !xctx->modified) tcleval("catch {save_readonly_clear}");
           /* self-log Ctrl-S (0062): inline path bypasses the scheduler save branch
@@ -11299,8 +11300,11 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
            * Issue 2096: a save answered No is a comment, as at that branch.
            * Issue 2232: so is a save whose write failed, as at that branch */
           /* Issue 2293: and a save answered No at `Save an empty sheet?`, as at that branch */
-          if(save_schematic_declined(1) || (wrote_ != 1 && save_schematic_failed() == 2)) { if(!xctx->readonly) log_action("# not saved, answered No: xschem save"); }
+          if(save_schematic_declined(0) == 2) save_schematic_declined(1); /* issue 2453: Reload from disk has logged itself */
+          else if(save_schematic_declined(1) || (wrote_ != 1 && save_schematic_failed() == 2)) { if(!xctx->readonly) log_action("# not saved, answered No: xschem save"); }
           else if(wrote_ != 1 && save_schematic_failed() == 1) { if(!xctx->readonly) log_action("# failed: xschem save"); }
+          else
+          if(save_over_changed(-1)) { if(!xctx->readonly) log_action("xschem save anyway"); } /* issue 2453 */
           else
           if(!xctx->readonly) log_action("xschem save");
         }
@@ -13819,6 +13823,7 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
 {
   char str[PATH_MAX + 100];
   int redraw_only;
+  int took; /* issue 2453: sheet_take_saved() */
   int own_key;
   /* Window to switch BACK to after a redraw-only (temporary) context borrow. Kept call-
    * LOCAL (not the shared global old_win_path) so a nested cross-window redraw -- e.g. a
@@ -13849,7 +13854,6 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
   int wire_draw_active = (xctx->ui_state & STARTWIRE) ||
                          ((xctx->ui_state2 & MENUSTARTWIRE) && (xctx->ui_state & MENUSTART)) ||
                          (persistent_command && (xctx->last_command & STARTWIRE));
-  struct stat buf;
   /* issue 2388: the time of this key event, taken here: an event carried out inside this one
    * hands on its own */
   unsigned long key_time = key_time_given;
@@ -13974,8 +13978,15 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
    * it spuriously shows the '*' marker and prompts to save on close (issue 0035, seen
    * on a freshly descended read-only window on the first mouse event). External on-disk
    * changes for a read-only file are surfaced by the reload mechanism, not set_modify. */
-  if(!xctx->readonly && !xctx->modified && !stat( xctx->sch[xctx->currsch], &buf) &&
-     xctx->time_last_modify && xctx->time_last_modify != buf.st_mtime) {
+  /* issue 2453: another tab saved it: a sheet with no edit reads it again (sheet_take_saved(),
+   * save.c); one that waits for that gets no mark for a change nobody made here */
+  took = 0;
+  if(!redraw_only && xctx->semaphore == 1 && (event == EnterNotify || event == MotionNotify ||
+     event == KeyPress || event == ButtonPress)) took = sheet_take_saved(1, 0);
+  /* (any other event, an uncovered window's, leaves such a sheet to the next one of these) */
+  else if(!xctx->modified && xctx->currsch >= 0 && xctx->currsch < CADMAXHIER &&
+     xctx->sch_saved_elsewhere[xctx->currsch]) took = -1;
+  if(took != -1 && !xctx->readonly && !xctx->modified && sheet_file_changed()) {
      set_modify(1);
   }
 

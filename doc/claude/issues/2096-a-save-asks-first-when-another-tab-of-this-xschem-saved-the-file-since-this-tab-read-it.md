@@ -141,6 +141,10 @@ a `No`, Escape or the corner at one of the save's questions; `# declined: ...` a
 `save file?` (older: that line was live before this issue); `# failed: ...` after a `Yes`
 whose write failed.
 
+**Since issue 2453** the box has three answers (Save anyway, Reload from disk, Cancel; `No` above is
+Cancel), the older box takes the same keys, a script is refused in place of a box, and a tab with no
+unsaved edit reads the other tab's save by itself.
+
 ## Limits
 
 - **The other tab after a `Yes` reads as saved, and closing it asks nothing** when it holds no

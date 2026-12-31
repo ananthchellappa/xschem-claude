@@ -3544,6 +3544,17 @@ fullscreen <window>` acted on the current window whatever name it was given.
   right on a sheet just loaded and wrong once the sheets below had been visited.
 - **Two names with one cell name are a case of their own** (`own`, `lib/own`): the netlisters keep their
   blocks by `get_cell()`, so a comparison of whole names passes every row that has one library.
+### A file that "changed on the disk", and a save by a script (issue 2453)
+
+- `file mtime $f <later>` alone is no change any more: the bytes decide. A row about another program's
+  write changes the bytes too (append a line), and gives the time afterwards.
+- `xschem save` in a suite is a script's save: over a changed file it puts no question, writes nothing and
+  answers 0. A row about the question presses "as a hand" (`typed_mark_on` and `::cli_opt_pipe` 0 for
+  the call), or stands in for `save_file_changed_ask` with the hand's half of it.
+- A second tab of one file asks `Already open` in a `tk_messageBox`: with no stand-in the suite waits
+  there to its timeout, before its first row and with no word.
+- A tab with no unsaved edit reads another tab's save at the first event "of a hand"; a row that wants the
+  older sheet on such a tab gives it an edit, or no hand.
 
 ### A tab's menu and an image's lines (issues 2366, 2367)
 

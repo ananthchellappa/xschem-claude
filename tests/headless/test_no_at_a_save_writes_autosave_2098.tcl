@@ -171,7 +171,7 @@ group W {
     # which also removes the autosave file by its path
     reset ; del R1 ; upd
     set had [file exists $TBB]
-    file delete -force $TBB ; file mtime $TB [expr {$T0 + 30}]
+    file delete -force $TBB ; wfile $TB [rbin $TB] ; file mtime $TB [expr {$T0 + 30}] ;# (the bytes change too: issue 2453)
     set a [press {yes no} {quit_xschem}]
     check "A2098-W2 ...AND AT `Save anyway?` (the cell changed and the autosave file went without this xschem's doing: another xschem saved the cell): Quit, Yes, No: the Quit stops, the tab stands with its edit and its mark, and its autosave file is there again with the edit" \
         [list $had $a [at] [has R1] [xschem get modified] $::EXITS [file exists $TBB] [saved_has $TBB R1]] \
@@ -506,7 +506,7 @@ after 500 { catch {replay_action_log_run {@REC@}} ; update ; r_out ended }
                {}
                {{}}       {# declined: xschem go_back}
             G2 {Yes, then No at `Save anyway?` (the block's file changed since it was read)}
-               {file mtime $::BLK [expr {[file mtime $::BLK] + 30}]}
+               {set t_ [file mtime $::BLK] ; wfile $::BLK [rbin $::BLK] ; file mtime $::BLK [expr {$t_ + 30}]}
                {yes no}   {# not saved, answered No: xschem go_back}
             G3 {Yes, and the write fails (the block's file cannot be written any more)}
                {file attributes $::BLK -permissions 0444}

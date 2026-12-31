@@ -124,6 +124,8 @@ proc motion {} { catch {xschem callback [xschem get current_win_path] 6 100 100 
 set ::ASKED {}
 if {[llength [info procs ::ask_save]]} { rename ::ask_save ::q_real_ask_save }
 proc ::ask_save {args} { lappend ::ASKED [string range [lindex $args 0] 0 200] ; return yes }
+# issue 2453: the save of these rows is a hand's; a script's is not asked and writes nothing over a changed file
+proc ::save_file_changed_ask {f told} { if {$told} { return yes } ; return [save_changed_file_box [save_file_changed_words $f]] }
 if {[llength [info commands ::tk_messageBox]]} { rename ::tk_messageBox ::q_real_box }
 proc ::tk_messageBox {args} { return ok }
 
@@ -211,7 +213,7 @@ group {Q, what else reads the time} {
     xschem go_back 2
     set ::autosave_backup 0
     del R1
-    now $::TOP
+    set h_ [open $::TOP a] ; puts $h_ {} ; close $h_ ; now $::TOP ;# (the bytes change too: issue 2453)
     set ::ASKED {}
     xschem save
     set quiet [llength [lsearch -all -glob $::ASKED {*Has been changed since opening*}]]
@@ -219,7 +221,7 @@ group {Q, what else reads the time} {
     hier q6c
     set ::autosave_backup 0
     del R1
-    now $::TOP
+    set h_ [open $::TOP a] ; puts $h_ {} ; close $h_ ; now $::TOP ;# (the bytes change too: issue 2453)
     set ::ASKED {}
     xschem save
     set hand [llength [lsearch -all -glob $::ASKED {*Has been changed since opening*}]]

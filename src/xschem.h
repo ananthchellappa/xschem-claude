@@ -1379,6 +1379,7 @@ typedef struct {
   int on;             /* 1: the level's list is put aside here; 2: it is being given back */
   int kind;           /* the engine it was taken in: 0 disk, 1 memory (xctx->undo_type) */
   int cur, head, tail;
+  int reread;         /* xctx->undo_reread_ptr (issue 2453) */
   int cut_cur;        /* where a cut's step stood on that list (xctx->cut_undo_cur, issue 2005) */
   char *dirname;      /* disk: the folder of the level's steps */
   Undo_ids *ids;      /* disk: the id ring of those steps */
@@ -2157,6 +2158,17 @@ typedef struct {
                                    * it (save_schematic()); a level that comes back from its autosave file
                                    * or from the bytes kept keeps it. save_schematic() asks before it
                                    * writes such a sheet over the file (save_saved_elsewhere_ask). */
+  /* ISSUE 2453: the cell file of level i as this window last read or wrote it (sheet_file_note(),
+   * save.c): what stat() said, and a sum of its bytes. sch_seen_name[i] is a hash of the path it
+   * belongs to, 0 for none; sheet_file_changed() asks it. */
+  struct stat sch_seen_st[CADMAXHIER];
+  long sch_seen_nsec[CADMAXHIER];
+  unsigned int sch_seen_sum[CADMAXHIER][2];
+  unsigned int sch_seen_name[CADMAXHIER];
+  time_t sch_seen_time[CADMAXHIER];
+  int undo_reread_ptr; /* ISSUE 2453: cur_undo_ptr right after the sheet was read again because another
+                        * tab had saved its file (sheet_take_saved(), save.c); a step below it holds a
+                        * sheet older than the file. 0: none */
   int sch_backup_unwritten[CADMAXHIER]; /* ISSUE 2097: 1 when this window went down from level i showing a
                                    * sheet it ONLY CARRIED (taken from the file of another tab's line of edits
                                    * at a way up, no edit made here) with NO autosave file beside the cell,
@@ -4344,7 +4356,12 @@ extern const char *backup_last_write_why(void); /* save.c, issue 1992: file, fol
 extern const char *backup_last_write_sys(void); /* save.c, issue 1992: what the system said */
 extern int backup_last_write_repeat(void); /* save.c, issue 1992: this cause was said for this file */
 extern int save_schematic_failed(void); /* save.c, issue 1974 */
-extern int save_schematic_declined(int clear); /* save.c, issue 2096: the last save was answered No */
+extern int save_schematic_declined(int clear); /* save.c, issue 2096: the last save was answered No (2: Reload from disk, issue 2453) */
+extern int save_over_changed(int what);        /* save.c, issue 2453 */
+extern int sheet_file_changed(void);           /* save.c, issue 2453 */
+extern int sheet_take_saved(int busy, int now);         /* save.c, issue 2453 */
+extern void undo_reread_pushed(void);          /* save.c, issue 2453 */
+extern void undo_reread_popped(int redo);      /* save.c, issue 2453 */
 extern void save_schematic_failed_forget(void); /* save.c, issue 2096 */
 extern int unselect_partial_sel_wires(void);
 extern void delete_files(void);

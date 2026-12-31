@@ -162,7 +162,7 @@ group L {
         file link -symbolic $CELL /dev/full
         del R2
         set bak0 [file exists $BAK]
-        catch {xschem save}
+        catch {xschem save anyway} ;# (another time than the file that was read: a script's plain save is refused, issue 2453)
         check "L1 A SAVE WHOSE BYTES DO NOT GO IN (the cell's file on a full device): the sheet keeps its edit and\
                its mark, and the autosave file of the edit is still there" \
             [list $bak0 [xschem get modified] [has R1] [has R2] [file exists $BAK]] {1 1 1 0 1}

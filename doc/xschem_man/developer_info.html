@@ -1608,10 +1608,13 @@ C {verilog_timescale.sym} 1050 -100 0 0 {name=s1 timestep="1ns" precision="1ns" 
    Rotate selected objects around their 0,0 coordinate point </pre>
    <li><kbd>       round_to_n_digits i n</kbd></li><pre>
    round number 'i' to 'n' digits </pre>
-   <li><kbd>       save [fast]</kbd></li><pre>
+   <li><kbd>       save [fast] [anyway]</kbd></li><pre>
    Save schematic if modified. Does not ask confirmation!
    if 'fast' is given it is passed to save_schematic() to avoid
-   updating window/tab/sim button states </pre>
+   updating window/tab/sim button states
+   'anyway' writes the sheet also over a file that has changed on the disk
+   since it was read; a script's save without it writes nothing there
+   Returns 1 when the file holds the sheet, 0 when it was not saved </pre>
    <li><kbd>       saveas [file] [type]</kbd></li><pre>
    save current schematic as 'file'
    if file is empty ({}) use current schematic name

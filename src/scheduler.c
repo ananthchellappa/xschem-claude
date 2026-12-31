@@ -4030,6 +4030,12 @@ static int xschem_cmds_b(Tcl_Interp *interp, int argc, const char *argv[], int *
       else if(!strcmp(argv[2], "carried_level")) {
         Tcl_SetResult(interp, carried_level(argc > 3 ? atoi(argv[3]) : -1) ? "1" : "0", TCL_STATIC);
       }
+      /* issue 2453: take_saved -> a sheet with no unsaved edit whose file another tab or window
+       * saved is read again (sheet_take_saved(), save.c): 1, or 0 when it was not. `now`: for a
+       * script too (the line the session log holds of such a read) */
+      else if(!strcmp(argv[2], "take_saved")) {
+        Tcl_SetResult(interp, sheet_take_saved(0, argc > 3 && !strcmp(argv[3], "now")) == 1 ? "1" : "0", TCL_STATIC);
+      }
       else if(!strcmp(argv[2], "discard_note")) discard_backup_note();
       else if(!strcmp(argv[2], "discard_done")) discard_backup_done();
       /* issue 1959: mine -> 1 when a window or tab of this session holds the current cell with
@@ -13358,6 +13364,12 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
         /* issue 2376: a switch that did not arrive, asked by another program or with `-strict` */
         if(r && argc > 3 && !strcmp(argv[2], "switch") &&
            switch_refused(interp, "xschem new_schematic switch", argv[3], strict) != TCL_OK) return TCL_ERROR;
+        /* issue 2453: a click on a tab brings a sheet whose file another tab saved: read again when
+         * the command under way is over (a walk over the tabs has gone back by then) */
+        if(has_x && !xctx->modified && xctx->currsch >= 0 && xctx->currsch < CADMAXHIER &&
+           xctx->sch_saved_elsewhere[xctx->currsch] && !strcmp(argv[2], "switch")) {
+          tcleval("if {[info procs sheet_take_saved_soon] ne {}} {sheet_take_saved_soon}");
+        }
         my_snprintf(s, S(s), "%d", r);
         Tcl_SetResult(interp, s, TCL_VOLATILE);
       }
@@ -16792,7 +16804,7 @@ static int xschem_cmds_r(Tcl_Interp *interp, int argc, const char *argv[], int *
 static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *cmd_found)
 {
   int i;
-    /* save [fast] [asked]
+    /* save [fast] [asked] [anyway]
      *   Save schematic if modified. Does not ask confirmation!
      *   if 'fast' is given it is passed to save_schematic() to avoid
      *   updating window/tab/sim button states
@@ -16800,6 +16812,8 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
      *   answered Yes, File > Save, the toolbar's Save): with a display, a sheet that
      *   was never saved (untitled, no file under that name) gets the Save as form
      *   first (issue 2032)
+     *   'anyway' writes the sheet also over a file that has changed on the disk since it
+     *   was read, with nothing asked (issue 2453); a script's save without it writes nothing there
      *   Returns 1 when the file holds the sheet after the command (it was written, or
      *   there was nothing to write), 0 when the save did not happen (issue 1993).
      *   A read-only sheet raises an error, as before. */
@@ -16807,6 +16821,8 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
     {
       int fast = 0;
       int asked = 0; /* issue 2032: the save of a `Yes` */
+      int anyway = 0; /* issue 2453 */
+      int over;
       int saved; /* issue 1993: what the script is answered */
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       if(xctx->readonly) {
@@ -16833,6 +16849,7 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
       for(i = 2; i < argc; i++) {
         if(!strcmp(argv[i], "fast")) fast |= 1;
         else if(!strcmp(argv[i], "asked")) asked = 1; /* issue 2032 */
+        else if(!strcmp(argv[i], "anyway")) anyway = 1; /* issue 2453 */
       }
 
       if(!strcmp(xctx->sch[xctx->currsch], "")) {   /* check if unnamed schematic, use saveas in this case... */
@@ -16853,7 +16870,10 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
         saved = never_saved_form();
       } else {
         save_schematic_declined(1); /* issue 2096: asked afresh by this save */
+        save_over_changed(anyway); /* issue 2453 */
         saved = (save(0, fast) == 1);
+        save_over_changed(0);
+        over = save_over_changed(-1);
         /* issue 1950: a save that worked takes down the status line of an earlier refusal
          * of this window's Save (save_readonly_clear, xschem.tcl) */
         if(has_x && !fast && !xctx->modified) {
@@ -16877,7 +16897,8 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
         /* Issue 2293: so is a save answered No at `Save an empty sheet?` (save_schematic_failed()
          * is 2): the live line wrote the empty sheet over the design when the log was given
          * again, where nothing is asked. */
-        if(save_schematic_declined(1) || (!saved && save_schematic_failed() == 2)) { if(!fast) log_action("# not saved, answered No: xschem save"); }
+        if(save_schematic_declined(0) == 2) save_schematic_declined(1); /* issue 2453: Reload from disk has logged itself */
+        else if(save_schematic_declined(1) || (!saved && save_schematic_failed() == 2)) { if(!fast) log_action("# not saved, answered No: xschem save"); }
         /* Issue 2232: A SAVE WHOSE WRITE FAILED wrote nothing either (the file or its folder
          * could not be written: save_schematic_failed() is 1, and the save's alert has said
          * so). It was the live `xschem save` all the same, and the log given again saved the
@@ -16885,6 +16906,8 @@ static int xschem_cmds_s(Tcl_Interp *interp, int argc, const char *argv[], int *
          * was. It is a comment, in the form a door stopped by a failed save writes
          * (door_stop_log(), actions.c). */
         else if(!saved && save_schematic_failed() == 1) { if(!fast) log_action("# failed: xschem save"); }
+        else
+        if(over) { if(!fast) log_action("xschem save anyway"); } /* issue 2453 */
         else
         if(!fast) log_action("xschem save");
       }

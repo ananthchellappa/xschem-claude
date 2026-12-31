@@ -309,6 +309,8 @@ proc ::tk_messageBox {args} {
   set a [t_next]
   return [expr {$a eq {no} || $a eq {yes} || $a eq {ok} ? {ok} : {cancel}}]
 }
+# issue 2453: the save of these rows is a hand's; a script's is not asked and writes nothing over a changed file
+proc ::save_file_changed_ask {f told} { if {$told} { return yes } ; return [save_changed_file_box [save_file_changed_words $f]] }
 rename ::exit ::t_real_exit
 proc ::exit {args} { incr ::EXITS ; return }
 if {[llength [info commands ::alert_]]} { rename ::alert_ ::t_real_alert }
@@ -655,7 +657,7 @@ group G {
   set mine_saved [list [saved_has $::TB V1] [saved_has $::TB R1] [bak_names]]
   set counted [other_do {list [xschem get hierarchy_modified] [xschem get unsaved_levels]}]
   set up [other_do {xschem go_back 1 ; sheet}]
-  set ask [other_do {proc ::ask_save {args} { incr ::ASKS ; return {} } ; set ::ASKS 0 ; xschem save ; list asked=$::ASKS mark=[xschem get modified]}]
+  set ask [other_do {proc ::ask_save {args} { incr ::ASKS ; return {} } ; proc ::save_file_changed_ask {f told} { return [save_changed_file_box $f] } ; set ::ASKS 0 ; xschem save ; list asked=$::ASKS mark=[xschem get modified]}]
   check "G1 this window and another xschem both edit the bench (V1 gone here, R1 gone there) and both go down; File > Quit Xschem, Yes here: the cell holds this window's edit and the autosave file is removed; THE OTHER SESSION'S way up then shows its OWN bench (V1 there, R1 gone) with its mark, says so, and its File > Save asks first (`Has been changed since opening`)" \
     [list $below $mine_saved $up $ask] \
     [list {1 blk.sch V1=0 R1=1 mark=0 said=} {0 1 {}} {0 tb.sch V1=1 R1=0 mark=1 said=kept} {asked=1 mark=1}]

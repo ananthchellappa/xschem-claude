@@ -68,14 +68,18 @@ group S {
     del RD
     after 1100
     restore
-    file mtime $TB [expr {[clock seconds] + 5}]
+    wfile $TB $TB0 ; set tb1 [rbin $TB] ; file mtime $TB [expr {[clock seconds] + 5}]
     rename ask_save ask_save_1993
     proc ask_save {args} { return no }
+    rename save_file_changed_ask save_file_changed_ask_1993 ;# issue 2453: as a hand is asked
+    proc save_file_changed_ask {f told} { return [save_changed_file_box $f] }
     set rc [catch {xschem save} r]
     rename ask_save {}
     rename ask_save_1993 ask_save
+    rename save_file_changed_ask {}
+    rename save_file_changed_ask_1993 save_file_changed_ask
     check "S6 THE FILE CHANGED ON THE DISK AND `Save anyway?` IS ANSWERED No: 0; the file is as it was, the `*` stays" \
-        [list $rc $r [expr {[rbin $TB] eq $TB0}] [xschem get modified]] {0 0 1 1}
+        [list $rc $r [expr {[rbin $TB] eq $tb1}] [xschem get modified]] {0 0 1 1}
     xschem set_modify 0
     fresh
     del RD

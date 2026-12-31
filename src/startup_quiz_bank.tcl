@@ -9351,10 +9351,10 @@ startup_quiz::add save-asks-after-another-tabs-save {
        saved the file since this tab read it.}
   ok  true
   why {Each tab holds a sheet of its own. Before issue 2096 the later save wrote over the
-       other tab's saved edit with nothing asked, or asked only Save anyway?, without saying
-       why. Now the box Ask Save names the file and says that another tab saved it: Yes
-       writes this tab's sheet; No, Escape or the box's corner write nothing and the tab
-       keeps its sheet and its *. File > Save as under another name keeps both.}
+       other tab's edit with nothing asked. Now the box Ask Save names the file and says that another tab saved it: Save
+       anyway writes this tab's sheet; Reload from disk shows what the other tab saved;
+       Cancel, Escape or the box's corner write nothing and the tab keeps its sheet and its
+       *. File > Save as under another name keeps both.}
   proof {[P_proc ::save_saved_elsewhere_ask]
          && [P_body ::save_saved_elsewhere_words {has saved '[file tail $f]' since this $w}]
          && [P_has src/save.c {static void save_tell_other_tabs(const char *schname)}]}
@@ -9364,22 +9364,35 @@ startup_quiz::add save-over-another-tabs-save-return-is-no {
   q   {In the box that asks whether to save this tab's sheet over what another tab saved, the
        Return key answers Yes, as in every Ask Save box.}
   ok  false
-  why {In that one box Return answers No and the default ring is on No: the box comes right
+  why {In that box Return answers Cancel and the default ring is on it: the box comes right
        after the question of the door you pressed, and a second Return wrote this tab's sheet
-       over the other tab's save, the box unread. Press y, or the Yes button, to write it.
+       over the other tab's save, the box unread. Press y, or Save anyway, to write it.
        In every other Ask Save box Return is still Yes.}
   proof {[P_body ::ask_save {bind .dialog <Return> {ask_save_key .dialog.f1.b3 %K %t 0}}]
-         && [P_body ::save_saved_elsewhere_ask {set ::ask_save_return_is_no 1}]}
+         && [P_body ::save_changed_file_box {set ::ask_save_return_is_no 1}]}
+}
+startup_quiz::add clean-tab-shows-what-another-tab-saved {
+  type tf  kind shipped  topic {Tabs}
+  q   {One sheet is open in two tabs. You change and save it in one of them; the other, which has
+       no unsaved edit, shows the change when you go to it.}
+  ok  true
+  why {The tab reads the file again by itself, with its place in the hierarchy, its view and its
+       highlights as they were, and one line says so; u brings the older sheet back. The same
+       after Upd in the Hierarchy window. A tab with unsaved edits is left alone: its save asks
+       (Save anyway, Reload from disk, Cancel).}
+  proof {[P_has src/save.c {int sheet_take_saved(int busy, int now)}]
+         && [P_has src/callback.c {took = sheet_take_saved(1, 0)}]
+         && [P_body ::ask_save {-text {Reload from disk}}]}
 }
 startup_quiz::add save-anyway-no-stops-the-door {
   type tf  kind myth  topic {The box Ask Save}
   q   {A sheet with unsaved edits whose file another program changed: File > Clear Schematic
-       asks Save anyway?, and after No the sheet is cleared.}
+       asks about the file, and after Cancel the sheet is cleared.}
   ok  false
-  why {No there means that the file is not written over, and since issue 2096 it stops the
+  why {Cancel there means that the file is not written over, and since issue 2096 it stops the
        door: the sheet stays with its * and its edits, at File > Clear Schematic and File >
        Open as at Ctrl-s, Ctrl-w and Quit. Before, the sheet was cleared and the edit was in
-       no file. Escape answers No in that box too.}
+       no file. Escape and Return answer Cancel in that box too.}
   proof {[P_has src/save.c {save_did_fail = 4;}]
          && [P_body ::ask_save {$::ask_save_escape_is_no}]}
 }

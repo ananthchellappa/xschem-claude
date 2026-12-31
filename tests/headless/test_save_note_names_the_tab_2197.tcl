@@ -123,7 +123,7 @@ proc note_for {who} {
 }
 # the question of the save, word for word, as a `tab` or a `window` is asked it
 proc ask_for {w} {
-    return "Another tab or window of this xschem has saved 'tb.sch' since this $w read it.\n\nSave this $w's sheet over it?\n\nNo leaves the file as it was saved there and this $w's sheet as it is; File > Save as then writes this $w's sheet under another name."
+    return "Another tab or window of this xschem has saved 'tb.sch' since this $w read it.\n\nSave anyway writes this $w's sheet over it.\nReload from disk drops the unsaved edits here and shows the file as it is now.\nCancel changes nothing; File > Save as then writes this $w's sheet under another name."
 }
 # the notes `Not saved: another tab ...` the Command window was told by the last door
 proc notes {} {

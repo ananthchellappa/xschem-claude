@@ -594,7 +594,7 @@ C {colib/blk.sym} 500 0 0 0 {name=x1}"
         # ---- the road of the hunt: the bench's FILE gets another time, one event reaches the window ----
         bench a7
         set mt [earlier]
-        file mtime $::TB [expr {$::T_CELL + 1}]
+        wbin $::TB "$::TBTEXT\n" ; file mtime $::TB [expr {$::T_CELL + 1}] ;# (the bytes change too: issue 2453)
         set m0 [xschem get modified]
         catch {xschem callback [xschem get current_win_path] 6 100 100 0 0 0 0}
         check "S2291-A20 the bench's file gets another time on the disk and the pointer moves once: the sheet is\
@@ -606,7 +606,7 @@ C {colib/blk.sym} 500 0 0 0 {name=x1}"
         # ---- the same road in the shape it has in real use: the file gets the time of NOW ----
         bench a7b
         set mt [earlier]
-        file mtime $::TB [clock seconds]
+        wbin $::TB "$::TBTEXT\n" ; file mtime $::TB [clock seconds]
         set m0 [xschem get modified]
         catch {xschem callback [xschem get current_win_path] 6 100 100 0 0 0 0}
         check "S2291-A20b the bench's file gets the time of NOW (newer than the earlier file) and the pointer moves\
@@ -843,7 +843,7 @@ group B {
         set r [start_offer]
         pause 800
         set pend [pending]
-        file mtime $::TB [clock seconds]
+        wbin $::TB "$::TBTEXT\n" ; file mtime $::TB [clock seconds]
         catch {xschem callback [xschem get current_win_path] 6 100 100 0 0 0 0}
         set t [until {done} 3000]
         set mid [list $pend [xschem get modified] [expr {$t >= 0}] [llength $::BOXES]]

@@ -17866,6 +17866,18 @@ proc ask_save { {ask {save file?}} {cancel 1}} {
    set tctx::rcode {no}
    destroy .dialog
   }
+  ## issue 2453: the two questions of a save over a file that changed (save_changed_file_box)
+  ## have three answers; `Cancel` is the answer no
+  set changed_ [expr {[info exists ::ask_save_changed_file] && $::ask_save_changed_file}]
+  if {$changed_} {
+    .dialog.f1.b1 configure -text {Save anyway} -width 14
+    .dialog.f1.b3 configure -text {Cancel} -width 14
+    button .dialog.f1.b4 -text {Reload from disk} -width 14 -padx 8 -pady 4 -command\
+    {
+     set tctx::rcode {reload}
+     destroy .dialog
+    }
+  }
   ## issue 2096: the buttons' row is packed first, at the bottom: a box dragged short keeps
   ## its buttons in view and cuts its text (it lost the buttons under the text)
   pack .dialog.f1 -side bottom -fill x
@@ -17879,6 +17891,7 @@ proc ask_save { {ask {save file?}} {cancel 1}} {
   if { $cancel} {
     pack .dialog.f1.b2 -side left -fill x -expand yes
   }
+  if {$changed_} { pack .dialog.f1.b4 -side left -fill x -expand yes }
   pack .dialog.f1.b3 -side left -fill x -expand yes
   if {$cancel} {
     bind .dialog <Escape> {ask_save_key .dialog.f1.b2 %K %t 0}
@@ -25412,8 +25425,77 @@ proc save_saved_elsewhere_words {f} {
   set w [lindex [split [save_saved_elsewhere_who]] 0]
   if {$w eq {}} { set w tab }
   return "Another tab or window of this xschem has saved '[file tail $f]' since this $w\
- read it.\n\nSave this $w's sheet over it?\n\nNo leaves the file as it was saved there and\
- this $w's sheet as it is; File > Save as then writes this $w's sheet under another name."
+ read it.\n\n[save_changed_file_choices $w]"
+}
+## ISSUE 2453: THE THREE ANSWERS OF THE TWO QUESTIONS OF A SAVE OVER A FILE THAT CHANGED (the one
+## above and save_file_changed_ask), in one form of words.
+proc save_changed_file_choices {{w tab}} {
+  set edits {} ; catch {if {[xschem get modified] ne {0}} { set edits {drops the unsaved edits here and } }}
+  return "Save anyway writes this $w's sheet over it.\nReload from disk ${edits}shows the\
+ file as it is now.\nCancel changes nothing; File > Save as then writes this $w's sheet under\
+ another name."
+}
+## The box, for both: yes, no (Cancel, Return, Escape, the box closed by its corner) or reloaded
+## (the file is read again by the road of File > Reload, which writes its own line in the
+## session log; one that did not give the sheet has said why, and is a no).
+proc save_changed_file_box {msg} {
+  set ::ask_save_changed_file 1
+  set ::ask_save_escape_is_no 1 ; set ::ask_save_return_is_no 1
+  set here {} ; catch {set here [xschem get current_win_path]}
+  set ans {}
+  catch {set ans [ask_save $msg 0]}
+  set ::ask_save_changed_file 0
+  set ::ask_save_escape_is_no 0 ; set ::ask_save_return_is_no 0
+  if {$ans eq {yes}} { return yes }
+  if {$ans ne {reload}} { return no }
+  if {[catch {xschem get current_win_path} now] || $now ne $here} { return no }
+  catch {reload_discard_backup}
+  if {[xschem get modified] ne {0}} { return no }
+  return reloaded
+}
+## THE QUESTION WHERE NO TAB OF THIS XSCHEM IS KNOWN TO HAVE SAVED THE FILE (another program,
+## another xschem; save_schematic(), src/save.c). Answers yes, no, reloaded or unasked. A script,
+## a --pipe session and one with no display are never held by a box: nothing is written and one
+## line says so (unasked). `told`: another tab saved it within the second of this tab's read,
+## and it is a script that saves: written as before, and one line says so.
+proc save_file_changed_words {f} {
+  return "Schematic file: $f\nHas been changed since opening.\n\n[save_changed_file_choices]"
+}
+proc save_file_changed_ask {f told} {
+  set hand [expr {[info exists ::has_x] && $::has_x && [typed_by_hand]}]
+  if {[info exists ::cli_opt_pipe] && [string is true -strict $::cli_opt_pipe]} { set hand 0 }
+  if {$hand} { return [save_changed_file_box [save_file_changed_words $f]] }
+  if {$told} {
+    save_file_changed_line "xschem save: '[file tail $f]' was saved in another tab or window since this sheet was read; this sheet was written over it."
+    return yes
+  }
+  save_file_changed_line "xschem save: NOT saved: '[file tail $f]' has changed on the disk since this sheet was read. xschem reload reads it again; xschem save anyway writes this sheet over it."
+  return unasked
+}
+proc save_file_changed_line {msg} {
+  set ::save_file_changed_said $msg
+  catch { puts stderr $msg }
+  catch { if {[info procs ciw_echo] ne {}} { ciw_echo $msg note } }
+}
+## ISSUE 2453: A TAB WITH NO UNSAVED EDIT WHOSE FILE ANOTHER TAB SAVED (sheet_take_saved(),
+## src/save.c, asks here only when that is so). 1: it may be read again now; -1: not now, a
+## form or a question is up; 0: not at all (a script, a --pipe session).
+proc sheet_take_saved_may {} {
+  if {[info exists ::cli_opt_pipe] && [string is true -strict $::cli_opt_pipe]} { return 0 }
+  if {![typed_by_hand]} { return 0 }
+  if {[winfo exists .dialog] || [winfo exists .alert] || [grab current .] ne {}} { return -1 }
+  return 1
+}
+proc sheet_take_saved_soon {} {
+  after cancel sheet_take_saved_now
+  after idle sheet_take_saved_now
+}
+proc sheet_take_saved_now {} { catch {xschem backup take_saved} }
+proc sheet_take_saved_say {f} {
+  set msg "'[file tail $f]' was saved in another tab or window: this one shows it as it was saved there."
+  set ::sheet_take_saved_said $msg
+  catch { if {[info procs ciw_echo] ne {}} { ciw_echo $msg note } }
+  catch { xschem statusmsg -hold $msg }
 }
 proc save_saved_elsewhere_ask {f} {
   if {![info exists ::has_x] || !$::has_x} { return unasked }
@@ -25421,11 +25503,8 @@ proc save_saved_elsewhere_ask {f} {
   if {![typed_by_hand]} { return unasked }
   set msg [save_saved_elsewhere_words $f]
   set ::save_saved_elsewhere_asked $msg
-  set ans {}
-  set ::ask_save_escape_is_no 1 ; set ::ask_save_return_is_no 1
-  catch {set ans [ask_save $msg 0]}
-  set ::ask_save_escape_is_no 0 ; set ::ask_save_return_is_no 0
-  if {$ans eq {yes}} { return yes }
+  set ans [save_changed_file_box $msg]
+  if {$ans in {yes reloaded}} { return $ans }
   catch {
     if {[info procs ciw_echo] ne {}} { ciw_echo [save_saved_elsewhere_note $f] note }
   }
