@@ -11926,3 +11926,24 @@ startup_quiz::add sky130-poly-resistor-text-is-nominal {
   proof {[P_hasre sky130A/xschem_libs/sky130_fd_pr/res_high_po_0p35/symbol/res_high_po_0p35.sym {963\.31 \+ 994\.942 \* \( 1\.0 \* @L \) \) \* \( 1\.0 \* @ns \) / \( 1\.0 \* @mult \) }]
          && [P_has sky130A/xschem_libs/sky130_fd_pr/README.md {corner `tt` at}]}
 }
+
+# issue 2455: the status line's notice of a netlist with warnings.
+startup_quiz::add netlist-warnings-in-the-status-line {
+  type mc  kind howto  topic {Check and Save}
+  q   {After Netlist the status line reads "Netlist written, 2 warnings: ...". What is the shortest
+       way to read the warnings?}
+  a   {{Click that line in the status line}
+       {Open the netlist file: the warnings are at its end}
+       {Netlist again with Shift-N}
+       {Close the sheet and open it again}}
+  ok  0
+  why {A click on the line opens the Info window with the netlister's messages, as View > Show /
+       Hide > Show ERC Info window does. That window comes up by itself for an error only. A
+       long message is folded there, and copies as one line. Open nets alone give no notice: the
+       netlister lights them up on the sheet (issue 2455).}
+  proof {[P_proc ::netlist_notice_click] && [P_body ::infowindow {-wrap word}]
+         && [P_has src/scheduler.c {"Netlist written, %s"}]
+         && [P_has src/scheduler.c {": View > Show / Hide > Show ERC Info window"}]
+         && [P_has src/xschem.tcl {-label "Show ERC Info window"}]
+         && [P_default show_infowindow_after_netlist onerror]}
+}

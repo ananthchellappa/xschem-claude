@@ -252,6 +252,80 @@ static int statusmsg_refusal_cause(const char *word)
   return 0;
 }
 
+/* ISSUE 2455: A WARNING OF THE NETLISTER IS NOTICED AFTER NETLIST. The Info window comes up by
+ * itself for an error only (show_infowindow_after_netlist, `onerror`), so a warning was seen by
+ * whoever opened that window. A netlist asked in the editor (the button, the menu, the keys n and
+ * Shift-N: `xschem netlist -erc`) that was written says ONE held line in the status line of its
+ * window: how many warnings, and the menu entry that shows them. No window, no keyboard.
+ *   COUNTED are the lines of the ERC text a designer can act on: `Warning:` lines and `Error:`
+ *   lines (some are said by a netlister that still answers 0: a width mismatch, a name used
+ *   twice).
+ *   NOT COUNTED: `Note:` lines, the per-sheet rulers, lines that continue another one, and
+ *   `Warning: open net:`. An open net is on every bench with a labelled output, and the
+ *   netlister lights it up on the sheet; open nets alone say nothing here, beside other
+ *   warnings they are named in brackets, so that the line agrees with the window. The brackets
+ *   stand last: where the line is too long for its place, the cut falls in them.
+ *   A LINE SAID BY THE SAME NETLIST (a device it lacks, a flat netlist's warning, a gesture
+ *   given up) is kept and the count stands behind it.
+ *   IT COMES DOWN when the next netlist of the window, whoever asked it, does not bear it out:
+ *   nothing to count, another count, an error. A script's netlist (no -erc) never puts it up.
+ *   With `always` the window itself is up and the line is not said; with `never` it is.
+ * A click on the line opens the window (netlist_notice_click, xschem.tcl).
+ * Suite tests/headless/test_netlist_warning_notice_2455.tcl. */
+#define NETLIST_NOTICE_WHERE ": View > Show / Hide > Show ERC Info window"
+static double netlist_notice_hold0 = 0.0;
+
+void netlist_notice_begin(void)
+{
+  netlist_notice_hold0 = xctx ? xctx->statusmsg_hold_ms : 0.0;
+}
+
+/* the counted lines of the ERC text in words (`1 error and 2 warnings: View > ... window (also 3
+ * open nets)`); the answer is how many errors and warnings there are */
+static int netlist_notice_words(char *s, int size)
+{
+  int nerr = 0, nwarn = 0, nopen = 0;
+  const char *p = xctx->infowindow_text, *e;
+  char errs[40] = "", warns[40] = "", opens[40] = "";
+
+  while(p && *p) {
+    e = strchr(p, '\n');
+    if(!strncmp(p, "Warning: open net: ", 19)) ++nopen;
+    else if(!strncmp(p, "Warning: ", 9)) ++nwarn;
+    else if(!strncmp(p, "Error: ", 7)) ++nerr;
+    p = e ? e + 1 : NULL;
+  }
+  if(nerr) my_snprintf(errs, S(errs), "%d error%s", nerr, nerr == 1 ? "" : "s");
+  if(nwarn) my_snprintf(warns, S(warns), "%d warning%s", nwarn, nwarn == 1 ? "" : "s");
+  if(nopen) my_snprintf(opens, S(opens), " (also %d open net%s)", nopen, nopen == 1 ? "" : "s");
+  my_snprintf(s, size, "%s%s%s%s%s", errs, nerr && nwarn ? " and " : "", warns, NETLIST_NOTICE_WHERE, opens);
+  return nerr + nwarn;
+}
+
+/* err: the netlister's answer; say: the netlist was asked in the editor */
+void netlist_notice_end(int err, int say)
+{
+  char note[256], msg[600];
+  const char *mode;
+  int n;
+
+  if(!xctx) return;
+  n = err ? 0 : netlist_notice_words(note, S(note));
+  mode = tclgetvar("show_infowindow_after_netlist");
+  if(!n || !say || (mode && (!strcmp(mode, "always") || !strcmp(mode, "1")))) {
+    if(strstr(xctx->statusmsg_text, NETLIST_NOTICE_WHERE) && !(n && strstr(xctx->statusmsg_text, note))) {
+      statusmsg_hold_clear();
+      statusmsg(" ", 1);
+    }
+    return;
+  }
+  if(statusmsg_held() && xctx->statusmsg_hold_ms != netlist_notice_hold0 && xctx->statusmsg_text[0])
+    my_snprintf(msg, S(msg), "%s; %s", xctx->statusmsg_text, note);
+  else
+    my_snprintf(msg, S(msg), "Netlist written, %s", note);
+  statusmsg_hold(msg, 1);
+}
+
 /* issue 2115: is what abort_wire_line_command() is about to take down a LINE (begun, its
  * command waiting for the first click, or its command resting with no wire begun)? The gates
  * said `wire` for either; they name what went. */
@@ -12803,6 +12877,7 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
        * the netlist directory is up; every road of this arm passes both (window_hold()) */
       held = window_hold();
       yyparse_error = 0;
+      netlist_notice_begin(); /* issue 2455 */
       my_strdup(_ALLOC_ID_, &saveshow, tclgetvar("show_infowindow_after_netlist"));
       /* the options are read BEFORE the netlist directory is asked for (issue 1916): with
        * -noalert a directory that cannot be made raises no modal box, here or below
@@ -12954,6 +13029,7 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
        * user's netlist_postprocess hook, which runs as it always did: with the window free */
       window_release(held);
       tclsetvar("show_infowindow_after_netlist", saveshow);
+      if(done_netlist && !internal && !keep_symbols) netlist_notice_end(err, erc); /* issue 2455 */
       if(!internal) tcleval("eval_netlist_postprocess");
       set_netlist_dir_alert(1, savedir, alert);
       /* action-log (issue 0062 last silent toolbar/menu row / issue 0071 atom 14):

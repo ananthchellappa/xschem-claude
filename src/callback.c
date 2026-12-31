@@ -10989,6 +10989,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
          * object nobody asked for. Placement first, merge second (shared preview_sel stamp).
          * Code-proved only, like the screen-grab gate in draw.c: this path needs `xschem callback`
          * and a live window, so it carries no headless check. */
+        netlist_notice_begin(); /* issue 2455 */
         leave_placement_for("Netlist");
         leave_merge_for("Netlist");
         /* issue 2028: and a move or a copy under way is given up, as at the `netlist` command */
@@ -11047,6 +11048,7 @@ static void handle_key_press(int event, KeySym key, int state, int rstate, int m
         window_walk_end(); /* issue 1924 */
         netlist_sel_back(sel_kept);
         door_gave_up_say(gave_up, made ? "the netlist is made from the sheet as drawn" : NULL); /* issue 2028 */
+        if(made) netlist_notice_end(err, 1); /* issue 2455: as the `netlist` command does (scheduler.c) */
         if(err) {
           if(has_x) {
             tclvareval("catch {", xctx->top_path, ".menubar entryconfigure Netlist -background red}", NULL);

@@ -4768,6 +4768,8 @@ extern void statusmsg_hold_clear(void);
 extern void statusmsg_refusal_mark(int cause);
 extern int statusmsg_refusal_down(int causes);
 extern void statusmsg_owed_show(void); /* issue 2011: the tab that came in front is shown a line it was given while not in view */
+extern void netlist_notice_begin(void); /* issue 2455: a netlist is about to be made in this window */
+extern void netlist_notice_end(int err, int say); /* issue 2455: how many warnings it has, in the status line */
 extern void statusmsg_front_paint(void); /* issue 2079: the status label is painted from the record of the tab that came in front */
 extern int place_text(int draw_text, double mx, double my);
 extern int text_door_refused(void); /* issue 2349: callback.c -- every door of the text form asks it first */

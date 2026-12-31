@@ -5639,6 +5639,9 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 - **2456** is HELD since 2026-12-31 (the coordinator): a definition text on an instance that the netlist does not hold sets the order of the nodes on the instance's call line, and the nets are crossed. Described in issue 2454 (Not cured, 1); no file of its own yet.
 
 **The next free number is 2457.**
+- **2455** was TAKEN on 2026-12-31 (a number given by the coordinator; 2453 and 2454 are held by other work of that day): after Netlist a line in the status line says how many warnings the netlister has. File: `2455-a-warning-of-the-netlister-is-noticed-after-netlist.md`.
+
+**The next free number is 2456.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

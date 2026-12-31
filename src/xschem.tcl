@@ -21816,7 +21816,23 @@ proc infowindow_closed_by_hand {z} {
 ## display is (`invalid command name "wm"`).
 proc infowindow_follows_tick {} {
   if {![llength [info commands wm]] || ![winfo exists .infotext]} return
-  if {$::show_infowindow != 0} { wm deiconify .infotext } else { wm withdraw .infotext }
+  if {$::show_infowindow != 0} {
+    ## issue 2455: it shows the text of the window the entry was picked in, not of the window
+    ## that was netlisted last
+    catch {infowindow}
+    wm deiconify .infotext
+  } else { wm withdraw .infotext }
+}
+## Issue 2455: A CLICK ON THE STATUS LINE'S NOTICE OF A NETLIST WITH WARNINGS (`Netlist written, 2
+## warnings: View > Show / Hide > Show ERC Info window`: netlist_notice_end(), src/scheduler.c)
+## opens the window it names, as a pick of that entry does. `topwin` is the window whose line was
+## clicked ({}: the main window). A click on any other line does what it did: nothing.
+proc netlist_notice_click {topwin} {
+  if {![string match {*: View > Show / Hide > Show ERC Info window*} [$topwin.statusbar.1 cget -text]]} return
+  if {![bar_press_window $topwin {the status line}]} return
+  set ::show_infowindow 1
+  infowindow_follows_tick
+  catch {setting_by_hand_logged show_infowindow}
 }
 
 proc infowindow {} {
@@ -21843,12 +21859,14 @@ proc infowindow {} {
     #  button $z.dismiss -text Dismiss -command  "destroy $z"
     frame $z.f1
     frame $z.f2
+    # issue 2455: a message longer than the window is folded at a word's end (its cure stands at
+    # its end), the parts after the first indented. Only the display is folded: a message copied
+    # is one line
     text $z.f1.text -undo 1 -relief sunken -bd 2 -yscrollcommand "$z.f1.yscroll set" -setgrid 1 \
-         -height 6 -width 50  -xscrollcommand "$z.f1.xscroll set" -wrap none
+         -height 6 -width 50 -wrap word
+    $z.f1.text tag configure folded -lmargin2 24
     scrollbar $z.f1.yscroll -command "$z.f1.text yview" -orient v
-    scrollbar $z.f1.xscroll -command "$z.f1.text xview" -orient h
     grid $z.f1.text - $z.f1.yscroll -sticky nsew
-    grid $z.f1.xscroll - -sticky ew
     # grid $z.dismiss - -
     grid rowconfig $z.f1 0 -weight 1
     grid columnconfig $z.f1 0 -weight 1
@@ -21859,11 +21877,8 @@ proc infowindow {} {
     bind $z <Escape> [list infowindow_closed_by_hand $z]
   }
   $z.f1.text delete 1.0 end
-  $z.f1.text insert 1.0 $infowindow_text
-  ## does not work in tcl/tk8.4
-  # set lines [$z.f1.text count -displaylines 1.0 end]
-  set lines [regexp -all \n [$z.f1.text get 1.0 end]]
-  $z.f1.text see ${lines}.0
+  $z.f1.text insert 1.0 $infowindow_text folded
+  $z.f1.text see {end - 1 chars}
   return {}
 }
 
@@ -31835,6 +31850,7 @@ proc build_widgets { {topwin {} } } {
 
   frame $topwin.statusbar   -takefocus 0
   label $topwin.statusbar.1 -text "STATUS BAR 1" -width 1 -anchor w
+  bind $topwin.statusbar.1 <ButtonRelease-1> [list netlist_notice_click $topwin] ;# issue 2455
   label $topwin.statusbar.2 -text "SNAP:"
   entry $topwin.statusbar.3 -width 7 -foreground black -takefocus 0
   balloon  $topwin.statusbar.2 "Mouse coordinates are snapped\nat multiples of this number"
