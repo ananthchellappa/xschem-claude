@@ -1,6 +1,6 @@
 # 2452 — The way up, with a net highlighted, after the sheet above was written meanwhile ended the program
 
-**STAMP:** `v1 claim=fixed tree=2459ab010 stamped=2026-12-31 fix=taken open=0`
+**STAMP:** `v1 claim=fixed tree=5c4f01a34 stamped=2026-12-31 fix=taken open=0`
 
 Found by AddressSanitizer beside issue 2448: an over-read in `hilight_parent_pins()`
 (src/hilight.c) at `go_back`.
