@@ -390,7 +390,7 @@ foreach {k words typed} [list \
   open_ [list x1 tf $t1 x2 tf {}] ; set was [get $L/tb.sch]
   type x1 tf $typed ; set r [press x1 tf Upd]
   check "HR2454-W$k $words: Upd changes nothing, says so in one line and leaves the line as typed" \
-    [list [lindex $r 0] [llength [lindex $r 1]] [string match {NOT changed: the line of x1 *write the name alone*} [lindex $r 1 0]] [string first \n [lindex $r 1 0]] [expr {[get $L/tb.sch] eq $was}] [read_ x1 tf]] [list {} 1 1 -1 1 $typed]
+    [list [lindex $r 0] [llength [lindex $r 1]] [string match [expr {$k == 17 ? {NOT changed: the name in the line of x1 has a blank in it*} : {NOT changed: the line of x1 *write the name alone*}}] [lindex $r 1 0]] [string first \n [lindex $r 1 0]] [expr {[get $L/tb.sch] eq $was}] [read_ x1 tf]] [list {} 1 1 -1 1 $typed]
 }
 open_ [list {x[3:0]} tf $t1]
 wm geometry .trav 1366x700 ; update
@@ -404,6 +404,20 @@ foreach {k words insts} {19 {the sheet that places it comes first} {x1 ch {} x2 
   puts "      (W$k: netlist {$h} row {$l1})"
   check "HR2454-W$k one name on two sheets, $words: the row is right on the first opening and on the second" [list [lindex [says spice x5 tf $l1] 0] $l2] [list [lindex $h 1] $l1]
 }
+# (the netlister takes level after level, the walk goes down one branch to its end)
+bench {x7 ch {}} aa ; sym_file aa
+foreach {k words insts} {25 {the branch with the deeper one first} {x1 aa {} x2 cb {}} 26 {the other way round} {x1 cb {} x2 aa {}}} {
+  open_ $insts ; set l1 [read_ x5 tf] ; net spice ; set h [held spice x5]
+  check "HR2454-W$k a name in a text on one sheet, and the same name placed a level DEEPER, $words" [list [lindex $h 1] [says spice x5 tf $l1]] {{instance x5} {{instance x5} {}}}
+}
+# the same one level further down: a cell placed on two sheets, the deeper one walked first
+bench {x8 cb {}} bb ; sym_file bb
+open_ {x1 aa {} x2 ch {} x3 bb {}} ; set l1 [read_ x5 tf] ; net spice ; set h [held spice x5]
+check {HR2454-W27 a cell placed at two levels, both walked before: the higher one counts} [list [lindex $h 1] [says spice x5 tf $l1]] {{sheet foo.sch} {{sheet foo.sch} unused}}
+open_ [list x1 tf $t1 x2 tf {}] ; set was [get $L/tb.sch]
+type x1 tf {my amp.sch} ; set r [press x1 tf Upd]
+check {HR2454-W28 a name with a blank and no file: Upd changes nothing and names the blank} \
+  [list [lindex $r 0] [string match {NOT changed: the name in the line of x1 has a blank in it*} [lindex $r 1 0]] [string first {piece of the words} [lindex $r 1 0]] [expr {[get $L/tb.sch] eq $was}] [read_ x1 tf]] {{} 1 -1 1 {my amp.sch}}
 # the tip of a name that is taken, and its cure followed
 open_ [list x1 tf "schematic=tf $a=[q [text_of spice inst_x1 tf]]"]
 check {HR2454-W21 the name of the cell itself in the attribute: the row and its tip say so} \

@@ -80,8 +80,9 @@ The netlist is what it was: no line of a netlister is changed.
 
 - The question is asked of one sheet at a time. Two sheets that give one name to two different blocks
   share the first one met by the netlister; the netlist says so itself (issue 2433).
-  In the window a cell PLACED on a sheet the walk was on before is known on the next one; a text on an instance
-  of another sheet, and a cell of a sheet further down, are not.
+  In the window a cell PLACED on a sheet the walk was on before is known on the next one, unless that sheet
+  lies deeper (the netlister takes level after level). A text on an instance of another sheet is not known, nor a cell of a
+  sheet the walk comes to later.
 - Two names with one cell name and no text in either: each row shows its own schematic, the netlist holds the first.
 - **A text that is not used still sets the order of the nodes on its call line** (issue 2456, not cured).
 - Under a block whose netlist is a text the window still lists the blocks of the schematic it has.

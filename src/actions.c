@@ -7225,7 +7225,8 @@ static int block_of_symbol(int k, int fmt, int lvs_ignore)
   return BLOCK_THERE;
 }
 
-/* the cells placed on the sheets a walk has been on: the cell name -> the symbol's name */
+/* the cells placed on the sheets a walk has been on: the cell name -> the level of the highest sheet
+ * it is placed on, a blank, the symbol's name */
 static Str_hashtable walk_cells = {NULL, 0};
 
 /* THE SYMBOL THE BLOCK OF EACH INSTANCE OF THE SHEET IS WRITTEN FROM, as the netlister finds it
@@ -7239,7 +7240,9 @@ static Str_hashtable walk_cells = {NULL, 0};
  * by here: the order is the one of the placements. Not so with the undo in memory or
  * `keep_symbols`: there the netlister has the window's table (see erc_name_share()).
  * walk: 0 this sheet alone; SHEET_WALK_FROM, SHEET_WALK_BELOW: the sheets of a walk down the
- * hierarchy are asked one after the other, and a cell placed on one of them is known on the next.
+ * hierarchy are asked one after the other, and a cell placed on one of them is known on the next,
+ * unless that one lies deeper: the walk goes down one branch to its end, the netlister takes level
+ * after level.
  * The symbols made stay until sheet_blocks_end(). */
 #define SHEET_WALK_FROM 1
 #define SHEET_WALK_BELOW 2
@@ -7268,7 +7271,7 @@ static void sheet_blocks(int *named, int *block, int fmt, int walk)
     if(walk == SHEET_WALK_BELOW && walk_cells.table) for(k = 0; k < ns; ++k) {
       if(!xctx->sym[k].name || xctx->sym[k].base_name) continue;
       w = str_hash_lookup(&walk_cells, get_cell(xctx->sym[k].name, 0), "", XLOOKUP);
-      if(w && !strcmp(w->value, xctx->sym[k].name)) {
+      if(w && atoi(w->value) <= xctx->currsch && !strcmp(strchr(w->value, ' ') + 1, xctx->sym[k].name)) {
         skip[k] = 0;
         order[norder++] = k;
       }
@@ -7293,7 +7296,18 @@ static void sheet_blocks(int *named, int *block, int fmt, int walk)
     my_strdup2(_ALLOC_ID_, &cell, get_cell(xctx->sym[j].name, 0));
     if(int_hash_lookup(&cells, cell, 0, XLOOKUP) || !block_of_symbol(j, fmt, lvs_ignore)) continue;
     int_hash_lookup(&cells, cell, j, XINSERT);
-    if(walk && k < norder) str_hash_lookup(&walk_cells, cell, xctx->sym[j].name, XINSERT_NOREPLACE);
+    if(walk && k < norder) {
+      w = str_hash_lookup(&walk_cells, cell, "", XLOOKUP);
+      if(!w || atoi(w->value) > xctx->currsch) {
+        char level[40];
+        char *value = NULL;
+
+        my_snprintf(level, S(level), "%d ", xctx->currsch);
+        my_mstrcat(_ALLOC_ID_, &value, level, xctx->sym[j].name, NULL);
+        str_hash_lookup(&walk_cells, cell, value, XINSERT);
+        my_free(_ALLOC_ID_, &value);
+      }
+    }
   }
   for(i = 0; i < n; ++i) {
     block[i] = -1;

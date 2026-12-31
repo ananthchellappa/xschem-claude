@@ -6450,17 +6450,20 @@ proc traversal_line {w} {
   return [string trim $line]
 }
 
-# is `line`, typed in the row `w` that had words behind its name, plainly a name? Not with a
-# piece of those words in it, a bracket without its other one, or a blank in a name that is no file
-proc traversal_plain {w line} {
+# why `line`, typed in the row `w` of `instname` that had words behind its name, is not plainly a name:
+# a piece of those words is in it, a bracket stands without its other one, or a name that is no file
+# has a blank. {} where it is one
+proc traversal_no_name {w line instname} {
   global traversal
-  if {![info exists traversal(note,$w)]} { return 1 }
+  if {![info exists traversal(note,$w)]} { return {} }
+  set piece_ "the line of $instname holds a piece of the words that stood behind the name; write the name alone"
   foreach piece {{text on } {not used} {schematic attribute} {same name as} {no block in}} {
-    if {[string first $piece $line] >= 0} { return 0 }
+    if {[string first $piece $line] >= 0} { return $piece_ }
   }
-  if {[llength [split $line (]] != [llength [split $line )]]} { return 0 }
-  if {[string first { } $line] < 0 || [xschem is_generator $line] || [string match {tcleval(*)} $line]} { return 1 }
-  return [file exists [abs_sym_path $line]]
+  if {[llength [split $line (]] != [llength [split $line )]]} { return $piece_ }
+  if {[string first { } $line] < 0 || [xschem is_generator $line] || [string match {tcleval(*)} $line]
+      || [file exists [abs_sym_path $line]]} { return {} }
+  return "the name in the line of $instname has a blank in it and there is no file of that name; write a name without a blank"
 }
 ## Issue 2432: does the FILE of the sheet hold one device of that name, of that symbol? The file
 ## is read the quiet way (the level and the undo steps stay), and where the answer is no the
@@ -6499,8 +6502,9 @@ proc traversal_setlabels {w parent_sch instname symbol inst_sch sym_sch default_
     # issue 2398 one box for each such device). An emptied line of an instance that names
     # a schematic of its own takes that name away, as before.
     if { $pressed && $inst_sch ne $line && ($line ne {} || $inst_sch ne $sym_sch) } {
-      if {![traversal_plain $w $line]} {
-        unsaved_sheet_say .trav "NOT changed: the line of $instname holds a piece of the words that stood behind the name; write the name alone, then press Upd again (the line is left as typed)."
+      set why_ [traversal_no_name $w $line $instname]
+      if {$why_ ne {}} {
+        unsaved_sheet_say .trav "NOT changed: $why_, then press Upd again (the line is left as typed)."
         return 0
       }
       # issue 2442: a device that is no block. Its line is empty and stays so, whatever its
