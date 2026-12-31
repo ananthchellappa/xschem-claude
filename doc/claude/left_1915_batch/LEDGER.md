@@ -9843,3 +9843,49 @@ that came in with issue 2405, and one older fault (2432) that a reader met on th
 - "Comes back by itself" needs its place written down first: which sheet, which level, which window.
 - A row that hangs on when the program reads a variable goes red when a read goes away: list the reads
   on both commits before blaming the program. I had called this one a fault of the program too early.
+
+## Batch 16: two cells of one name are said; a net label stays on its wire when a move slants it; the wire tidy deletes no wire of its own (issues 2433 to 2437)
+
+On `e66764bc5`, two lanes side by side, 30 December 2026: two faults the readers of batch 15 met, two
+older ones met on the way (2435, 2436), and one of the test harness (2437).
+
+### What a designer gets
+
+- **Two different cells of one name on a design are said** (2433), by all five netlisters and by Check
+  and Save: one Warning for a name, with both files and the placement that calls a block not its own.
+  The netlist is what it was. A copy that gives the same block gives no line.
+- **A net label on a wire that a move lays slanted stays on the net** (2434): on the nearest grid point
+  of the wire, or where it was if that is still on the net, or at the wire's end. Stock settings with
+  stretching on; the shipped Cadence settings showed it only rarely.
+- **`Join/Trim Wires`, and every move that tidies, deletes no slanted wire that only runs beside a
+  longer parallel one** (2435). It took wires the move had never touched.
+- **A label carried onto a crossing with another net does not join the two nets** (2436).
+
+### Readings and repairs
+
+- 2433: the first cut asked every placement and made Check and Save slow on a large sheet (1357 ms for
+  4000 placements, 50 before; 65 to 75 now); with undo in memory it named the wrong cell; a
+  parameter named `C` or `N` always counted as used, because the letter of a record was searched too.
+- 2434: the second reader's own trials found nothing in it that had to change, and found 2435 and 2436.
+- 2436: the first cure ended the program when a drag began while an older one waited; the display arm
+  of suite 2352 found it.
+
+### Older faults and limits met beside
+
+- Stock settings: a sheet pin inside a wire stays behind when the wire is slanted; a device pin or a
+  wire's end that rests on the inside of a wire comes off. Left, next in the list.
+- The label rule of a drag that waits is lost when a drag is made in another window meanwhile
+  (`ride_net` is one for all windows). A label can stand on a wire's end though a free grid point
+  is nearer. Left.
+- Stock settings with stretching on: a label dragged along its level wire pulls an end of the wire out by
+  the length of the drag; no net changes. As old as the tree before. Left.
+
+### The join, the checks and the landing
+
+- Two lanes picked into one copy; one live pointer in `NUMBERING.md` (2438).
+- The harness fault 2437 was found on the join: `test_home_isolation` had eleven red rows because
+  lock files of dead X servers filled the numbers the private display arm may take.
+- The gate in eight copies at `227ea2e75`: 411 suite runs, none red.
+- The whole regression of `227ea2e75` in four parts on this PC: green with no rerun, 1376 cases in 37.3
+  minutes, 1230 rows skipped. Only this section came after it.
+- Landed on `fluid-editing` by fast-forward, not pushed.
