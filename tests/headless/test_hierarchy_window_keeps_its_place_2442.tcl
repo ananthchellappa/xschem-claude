@@ -271,9 +271,9 @@ proc ch_text {sym attrs} {
 }
 set own "\nspice_sym_def=\".subckt own a\nRown a 0 3k\n.ends\""
 set both [ch_text sa $own] ; set nl [ch_get $W/tb.spice]
-check {HP2442-S1 the symbol and the instance both carry a text: the row names the symbol's, the one its Sch shows and the netlist holds (it named the instance's)} \
+check {HP2442-S1 the symbol and the instance both carry a text: the row names the symbol's and says that the instance's is not used (issue 2454), the one its Sch shows and the netlist holds (it named the instance's)} \
   [list $both [string match *R1* $nl] [string match *Rown* $nl]] \
-  [list [list {sa defined in symbol spice_sym_def} [list {} [list [list {Symbol spice_sym_def attribute: colib/sa.sym} ".subckt sa a\nR1 a 0 1k\n.ends"]]]] 1 0]
+  [list [list {sa defined in symbol spice_sym_def (spice_sym_def of x1 not used: it has no schematic attribute)} [list {} [list [list {Symbol spice_sym_def attribute: colib/sa.sym} ".subckt sa a\nR1 a 0 1k\n.ends"]]]] 1 0]
 set both [ch_text sa " schematic=foo.sch$own"] ; set nl [ch_get $W/tb.spice]
 check {HP2442-S2 the same, and the instance names a schematic of its own: the row names the instance's, the netlist holds it, and Sch shows it (it showed the symbol's)} \
   [list $both [string match *Rown* $nl]] \

@@ -8084,10 +8084,34 @@ proc ase::ui::sod_term_own_block {n fsrc} {
   return 1
 }
 
-# The `spice_sym_def` instance `n` is netlisted with -- the instance's own, else
-# its symbol's, as has_included_subcircuit() (src/token.c) looks -- with its
-# tokens expanded; the empty string when there is none.
+# The `spice_sym_def` the block instance `n` calls is written from in the netlist,
+# with its tokens expanded; the empty string when there is none. A text on the
+# instance is one only where the netlist holds it (issue 2454): with no
+# `schematic` attribute beside it the block comes from the symbol, and a port
+# named from that text was a terminal the simulator does not have. The netlister
+# is asked (`xschem instance_definitions`).
 proc ase::ui::sod_term_sym_def {n} {
+  set from {}
+  catch {lassign [lindex [xschem instance_definitions spice_sym_def] $n] from of}
+  if {$from eq {sheet}} { return {} }
+  if {$from in {symbol instance}} {
+    set def {}
+    if {$from eq {symbol}} {
+      catch {set def [xschem getprop symbol $of spice_sym_def 2]}
+    } else {
+      catch {set def [xschem getprop instance_notcl $of spice_sym_def]}
+    }
+    if {[string trim $def] eq {}} { return {} }
+    catch {set def [xschem translate $n $def]}
+    return $def
+  }
+  return [ase::ui::sod_term_order_def $n]
+}
+
+# The `spice_sym_def` text the netlister asks for the ORDER of the nodes on the
+# call line of instance `n`: the instance's own, else its symbol's, as
+# has_included_subcircuit() (src/token.c) looks.
+proc ase::ui::sod_term_order_def {n} {
   foreach attr {spice_sym_def cell::spice_sym_def} {
     if {[catch {ase::ui::sod_attr $n $attr} r]} { continue }
     lassign $r present def
@@ -8238,7 +8262,8 @@ proc ase::ui::sod_term_name {key n j} {
       foreach piece $pieces {
         if {[lindex $piece 0] ne {text}} { lappend kinds [lindex $piece 0] }
       }
-      if {[llength $ports] && [lsort -unique $kinds] eq {pinlist}} {
+      if {[llength $ports] && [lsort -unique $kinds] eq {pinlist}
+          && [ase::ui::sod_term_order_def $n] eq $symdef} {
         ## has_included_subcircuit()'s own test, on the header it reads
         set have [dict create]
         set nbits 0

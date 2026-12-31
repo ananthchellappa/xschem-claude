@@ -746,6 +746,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_veriloga_versionless_sheet_2425" \
                  "headless/test_veriloga_empty_block_said_2431" \
                  "headless/test_two_cells_one_name_2433" \
+                 "headless/test_hierarchy_row_names_the_netlist_2454" \
                  "headless/test_veriloga_compile_check_2443" \
                  "headless/test_wire_end_on_a_terminal_2427" \
                  "headless/test_drag_there_and_back_2428" \
@@ -2791,6 +2792,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_veriloga_versionless_sheet_2425" \
                  "headless/test_veriloga_empty_block_said_2431" \
                  "headless/test_two_cells_one_name_2433" \
+                 "headless/test_hierarchy_row_names_the_netlist_2454" \
                  "headless/test_veriloga_compile_check_2443" \
                  "headless/test_cellview_hierarchy_refusals_2426" \
                  "headless/test_cellview_hierarchy_rows_by_name_2432" \

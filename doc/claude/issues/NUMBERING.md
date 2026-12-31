@@ -5630,7 +5630,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2452** was TAKEN on 2026-12-31 (a number given by the coordinator; 2449 to 2451 are held by other work of that day): the way up with a net highlighted, after the sheet above was written meanwhile, ended the program. File: `2452-the-way-up-after-the-sheet-above-was-rewritten-ended-the-program.md`.
 
-**The next free number is 2453.**
+~~**The next free number is 2453.**~~
+
+- **2454** was TAKEN on 2026-12-31 (a number given by the coordinator; 2453 and 2455 are held by other work of that day): a block's row in the Hierarchy window names what the netlist holds, and says when a definition written as text on the instance is not used. File: `2454-the-hierarchy-window-names-what-the-netlist-holds.md`; suite `test_hierarchy_row_names_the_netlist_2454`.
+
+**The next free number is 2456.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

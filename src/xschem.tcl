@@ -5857,6 +5857,18 @@ proc file_unsaved_elsewhere {f} {
   }
   return 0
 }
+## Issue 2454: the attribute that holds a block's definition written as text, in the format the
+## window netlists in (the one the two windows name, ask and show): a text in `spice_sym_def` is
+## in no Spectre netlist. {} for tEDAx, which has none.
+proc netlist_text_attr {} {
+  switch -- [xschem get netlist_type] {
+    spectre { return spectre_sym_def }
+    verilog { return verilog_sym_def }
+    vhdl    { return vhdl_sym_def }
+    tedax   { return {} }
+    default { return spice_sym_def }
+  }
+}
 ## the sentence of the editor that the Cellview window's `Sch` opens for reading on a sheet
 ## with unsaved edits. Its first step is to close the editor: while the editor stands the
 ## sheet's window is busy and takes no key, so the sheet cannot be saved under it.
@@ -5903,6 +5915,12 @@ proc cellview_save_back {over current} {
   return 0
 }
 
+## the text the netlist holds for a symbol, as it is written; {} where its schematic is netlisted
+proc cellview_text {symbol} {
+  set attr [netlist_text_attr]
+  if {$attr eq {}} { return {} }
+  return [xschem getprop symbol $symbol $attr 2]
+}
 ## the colours of a row's line, and with `apply` the line written into the symbol's file where
 ## it names another schematic. 1: written.
 proc cellview_setlabels {w symbol derived_symbol {apply 0}} {
@@ -5920,7 +5938,7 @@ proc cellview_setlabels {w symbol derived_symbol {apply 0}} {
   }
   set save_netlist_type [xschem get netlist_type]
   set current [xschem get current_name]
-  set sym_spice_sym_def  [xschem getprop symbol $symbol spice_sym_def 2]
+  set sym_spice_sym_def  [cellview_text $symbol]
   set abs_sch [xschem get_sch_from_sym -1 $symbol]
   set sym_sch [rel_sym_path $abs_sch]
   set default_sch [add_ext $symbol .sch]
@@ -5990,14 +6008,18 @@ proc cellview_edit_item {symbol w} {
   # whose text is in the symbol says why it cannot.
   set why_ [other_sheet_words {NOT opened} Cellview $::cellview_sheet Sch $::cellview_window]
   set save_netlist_type [xschem get netlist_type]
-  if {$why_ ne {} || [catch {xschem getprop symbol $symbol spice_sym_def 2} sym_spice_sym_def]} {
-    set row_ [lindex [lsearch -inline -exact -index 1 $::cellview_rows $symbol] 3]
-    if {[lindex $row_ 0]} {
+  # issue 2454: a placement with a schematic of its own that is netlisted from its SYMBOL's text
+  lassign [lindex [lsearch -inline -exact -index 1 $::cellview_rows $symbol] 3] has_ base_ of_
+  set attr [netlist_text_attr]
+  if {$why_ ne {} || [catch {cellview_text [expr {$of_ eq {symbol} && $base_ ne {} ? $base_ : $symbol}]} sym_spice_sym_def]} {
+    if {[string is true -strict $has_]} {
       if {$why_ eq {}} { set why_ "NOT opened: the block [file tail $symbol] is not on the sheet [file tail $::cellview_sheet] any more; press Update to make the rows again." }
       unsaved_sheet_say .cv $why_
       return
     }
     set sym_spice_sym_def {}
+  } elseif {$of_ eq {symbol} && $base_ ne {} && $sym_spice_sym_def ne {}} {
+    set symbol $base_
   }
   if {[xschem is_generator [$w get]]} {
     set f [$w get]
@@ -6007,31 +6029,31 @@ proc cellview_edit_item {symbol w} {
     by_hand {xschem load_new_window [$w get]}
   } else {
     set current [xschem get current_name]
-    set old_sym_def [xschem getprop symbol $symbol spice_sym_def 2]
+    set old_sym_def [cellview_text $symbol]
     set own_ [xschem get window_number] ;# issue 2078: the window the form is opened for
     # issue 2398: an edit confirmed by OK is saved into the symbol's file and the sheet is
     # then read again from its file. On a sheet with unsaved edits the editor is opened for
     # reading only (the editor of issue 2383), with the sentence that names the cure.
     if {[sheet_unsaved_edits]} {
-      editdata $sym_spice_sym_def "Symbol spice_sym_def attribute: $symbol" none 1 [cellview_editor_reads $current]
+      editdata $sym_spice_sym_def "Symbol $attr attribute: $symbol" none 1 [cellview_editor_reads $current]
       return
     }
     # issue 2426: for reading too where the edit could not be saved, so that nobody types for nothing
     set stop_ [cellview_stopped $current $symbol]
     if {[lindex $stop_ 2] eq {nofile}} {
-      editdata $sym_spice_sym_def "Symbol spice_sym_def attribute: $symbol" none 1 \
+      editdata $sym_spice_sym_def "Symbol $attr attribute: $symbol" none 1 \
         "Read only: [lindex $stop_ 0]. Close this window, then [lindex $stop_ 1]."
       return
     }
     if {[llength $stop_]} {
-      editdata $sym_spice_sym_def "Symbol spice_sym_def attribute: $symbol" none 1 \
+      editdata $sym_spice_sym_def "Symbol $attr attribute: $symbol" none 1 \
         "Read only: [lindex $stop_ 0]. Close this window, [lindex $stop_ 1], then press Sch again to change this text."
       return
     }
-    set new_sym_def [editdata $sym_spice_sym_def "Symbol spice_sym_def attribute: $symbol"]
+    set new_sym_def [editdata $sym_spice_sym_def "Symbol $attr attribute: $symbol"]
     if {$new_sym_def ne $old_sym_def} {
       ## another tab came in front while the form waited: nothing is loaded, saved or changed there
-      if {[xschem get window_number] ne $own_} { catch {form_other_tab_say {Symbol spice_sym_def}} ; return }
+      if {[xschem get window_number] ne $own_} { catch {form_other_tab_say "Symbol $attr"} ; return }
       ## issue 2432: and another sheet in the same window
       if {[other_sheet_words {} Cellview $::cellview_sheet Sch] ne {}} {
         unsaved_sheet_say .cv "NOT saved: the window shows another sheet than when the editor was opened, and the text typed in the editor is not kept; bring [file tail $::cellview_sheet] to the front, then press Sch again."
@@ -6051,10 +6073,10 @@ proc cellview_edit_item {symbol w} {
       }
       xschem load -keep_symbols -nodraw -nofullzoom -noundoreset $symbol
       set oldprop [xschem get schsymbolprop]
-      set newprop [xschem subst_tok $oldprop spice_sym_def $new_sym_def]
+      set newprop [xschem subst_tok $oldprop $attr $new_sym_def]
       xschem set schsymbolprop $newprop
       xschem set_modify 3 ;# set only modified flag to force a save, do not update window/tab titles
-      if {[cellview_save_back .cv $current]} { puts "$symbol: updated spice_sym_def attribute" }
+      if {[cellview_save_back .cv $current]} { puts "$symbol: updated $attr attribute" }
       set netlist_type $save_netlist_type
       xschem set netlist_type $netlist_type
       xschem reload_symbols ;# update in-memory symbol data
@@ -6071,7 +6093,9 @@ proc cellview_edit_sym {w} {
 }
 
 ## The blocks the Cellview window has a row for, of the sheet in front and all below it: a list
-## of {number symbol base_name schematic spice_sym_def}.
+## of {number symbol base_name schematic text whose}. The text: the one the netlist holds
+## (netlist_text_attr), and whose it is, `symbol` or `instance`: a placement with a schematic of
+## its own and no text of its own is netlisted from its symbol's (issue 2454).
 proc cellview_blocks {derived_symbols} {
   global nolist_libs
   set blocks {}
@@ -6100,16 +6124,18 @@ proc cellview_blocks {derived_symbols} {
       continue
     }
     if {$type ne {subcircuit}} { continue }
-    lappend blocks [list $i $symbol $base_name [rel_sym_path $abs_sch] [xschem getprop symbol $symbol spice_sym_def 2]]
+    set text [cellview_text $symbol]
+    set whose symbol
+    if {$base_name ne {} && ([catch {cellview_text $base_name} own] || $own ne $text)} { set whose instance }
+    lappend blocks [list $i $symbol $base_name [rel_sym_path $abs_sch] $text $whose]
   }
   return $blocks
 }
 ## a row's line as the window writes it
 proc cellview_line {block} {
-  lassign $block i symbol base_name sym_sch sym_spice_sym_def
-  if {$sym_spice_sym_def eq {}} { return $sym_sch }
-  if {$base_name ne {}} { return {defined in instance spice_sym_def} }
-  return {defined in symbol spice_sym_def}
+  lassign $block i symbol base_name sym_sch text whose
+  if {$text eq {}} { return $sym_sch }
+  return "defined in $whose [netlist_text_attr]"
 }
 ## the balloon and the colours of a row
 proc cellview_row_show {e block} {
@@ -6190,7 +6216,7 @@ proc cellview { {derived_symbols {}} {upd 0}} {
     button $sf.f$i.sch -text Sch -padx 4 -borderwidth 1 -pady 0 -font $font \
            -command [list cellview_edit_item $symbol $sf.f$i.s]
     $sf.f$i.s insert 0 [cellview_line $block]
-    lappend ::cellview_rows [list $sf.f$i.s $symbol [cellview_line $block] [list [expr {$sym_spice_sym_def ne {}}] $base_name]]
+    lappend ::cellview_rows [list $sf.f$i.s $symbol [cellview_line $block] [list [expr {$sym_spice_sym_def ne {}}] $base_name [lindex $block 5]]]
     cellview_row_show $sf.f$i.s $block
     # (in a narrow window the name is scrolled, and the line and the buttons keep their place)
     rows_add .cv $sf.f$i $sf.f$i.l $sf.f$i.s [list $sf.f$i.sch $sf.f$i.sym]
@@ -6282,7 +6308,7 @@ proc cellview_update {derived_symbols} {
       set block [lsearch -inline -exact -index 1 $blocks $symbol]
       set line [cellview_line $block]
       if {[$e get] eq $made} { $e delete 0 end ; $e insert 0 $line }
-      lappend rows [list $e $symbol $line [list [expr {[lindex $block 4] ne {}}] [lindex $block 2]]]
+      lappend rows [list $e $symbol $line [list [expr {[lindex $block 4] ne {}}] [lindex $block 2] [lindex $block 5]]]
       cellview_row_show $e $block
     }
     set ::cellview_rows $rows
@@ -6312,6 +6338,60 @@ proc cellview_again {derived_symbols} {
 ############ /cellview
 
 ############ traversal
+## Issue 2454: WHAT THE NETLIST HOLDS FOR A BLOCK, IN ITS ROW. `def` is the netlister's own answer
+## (`xschem instance_definitions`: {from of why by}), `i` the instance. Answers
+##   {instance's text, its name, symbol's text, its name, line, note, tip}
+## of the two texts at most one is not empty: the one the netlist holds. The note is the words
+## behind the line about a text on the instance that is NOT used: it is no part of the
+## schematic's name (traversal_line takes it off again); the tip says the cure.
+proc traversal_holds {def i instname symbol inst_sch parent_sch} {
+  global traversal
+  set attr $traversal(def)
+  lassign $def from of why by
+  set root [file tail [file rootname $inst_sch]]
+  set itext {} ; set stext {} ; set iname $instname ; set sname $symbol
+  switch -- $from {
+    instance {
+      set itext [xschem getprop instance_notcl $of $attr]
+      set iname [xschem getprop instance $of name]
+      set line "$root defined in instance $attr[expr {$of == $i ? {} : " of $iname"}]"
+    }
+    symbol {
+      set stext [xschem getprop symbol $of $attr 2]
+      set sname $of
+      set line "$root defined in symbol $attr[expr {$of eq $symbol ? {} : " of $of"}]"
+    }
+    default { set line $inst_sch }
+  }
+  if {$why eq {}} { return [list $itext $iname $stext $sname $line {} {}] }
+  switch -- $why {
+    none    { set because {it has no schematic attribute} }
+    empty   { set because {its schematic attribute is empty} }
+    default {
+      if {[string is integer -strict $by]} { set by [xschem getprop instance $by name] }
+      set because "its schematic attribute names the block of $by"
+    }
+  }
+  set note " ($attr of $instname not used: $because)"
+  set word [dict get {spice_sym_def .subckt spectre_sym_def subckt verilog_sym_def module vhdl_sym_def entity} $attr]
+  set tip "The text in $attr of $instname is NOT in the netlist: $because.\nThe netlist holds: $line\n"
+  append tip "To use the text, give $instname a schematic attribute with a name that no other block has\nand that stands in the $word line of the text (no file of that name is needed): "
+  if {$from eq {sheet}} {
+    append tip "type it here\nand press Upd."
+  } else {
+    append tip "select $instname\non the sheet [file tail $parent_sch], then q (Properties > Edit)."
+  }
+  return [list $itext $iname $stext $sname $line $note $tip]
+}
+## a row's line without the note behind it: a schematic's name, as the window made it or as typed
+proc traversal_line {w} {
+  global traversal
+  set line [$w get]
+  if {![info exists traversal(note,$w)]} { return $line }
+  set n [string length $traversal(note,$w)]
+  if {[string range $line end-[expr {$n - 1}] end] eq $traversal(note,$w)} { set line [string range $line 0 end-$n] }
+  return $line
+}
 ## Issue 2432: does the FILE of the sheet hold one device of that name, of that symbol? The file
 ## is read the quiet way (the level and the undo steps stay), and where the answer is no the
 ## window's sheet is read back the same way. Asked for a window with no unsaved edit only.
@@ -6334,7 +6414,8 @@ proc traversal_setlabels {w parent_sch instname symbol inst_sch sym_sch default_
   set sf .trav.center.f.scrl
 
   set save_netlist_type [xschem get netlist_type]
-  # puts "traversal_setlabels: $w parent: |$parent_sch| inst: $instname def: $sym_sch $inst_sch --> [$w get]"
+  set line [traversal_line $w]
+  # puts "traversal_setlabels: $w parent: |$parent_sch| inst: $instname def: $sym_sch $inst_sch --> $line"
   # update schematic
   if {$parent_sch ne {} && $sym_spice_sym_def eq {} &&  $inst_spice_sym_def eq {} } {
     set current [xschem get current_name]
@@ -6347,7 +6428,7 @@ proc traversal_setlabels {w parent_sch instname symbol inst_sch sym_sch default_
     # (a browse that wrote the sheet's file and dropped the sheet's unsaved edits; since
     # issue 2398 one box for each such device). An emptied line of an instance that names
     # a schematic of its own takes that name away, as before.
-    if { $pressed && $inst_sch ne [$w get] && ([$w get] ne {} || $inst_sch ne $sym_sch) } {
+    if { $pressed && $inst_sch ne $line && ($line ne {} || $inst_sch ne $sym_sch) } {
       # issue 2442: a device that is no block. Its line is empty and stays so, whatever its
       # schematic attribute is: a text typed there was written on it and never seen again
       # (a primitive has a way down like a block: its line is applied)
@@ -6365,7 +6446,7 @@ proc traversal_setlabels {w parent_sch instname symbol inst_sch sym_sch default_
       # button to leave the Hierarchy window as it stands.
       # (the words about the line only where the line holds something: an empty line is one
       #  the window made, in the row of a device that is no block, or one that was emptied)
-      set typed_ [expr {[$w get] ne {} ? " (the line of $instname is left as typed)" : {}}]
+      set typed_ [expr {$line ne {} ? " (the line of $instname is left as typed)" : {}}]
       if {[sheet_unsaved_edits]} {
         unsaved_sheet_say .trav "NOT changed: the sheet [file tail $current] has unsaved edits; save it, then press Upd again$typed_."
         return 0
@@ -6398,10 +6479,10 @@ proc traversal_setlabels {w parent_sch instname symbol inst_sch sym_sch default_
       # view and the undo steps; the row's sheet is in the window now (traversal_row_there).
       # A change of the sheet in the window itself is a step that `u` takes back.
       if {$parent_sch eq $current} { xschem push_undo }
-      if { [$w get] eq  $sym_sch} {
+      if { $line eq  $sym_sch} {
         xschem setprop -fast instance $instname schematic  ;# remove schematic attr on instance
       } else {
-        xschem setprop -fast instance $instname schematic [$w get]  ;# set schematic attr on instance
+        xschem setprop -fast instance $instname schematic $line  ;# set schematic attr on instance
       }
       xschem set_modify 3 ;# set only modified flag to force a save, do not update window/tab titles
       set done_ [cellview_save_back .trav $current]
@@ -6417,7 +6498,7 @@ proc traversal_setlabels {w parent_sch instname symbol inst_sch sym_sch default_
         }
         return 0
       }
-      set inst_sch [$w get]
+      set inst_sch $line
     }
   }
   # /update schematic
@@ -6440,14 +6521,14 @@ proc traversal_setlabels {w parent_sch instname symbol inst_sch sym_sch default_
     $w configure -fg $symfg
   } elseif {$inst_spice_sym_def ne {}} {
     $w configure -fg $instfg
-  } elseif { ![file exists [abs_sym_path [$w get]]] } {
+  } elseif { ![file exists [abs_sym_path $line]] } {
     $w configure -bg $missingbg
   } else {
-    if {[$w get] eq $default_sch} {
+    if {$line eq $default_sch} {
       # ....
-    } elseif {[$w get] eq $sym_sch} {
+    } elseif {$line eq $sym_sch} {
       $w configure -bg $symbg
-    } elseif {[$w get] eq $inst_sch} {
+    } elseif {$line eq $inst_sch} {
       $w configure -bg $instbg
     }
   }
@@ -6725,6 +6806,8 @@ proc traversal_body {only_subckts all_hierarchy} {
   set traversal(only_subckts) $only_subckts
   set traversal(all_hierarchy) $all_hierarchy
   set traversal(cnt) 0
+  set traversal(def) [netlist_text_attr] ;# issue 2454
+  array unset traversal note,*
   set traversal(rows) {} ;# issue 2426: what each row stands for (traversal_typed, traversal_retype)
   set traversal(from) [xschem get sch_path]
   set traversal(sheet) [xschem get schname] ;# issue 2432
@@ -6794,10 +6877,11 @@ proc traversal_close {} {
 ## where the text is edited, by the road a hand takes. `kind`: symbol (the text is the
 ## symbol's own) or instance (the instance `name` on the sheet `sheet` carries its own).
 proc traversal_editor_reads {kind {name {}} {sheet {}}} {
+  global traversal
   if {$kind eq {symbol}} {
-    return "Read only: this window saves no edit. To change the text: Sym in the block's row, then q (Properties > Edit) in the symbol's window with nothing selected; change spice_sym_def there and save the symbol."
+    return "Read only: this window saves no edit. To change the text: Sym in the block's row, then q (Properties > Edit) in the symbol's window with nothing selected; change $traversal(def) there and save the symbol."
   }
-  return "Read only: this window saves no edit. To change the text: Close this window first; then on the sheet [file tail $sheet] select the instance $name and press q (Properties > Edit); change spice_sym_def there and save the sheet."
+  return "Read only: this window saves no edit. To change the text: Close this window first; then on the sheet [file tail $sheet] select the instance $name and press q (Properties > Edit); change $traversal(def) there and save the sheet."
 }
 
 ## Issue 2426: THE BUTTON `Upd`. The line applied (traversal_setlabels answers 0 where it was
@@ -6843,7 +6927,7 @@ proc traversal_typed {pressed} {
   foreach row $traversal(rows) {
     lassign $row block w made
     if {$w eq $pressed || ![winfo exists $w] || [$w get] eq $made} { continue }
-    lappend typed [list $block [$w get] [llength [lsearch -all -exact -index 0 $traversal(rows) $block]]]
+    lappend typed [list $block [traversal_line $w] [llength [lsearch -all -exact -index 0 $traversal(rows) $block]]]
   }
   return $typed
 }
@@ -6873,9 +6957,9 @@ proc traversal_sch {w parent_sch instname symbol type inst_def sym_def} {
   global traversal
   other_sheet_words {} Hierarchy $traversal(sheet) Sch $traversal(window)
   if {$sym_def ne {}} {
-    editdata $sym_def "Symbol spice_sym_def attribute: $symbol" none 1 [traversal_editor_reads symbol]
+    editdata $sym_def "Symbol $traversal(def) attribute: $symbol" none 1 [traversal_editor_reads symbol]
   } elseif {$inst_def ne {}} {
-    editdata $inst_def "Instance spice_sym_def attribute: $instname" none 1 [traversal_editor_reads instance $instname $parent_sch]
+    editdata $inst_def "Instance $traversal(def) attribute: $instname" none 1 [traversal_editor_reads instance $instname $parent_sch]
   } elseif {$type eq {missing} && [$w get] eq {}} {
     unsaved_sheet_say .trav "NOT opened: the symbol [file tail $symbol] of $instname is not found."
   } elseif {$type eq {primitive} && [$w get] eq {}} {
@@ -6883,7 +6967,7 @@ proc traversal_sch {w parent_sch instname symbol type inst_def sym_def} {
   } elseif {$type ne {subcircuit} && [$w get] eq {}} {
     unsaved_sheet_say .trav "NOT opened: $instname is no block (its symbol [expr {$type eq {} ? {has no type} : "is of type $type"}]): there is no way down into it."
   } else {
-    by_hand {xschem load_new_window [$w get]}
+    by_hand {xschem load_new_window [traversal_line $w]}
   }
 }
 # recursive procedure
@@ -6902,6 +6986,8 @@ proc hier_traversal {{level 0} {only_subckts 0} {all_hierarchy 1}} {
   set schpath [xschem get sch_path]
   set instances  [xschem get instances]
   set current_level [xschem get currsch]
+  # issue 2454: asked before the walk goes down: the symbols of the sheets below stay loaded
+  set defs [xschem instance_definitions $traversal(def)]
   for {set i 0} { $i < $instances} { incr i} {
     # puts "hier_traversal: i=$i, current_level=$current_level, parent_sch=$parent_sch"
     set instname [xschem getprop instance $i name]
@@ -6913,15 +6999,20 @@ proc hier_traversal {{level 0} {only_subckts 0} {all_hierarchy 1}} {
     set schematic [xschem get_sch_from_sym $i]
     set sch_exists [expr {[file exists $schematic] ? {} : {**missing**}}]
     set inst_sch [rel_sym_path $schematic]
-    set sch_rootname [file tail [file rootname $inst_sch]]
     # issue 2442: the texts as they are written on the symbol and the instance (what the property
-    # form and the Cellview window's editor show), not as they read once evaluated. And one of
-    # the two, the one the netlist holds: the instance's own counts where the instance names
-    # a schematic of its own (get_additional_symbols(), actions.c), else the symbol's.
-    set inst_spice_sym_def [xschem getprop instance_notcl $i spice_sym_def]
-    set sym_spice_sym_def [xschem getprop instance_notcl $i cell::spice_sym_def]
-    if {$inst_spice_sym_def ne {} && $sym_spice_sym_def ne {}} {
-      if {[xschem getprop instance $i schematic] ne {}} { set sym_spice_sym_def {} } else { set inst_spice_sym_def {} }
+    # form and the Cellview window's editor show), not as they read once evaluated. Of a block
+    # the one the netlist holds, or none (issue 2454: traversal_holds).
+    set inst_spice_sym_def {} ; set sym_spice_sym_def {}
+    set inst_of $instname ; set sym_of $symbol ; set note {}
+    if {$type eq {subcircuit}} {
+      lassign [traversal_holds [lindex $defs $i] $i $instname $symbol $inst_sch $parent_sch] \
+        inst_spice_sym_def inst_of sym_spice_sym_def sym_of line note tip
+    } elseif {$traversal(def) ne {}} {
+      set inst_spice_sym_def [xschem getprop instance_notcl $i $traversal(def)]
+      set sym_spice_sym_def [xschem getprop instance_notcl $i cell::$traversal(def)]
+      if {$inst_spice_sym_def ne {} && $sym_spice_sym_def ne {}} {
+        if {[xschem getprop instance $i schematic] ne {}} { set sym_spice_sym_def {} } else { set inst_spice_sym_def {} }
+      }
     }
     if {$only_subckts && ($type ne {subcircuit})} { continue }
 
@@ -6946,12 +7037,10 @@ proc hier_traversal {{level 0} {only_subckts 0} {all_hierarchy 1}} {
         -relief sunken -pady 1 -font $font
     entry $sf.f$cnt.s -width 45 -borderwidth 1 -relief sunken -font $font
     if {$type eq {subcircuit}} {
-      if {$inst_spice_sym_def ne {}} {
-        $sf.f$cnt.s insert 0 "$sch_rootname defined in instance spice_sym_def"
-      } elseif {$sym_spice_sym_def ne {}} {
-        $sf.f$cnt.s insert 0 "$sch_rootname defined in symbol spice_sym_def"
-      } else {
-        $sf.f$cnt.s insert 0 "$inst_sch"
+      $sf.f$cnt.s insert 0 $line$note
+      if {$note ne {}} {
+        set traversal(note,$sf.f$cnt.s) $note
+        balloon $sf.f$cnt.s $tip
       }
     } elseif {$type eq {primitive} && $inst_spice_sym_def eq {} && $sym_spice_sym_def eq {}
               && ([file isfile $schematic] || [xschem is_generator $inst_sch] || [xschem getprop instance $i schematic] ne {})} {
@@ -6968,7 +7057,7 @@ proc hier_traversal {{level 0} {only_subckts 0} {all_hierarchy 1}} {
               by_hand {xschem load_new_window \[$sf.f$cnt.l cget -text\]}
             "
     button $sf.f$cnt.bsch -text {Sch} -padx 4 -borderwidth 1 -pady 0 -font $font \
-         -command [list traversal_sch $sf.f$cnt.s $parent_sch $instname $symbol $type $inst_spice_sym_def $sym_spice_sym_def]
+         -command [list traversal_sch $sf.f$cnt.s $parent_sch $inst_of $sym_of $type $inst_spice_sym_def $sym_spice_sym_def]
     button $sf.f$cnt.upd -text Upd  -padx 4 -borderwidth 1 -pady 0 -font $font \
       -command [list traversal_upd $only_subckts $all_hierarchy $sf.f$cnt.s $parent_sch $instname $symbol $inst_sch \
         $sym_sch $default_sch $inst_spice_sym_def $sym_spice_sym_def $type]

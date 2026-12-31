@@ -1,6 +1,6 @@
 # 2442 — The Hierarchy window keeps its place in the hierarchy and on the screen, and its long names can be read
 
-**STAMP:** `v1 claim=fixed tree=9d72b3e01 stamped=2026-12-30 fix=taken open=2`
+**STAMP:** `v1 claim=fixed tree=9d72b3e01 stamped=2026-12-30 fix=taken open=1`
 
 What was left of the older faults of the Cellview window (`cellview` typed at the prompt) and
 the Hierarchy window (`traversal`) after issues 2426 and 2432, and two met since.
@@ -60,7 +60,8 @@ the Hierarchy window (`traversal`) after issues 2426 and 2432, and two met since
 ## Limits
 
 - A text on the INSTANCE alone, with no `schematic` attribute beside it, is not in the netlist (the
-  block's own sheet is); the row still says `defined in instance spice_sym_def`.
+  block's own sheet is). The row said `defined in instance spice_sym_def`; since issue 2454 it names
+  the sheet and says that the text is not used.
 - `Upd` and `Update` take the highlights of nets off, as before.
 - `Upd` in the row of a device on a sheet BELOW is no undo step of the sheet in the window: `u` then
   takes back the last edit of that sheet, not the `Upd`.
@@ -77,8 +78,7 @@ the Hierarchy window (`traversal`) after issues 2426 and 2432, and two met since
 ## Open (the user's to decide)
 
 1. **The words of the new sentences.**
-2. **A text on the instance alone** (the first limit): the row could name the sheet the netlist holds,
-   or say that the text is not used. Not changed.
+2. **A text on the instance alone** (the first limit): decided, both; built in issue 2454.
 
 ## Tests
 

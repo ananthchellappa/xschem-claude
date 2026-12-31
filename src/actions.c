@@ -6971,6 +6971,10 @@ void auto_spec_clash_check(int inst, const char *typed)
   my_free(_ALLOC_ID_, &key);
 }
 
+/* issue 2454: while it stands, the symbol each instance's block is written from, by instance:
+ * get_additional_symbols(1) notes it for instance_definitions() (-1: the instance names none) */
+static int *additional_symbol_of = NULL;
+
 /* what = 1: start
  * what = 0 : end : should NOT be called if match_symbol() has been executed between start & end
  */
@@ -7154,6 +7158,7 @@ void get_additional_symbols(int what)
         } else {
          j = found->value;
         }
+        if(additional_symbol_of) additional_symbol_of[i] = j; /* issue 2454 */
         my_free(_ALLOC_ID_, &sym);
         my_free(_ALLOC_ID_, &default_schematic);
       } /* if(xctx->tok_size && sch[0]) */
@@ -7171,6 +7176,109 @@ void get_additional_symbols(int what)
     xctx->symbols = num_syms;
   }
 }
+
+/* ISSUE 2454: WHERE THE NETLIST TAKES THE DEFINITION OF EACH BLOCK OF THE SHEET FROM, for the
+ * windows that name it (`xschem instance_definitions`). A text on an instance (`attr`:
+ * spice_sym_def, spectre_sym_def, verilog_sym_def, vhdl_sym_def) reaches the netlist only
+ * through the symbol get_additional_symbols() makes for a `schematic` attribute; the block of
+ * every other instance is written from its symbol. So that function is asked, not its rule
+ * written a second time. Tcl's result is a list with one element for each instance:
+ *   {from of why by}
+ *   from  sheet      no text: the schematic (or whatever stands for it) is written
+ *         symbol     the text on the symbol `of`
+ *         instance   the text on the instance number `of`, which is another one where two
+ *                    instances name one schematic: the first of them makes the block
+ *   why   the instance carries a text that is NOT used; {} where it carries none or it is used
+ *         none       it has no `schematic` attribute
+ *         empty      it has one, with nothing in it
+ *         taken      the schematic it names is the block of the symbol, or of the instance
+ *                    number, `by`
+ * Asked of this sheet alone: a block of the same name on another sheet is not seen. */
+void instance_definitions(const char *attr)
+{
+  int i, k, j, mode, n = xctx->instances;
+  int *block, *maker;
+  Tcl_DString ds, one;
+  char num[40];
+
+  Tcl_ResetResult(interp);
+  if(n <= 0 || additional_symbol_of) return;
+  block = my_malloc(_ALLOC_ID_, n * sizeof(int));
+  maker = my_malloc(_ALLOC_ID_, n * sizeof(int));
+  for(i = 0; i < n; ++i) block[i] = -1;
+  additional_symbol_of = block;
+  get_additional_symbols(1);
+  additional_symbol_of = NULL;
+  /* as get_additional_symbols() reads the attribute */
+  mode = (!strcmp(attr, "verilog_sym_def") || !strcmp(attr, "vhdl_sym_def")) ? 4 : 6;
+  Tcl_DStringInit(&ds);
+  for(i = 0; i < n; ++i) {
+    const char *from = "sheet", *why = "";
+    int own = 0;     /* the instance carries a text */
+    int of = -1;
+
+    j = block[i];
+    maker[i] = -1;
+    if(attr[0]) own = get_tok_value(xctx->inst[i].prop_ptr, attr, 0)[0] != '\0';
+    if(j >= 0 && xctx->sym[j].base_name) {
+      /* a symbol made for an instance: for the first one that names it. By name, because each
+       * gets one of its own where the symbol's default_schematic is `ignore` */
+      maker[i] = i;
+      for(k = 0; k < i; ++k) {
+        if(maker[k] == k && !strcmp(xctx->sym[block[k]].name, xctx->sym[j].name)) {
+          maker[i] = k;
+          break;
+        }
+      }
+      /* (the texts are read where the symbol made has them from: that symbol may be left from
+       * a netlist that kept its symbols, made before an edit) */
+      j = xctx->inst[maker[i]].ptr;
+    } else if(j < 0) {
+      j = xctx->inst[i].ptr;
+    }
+    if(attr[0]) {
+      if(maker[i] >= 0 && get_tok_value(xctx->inst[maker[i]].prop_ptr, attr, mode)[0]) {
+        /* (one that is empty once its Tcl is worked out stands in the symbol's place all the
+         * same: the schematic is written) */
+        if(get_tok_value(xctx->inst[maker[i]].prop_ptr, attr, 0)[0]) {
+          from = "instance";
+          of = maker[i];
+        }
+      } else if(j >= 0 && get_tok_value(xctx->sym[j].prop_ptr, attr, 0)[0]) {
+        from = "symbol";
+      }
+    }
+    if(own && !(from[0] == 'i' && of == i)) {
+      if(block[i] >= 0) why = "taken";
+      else {
+        get_tok_value(xctx->inst[i].prop_ptr, "schematic", 6);
+        why = xctx->tok_size ? "empty" : "none";
+      }
+    }
+    Tcl_DStringInit(&one);
+    Tcl_DStringAppendElement(&one, from);
+    if(from[0] == 'i') {
+      my_snprintf(num, S(num), "%d", of);
+      Tcl_DStringAppendElement(&one, num);
+    } else {
+      Tcl_DStringAppendElement(&one, j >= 0 && xctx->sym[j].name ? xctx->sym[j].name : "");
+    }
+    Tcl_DStringAppendElement(&one, why);
+    if(why[0] == 't' && maker[i] >= 0) {
+      my_snprintf(num, S(num), "%d", maker[i]);
+      Tcl_DStringAppendElement(&one, num);
+    } else {
+      Tcl_DStringAppendElement(&one, why[0] == 't' && xctx->sym[j].name ? xctx->sym[j].name : "");
+    }
+    Tcl_DStringAppendElement(&ds, Tcl_DStringValue(&one));
+    Tcl_DStringFree(&one);
+  }
+  get_additional_symbols(0);
+  my_free(_ALLOC_ID_, &block);
+  my_free(_ALLOC_ID_, &maker);
+  Tcl_DStringResult(interp, &ds);
+}
+
 /* fallback = 1: if schematic attribute is set but file not existing fallback
  * to defaut symbol schematic (symname.sym -> symname.sch)
  * if inst == -1 use only symbol reference */

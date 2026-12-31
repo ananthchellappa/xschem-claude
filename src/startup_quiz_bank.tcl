@@ -11667,6 +11667,23 @@ startup_quiz::add hierarchy-upd-stays-on-its-level {
          && [P_body ::traversal_setlabels {make it editable (Edit > Make Editable), then press Upd again}]}
 }
 
+# issue 2454: a text on the instance alone is not in the netlist, and the Hierarchy window says so.
+startup_quiz::add hierarchy-instance-text-not-used {
+  type tf  kind myth  topic {The Hierarchy window}
+  q   {You write a subcircuit into the spice_sym_def attribute of ONE placed block, and nothing
+       else. The next SPICE netlist holds that subcircuit for the block.}
+  ok  false
+  why {A text on the instance is used only beside a schematic attribute with a name of its own on the
+       same instance (no file of that name is needed). Without it the netlist holds the block's own
+       schematic, or its symbol's text. The Hierarchy window (traversal typed at the prompt) says
+       which one in the block's row, and that the text is not used; the tip of the row says the cure
+       (issue 2454).}
+  proof {[P_body ::hier_traversal {[xschem instance_definitions $traversal(def)]}]
+         && [P_body ::traversal_holds {not used: $because}]
+         && [P_body ::traversal_holds {it has no schematic attribute}]
+         && [P_body ::traversal_holds {and press Upd.}]}
+}
+
 # issue 2384: the editor's own symbols are asked of the library registry first; one that is
 # found nowhere places nothing and says why.
 startup_quiz::add own-symbols-through-the-registry {

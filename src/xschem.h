@@ -4538,6 +4538,7 @@ extern void unused_attr_elide(char *dest, size_t dest_size, const char *src,
                               size_t max_chars, int from_tail);
 extern void toggle_ignore(void);
 extern void get_additional_symbols(int what);
+extern void instance_definitions(const char *attr);
 extern int change_sch_path(int instnumber, int dr);
 extern int descend_schematic(int instnumber, int fallback, int alert, int set_title);
 extern void descend_log_line(const char *verb, int n, const char *instname, int copy, const char *view);

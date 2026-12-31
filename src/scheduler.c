@@ -9735,6 +9735,27 @@ static int xschem_cmds_i(Tcl_Interp *interp, int argc, const char *argv[], int *
       if(i >= 0 && xctx->inst[i].instname) Tcl_AppendResult(interp, xctx->inst[i].instname, NULL);
     }
 
+    /* instance_definitions attr
+     *   issue 2454: where the netlist takes the definition of the block of each instance of the
+     *   sheet from. 'attr' is the attribute of the netlist format that holds a definition
+     *   written as text (spice_sym_def, spectre_sym_def, verilog_sym_def, vhdl_sym_def), or
+     *   empty for a format that has none. READ-ONLY. A list, one element for each instance:
+     *     {from of why by}
+     *   from: 'sheet' (no text is used), 'symbol' (the text on the symbol 'of') or 'instance'
+     *   (the text on the instance number 'of'). why: the instance carries a text of its own
+     *   that is not used, because it has no schematic attribute ('none'), an empty one
+     *   ('empty') or one that names the block of the symbol or of the instance number 'by'
+     *   ('taken'); empty where it carries none or its text is used. */
+    else if(!strcmp(argv[1], "instance_definitions"))
+    {
+      if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      if(argc < 3) {
+        Tcl_SetResult(interp, "xschem instance_definitions: attribute name required", TCL_STATIC);
+        return TCL_ERROR;
+      }
+      instance_definitions(argv[2]);
+    }
+
     /* instance_origin inst
      *   return the place (the origin, x and y) of an instance as the sheet's file writes it
      *   (`%.16g`: the numbers read back as they are; `xschem instance_coord` rounds to six

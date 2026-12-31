@@ -3531,6 +3531,16 @@ fullscreen <window>` acted on the current window whatever name it was given.
 - **A subcircuit text in a fixture holds no bare brace**: `[expr {1+1}]` inside a symbol's attributes
   ends the attributes early and the block has no text at all.
 
+### A row compared with a netlist that is made (issue 2454)
+
+- **In a Tcl pattern one greedy part makes a later `.*?` greedy.** `(?:path\n)?\.subckt b(.*?)^\.ends` ran
+  to the LAST `.ends` of the file, and every sheet with one block passed. Walk the lines, and keep
+  a case with several blocks that differ.
+- **A netlist can put up a box** (`has_included_subcircuit`, where a text has no block of the call's
+  name): on the display arm the suite stands until its timeout. Stand in for `alert_`.
+- **Say beside the comparison what the case is known to hold**: two sides that agree because the
+  fixture lost its attribute pass too.
+
 ### A tab's menu and an image's lines (issues 2366, 2367)
 
 - **A tip's proof pins the TEXT of a statement.** `P_body ::<proc> {<literal>}` of
