@@ -135,11 +135,11 @@ proc line {n s} {
     set e [row $n $s Entry]
     return [expr {$e eq {} ? {no row} : [$e get]}]
   }
-  if {[catch {asked $n $s} e]} { return "ERR $e" }
-  return $e
+  return [asked $n $s]
 }
 # the row's words without a walk: of the sheet as it stands in the window
-proc asked {n s} {
+proc asked {n s} { if {[catch {asked_ $n $s} e]} { return "ERR $e" } ; return $e }
+proc asked_ {n s} {
     set ::traversal(def) [netlist_text_attr]
     for {set i 0} {[xschem getprop instance $i name] ne $n} {incr i} {}
     set sch [rel_sym_path [xschem get_sch_from_sym $i]]
@@ -247,6 +247,13 @@ foreach fmt {spice spectre verilog vhdl} {
       [list [expr {$h in {none {no call}}}] $l] [list 1 "hrlib/$s.sch (no block in the netlist)"]
   }
 }
+
+# a library that the netlist leaves out by its name
+fixture spice
+bench [list x1 tf "schematic=own spice_sym_def=[q [text_of spice inst_x1]]"] ; xschem load $L/tb.sch ; xschem reload_symbols
+set keep_ $xschem_libs ; set xschem_libs {/hrlib/tf /own} ; net spice ; set h [lindex [held spice x1] 1]
+set l [asked x1 tf] ; set xschem_libs $keep_
+check {HR2454-L1 a library named in xschem_libs: no block, and the row says that} [list $h [string match {*(no block in the netlist)} $l]] {none 1}
 
 # ---- a text in the attribute of another format is in no netlist of this one
 foreach fmt {spice spectre verilog vhdl} {

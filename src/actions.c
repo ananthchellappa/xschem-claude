@@ -7193,8 +7193,7 @@ static int block_of_symbol(int k, int fmt, int lvs_ignore)
   xSymbol *sym = xctx->sym + k;
   unsigned int ign;
   const char *prim = NULL;
-  char *abs_path = NULL;
-  int there;
+  const char *libs;
 
   switch(fmt) {
     case CAD_SPICE_NETLIST:   ign = SPICE_IGNORE | SPICE_SHORT; prim = "spice_primitive"; break;
@@ -7209,11 +7208,17 @@ static int block_of_symbol(int k, int fmt, int lvs_ignore)
   if(lvs_ignore && (sym->flags & LVS_IGNORE)) return BLOCK_NONE;
   if(!sym->name || !sym->type || strcmp(sym->type, "subcircuit")) return BLOCK_NONE;
   if(!strcmp(get_tok_value(sym->prop_ptr, "default_schematic", 0), "ignore")) return BLOCK_NONE;
-  /* (a copy: abs_sym_path() answers Tcl's result, and check_lib() evaluates Tcl) */
-  my_strdup2(_ALLOC_ID_, &abs_path, abs_sym_path(sym->name, ""));
-  there = check_lib(1, abs_path);
-  my_free(_ALLOC_ID_, &abs_path);
-  if(!there) return BLOCK_NONE;
+  libs = tclgetvar("xschem_libs");
+  if(libs && libs[0]) { /* (asked only where there are any: each symbol's path is worked out in Tcl) */
+    char *abs_path = NULL;
+    int there;
+
+    /* (a copy: abs_sym_path() answers Tcl's result, and check_lib() evaluates Tcl) */
+    my_strdup2(_ALLOC_ID_, &abs_path, abs_sym_path(sym->name, ""));
+    there = check_lib(1, abs_path);
+    my_free(_ALLOC_ID_, &abs_path);
+    if(!there) return BLOCK_NONE;
+  }
   if(prim && !strboolcmp(get_tok_value(sym->prop_ptr, prim, 0), "true")) return BLOCK_EMPTY;
   if((fmt == CAD_SPICE_NETLIST || fmt == CAD_SPECTRE_NETLIST) &&
      !get_tok_value(sym->prop_ptr, "format", 0)[0]) return BLOCK_EMPTY;
