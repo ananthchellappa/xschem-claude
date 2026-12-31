@@ -342,7 +342,7 @@ update
   set rep {} ; catch {set rep [split [string trim [rbin [file join $dir report.txt]]] \n]}
   return [list $st $rep]
 }
-proc line_of {r word} { foreach l [lindex $r 1] { if {[string match "$word: *" $l]} { return [string range $l [expr {[string length $word] + 2}] end] } } ; return {} }
+proc line_of {r word} { foreach l [lindex $r 1] { if {[string match "$word: *" $l]} { return [string trim [string range $l [expr {[string length $word] + 2}] end]] } } ; return {} }
 # what every row's second xschem reads: the tab the bar marks as the one in front, and the
 # state after a step
 set U {
@@ -448,7 +448,7 @@ leave
   # ── the tab the main window shows stays in front ──
   foreach {n tag how what} {K1 k1 script {looked at by script} K2 k2 menu {the menu was put up for and left}} {
     set r [child $tag 1 $FX ok "$U[string map [list @HOW@ $how] {
-set runs 0 ; set bad {}
+set runs 0 ; set bad {} ; set ans {}
 foreach fr {0 1 3 4} { foreach cl {0 1 3 4} { foreach lk {0 1 3 4} {
   if {$fr == $cl || $lk == $cl || $lk == $fr} continue
   foreach {w n} [xschem tab_list] { if {$w ne {.drw}} { xschem new_schematic switch $w ; xschem set_modify 0 ; xschem new_schematic destroy $w } }
@@ -459,22 +459,25 @@ foreach fr {0 1 3 4} { foreach cl {0 1 3 4} { foreach lk {0 1 3 4} {
   xschem new_schematic switch $P($cl) ; xschem wire 0 0 50 0
   xschem new_schematic switch $P($fr) ; update ; set want [file tail [xschem get schname]]
   xschem new_schematic switch .x2.drw
+  # the pointer rests in the detached window's sheet, so that the menu's end brings no other in front
+  event generate .x2.drw <Motion> -warp 1 -x 200 -y 200 ; update
   if {{@HOW@} eq {script}} { xschem new_schematic switch $P($lk) {} 0 ; xschem new_schematic switch .x2.drw } else { offers .tabs.x$lk ; xschem new_schematic switch .x2.drw }
   set ::mboxes {}
   set a [tab_ctx_cmd .tabs.x$cl close]
   set now [xschem get current_win_path]
-  set shows [string trimright [raised] *]
   xschem new_schematic switch [xschem get drw_front_win] ; set got [file tail [xschem get schname]]
   incr runs
-  if {$got ne $want || $a ne {1} || $now ne {.x2.drw} || [llength $::mboxes] != 1} { lappend bad "front $fr closed $cl looked $lk: shows $got for $want, answer $a, current $now" }
+  if {$got ne $want} { lappend bad "front $fr closed $cl looked $lk: shows $got for $want" }
+  if {$a ne {1} || $now ne {.x2.drw} || [llength $::mboxes] != 1} { lappend ans "answer $a current $now boxes [llength $::mboxes]" }
 }}}
 rep "runs: $runs"
 rep "bad: [llength $bad] [lindex $bad 0]"
+rep "ans: [llength $ans] [lindex $ans 0]"
 leave
 }]"]
     fxput $FX $fx0
-    check "T2449-$n `Close tab` ON A TAB THAT IS NOT IN FRONT WHILE A DETACHED WINDOW IS THE CURRENT ONE leaves the tab the main window shows in front, also where a third tab was $what before (the main window then showed THAT tab); the detached window stays the current one, the close answers 1 and asks once (status; how many; what went wrong)" \
-      [list [lindex $r 0] [line_of $r runs] [line_of $r bad]] [list 0 24 0]
+    check "T2449-$n `Close tab` ON A TAB THAT IS NOT IN FRONT WHILE A DETACHED WINDOW IS THE CURRENT ONE leaves the tab the main window shows in front, also where a third tab was $what before (the main window then showed THAT tab); the detached window stays the current one, the close answers 1 and asks once (status; how many; the wrong tab shown; another answer or place)" \
+      [list [lindex $r 0] [line_of $r runs] [line_of $r bad] [line_of $r ans]] [list 0 24 0 0]
   }
 
   # ── Close tab on the tab whose own form is up ──
