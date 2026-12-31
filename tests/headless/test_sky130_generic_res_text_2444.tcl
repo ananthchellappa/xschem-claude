@@ -117,6 +117,18 @@ foreach cell $cells {
 }
 check {GR4 the property form's R row and the sheet's text give one figure, 1.5 times one segment at ns=3 mult=2} $odd {}
 
+# ---- GR6: a sum or a quotient typed for the count, on every resistor symbol of the library
+set odd {} ; set n 0
+foreach f [lsort [glob $repo/sky130A/xschem_libs/sky130_fd_pr/res_*/symbol/res_*.sym]] {
+  set cell [file rootname [file tail $f]] ; incr n
+  foreach {typed plain} {{mult=4/2 ns=1} {mult=2 ns=1}  {mult=1+1 ns=1} {mult=2 ns=1}  {mult=1 ns=1+1} {mult=1 ns=2}} {
+    set a [text_of $cell 3 10 $typed] ; set b [text_of $cell 3 10 $plain]
+    if {$a ne $b || [ohms $a] eq {}} { lappend odd [list $cell $typed $a $b] }
+  }
+}
+check "GR6 a sum or a quotient typed for mult or ns prints what its plain number prints, on all $n resistor symbols" \
+  [list [expr {$n >= [llength $cells] + 12}] $odd] {1 {}}
+
 # ---- GR5: one sheet with all of them, netlisted; the netlist's own lines are simulated
 xschem clear force schematic
 set lab [file join $repo xschem_libs_newsym devices lab_pin symbol lab_pin.sym]

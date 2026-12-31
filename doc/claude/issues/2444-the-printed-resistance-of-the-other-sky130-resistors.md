@@ -38,15 +38,16 @@ voltage across one segment, the body at its lower end.
   in this library.
 * `res_iso_pw` does. The deep n-well (`B`) above the resistor's lower end by 1.8 V makes it 5.4 %
   higher, by 3.3 V 10 % higher; 1 V across one segment makes it 1.3 % lower.
-* At other corners and temperatures it is another resistance: the low and high resistor corners
-  (`ll`, `hh`) move the metals by 17 % to 31 %, `l1` by 23 %, `nd` by 10 %, `po` by 13 % to
-  15 %. At 125 C the metals are 30 % to 34 % higher, the diffusions 14 % to 15 %, `po` 9.5 %, `l1`
-  5.6 %, the p-well one 42 %.
+* At other corners and temperatures it is another resistance: the low and high resistor corners (`ll`,
+  `hh`) move the metals by 17 % to 31 %, `l1` by 23 %, `nd` by 10 %, `po` by 13 % to 15 %, `pd` by 16
+  %, the p-well one by 27 %. At 125 C the metals are 30 % to 34 % higher, the diffusions 14 % to 15 %,
+  `po` 9.5 %, `l1` 5.6 %, the p-well one 42 %.
 
 **`R=?`** stands, as on the custom-size resistors of issue 2419, for a W or L that is a parameter's
 name, `10u`, zero or negative. These symbols printed their formula with the name in it before.
 
-A size typed as a quotient or a sum prints what its plain number prints, as before.
+A size typed as a quotient or a sum prints what its plain number prints, as before. The same for `mult`
+and `ns`, now, on the twelve poly symbols of issue 2419 too: `mult=4/2` printed a quarter of the value.
 
 ## Two simulators
 
@@ -69,9 +70,11 @@ Measured with ngspice 55, 1 mV from a source, resistance at the pins against ins
 | `res_iso_pw` W=2.65 L=265 | -98 % | no current at all |
 
 The figures move with what else is on the sheet. Driven by current sources, a sheet of such
-resistors may find no operating point. With `rs = 0` in a copy of the two diode models every
-case above agrees with the printed figure within 0.05 %. The printed figure is the model's; the
-library is not changed here (Open 1).
+resistors may find no operating point. With `rs = 0` in a copy of the two diode models every case above agrees with the printed figure within
+0.05 %. A second reader's divider of two equal `res_iso_pw` 2.65 by 26.5 on 1.8 V, the body at 1.8 V,
+stood at 0.67 V (sparse) and 0.69 V (KLU) where 0.91 V is right; 0 and 900 for `rs` gave the same right
+results. The older library of the PDK has `rs = 900` for the p-diffusion's diode, so the factor 1e-12
+looks like a slip of units. The printed figure is the model's; the library is not changed here (Open 1).
 
 ## Limits
 
@@ -85,7 +88,7 @@ library is not changed here (Open 1).
 
 ## Open
 
-1. The well diodes' series resistance in the combined library (above). `rs = 0` in
+1. The well diodes' series resistance in the combined library (above). `rs = 0`, or the older library's 900, in
    `sky130_fd_pr__model__parasitic__diode_pw2dn` and `..._pd2nw` cures the readings measured; it is a
    change to the PDK's model file and was not made. Until then a long p-diffusion or any p-well
    resistor can simulate wrong.

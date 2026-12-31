@@ -148,7 +148,7 @@ foreach f $syms {
     lappend why selfload
   }
   if {![file readable [file join [file dirname [file dirname [file dirname $f]]] sky130_res.tcl]]} { lappend why helperfile }
-  if {![regexp -line {^T \{tcleval\(R=.*\* @ns / @mult } $s]} { lappend why rtext }
+  if {![regexp -line {^T \{tcleval\(R=.*\* \( 1\.0 \* @ns \) / \( 1\.0 \* @mult \) } $s]} { lappend why rtext }
   if {![regexp -line {^T \{tcleval\(.*ns=@ns .*\)\} 15 27\.5 } $s]} { lappend why nstext }
   if {$why ne {}} { lappend bad [file tail $f] $why }
 }

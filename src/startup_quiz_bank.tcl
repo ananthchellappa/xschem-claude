@@ -11839,6 +11839,6 @@ startup_quiz::add sky130-poly-resistor-text-is-nominal {
        voltage, for the sheet's W, L, ns and mult. In a low or a high resistor corner the
        simulated one is 13 to 15 percent away; print it from a run at that corner
        (issue 2419).}
-  proof {[P_hasre sky130A/xschem_libs/sky130_fd_pr/res_high_po_0p35/symbol/res_high_po_0p35.sym {963\.31 \+ 994\.942 \* \( 1\.0 \* @L \) \) \* @ns / @mult }]
+  proof {[P_hasre sky130A/xschem_libs/sky130_fd_pr/res_high_po_0p35/symbol/res_high_po_0p35.sym {963\.31 \+ 994\.942 \* \( 1\.0 \* @L \) \) \* \( 1\.0 \* @ns \) / \( 1\.0 \* @mult \) }]
          && [P_has sky130A/xschem_libs/sky130_fd_pr/README.md {corner `tt` at}]}
 }
