@@ -2186,6 +2186,10 @@ spec digest). Enforcement TODAY:
   `orthogonal_wiring`. With orthogonal wiring and no autotrim it was tried: more of the nets are kept, but moves that
   kept their nets before do not any more, or are refused. Not covered: a wire carried whole (`connect_by_kissing()` puts short wires at its ends
   only), and a moving device's own second pin on the inside of the wire it holds by the end.
+- **A picked wire between two things that stay, moved along its own line (issue 2440)**: `wire_along_stays()` answers its id, and the
+  commit loop passes over it and over the short wires of no length at its ends; the label ride goes on as if it had
+  moved. One wire picked whole and nothing but net labels beside it; both ends on a pin or a wire that stays, and no
+  wire taken along at either end.
 - P1 **label strand, `cadence_compat` regression as of S2**: `wire_label_ride.md` S2 (2026-08-06)
   stops a `type=label` pin splitting a wire (`break_wires_at_attach_points`) and stops it blocking
   the collinear rejoin (`any_inst_pin_at`'s new skip-labels arg), behind

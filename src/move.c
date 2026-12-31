@@ -13960,6 +13960,55 @@ static void wire_rest_split(void)
   }
 }
 
+/* ISSUE 2440 -- A WIRE BETWEEN TWO THINGS THAT STAY IS NOT PULLED ALONG ITS OWN LINE.
+ * A press on the small square of a net label finds the wire under it, so a label dragged along its wire is
+ * the wire moved whole: the connected move ties its two ends by short wires, and the leading end came
+ * out past the pin it was on, a loose piece as long as the drag. Such a wire stays, and the short wires with it;
+ * the label rides (label_ride_apply()) and stops at the wire's end. */
+
+/* does something that stays hold (x,y): a device or sheet pin, a wire not taken along? And is no wire but w
+ * and the short ones held there by the move? */
+static int wire_along_tied(int w, double x, double y)
+{
+  int i, p, on = 0;
+  for(i = 0; i < xctx->wires; ++i) {
+    const xWire *o = &xctx->wire[i];
+    if(i == w || (o->x1 == o->x2 && o->y1 == o->y2) || !touch(o->x1, o->y1, o->x2, o->y2, x, y)) continue;
+    if(o->sel) return 0;
+    on = 1;
+  }
+  for(i = 0; i < xctx->instances && !on; ++i) {
+    if(xctx->inst[i].sel || xctx->inst[i].ptr < 0 || inst_is_netlabel(i)) continue;
+    for(p = 0; p < (xctx->inst[i].ptr + xctx->sym)->rects[PINLAYER] && !on; ++p) {
+      double px, py;
+      get_inst_pin_coord(i, p, &px, &py);
+      on = px == x && py == y;
+    }
+  }
+  return on;
+}
+
+/* the id of the wire that stays, 0 if there is none: one wire, picked whole, and nothing that could slide off it */
+static unsigned int wire_along_stays(void)
+{
+  int i, w = -1;
+  double ex, ey;
+  if(!xctx->stretch_select || xctx->move_rot || xctx->move_flip) return 0;
+  for(i = 0; i < xctx->lastsel; ++i) {
+    int n = xctx->sel_array[i].n;
+    if(xctx->sel_array[i].type == ELEMENT && !inst_is_netlabel(n)) return 0;
+    if(xctx->sel_array[i].type != WIRE || (xctx->wire[n].x1 == xctx->wire[n].x2 && xctx->wire[n].y1 == xctx->wire[n].y2)) continue;
+    if(w >= 0 || xctx->wire[n].sel != SELECTED) return 0;
+    w = n;
+  }
+  if(w < 0) return 0;
+  ex = xctx->wire[w].x2 - xctx->wire[w].x1; ey = xctx->wire[w].y2 - xctx->wire[w].y1;
+  if(xctx->deltax * ey - xctx->deltay * ex != 0.0 || (xctx->deltax == 0.0 && xctx->deltay == 0.0)) return 0;
+  if(!wire_along_tied(w, xctx->wire[w].x1, xctx->wire[w].y1) ||
+     !wire_along_tied(w, xctx->wire[w].x2, xctx->wire[w].y2)) return 0;
+  return xctx->wire[w].id;
+}
+
 /* merge param unused, RFU */
 void move_objects(int what, int merge, double dx, double dy)
 {
@@ -14241,6 +14290,7 @@ void move_objects(int what, int merge, double dx, double dy)
    int back_want = 0;        /* issue 2428: the sheet before this move is kept, if the move is made */
    int back_snapped = 0;
    double back_dx = 0.0, back_dy = 0.0;
+   unsigned int along = 0;   /* issue 2440: the id of the picked wire that stays where it is */
    Undo_slot back_snap;
    int mod_held = 0;         /* issue 1716: this block holds xctx->modify_hold (see below) */
    /* issue 2326: how many wires remove_move_orphan_wires() took out of the result that is kept
@@ -14458,7 +14508,8 @@ void move_objects(int what, int merge, double dx, double dy)
     * in place (only wrapped + per-leg delta set) -- the strongest byte-identical guarantee, matching
     * the Phase-II commit_now fall-through discipline; the body indentation is intentionally not
     * re-flowed to keep this a minimal, auditable diff (`git diff -w` shows only the scaffolding). */
-   wire_rest_split();                                               /* issue 2438 */
+   along = wire_along_stays();
+   if(!along) wire_rest_split();                                    /* issue 2438 */
    totdx = xctx->deltax; totdy = xctx->deltay;
    fluid_g.end_rot = xctx->move_rot; fluid_g.end_flip = xctx->move_flip;       /* issue 1819 */
    enf_turned = xctx->move_rot || xctx->move_flip;
@@ -14612,6 +14663,7 @@ void move_objects(int what, int merge, double dx, double dy)
        xctx->prep_hash_wires=0;
        firstw = 0;
        if(k == 0 && fluid_junction_placed(n)) break;    /* issue 1740: endpoints already written */
+       if(along && (wire[n].id == along || (wire[n].x1 == wire[n].x2 && wire[n].y1 == wire[n].y2))) break;
        if(k == 0) {
          /* Rotate ONLY the endpoint(s) that follow the move. A partial-select follow-wire
           * (SELECTED1 xor SELECTED2) has one endpoint on a moving pin and the other anchored

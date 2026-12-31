@@ -5600,8 +5600,9 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2438** was TAKEN on 2026-12-30: a sheet pin inside a wire that a connected move lays slanted (the settings of a first start) had the move refused, or was left beside the wire with fluid editing off; it stays on its net, the wire bends at it. File: `2438-a-sheet-pin-on-a-wire-laid-slanted-stays-on-its-net.md`.
 - **2439** was TAKEN on 2026-12-30: the same for a device pin, or the end of a wire, that rests on the inside of a wire laid slanted. File: `2439-what-rests-on-the-inside-of-a-wire-laid-slanted-stays-on-its-net.md`.
+- **2440** was TAKEN on 2026-12-30: a net label dragged along its wire in the connected drag pulled an end of the wire out past the pin it was on, a loose piece. File: `2440-a-label-dragged-along-its-wire-pulls-no-loose-end-out.md`.
 
-**The next free number is 2440.**
+**The next free number is 2441.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then
