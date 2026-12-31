@@ -687,6 +687,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_same_sheet_tab_gets_its_line_2365" \
                  "headless/test_tab_menu_reads_its_own_tab_2366" \
                  "headless/test_tab_menu_close_in_a_busy_window_2381" \
+                 "headless/test_tab_menu_busy_window_rest_2449" \
                  "headless/test_image_put_down_gets_its_lines_2367" \
                  "headless/test_form_opened_again_2368" \
                  "headless/test_stimuli_save_named_file_2382" \
@@ -2730,6 +2731,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_same_sheet_tab_gets_its_line_2365" \
                  "headless/test_tab_menu_reads_its_own_tab_2366" \
                  "headless/test_tab_menu_close_in_a_busy_window_2381" \
+                 "headless/test_tab_menu_busy_window_rest_2449" \
                  "headless/test_image_put_down_gets_its_lines_2367" \
                  "headless/test_form_opened_again_2368" \
                  "headless/test_stimuli_save_named_file_2382" \

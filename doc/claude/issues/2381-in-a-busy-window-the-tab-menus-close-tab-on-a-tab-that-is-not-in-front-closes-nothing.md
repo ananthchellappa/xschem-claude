@@ -152,6 +152,7 @@ schematic`, and no `Edit netlist`). Now it offers the entries of the tab's own k
 - **`Close tab` on the tab that is in front of a busy window** is not under this rule: it
   asks its own box over the form, as before (issue 2050's open questions; issue 2265,
   Limits).
+  (Since issue 2449 it is refused there too, and row `S2` holds that.)
 - **The forms that do not mark their window busy**: the Create Instance form, the Add Wire
   Label form and the options form that F3 brings (`Wire options`). With one of them up the
   look at the other tab is made, and `Close tab` on a tab that is not in front asks about
@@ -172,6 +173,7 @@ schematic`, and no `Edit netlist`). Now it offers the entries of the tab's own k
 - **`Open symbol` / `Open schematic` where the view is in NO tab** makes a new tab in a busy
   window, which comes in front while the other sheet's form stays up (issue 2344's Limits).
   Not changed.
+  (Since issue 2449 no tab is made there and the entry says its sentence.)
 - **The busy window was a form's and a script's mark.** The hand's road was driven with the
   property form of a wire; the campaign's point was stood in by the mark it puts on its
   window (`xschem wait_mark`). Not driven during a real point of a campaign.
@@ -240,7 +242,8 @@ saved.
   no real clicks these four print a `skip:` line.
 - `S1`: the same by script in a window marked busy, then free; `R1`: that session's log
   given again on a second copy of the files ends as the session ended and writes no file.
-- `S2`: a guard, `Close tab` on the tab in front of a busy window asks its box as before.
+- `S2`: `Close tab` on the tab in front of a busy window is refused as well (issue 2449; it was a
+  guard of the box it asked before).
 - `S3`: the busy window in a session with no Command window: the status line alone.
 - `N1`: `Edit netlist` on the other tab in a busy window; the menu's `Save` there (issue
   2344) as before; free, `Edit netlist` shows that tab's netlist.

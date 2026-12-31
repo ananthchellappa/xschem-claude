@@ -94,6 +94,7 @@ a tab. One call, one place; the rule and its sentences are issue 2265's.
   reach the door). As before.
 - **A tab's own `Close tab` and File > `Close schematic`** are not under the rule: what they ask
   is among the open questions of issue 2050 (the user's). Not built, not driven.
+  (Issue 2449 built the rule for both.)
 - **Tabs off** (each sheet in a window of its own): the close button of a second window is
   another script (`xschem new_schematic destroy`), not changed; with a second window open the
   main window's button brings the engine's box `<cell>: UNSAVED data: want to exit?` over the

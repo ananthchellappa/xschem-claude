@@ -7,8 +7,8 @@
 # its unsaved edit. `Edit netlist` of the same menu showed the netlist of the tab in front. Now
 # both do nothing there and say one sentence that names the cure, whole in the Command window
 # and short in the status line (tab_busy_say, src/xschem.tcl), and no line is written to the
-# session log. What `Close tab` asks and does in a FREE window, and on the tab in front, is as
-# it was.
+# session log. What `Close tab` asks and does in a FREE window is as it was; on the tab in
+# front of the busy window it is refused too since issue 2449.
 #
 # Every row is a SECOND XSCHEM (a fresh one) with a session log of its own, on the display (the
 # tab bar is the display's): without a display the rows print a `skip:` line. No sheet of the
@@ -22,7 +22,7 @@
 #   S1     the same by script in a window marked busy (the mark a point of a campaign puts on
 #          its window), then free; R1: that session's log given again on a second copy of the
 #          files ends as the session ended
-#   S2     a guard: `Close tab` on the tab IN FRONT of a busy window asks what it asked
+#   S2     `Close tab` on the tab IN FRONT of a busy window is refused as well (issue 2449)
 #   S3     the busy window in a session with no Command window: the status line alone
 #   N1     `Edit netlist` on the other tab in a busy window shows nothing and says its
 #          sentence; the menu's `Save` there says its own (issue 2344); free, `Edit netlist`
@@ -481,9 +481,9 @@ rep "session: [ends]"
 leave
 }]]
   fxput $FX $fx0
-  check "T2381-S2 A GUARD, `Close tab` ON THE TAB IN FRONT of a busy window (the box answered Cancel): the entry asks about that tab's own sheet as it asked before, says no sentence of a tab that could not be brought up, and Cancel leaves both tabs with their edits (status; the busy window; where the session ends)" \
+  check "T2381-S2 `Close tab` ON THE TAB IN FRONT of a busy window: nothing is closed and nothing is asked (it asked its box over the command under way; issue 2449), it says no sentence of a tab that could not be brought up, and both tabs keep their edits (status; the busy window; where the session ends)" \
     [list [lindex $r 0] [line_of $r busy] [line_of $r session]] \
-    [list 0 "tabs {.drw=tb.sch .x1.drw=t2.sch} front .drw tb.sch asked {{$ASKS_TB}} disk {} the sentence with its tab's name in the Command window, times 0 log {}" $BOTH]
+    [list 0 "tabs {.drw=tb.sch .x1.drw=t2.sch} front .drw tb.sch asked {} disk {} the sentence with its tab's name in the Command window, times 0 log {}" $BOTH]
 
   # ── a session with no Command window (a start with no session log): the status line alone ──
   set r [child s3 0 $FX ok {

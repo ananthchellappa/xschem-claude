@@ -142,6 +142,8 @@ closed the tab and the Quit took its last steps.
   form of that tab holding a change and nothing unsaved, they close the tab as before.
   (Since issue 2341 the main window's close button where it closes the tab in front is under
   this issue's rule, and row K4 holds that; the other two are as they were.)
+  (Since issue 2449 the tab menu's `Close tab` and File > `Close schematic` close nothing under a
+  form that waits or that holds a typed change, and say so.)
 - **The forms that wait hold typed text too** (`Enter text`, `Edit <kind> properties`,
   `Text input`): with nothing unsaved, File > `Quit Xschem` under them ends xschem as
   before and what was typed there goes with it. The rule of point 2 is for the instance's

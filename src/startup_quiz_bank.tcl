@@ -11405,6 +11405,22 @@ startup_quiz::add tab-menu-close-in-a-busy-window {
          && [P_body ::tab_busy_say {nothing was closed}]}
 }
 
+# issue 2449: the tab's own form and its Close tab.
+startup_quiz::add tab-menu-close-under-its-own-form {
+  type tf  kind shipped  topic {A tab's menu}
+  q   {You typed a new value in Edit Properties of a resistor and did not press Apply. You
+       right-click that sheet's tab and pick Close tab. The tab stays and the status line
+       tells you to press OK or Cancel in the form first.}
+  ok  true
+  why {What you typed would be lost with the sheet, so nothing is closed. Press OK or Cancel
+       in the form, then pick Close tab again. With nothing typed the tab closes and its form
+       goes with it. A form that waits, such as a wire's, always stops the close. File >
+       Close schematic follows the same rule (issue 2449).}
+  proof {[P_body ::tab_ctx_cmd {close_under_form tab $filename}]
+         && [P_body ::close_schematic_entry {close_under_form file}]
+         && [P_body ::close_under_form {slickprop::holds_typed 1}]}
+}
+
 # issue 2367: an image that was put down gets lines that make it again.
 startup_quiz::add log-image-put-down-its-lines {
   type tf  kind myth  topic {Session log: menu picks}

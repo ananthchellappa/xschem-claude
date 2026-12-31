@@ -5623,6 +5623,10 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 - **2447** was TAKEN on 2026-12-31: a Verilog-A view is compiled and checked each time its editor closes; a window comes up only where there are errors or warnings. File: `2447-a-verilog-a-view-is-checked-each-time-its-editor-closes.md`; suite `test_veriloga_check_on_close_2447`.
 
 **The next free number is 2448.**
+~~**The next free number is 2446.**~~
+- **2449** was TAKEN on 2026-12-31 (2446 to 2448 are held by other work of that day): the rest of issue 2381's points: in a busy window `Open symbol` / `Open schematic` make no tab over a form, `Close tab` and File > `Close schematic` do not close the sheet whose form is up, the short refusal goes when the window is free, `tab_ctx_cmd` answers 1 or 0, and a close with another window current leaves the tab the main window shows. File: `2449-the-tab-menu-beside-a-form-the-remaining-points.md`; suite `test_tab_menu_busy_window_rest_2449`.
+
+**The next free number is 2450.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

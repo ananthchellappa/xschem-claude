@@ -9809,7 +9809,7 @@ proc newwin_busy_say {verb} {
   if {[info procs ciw_echo] ne {}} {
     catch {ciw_echo "Close the dialog of the command under way first, or let that command end: this window is busy with it, so nothing was opened ($verb)" error}
   }
-  catch {xschem::field_say "Close the dialog of the command under way first, or let it end ($verb)"}
+  catch {busy_field_say "Close the dialog of the command under way first, or let it end ($verb)"}
   return 0
 }
 ## The wrapper that will write this press into the session log after the fact, when the press
@@ -24026,8 +24026,27 @@ proc tab_simterm_say {why dir} {
     set short "No netlist folder yet: netlist once, then pick again (Open sim. dir. term.)"
   }
   catch {ciw_echo $long error}
-  catch {xschem::short_say $short}
+  set at {} ; catch {set at [xschem::short_say $short]}
+  ## issue 2449: the line that names a busy window comes down when the window is free
+  if {$why eq {unread} && $at eq {status}} { catch {busy_field_say [xschem get statusmsg]} }
 }
+## Issue 2449: THE SHORT LINE OF A DOOR THAT THIS WINDOW'S BUSY STATE REFUSED GOES WHEN THE WINDOW IS
+## FREE. The line says to close the form or to let the command end, and it stood there after
+## that was done, until the pointer next moved in the sheet. It is held as xschem::field_say
+## holds it, marked as the line of a way down refused in a busy window is (the cause
+## `command`, issues 2172 and 2174): the engine takes it down where this window's busy count
+## is 0 again (window_mark_free(), src/xinit.c), if it still stands; a newer line stays.
+proc busy_field_say {short} {
+  set s [string map [list "\n" { } "\r" { } "\t" { } \{ ( \} ) \\ /] $short]
+  set on 0 ; catch {set on [expr {[xschem get semaphore] > 0}]}
+  if {$on} { catch {xschem statusmsg -hold -refusal command $s} } else { catch {xschem statusmsg -hold $s} }
+  return 1
+}
+## THE ENTRY ANSWERS A SCRIPT (issue 2449): 1 where it did what it is for, 0 where it did not: it was
+## refused (each refusal says its sentence), a question was answered Cancel, a form was given
+## up, there was nothing to show. It answered an empty text in both cases, so a script could
+## not tell a close from a refusal. The menu's own buttons read no answer. An entry that
+## raised an error raises it as before.
 proc tab_ctx_cmd {tab_but what} {
   # (env: a terminal setting of several words is worked out here as Simulate works it out,
   # where `$env(MYTERM)` is read: issue 2216)
@@ -24044,6 +24063,8 @@ proc tab_ctx_cmd {tab_but what} {
     }
   }
   if {!$found} { set filename {}}
+  set did_ 1   ;# issue 2449: the entry's answer
+  if { $filename eq {} } { return 0 }
   if { $filename ne {} } {
     if {$what eq {dir}} {
       if {$OS == "Windows" } {
@@ -24051,7 +24072,7 @@ proc tab_ctx_cmd {tab_but what} {
         set command [list {*}[auto_execok start] {}]
         exec {*}$command $dir &
       } else {
-        execute 0 xdg-open [file dirname $filename]
+        if {[execute 0 xdg-open [file dirname $filename]] eq {-1}} { set did_ 0 }
       }
     } elseif {$what eq {copy}} {
       clipboard clear
@@ -24069,7 +24090,7 @@ proc tab_ctx_cmd {tab_but what} {
         # The setting is handed as ONE word: a path that holds a space is one program here,
         # and it is started as one word (a setting of several words: issue 2216, below)
         if {[simulate_no_terminal {$terminal} [list $terminal] {Open circuit dir. term.} \
-               [file dirname $filename]]} { return }
+               [file dirname $filename]]} { return 0 }
         set save [pwd]
         cd [file dirname $filename]
         # issue 2160: the folder xschem works in is put back whatever the start did
@@ -24078,8 +24099,9 @@ proc tab_ctx_cmd {tab_but what} {
         # cannot be read there says its sentence
         set rc [catch {if {[terminal_several_words]} {eval execute 0 $terminal} else {execute 0 $terminal}} res opts]
         cd $save
-        if {$rc && [terminal_setting_unread {$terminal} {Open circuit dir. term.} $res]} { return }
+        if {$rc && [terminal_setting_unread {$terminal} {Open circuit dir. term.} $res]} { return 0 }
         if {$rc} { return -options $opts $res }
+        if {$res eq {-1}} { set did_ 0 }
       }
     } elseif {[regexp {^simterm( |$)} $what]} {
       # issue 2366: the folder is the one the menu read of ITS tab while it looked at it
@@ -24088,8 +24110,8 @@ proc tab_ctx_cmd {tab_but what} {
       set netlist_dir_ $netlist_dir
       if {[llength $what] > 1} { regsub {/$} [lindex $what 1] {} netlist_dir_ }
       # the menu could not read its tab's folder; a folder that is not there (tab_simterm_say)
-      if {[lindex $what 2] eq {unread}} { tab_simterm_say unread {} ; return }
-      if {![file isdirectory $netlist_dir_]} { tab_simterm_say gone $netlist_dir_ ; return }
+      if {[lindex $what 2] eq {unread}} { tab_simterm_say unread {} ; return 0 }
+      if {![file isdirectory $netlist_dir_]} { tab_simterm_say gone $netlist_dir_ ; return 0 }
       if {$OS == "Windows" } {
         set save [pwd]
         cd $netlist_dir_
@@ -24098,14 +24120,15 @@ proc tab_ctx_cmd {tab_but what} {
         cd $save
       } else {
         # issue 2159: as above (the setting as one word), for the netlist folder
-        if {[simulate_no_terminal {$terminal} [list $terminal] {Open sim. dir. term.} $netlist_dir_]} { return }
+        if {[simulate_no_terminal {$terminal} [list $terminal] {Open sim. dir. term.} $netlist_dir_]} { return 0 }
         set save [pwd]
         cd $netlist_dir_
         # issue 2160: the folder is put back; issues 2216 and 2215: as above
         set rc [catch {if {[terminal_several_words]} {eval execute 0 $terminal} else {execute 0 $terminal}} res opts]
         cd $save
-        if {$rc && [terminal_setting_unread {$terminal} {Open sim. dir. term.} $res]} { return }
+        if {$rc && [terminal_setting_unread {$terminal} {Open sim. dir. term.} $res]} { return 0 }
         if {$rc} { return -options $opts $res }
+        if {$res eq {-1}} { set did_ 0 }
       }
     } elseif {$what eq {edit}} {
       if {![editor_exists]} {
@@ -24119,7 +24142,7 @@ proc tab_ctx_cmd {tab_but what} {
       xschem new_schematic switch $win_path {} 0 ;# no draw
       # issue 2381: where the tab could not be looked at, no netlist is shown: the entry went
       # on and showed the netlist of the tab in FRONT under the other tab's menu
-      if {[xschem get current_win_path] ne $win_path} { tab_busy_say netlist $filename ; return }
+      if {[xschem get current_win_path] ne $win_path} { tab_busy_say netlist $filename ; return 0 }
       if {[file exists $netlist_dir] && [file exists "$netlist_dir/[xschem get netlist_name fallback]"]} {
         if {![editor_exists]} {
           textwindow [file join $netlist_dir [xschem get netlist_name fallback]]
@@ -24132,6 +24155,7 @@ proc tab_ctx_cmd {tab_but what} {
           if {$rc} { xschem new_schematic switch $old {} 0 ; return -options $opts $res }
         }
       } else {
+        set did_ 0
         if {[info exists has_x]} {
           alert_ {Netlist not existing, not yet generated} {} 0 0
         } else {
@@ -24147,7 +24171,7 @@ proc tab_ctx_cmd {tab_but what} {
       # holds it) does not change its tab (switch_window(), src/xinit.c): the entry went on
       # and saved the tab in front in the place of the tab it was asked for, with nothing
       # said. Now it says one sentence and saves nothing (tab_save_busy_say).
-      if {[xschem get current_win_path] ne $win_path} { tab_save_busy_say $filename ; return }
+      if {[xschem get current_win_path] ne $win_path} { tab_save_busy_say $filename ; return 0 }
       # issue 2344: THE ENTRY OF A TAB THAT IS NOT IN FRONT NAMES ITS TAB IN THE SESSION LOG.
       # The save's line (`xschem save`; the line of the Save as form on a sheet never saved)
       # saves the tab in front, and the log held it alone, under the line of whatever tab was
@@ -24161,6 +24185,9 @@ proc tab_ctx_cmd {tab_but what} {
       set other [expr {$old ne $win_path && [xschem get current_win_path] eq $win_path}]
       if {$other} { catch {tab_line_log} }
       save_door   ;# issue 1950: a read-only tab says the cure and the way back below is still made
+      # issue 2449: saved is what holds nothing unsaved now (a sentence, a form given up, a
+      # write that failed leave the sheet's `*`)
+      if {[catch {xschem get modified} mod_] || $mod_ ne {0}} { set did_ 0 }
       xschem new_schematic switch $old {} 0 ;# no draw
       if {$other} {
         # where the place in front before was a Waveforms window's, the main window's own
@@ -24172,8 +24199,9 @@ proc tab_ctx_cmd {tab_but what} {
         if {$now_ ne $win_path && ![window_is_viewer $now_]} { catch {tab_line_log} }
       }
     } elseif {$what eq {close}} {
-      if {[quit_second_press]} { return }   ;# issue 2105: a Quit is under way, its form comes to the front
+      if {[quit_second_press]} { return 0 }   ;# issue 2105: a Quit is under way, its form comes to the front
       set old [xschem get current_win_path]
+      set front_ [xschem get drw_front_win]   ;# issue 2449: the tab the main window shows, read before the look
       set ntabs [xschem get ntabs]
       xschem new_schematic switch $win_path {} 0 ;# no draw
       # issue 2381: WHERE THE TAB COULD NOT BE LOOKED AT, NOTHING IS CLOSED. A window that is
@@ -24184,13 +24212,28 @@ proc tab_ctx_cmd {tab_but what} {
       # that sheet's unsaved edit and left its form on the screen over another sheet. Now
       # nothing is asked, nothing is closed and one sentence names the cure (tab_busy_say);
       # no line is written to the session log. `Close tab` on the tab in front of the window
-      # that is busy does not come here and is as it was. WHERE THE BUSY PLACE IS ANOTHER
+      # that is busy is refused below (issue 2449). WHERE THE BUSY PLACE IS ANOTHER
       # WINDOW (a tab that was detached, a second schematic window, its form up) and the main
       # window is free, no tab of the main window can be looked at from there, the one in
       # front neither: the entry asked about THE OTHER WINDOW's sheet and closed that window.
       # Every tab's `Close tab` comes here then, closes nothing, and its sentence names the
       # other window (tab_other_window_say).
-      if {[xschem get current_win_path] ne $win_path} { tab_busy_say close $filename ; return }
+      if {[xschem get current_win_path] ne $win_path} { tab_busy_say close $filename ; return 0 }
+      # issue 2449: THE TAB THAT WAS LOOKED AT IS ITSELF BUSY, OR ITS FORM HOLDS SOMETHING TYPED.
+      # The form of a command waits in this very tab (the tab in front of a busy window; a
+      # tab left with its form up for a new one): the entry closed the tab at once, or
+      # behind its box, and the form stayed on the screen over another sheet. Now it is
+      # refused with the sentence of the other busy cases (close_under_form).
+      if {[close_under_form tab $filename]} {
+        if {$old ne $win_path} {
+          xschem new_schematic switch $old {} 0 ;# no draw
+          # a busy tab is not left again: it stays the current one, so it is what is shown
+          if {[xschem get current_win_path] eq $win_path} { catch {xschem redraw} }
+        }
+        return 0
+      }
+      set form_ [close_own_form]   ;# issue 2449: the form of this tab's sheet goes with the tab
+      set num_ [xschem get window_number]
       # issue 2292: THE ENTRY OF A TAB THAT IS NOT IN FRONT NAMES ITS TAB IN THE SESSION LOG.
       # The close's line closes the tab in front, and the log held it alone: given again with
       # the bench in front it closed nothing. The tab's own line (tab_line_log: the window
@@ -24206,8 +24249,21 @@ proc tab_ctx_cmd {tab_but what} {
       catch {xschem give_up_under_way door}
       set was [close_schematic_entry_state]
       set one_ 0 ; catch {set one_ [one_tab_stands]}
+      # issue 2449: THE TAB THE MAIN WINDOW SHOWS STAYS THE ONE IT SHOWS. The close brings in
+      # front the tab that was current last before the one that goes (tab_queue PREVIOUS,
+      # destroy_tab(), src/xinit.c), and a tab that was only LOOKED AT counts there: the menu
+      # put up for a third tab and left, a close answered Cancel. With a tab of the main
+      # window current before the pick the way back below put that right; with another window
+      # current (a detached tab, a second window) nothing did, and the main window showed
+      # the third tab. So the tab it shows is put right before the one that goes.
+      if {$front_ ne $win_path} {
+        catch {tab_queue STORE $front_ ; tab_queue STORE $win_path}
+      }
       catch {xschem log_action -reset}
       set remaining_tabs [xschem exit]
+      set did_ [close_went $num_ $one_ $was]
+      if {!$did_ && $front_ ne $win_path} { catch {tab_queue STORE $front_} }   ;# given up: that look counts for nothing
+      if {$did_} { close_own_form_down $form_ }
       # issue 2292: on the one tab the engine writes no line of the close: the entry's own
       # (the one tab also where a Waveform Viewer's window stands beside it: one_tab_stands)
       catch { if {![xschem log_action -emitted] && $one_} { xschem log_action [tab_close_line $was] } }
@@ -24235,6 +24291,8 @@ proc tab_ctx_cmd {tab_but what} {
       # monitor). doc/claude/specs/multi_window_detach.md
       xschem new_schematic detach $win_path
       xschem log_action "xschem new_schematic detach $win_path"
+      set did_ 0
+      foreach e_ [xschem windows] { if {[lindex $e_ 0] eq $win_path && [lindex $e_ 1] ne {.}} { set did_ 1 } }
     } elseif {[regexp {^open } $what]} {
       set counterpart [lindex $what 1]
       set filetype  [lindex $what 2]
@@ -24266,11 +24324,20 @@ proc tab_ctx_cmd {tab_but what} {
         # is busy with another command): nothing came in front and nothing was said
         if {[xschem get current_win_path] ne $tabname} {
           tab_busy_say [list open [expr {$filetype ne {symbol} ? {Open symbol} : {Open schematic}}] $counterpart] $asked_
+          set did_ 0
         }
       } elseif {[tab_other_view_not_there $counterpart]} {
         tab_other_view_say $counterpart   ;# issue 2346: nothing is opened, the door for a new view is named
+        set did_ 0
       } elseif {[hi_descend_house_full]} {
         newwin_no_place   ;# issue 2000: no place: said, and this tab keeps its kind
+        set did_ 0
+      } elseif {[newwin_other_command_waits]} {
+        # issue 2449: THE VIEW IS IN NO TAB YET AND THE WINDOW IS BUSY: no tab is made. It was made
+        # and came in front while the form of the other sheet stayed up; the form then stood
+        # over a sheet it was not opened for, and its answer was dropped. Now the sentence.
+        tab_busy_say [list view [expr {$filetype ne {symbol} ? {Open symbol} : {Open schematic}}] $counterpart] $asked_
+        set did_ 0
       } else {
         set st_ [tab_door_state]
         set before_ [llength [xschem windows]]
@@ -24279,10 +24346,71 @@ proc tab_ctx_cmd {tab_but what} {
         ## issue 2400: the type is the new tab's: where no tab came (refused while a notice
         ## stands) the tab in front keeps its own, as open_sub_schematic asks before its line
         if {$filetype ne {symbol} && [llength [xschem windows]] > $before_} { xschem set netlist_type symbol}
+        if {[llength [xschem windows]] <= $before_} { set did_ 0 }
       }
     }
   }
   # puts $filename
+  return $did_
+}
+
+## Issue 2449: CLOSE TAB, AND File > `Close schematic`, WITH A FORM UP ON THE SHEET THAT WOULD CLOSE.
+## close_under_form: 1 where the close is refused, and then it is said; asked with the sheet
+## that would close current. `door`: tab (the tab's menu) or file (the File menu's entry, the
+## same close of the tab in front); `f`: the sheet's file. Two cases:
+##  - another command waits in this window (newwin_other_command_waits: the property form of a
+##    wire, a text or the sheet, `Insert text`, Find; a point of a campaign). The close ended
+##    the sheet under it. The sentence and its place are those of the other busy cases
+##    (tab_busy_say); it is refused with an unsaved edit and without one, so nothing is asked.
+##  - the instance's `Edit Properties` or the form `Edit Pin`, which do not wait, holds a
+##    change of THIS sheet that was not applied: the change went with no word. The line is the
+##    one Ctrl-w says there (form_holds_question, issue 2265), with this door's way out, and
+##    it goes as that one goes: at `Apply`, when the form closes, or when the door goes through.
+## A form that holds nothing typed does not stop the door: close_own_form tells it (`instance`,
+## `pin`, or empty: none is up, or it is another tab's), and close_own_form_down closes it once its
+## sheet has gone, as a form of a closed window goes. It stayed up over the next tab's sheet.
+proc close_under_form {door f} {
+  if {[newwin_other_command_waits]} {
+    tab_busy_say [expr {$door eq {tab} ? {front} : {file}}] $f
+    return 1
+  }
+  set typed 0
+  catch {set typed [slickprop::holds_typed 1]}
+  if {!$typed} { catch {set typed [schpin::holds_typed 1]} }
+  if {!$typed} { form_line_gone ; return 0 }
+  set form [property_form_up]
+  set name {this sheet} ; if {$f ne {}} { set name "'[file tail $f]'" }
+  set entry [expr {$door eq {tab} ? {Close tab} : {Close schematic}}]
+  set again [expr {$door eq {tab} ? {choose Close tab in the tab's menu again} : {choose File > Close schematic again}}]
+  form_line_say "$entry of $name: nothing was closed, because the form `$form` holds a change that was not applied. Press OK or Cancel in that form first, then $again." \
+    "Press OK or Cancel in the form `$form` first: nothing was closed ($entry)"
+  return 1
+}
+proc close_own_form {} {
+  if {[property_form_up] eq {}} { return {} }
+  set me [xschem get window_number]
+  if {[info exists ::slickprop_form_open] && $::slickprop_form_open && [winfo exists .dialog.fnav]} {
+    if {[info exists ::slickprop::nav(home)] && [lindex $::slickprop::nav(home) 0] eq $me} { return instance }
+    return {}
+  }
+  if {[winfo exists .dialog.f.cd] && [wm title .dialog] eq {Edit Pin}
+      && [info exists ::schpin::home] && [lindex $::schpin::home 0] eq $me} { return pin }
+  return {}
+}
+proc close_own_form_down {which} {
+  if {$which eq {instance}} { catch {slickprop::cancel} } elseif {$which eq {pin}} { catch {destroy .dialog} }
+}
+## did the close go through: the sheet's number is with no window any more (a number is never
+## given twice and goes with its sheet), or, on the one tab, which is cleared in place, the
+## state read before it (`was`: close_schematic_entry_state) is another now. A sheet that was
+## empty and never saved is closed as it stands.
+proc close_went {num one was} {
+  if {!$one} {
+    foreach e [xschem windows] { if {[lindex $e 5] eq $num} { return 0 } }
+    return 1
+  }
+  if {$was ne [close_schematic_entry_state]} { return 1 }
+  return [expr {[xschem get never_saved] eq {1} && [xschem get modified] eq {0}}]
 }
 
 ## Issue 2346: THE FILE OF THE OTHER VIEW OF A TAB'S CELL, for the tab menu's `Open symbol`
@@ -25467,7 +25595,7 @@ proc tab_save_busy_say {f} {
   if {[info procs ciw_echo] ne {}} {
     catch {ciw_echo "Save of $name: nothing was saved. This window is busy with another command, so the tab could not be brought up for its save. Let the command under way end (close its dialog, or wait for it), then choose Save in the tab's menu again." error}
   }
-  catch {xschem::field_say "NOT saved: let the command under way end, then Save again (this window is busy: $name)"}
+  catch {busy_field_say "NOT saved: let the command under way end, then Save again (this window is busy: $name)"}
   return 0
 }
 ## Issue 2381: THE ONE SENTENCE OF AN ENTRY OF THE TAB'S MENU WHOSE TAB COULD NOT BE LOOKED AT:
@@ -25478,11 +25606,22 @@ proc tab_save_busy_say {f} {
 ## closed, shown or brought in front, so nothing is written to the session log.
 ## WHERE THE BUSY PLACE IS ANOTHER WINDOW the words and the place are those of a press on a
 ## window's bars (tab_other_window_say).
+## Issue 2449: `what` is also `front` (`Close tab` on the tab whose own form is up), `file` (File >
+## `Close schematic` there: close_under_form), and the list of `view`, the label and the file:
+## `Open symbol` / `Open schematic` where the view is in no tab yet.
 proc tab_busy_say {what f} {
   set name {that tab} ; if {$f ne {}} { set name "'[file tail $f]'" }
-  set entry [expr {$what eq {close} ? {Close tab} : $what eq {netlist} ? {Edit netlist} : [lindex $what 1]}]
-  if {[tab_other_window_say "$entry of $name"]} { return 0 }
-  if {$what eq {close}} {
+  set entry [expr {$what in {close front} ? {Close tab} : $what eq {file} ? {Close schematic} : $what eq {netlist} ? {Edit netlist} : [lindex $what 1]}]
+  ## (File > `Close schematic` acts on the window its menu belongs to: that window is the busy one)
+  if {$what ne {file} && [tab_other_window_say "$entry of $name"]} { return 0 }
+  if {$what in {front file}} {
+    set again [expr {$what eq {front} ? {choose Close tab in the tab's menu again} : {choose File > Close schematic again}}]
+    set long "$entry of $name: nothing was closed. This window is busy with another command, so its sheet is not closed under it. Let the command under way end (close its dialog, or wait for it), then $again."
+    set short "NOT closed: let the command under way end, then $entry again (this window is busy: $name)"
+  } elseif {[lindex $what 0] eq {view}} {
+    set long "$entry of $name: nothing was opened. This window is busy with another command, so no tab was made for '[file tail [lindex $what 2]]'. Let the command under way end (close its dialog, or wait for it), then choose $entry in the tab's menu again."
+    set short "NOT opened: let the command under way end, then $entry again (this window is busy: $name)"
+  } elseif {$what eq {close}} {
     set long "Close tab of $name: nothing was closed. This window is busy with another command, so the tab could not be brought up for its close. Let the command under way end (close its dialog, or wait for it), then choose Close tab in the tab's menu again."
     set short "NOT closed: let the command under way end, then Close tab again (this window is busy: $name)"
   } elseif {$what eq {netlist}} {
@@ -25493,7 +25632,7 @@ proc tab_busy_say {what f} {
     set short "NOT opened: let the command under way end, then $entry again (this window is busy: $name)"
   }
   if {[info procs ciw_echo] ne {}} { catch {ciw_echo $long error} }
-  catch {xschem::field_say $short}
+  catch {busy_field_say $short}
   return 0
 }
 ## Issue 2381: THE BUSY PLACE IS ANOTHER WINDOW THAN THE ONE WHOSE TAB BAR WAS PRESSED. The tab
@@ -27736,9 +27875,17 @@ proc close_schematic_entry {} {
     catch {xschem log_action -nothing}
     return [xschem get ntabs]
   }
+  # issue 2449: a form of this sheet waits, or holds a change that was not applied: said, nothing closed
+  if {[close_under_form file [xschem get schname]]} {
+    catch {xschem log_action -nothing}
+    return [xschem get ntabs]
+  }
+  set form_ [close_own_form] ; set num_ [xschem get window_number]
+  set one_ 0 ; catch {set one_ [one_tab_stands]}
   catch {xschem give_up_under_way door}   ;# issue 2113 (item E): after the refusal, as at Ctrl-w
   set was [close_schematic_entry_state]
   set r [xschem exit]
+  if {$form_ ne {} && [close_went $num_ $one_ $was]} { close_own_form_down $form_ }
   # the session log keeps the line it always had for this entry where the engine wrote none
   # of its own: `xschem exit`, not this proc's name.
   # issue 2171 (the same class at another door): THE BOX ANSWERED Cancel closed nothing, and
