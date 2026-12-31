@@ -302,6 +302,18 @@ static int netlist_notice_words(char *s, int size)
   return nerr + nwarn;
 }
 
+/* 1 when the line `s` ends in the whole notice `note`: `2 warnings: ...` does not stand in
+ * `12 warnings: ...`, nor in `1 error and 2 warnings: ...` */
+static int netlist_notice_reads(const char *s, const char *note)
+{
+  size_t ls = strlen(s), ln = strlen(note);
+  const char *t;
+
+  if(ls < ln + 2) return 0;
+  t = s + ls - ln;
+  return !strcmp(t, note) && t[-1] == ' ' && (t[-2] == ',' || t[-2] == ';');
+}
+
 /* err: the netlister's answer; say: the netlist was asked in the editor */
 void netlist_notice_end(int err, int say)
 {
@@ -313,9 +325,11 @@ void netlist_notice_end(int err, int say)
   n = err ? 0 : netlist_notice_words(note, S(note));
   mode = tclgetvar("show_infowindow_after_netlist");
   if(!n || !say || (mode && (!strcmp(mode, "always") || !strcmp(mode, "1")))) {
-    if(strstr(xctx->statusmsg_text, NETLIST_NOTICE_WHERE) && !(n && strstr(xctx->statusmsg_text, note))) {
+    if(strstr(xctx->statusmsg_text, NETLIST_NOTICE_WHERE) && !(n && netlist_notice_reads(xctx->statusmsg_text, note))) {
       statusmsg_hold_clear();
-      statusmsg(" ", 1);
+      /* a tab that is not in view has its record blanked alone, as in statusmsg_refusal_down() */
+      if(statusmsg_in_view(xctx, xctx->current_win_path)) statusmsg(" ", 1);
+      else my_strncpy(xctx->statusmsg_text, " ", S(xctx->statusmsg_text));
     }
     return;
   }

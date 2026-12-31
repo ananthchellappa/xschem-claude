@@ -129,6 +129,13 @@ foreach i {R1b} { xschem unselect_all ; xschem select instance $i ; xschem delet
 set ::ans [xschem netlist s2455.spice]
 check "N12 the cause gone: the next netlist, a script's too, takes the line down" [list [said] $::ans] {{} 0}
 fresh two.sch ; xschem netlist -erc
+set r {}
+foreach w {{12 warnings} {1 error and 2 warnings} {1 warning}} {
+  xschem statusmsg -hold "Netlist written, $w: $WHERE"
+  xschem netlist s2455.spice
+  lappend r [said]
+}
+check "N12b a script's netlist takes down a line with another count, also one that ends the same" $r {{} {} {}}
 xschem statusmsg -hold {another line}
 xschem netlist -internal s2455.spice
 check "N13 another door's line is not taken down" [said] {another line}
