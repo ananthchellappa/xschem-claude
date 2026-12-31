@@ -2863,9 +2863,25 @@ typedef struct {
                             * this attempt. Read by fluid_collapse_axis_overshoot_stub() (which must not
                             * "repair" a junction this pass placed) and by the attempt ladder (which keeps
                             * the junction result when the generic route changes the partition the same way). */
+  int     armed;           /* D1 lifecycle tripwire: 1 between arm and free (single-free) */
+  int     placed;          /* window: one END. issue 2448: what is put down was in hand and new (see below) */
+  int     failsafes;       /* window: one whole gesture. B4: fluid helpers that fail-safe no-op'd in it */
 } Fluid_gesture;
-static Fluid_gesture fluid_g;       /* the one gesture context; zero-init at rest => no snapshot, neutral scratch */
-static int fluid_gesture_armed = 0; /* D1 lifecycle tripwire: 1 between arm and free (single-free) */
+/* ISSUE 2448: ONE RECORD FOR EACH TAB OR WINDOW. There was one for the whole program, and a gesture
+ * is a tab's or a window's own: with a move in hand in one window, a symbol of a form put in hand in
+ * another (or a plain press on a device there) took the record. The move's END then had no picture of
+ * the nets as they were at its START: a move that would have joined two nets, or parted a pin from
+ * its net, was made with no word where the same move alone is refused. And a window closed with a
+ * thing in hand left the record armed for the next press in any other. The record is made with the
+ * context (alloc_xschem_data(), xinit.c), zeroed: no snapshot, neutral scratch; it goes with it. */
+#define fluid_g (*(Fluid_gesture *)xctx->fluid_gesture)
+void fluid_gesture_make(void) { xctx->fluid_gesture = my_calloc(_ALLOC_ID_, 1, sizeof(Fluid_gesture)); }
+void fluid_gesture_drop(void)
+{
+  if(!xctx->fluid_gesture) return;
+  fluid_gesture_free();
+  my_free(_ALLOC_ID_, &xctx->fluid_gesture);
+}
 
 /* Exact electrical touch of two closed axis-aligned (or degenerate) segments: an endpoint of one
  * lies on the other's span (covers T contacts and collinear overlap -- for 1-D intervals an
@@ -4742,13 +4758,12 @@ void get_pin_escape_normal(int i, int r, double *nx, double *ny)
  * COUNT is approximate (one real change can cascade later ids), but "any difference" is an
  * exact detector of a partition change. Snapshot taken at move START (pre-motion geometry). */
 
-static int  fluid_move_failsafes = 0; /* B4: per-gesture count of fluid helpers that fail-safe no-op'd */
 /* B4 (hardening sprint Track B): a fluid healer/placement pass that fail-safe bails because its START
  * snapshot is missing or the instance set changed mid-gesture has SILENTLY degraded to naive routing --
  * "engine gave up" then looks identical to "clean". Wrap each such bail's condition so the count
  * surfaces (published to fluid_last_move_failsafes at END, fltraced). Byte-identical: only counts the
  * bail, never alters the condition or the control flow. */
-static int fluid_failsafe(int bail) { if(bail) ++fluid_move_failsafes; return bail; }
+static int fluid_failsafe(int bail) { if(bail) ++fluid_g.failsafes; return bail; }
 static int fluid_loop_partition(unsigned short *doomed, int *rep); /* defined below (0088 block) */
 
 /* order a wire's endpoints canonically ((x1,y1) <= (x2,y2), x-major) so two records of the SAME span
@@ -5657,7 +5672,7 @@ static void fluid_discard_snapshot(void)
  * on the clean suite) and is the single-free tripwire D2 exercises by deliberately skipping a free. */
 static void fluid_gesture_arm(void)
 {
-  if(fluid_gesture_armed) {
+  if(fluid_g.armed) {
     dbg(0, "fluid_editing: fluid_gesture_arm() re-armed while a prior gesture was still armed -- it "
            "leaked its snapshot (WIRING risk #11.10 mid-STARTMOVE abandon); recovering\n");
     /* issue 0123: stamp ui_state + sympin_preview so the leak's origin is visible -- a STARTMOVE-less
@@ -5668,7 +5683,7 @@ static void fluid_gesture_arm(void)
     fluid_gesture_free();
   }
   fluid_snapshot_partition();
-  fluid_gesture_armed = 1;
+  fluid_g.armed = 1;
   fltrace("FLTRACE move: fluid_gesture_arm ui=%s sympin_preview=%d snap_npins=%d\n",
           fltrace_uistate(xctx->ui_state), xctx->sympin_preview, fluid_g.snap_npins);
 }
@@ -5676,7 +5691,7 @@ void fluid_gesture_free(void)   /* NOT static: clear_schematic() (actions.c) clo
 {
   fluid_discard_snapshot();
   fluid_junction_clear();       /* issue 1740: one commit loop's marks; never outlive the gesture */
-  fluid_gesture_armed = 0;
+  fluid_g.armed = 0;
 }
 
 static int fluid_uf_find(int *par, int i);                /* defined below (0088 block) */
@@ -13113,6 +13128,21 @@ static void fluid_parted_said(int parted, const char *who, int lost, int turned,
   my_free(_ALLOC_ID_, &msg);
 }
 
+/* issue 2448: is pin k (the walk of fluid_build_partition()) a pin of the thing that is put down? A
+ * symbol, a pin, a label or a paste in hand was on no net of the sheet at its START, whatever it
+ * hung over: a form's next symbol is taken in hand on the pins of the one just put down, and was
+ * counted as torn off them when it was carried away. Selected is what is in hand. */
+static int fluid_pin_is_new(int k)
+{
+  int i, n = 0;
+  for(i = 0; i < xctx->instances; ++i) {
+    if(xctx->inst[i].ptr < 0) continue;                  /* as fluid_count_pins() */
+    n += (xctx->inst[i].ptr + xctx->sym)->rects[PINLAYER];
+    if(k < n) return xctx->inst[i].sel != 0;
+  }
+  return 0;
+}
+
 /* armed, netchg (issue 2352): see fluid_nets_changed(), whose answer goes to the caller's verdict.
  * lost, lx, ly (issue 2352): see fluid_lost_free_ends(); said by the caller where the move is made.
  * parted, who (issue 2360): see fluid_own_parted(); said by the caller where the move is made */
@@ -13135,7 +13165,8 @@ static int fluid_check_move_invariants(int short_baseline, int armed, int *netch
       int *now = my_malloc(_ALLOC_ID_, tot * sizeof(int));
       int m = fluid_build_partition(now, tot), k;
       if(m == fluid_g.snap_npins)
-        for(k = 0; k < m; ++k) if(now[k] != fluid_g.snap_id[k]) ++disconnects;
+        for(k = 0; k < m; ++k)
+          if(now[k] != fluid_g.snap_id[k] && !(fluid_g.placed && fluid_pin_is_new(k))) ++disconnects;
       my_free(_ALLOC_ID_, &now);
     }
     if(disconnects)
@@ -13171,9 +13202,9 @@ static int fluid_check_move_invariants(int short_baseline, int armed, int *netch
   tclsetvar("fluid_last_move_net_change", my_itoa(*netchg));     /* issue 2352: 0, 1 a pin off its net, 2 a join;
                                                                   * issue 2394: the END of move_objects() writes 3 over a 0
                                                                   * where a kept relay left two slanted wires that meet */
-  tclsetvar("fluid_last_move_failsafes", my_itoa(fluid_move_failsafes));  /* B4: silent-degradation count */
+  tclsetvar("fluid_last_move_failsafes", my_itoa(fluid_g.failsafes));  /* B4: silent-degradation count */
   fltrace("FLTRACE move: fluid_last_move_failsafes=%d (fluid helpers that fail-safe no-op'd)\n",
-          fluid_move_failsafes);
+          fluid_g.failsafes);
   return short_delta + dev_merges;   /* P2 electrical-merge count (gesture-introduced) = refuse signal */
 }
 
@@ -13757,7 +13788,7 @@ static int move_trial(double dx, double dy, int kiss, const Undo_slot *from, uns
   int cur = xctx->cur_undo_ptr, head = xctx->head_undo_ptr, tail = xctx->tail_undo_ptr;
   int gk = xctx->gest_undo_kind, gc = xctx->gest_undo_cur, gh = xctx->gest_undo_head, gt = xctx->gest_undo_tail;
   int preview_n = xctx->preview_sel_n, ml = xctx->manhattan_lines, hil = xctx->hilight_nets;
-  int nodraw = xctx->no_draw, x = has_x, dbgv = debug_var, fs = fluid_move_failsafes;
+  int nodraw = xctx->no_draw, x = has_x, dbgv = debug_var, fs = fluid_g.failsafes;
   int drag = xctx->drag_elements;            /* a button's drag of no way returns early at its END */
   int i, ok, n = -1;
   double x0 = 0.0, y0 = 0.0, took;
@@ -13816,7 +13847,7 @@ static int move_trial(double dx, double dy, int kiss, const Undo_slot *from, uns
   xctx->gest_undo_kind = gk; xctx->gest_undo_cur = gc; xctx->gest_undo_head = gh; xctx->gest_undo_tail = gt;
   xctx->kissing = 0;
   xctx->drag_elements = drag;
-  fluid_move_failsafes = fs;
+  fluid_g.failsafes = fs;
   tcleval("apply {{} {foreach {v x} [array get ::move_trial_was] {set ::$v $x}; unset -nocomplain ::move_trial_was}}");
   xctx->need_reb_sel_arr = 1; rebuild_selected_array();
   xctx->movelastsel = xctx->lastsel;
@@ -14213,7 +14244,7 @@ void move_objects(int what, int merge, double dx, double dy)
     * movelastsel was refreshed, before the fluid gesture is armed. Consumed at the real END. */
    label_ride_capture();
    fluid_gesture_arm(); /* Phase 1 P1 guard: capture pre-move connectivity partition (D1: arm the Fluid_gesture) */
-   fluid_move_failsafes = 0;   /* B4: reset the per-gesture fail-safe degradation counter at START */
+   fluid_g.failsafes = 0;   /* B4: reset the per-gesture fail-safe degradation counter at START */
    /* incremental_wire_reroute Phase I (ownership decoupling): xctx->fluid_startsel_wires (the count
     * of the user's own selected wires) is captured in select_attached_nets(), which runs BEFORE this
     * START -- it must be taken before follow-wires are grabbed/folded, so it cannot be recomputed
@@ -14431,6 +14462,7 @@ void move_objects(int what, int merge, double dx, double dy)
    int wires_along = xctx->stretch_select || xctx->kissing;
    int placing = xctx->ui_state & (START_SYMPIN | STARTMERGE | PLACE_SYMBOL | PLACE_TEXT);
    int end_was_dirty = xctx->fluid_reroute_active && xctx->fluid_reroute_dirty;
+   fluid_g.placed = placing ? 1 : 0;                      /* issue 2448 */
    /* incremental_wire_reroute.md Phase II: on a fluid stretch, RUBBER steps committed intermediate
     * routes into the live geometry. Roll back to the pristine snapshot BEFORE push_undo, so the undo
     * baseline (and capture_undo_ids' object-shape guard) is the true pre-move state, not the last

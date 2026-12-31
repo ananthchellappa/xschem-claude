@@ -745,6 +745,8 @@ static void free_xschem_data()
   for(i = 0; i < CADMAXHIER; ++i) level_backup_forget(xctx, i); /* issue 1999 */
   free_simdata();
 
+  fluid_gesture_drop();     /* issue 2448: a thing still in hand here goes with this window */
+
   my_free(_ALLOC_ID_, &xctx->node_table);
   my_free(_ALLOC_ID_, &xctx->hilight_table);
 
@@ -906,6 +908,7 @@ static void alloc_xschem_data(const char *top_path, const char *win_path)
   int i, j;
 
   xctx = my_calloc(_ALLOC_ID_, 1, sizeof(Xschem_ctx));
+  fluid_gesture_make();                 /* issue 2448 */
   xctx->cur_undo_ptr = 0;
   xctx->head_undo_ptr = 0;
   xctx->tail_undo_ptr = 0;

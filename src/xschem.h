@@ -2758,6 +2758,7 @@ typedef struct {
    * mem_serialize_slot/mem_restore_slot machinery as the undo stack but with an independent
    * lifetime (a scratch slot, NOT in uslot[]), so it is unaffected by the disk-vs-memory undo
    * backend. See doc/claude/suggestions/incremental_reroute_phase2_decision.md. */
+  void *fluid_gesture;            /* issue 2448: this tab's or window's record of a move under way (Fluid_gesture, move.c) */
   Undo_slot fluid_reroute_snap;   /* pristine geometry+selection snapshot for the active gesture */
   int fluid_reroute_active;       /* 1 while a fluid stretch gesture owns fluid_reroute_snap */
   int fluid_reroute_dirty;        /* 1 once a RUBBER step has committed geometry (END must restore) */
@@ -4593,6 +4594,8 @@ extern int end_live_fluid_drag(void);
  * clear_schematic() alongside fluid_reroute_discard() so a buffer teardown mid-gesture closes the
  * gesture (else the next move START's arm assert would see a leaked-armed context). */
 extern void fluid_gesture_free(void);
+extern void fluid_gesture_make(void);   /* issue 2448: the record of a context, made and freed with it */
+extern void fluid_gesture_drop(void);
 /* wire_label_ride.md §5.3 (S1): free the per-gesture net-label rider set. Called at move
  * END/ABORT and by clear_schematic() alongside fluid_gesture_free(), so a buffer teardown
  * mid-gesture cannot leak it or apply it to unrelated geometry. */
