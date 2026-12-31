@@ -930,8 +930,17 @@ proc libmgr::place_symbol {} {
   set lc [libmgr::current_cell]
   if {$lc eq {}} return
   set ref "[lindex $lc 0]/[lindex $lc 1]"
-  if {[xschem cellview_path $ref symbol] ne {}} { xschem place_symbol $ref } \
-  else { .libmgr.status configure -text "no symbol view for $ref" }
+  if {[xschem cellview_path $ref symbol] eq {}} {
+    .libmgr.status configure -text "no symbol view for $ref"
+    return
+  }
+  xschem place_symbol $ref
+  ## issue 2448: the symbol goes to the window that is current, which is the one the pointer
+  ## crossed last on its way here: the line names its sheet
+  if {[xschem get ui_state] & 8192} {
+    set in_ [formplace::sheet [xschem get current_win_path]]
+    catch {.libmgr.status configure -text "placing $ref in '$in_' -- click its canvas to place, Esc to finish"}
+  }
 }
 
 # --- context-menu actions --------------------------------------------------

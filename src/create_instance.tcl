@@ -77,7 +77,7 @@ proc ciform::not_placed {why} {
   set refused 1
   # the key is named where the main canvas has one for this form (`i` in the Cadence key file)
   set again [formplace::again edit Edit {Create Instance}]
-  ciform::status [formplace::sentence $why $again]
+  formplace::say_no ciform [formplace::sentence $why $again]
   return
 }
 
@@ -201,6 +201,7 @@ proc ciform::open {{lcv {}}} {
   pack $w.b.legacy -side left  -padx 4 -pady 4
   pack $w.b.close  -side right -padx 4 -pady 4
   pack $w.b -side bottom -fill x
+  pack $w.f -after $w.b -side top -fill both -expand 1   ;# a form dragged short keeps its buttons and its line
 
   # Esc ends placement AND dismisses the form (and the browser), whether the
   # canvas or the form has focus. The CANVAS one goes through grab_esc (issue 0245): it claims

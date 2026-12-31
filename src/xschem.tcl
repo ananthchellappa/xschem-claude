@@ -18934,7 +18934,7 @@ proc addpin::not_placed {why} {
   formplace::give_up addpin
   formplace::owe addpin
   set armed 0 ; set last {}
-  addpin::status [formplace::sentence $why [formplace::again sym Symbol {Place symbol pin}]]
+  formplace::say_no addpin [formplace::sentence $why [formplace::again_of addpin]]
   return
 }
 # the tab or window that asks is the form's place; asked again from another one, the form
@@ -19162,7 +19162,7 @@ proc addpin::cycle_type {} {
 ## still there) it does in that place, through formplace::visit: the ONE way there and back of
 ## the three forms. A sheet loaded into that same tab or window, and a way down or up in it, is
 ## still that place: a form goes on in what its window shows, as it always did with one window.
-namespace eval formplace { variable owed {} ; variable eaten 0 ; variable came {} ; variable began {} }
+namespace eval formplace { variable owed {} ; variable eaten {} ; variable came {} ; variable began {} }
 ## the number of the tab or window that is current ({} where the engine gives none)
 proc formplace::number {} {
   set num {} ; catch {set num [xschem get window_number]}
@@ -19348,10 +19348,10 @@ proc formplace::back {{arm 1}} {
 proc formplace::paused_line {ns} {
   catch {menukeys::follow}
   switch -exact -- $ns {
-    ciform   { set how [formplace::again edit Edit {Create Instance}] ; set field cell }
-    addlabel { set how [formplace::again sym Symbol {Add Wire Label}] ; set field name }
-    default  { set how [formplace::again sym Symbol {Place symbol pin}] ; set field name }
+    ciform   { set field cell }
+    default  { set field name }
   }
+  set how [formplace::again_of $ns]
   if {$ns eq {ciform} && $::ciform::waits == 2} {
     return "placement paused -- click in the sheet[expr {[string match {press *} $how] ? " or $how" : {}}] to go on"
   }
@@ -19416,7 +19416,7 @@ proc formplace::read_only {ns win} {
   if {[info exists ::${ns}::last]} { set ::${ns}::last {} }
   ## Create Instance: a click in a sheet that can be edited goes on, as after any refusal
   if {[info exists ::${ns}::refused]} { set ::${ns}::refused 1 }
-  ${ns}::status "not placing: [formplace::sheet $win] is read-only (Edit > Make Editable)"
+  formplace::say_no $ns "not placing: [formplace::sheet $win] is read-only (Edit > Make Editable)"
   return 1
 }
 proc formplace::follow {ok {click 0}} {
@@ -19510,23 +19510,42 @@ proc formplace::key {sym} {
 }
 ## A press that pays is used up WHOLE (set_bindings): the engine sees neither that press, nor
 ## a motion while its button is down, nor its release, so that click puts nothing down and
-## drags, selects and begins nothing, with any button. `eaten` is that button; `b` 0: a motion.
+## drags, selects and begins nothing, with any button. `eaten` is the list of such buttons that
+## are down (issue 2448: a second button pressed meanwhile took the note of the first away, and
+## the release of the first put a second thing down); `b` 0: a motion.
 ## THE POINTER'S DOOR (the drawing area's <Enter> of the mode NotifyNormal): where paying left
-## a thing to be placed in hand, the pointer's place is noted in `came`. A press at that very
-## place, no motion since, is used up whole as a press that pays is: the designer has not seen
-## the thing in hand, the next press puts it down. Every formplace::back forgets the place.
-proc formplace::enter {} {
-  variable came ; if {[formplace::back] && ([xschem get ui_state] & 24576)} { set came [winfo pointerxy .] }
+## a thing to be placed in hand, the place the pointer came in at is noted in `came`. A press at
+## that very place, no motion since, is used up whole as a press that pays is: the designer has
+## not seen the thing in hand, the next press puts it down. Every formplace::back forgets the
+## place, and so does a motion. Issue 2448: the place is the one the event itself reports
+## (`x`, `y`: the pointer asked while the event was handled was already where it came to rest,
+## and the first click there was used up), and a press is used up only while such a thing is
+## still in hand (an Escape at that place left nothing to wait for).
+proc formplace::enter {{x {}} {y {}}} {
+  variable came
+  if {[formplace::back] && ([xschem get ui_state] & 24576)} {
+    set came [expr {$x eq {} ? [winfo pointerxy .] : [list $x $y]}]
+  }
 }
 proc formplace::press {b} {
-  variable eaten ; variable came ; set here [expr {$came ne {} && $came eq [winfo pointerxy .]}]
-  return [set eaten [expr {[formplace::back] || $here ? $b : 0}]]
+  variable eaten ; variable came
+  set here [expr {$came ne {} && $came eq [winfo pointerxy .] && ([xschem get ui_state] & 24576)}]
+  set eaten [lsearch -all -inline -not -exact $eaten $b]
+  if {![formplace::back] && !$here} { return 0 }
+  lappend eaten $b
+  return $b
 }
 proc formplace::under {b state} {
-  variable eaten
-  if {!$eaten || ($b && $b != $eaten)} { return 0 }
-  if {!$b} { return [expr {($state & (128 << $eaten) & 0x1f00) != 0}] }
-  set eaten 0 ; return 1
+  variable eaten ; variable came
+  if {!$b && $came ne {} && $came ne [winfo pointerxy .]} { set came {} }
+  if {![llength $eaten]} { return 0 }
+  if {!$b} {
+    foreach e $eaten { if {$state & (128 << $e) & 0x1f00} { return 1 } }
+    return 0
+  }
+  if {[lsearch -exact $eaten $b] < 0} { return 0 }
+  set eaten [lsearch -all -inline -not -exact $eaten $b]
+  return 1
 }
 ## Escape typed in a form's own field: the form's escape (its thing given up in its place),
 ## then the engine's Escape only where the window that is current is the form's place, as it
@@ -19542,14 +19561,52 @@ proc formplace::escape {ns} {
 ## its line went on saying `placing ... in <that sheet>` until the next key or click. And a
 ## form whose own tab is in front again by that closing, nothing paid yet: the reason of its
 ## standing sentence (`shows another sheet now`) is no longer so; the line says what holds.
+## Issue 2448: AND AT EVERY CHANGE OF THE TAB, BY A CLICK, A KEY OR A TYPED LINE
+## (formplace::look_soon, called by housekeeping_ctx at every change of the current sheet). With
+## another tab in front a form's line went on saying `placing ...` for a sheet nobody sees, and
+## with its own tab in front again by a typed line it kept a reason that was no longer so. The
+## thing itself stays in hand in its own tab: `kept` is the line of a form that is placing there,
+## put back when that tab is in front again.
 proc formplace::look {} {
+  variable kept
   foreach ns {ciform addlabel addpin} {
-    if {![winfo exists .$ns]} continue
+    if {![winfo exists .$ns]} { unset -nocomplain kept($ns) ; continue }
     lassign [formplace::where [set ::${ns}::place]] st win
-    if {$st eq {gone}} { ${ns}::not_placed gone }
-    if {$st eq {ok} && $win eq [xschem get current_win_path] && [regsub {^(not placing: )(.*) in the sheet you mean \(.*shows another sheet now\)$} [.$ns.status cget -text] {\1click once in this sheet or \2} t]} { ${ns}::status $t }
+    if {$st eq {gone}} { unset -nocomplain kept($ns) ; ${ns}::not_placed gone ; continue }
+    set t [.$ns.status cget -text]
+    if {$st eq {other}} {
+      if {[set ::${ns}::armed] && ![string match {not placing: *} $t]} {
+        set o [formplace::sentence other [formplace::again_of $ns]]
+        set kept($ns) [list $t $o]
+        formplace::say_no $ns $o
+      }
+      continue
+    }
+    if {[info exists kept($ns)]} {
+      lassign $kept($ns) was o ; unset kept($ns)
+      if {[set ::${ns}::armed] && $t eq $o} { ${ns}::status $was ; continue }
+    }
+    if {$win eq [xschem get current_win_path] && [regsub {^(not placing: )(.*) in the sheet you mean \(.*shows another sheet now\)$} $t {\1click once in this sheet or \2} t]} { formplace::say_no $ns $t }
   }
 }
+proc formplace::look_soon {} {
+  variable looking
+  if {[info exists looking] || [info commands winfo] eq {}} return
+  if {![winfo exists .ciform] && ![winfo exists .addlabel] && ![winfo exists .addpin]} return
+  set looking [after idle {unset -nocomplain ::formplace::looking ; catch formplace::look}]
+}
+## how the form `ns` is asked again (formplace::again)
+proc formplace::again_of {ns} {
+  switch -exact -- $ns {
+    ciform   { return [formplace::again edit Edit {Create Instance}] }
+    addlabel { return [formplace::again sym Symbol {Add Wire Label}] }
+    default  { return [formplace::again sym Symbol {Place symbol pin}] }
+  }
+}
+## Issue 2448: a sentence that says why nothing is in hand, in the status line of the form `ns`.
+## It wraps within the form as it stands (formplace::wrap): on one line it made the form as
+## wide as itself, to the left over the window beside it.
+proc formplace::say_no {ns msg} { ${ns}::status $msg ; formplace::wrap $ns }
 ## Issue 2422: THE SHEET OF THE CURRENT TAB WAS CLOSED AND THE TAB STAYS, EMPTY (the only tab of
 ## the main window; only_place_closed(), src/scheduler.c). A form that was opened from it has no
 ## sheet any more, as where the close removes the tab: its place is a closed one from here on
@@ -19655,8 +19712,13 @@ proc formplace::name_of {field} {
 ## sentence goes: every other sentence of the form is on one line, as it always was (a long
 ## one widens the form).
 proc formplace::say_unread {ns name why} {
-  variable wrap0
   catch {ttk::style configure AddLabelErr.TLabel -background #c0392b -foreground white}
+  formplace::wrap $ns
+  catch {.$ns.status configure -style AddLabelErr.TLabel -text [formplace::unread $name $why]}
+  return
+}
+proc formplace::wrap {ns} {
+  variable wrap0
   catch {
     if {![info exists wrap0($ns)]} { set wrap0($ns) [.$ns.status cget -wraplength] }
     set wl [winfo width .$ns.status]
@@ -19665,7 +19727,6 @@ proc formplace::say_unread {ns name why} {
     if {$wl > $most} { set wl $most }
     .$ns.status configure -wraplength [expr {$wl - 12}]
   }
-  catch {.$ns.status configure -style AddLabelErr.TLabel -text [formplace::unread $name $why]}
   return
 }
 ## The status line of the form `ns` is given back the wrap length it had before a refusal's
@@ -20003,6 +20064,7 @@ proc addpin::open {{again 0}} {
   ttk::button $w.b.close -text "Close" -command addpin::escape
   pack $w.b.close -side right -padx 4 -pady 4
   pack $w.b -side bottom -fill x
+  pack $w.f -after $w.b -side top -fill both -expand 1   ;# a form dragged short keeps its buttons and its line
 
   # editing the name rebuilds the queue; picking a direction re-arms the current name
   bind $w.f.ename <KeyRelease>         {+addpin::on_name_change}
@@ -20089,7 +20151,7 @@ proc addlabel::not_placed {why} {
   formplace::give_up addlabel
   formplace::owe addlabel
   set armed 0 ; set last {}
-  addlabel::status [formplace::sentence $why [formplace::again sym Symbol {Add Wire Label}]]
+  formplace::say_no addlabel [formplace::sentence $why [formplace::again_of addlabel]]
   return
 }
 proc addlabel::note_place {{later {}}} {
@@ -20476,6 +20538,7 @@ proc addlabel::open {{again 0}} {
   ttk::button $w.b.close -text "Close" -command addlabel::escape
   pack $w.b.close -side right -padx 4 -pady 4
   pack $w.b -side bottom -fill x
+  pack $w.f -after $w.b -side top -fill both -expand 1   ;# a form dragged short keeps its buttons and its line
 
   bind $w.f.ename <KeyRelease> {+addlabel::on_name_change}
   # Focus lands on the canvas after a drop, so Esc there must also close the form/command mode --
@@ -29057,6 +29120,7 @@ proc housekeeping_ctx {} {
   global has_x simulate_bg show_hidden_texts case_insensitive draw_window hide_symbols
   global netlist_type intuitive_interface file_chooser en_pin_select
   if {![info exists has_x]} {return}
+  catch {formplace::look_soon}   ;# issue 2448: the line of a placing form follows the tab in front
   uplevel #0 {
   }
   # puts "housekeeping_ctx, path: [xschem get current_win_path]"
@@ -29435,7 +29499,7 @@ global env has_x OS autofocus_mainwindow hi_descend_key
         if {\$close_ctxmenu_on_leave} {destroy .ctxmenu}
         if {\$autofocus_mainwindow} {focus $topwin}
         xschem callback %W %T %x %y 0 0 0 0
-        if {{%m} eq {NotifyNormal}} {formplace::enter}
+        if {{%m} eq {NotifyNormal}} {formplace::enter %X %Y}
       }
     "
     bind $topwin <Unmap> " wm withdraw .infotext; set show_infowindow 0 "
@@ -31999,6 +32063,14 @@ proc replay_action_log {file {src {}} {bytes {}}} {
   }
   if {$bytes eq {}} { catch {set bytes [file size $src]} }
   xschem log_action -suppress push
+  ## issue 2448: A LOG IS REPLAYED WITH AN EMPTY HAND. A symbol, a text, a pin or a paste in hand
+  ## was put down by the first line of the log that lets the selection go: a device of its own
+  ## that the session never had. It is given up here, as before a save, and so is a move or a
+  ## copy under way; a placing form says that its placing is paused.
+  if {![catch {xschem give_up_under_way save} gave_] && $gave_ > 0} {
+    catch {formplace::taken}
+    catch {ciw_echo "# what was in hand was given up before the log was replayed" result}
+  }
   lappend ::replay_files_under_way [list [replay_file_id $file] $bytes]
   lappend ::replay_hold_files [file normalize $src]                        ;# issue 2380: the file whose lines are held to their window
   set rc [catch {uplevel #0 [list source $src]} res ropts_]
