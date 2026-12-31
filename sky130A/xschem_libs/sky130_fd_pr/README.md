@@ -91,6 +91,12 @@ segments; `mult` is the number of parallel copies. `L` and `W` are those of one 
   parameter's name, `10u`) shows `R=?`, and so does any of them at a size that gives no
   positive resistance.
   `tests/headless/test_sky130_poly_res_text_2419.tcl` checks the figure against a simulation.
+- The `R=` of the metal, local interconnect, diffusion, 48 ohm poly and p-well resistors
+  (`res_generic_*`, `res_iso_pw`) is that library's too, in corner `tt` at 27 C, and `R=?`
+  by the same rule. The p-well resistor's is for a small voltage across it and the deep
+  n-well (`B`) at the potential of its lower end: `B` 1.8 V above that end makes it 5.4 %
+  higher, 1 V across one segment 1.3 % lower.
+  `tests/headless/test_sky130_generic_res_text_2444.tcl` checks it against a simulation.
 - On every `res_*` symbol a size typed as a sum or a quotient (`L=5+5`, `L=5/2`) prints
   the `R=` of its value.
 - `ns` is kept a whole number from 1 to 1000: the property form (on leaving the field and

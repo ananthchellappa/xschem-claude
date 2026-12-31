@@ -228,7 +228,7 @@ check {RS8 the form's R row equals the symbol's R text and answers nothing for a
   {269.9k 135k {} {} {}}
 set ::symbol [symf res_generic_m1]
 check {RS8b the R row reads each symbol's own formula: res_generic_m1 W=1 L=4 ns=3} \
-  [sky130_res::total_r {W 1 L 4 ns 3 mult 1}] 1.5
+  [sky130_res::total_r {W 1 L 4 ns 3 mult 1}] 1.548
 
 # RS9
 xschem clear force schematic

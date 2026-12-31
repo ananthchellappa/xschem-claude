@@ -82,8 +82,8 @@ symbol's.
 * `res_generic_m1` to `res_generic_m5` and `res_generic_l1` netlist as plain resistor lines, and there
   ngspice stops on a bare `L=5/2`, `L=5+5` or `W=1+1`, as before this issue. Write it in braces:
   `L={5/2}`.
-* The constants of the ten other resistor symbols (generic, p-well) are as they were and were not
-  fitted to the combined library; some are off it by more than ten percent.
+* The constants of the ten other resistor symbols (generic, p-well) were not touched here; issue
+  2444 set them to the combined library.
 * A copy of these symbols in another workarea keeps its old text until it is copied again.
 
 ## Open

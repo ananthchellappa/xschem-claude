@@ -164,8 +164,8 @@ proc sky130_res::field_readouts {} {
 
 # The R= text of the symbol being edited ($::symbol), as written in its .sym file:
 #   R=[to_eng [ev { <one segment> * @ns / @mult }]]
-# with ( 1.0 * @L ) for a size, so that Tcl divides 5/2 to 2.5. The poly resistors print
-# `R=?` where that is no positive figure (issue 2419).
+# with ( 1.0 * @L ) for a size, so that Tcl divides 5/2 to 2.5. They print `R=?` where
+# that is no positive figure (issues 2419, 2444).
 # Read from the file so the 22 symbols' formulas live in one place each.
 proc sky130_res::r_text {symbol} {
   variable rtext
