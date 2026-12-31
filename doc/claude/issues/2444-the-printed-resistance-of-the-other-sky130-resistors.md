@@ -74,7 +74,7 @@ resistors may find no operating point. With `rs = 0` in a copy of the two diode 
 0.05 %. A second reader's divider of two equal `res_iso_pw` 2.65 by 26.5 on 1.8 V, the body at 1.8 V,
 stood at 0.67 V (sparse) and 0.69 V (KLU) where 0.91 V is right; 0 and 900 for `rs` gave the same right
 results. The older library of the PDK has `rs = 900` for the p-diffusion's diode, so the factor 1e-12
-looks like a slip of units. The printed figure is the model's; the library is not changed here (Open 1).
+looks like a slip of units. The printed figure is the model's. The library was not changed here; issue 2450 gives both diodes `rs = 900`.
 
 ## Limits
 
@@ -88,10 +88,7 @@ looks like a slip of units. The printed figure is the model's; the library is no
 
 ## Open
 
-1. The well diodes' series resistance in the combined library (above). `rs = 0`, or the older library's 900, in
-   `sky130_fd_pr__model__parasitic__diode_pw2dn` and `..._pd2nw` cures the readings measured; it is a
-   change to the PDK's model file and was not made. Until then a long p-diffusion or any p-well
-   resistor can simulate wrong.
+1. Closed by issue 2450: the well diodes' series resistance in the combined library is 900 in this tree.
 2. `R=?` for a parameter's name, chosen to match issue 2419's custom-size resistors. The other way
    is the short formula with the name in it.
 

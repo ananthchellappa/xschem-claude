@@ -737,6 +737,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_os_ahdl_library_2418" \
                  "headless/test_sky130_poly_res_text_2419" \
                  "headless/test_sky130_generic_res_text_2444" \
+                 "headless/test_sky130_well_diode_rs_2450" \
                  "headless/test_copy_keeps_its_devices_2423" \
                  "headless/test_netlist_filter_multiplier_2424" \
                  "headless/test_veriloga_versionless_sheet_2425" \

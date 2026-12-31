@@ -5608,12 +5608,14 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 ~~**The next free number is 2443.**~~
 - **2445** was TAKEN on 2026-12-30 (2443 and 2444 are held by other work of that day): several parts drawn on one wire, dragged and dragged back with the stock settings, did not always give the sheet as it was; the note of the pick named wires the clean-up had removed. File: `2445-several-parts-dragged-off-one-wire-and-back-leave-the-sheet-as-it-was.md`.
+- **2450** was TAKEN on 2026-12-31 (2446 to 2449 are held by other work of that day): the two well diodes of the combined sky130 library have a series resistance of 900, not 900e-12. File: `2450-the-sky130-well-diodes-have-a-series-resistance-of-900.md`.
+- **2451** was TAKEN on 2026-12-31: a net label picked together with its wire stops at the end of the wire. File: `2451-a-label-picked-with-its-wire-stops-at-the-end-of-the-wire.md`.
 
 ~~**The next free number is 2446.**~~
 - **2443** was TAKEN on 2026-12-30 (2438 to 2442 and 2444 are held by other work of that day): a Verilog-A view is compiled and checked against its symbol from the Library Manager's right click (Compile and Check) or by `veriloga_check`. File: `2443-compile-and-check-of-a-verilog-a-view.md`.
 - **2444** was TAKEN on 2026-12-30 (2438 to 2443 are held by other work of that day): the `R=` the ten other sky130 resistor symbols print (metal, local interconnect, diffusion, 48 ohm poly, p-well) is the one of the combined model library, and `R=?` for a size that is no positive number. File: `2444-the-printed-resistance-of-the-other-sky130-resistors.md`; suite `test_sky130_generic_res_text_2444`.
 
-**The next free number is 2446.**
+**The next free number is 2452.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

@@ -31,3 +31,9 @@ skywater-pdk repository under sky130_fd_pr/models/ (../models/).  This
 leaves a number of "orphaned" model files (namely files ending with
 ".pm3.spice") in sky130_fd_pr/cells/ that are not included from any other
 file.
+
+Changed in the xschem tree (issue 2450): in continuous/models_diodes.spice the
+subcircuits sky130_fd_pr__model__parasitic__diode_pw2dn and
+sky130_fd_pr__model__parasitic__diode_pd2nw had rs = {900*1e-12}; they have
+rs = 900 here.  With the former value ngspice gives a wrong current at the pins
+of the p-well and long p-diffusion resistors, which hold these diodes.
