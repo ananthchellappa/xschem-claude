@@ -11559,7 +11559,7 @@ startup_quiz::add hierarchy-editor-reads-only {
   proof {[P_proc ::traversal_editor_reads]
          && [P_body ::editdata {$window.text configure -state disabled}]
          && [P_body ::editdata {destroy $window.buttons.ok}]
-         && [P_body ::hier_traversal {[traversal_editor_reads symbol]}]
+         && [P_body ::traversal_sch {[traversal_editor_reads symbol]}]
          && [P_body ::traversal_editor_reads {Read only: this window saves no edit.}]
          && [P_body ::traversal_editor_reads {Close this window first; then on the sheet}]}
 }
@@ -11591,7 +11591,7 @@ startup_quiz::add hierarchy-upd-keeps-the-other-typed-lines {
        the lines of x4 and x5 and press Upd in the row of x4. The line you typed for x5 is
        then back to what the sheet says.}
   ok  false
-  why {Upd applies the line of its own row and makes the window again; the lines typed in the
+  why {Upd applies the line of its own row and makes the rows again; the lines typed in the
        other rows go back into the rows of the same blocks, not applied yet. Press Upd in each
        of those rows to apply it. If the row is gone because its block is no longer in the
        hierarchy, one sentence names the line (issue 2426).}
@@ -11599,6 +11599,23 @@ startup_quiz::add hierarchy-upd-keeps-the-other-typed-lines {
          && [P_body ::traversal_upd {traversal_retype $typed}]
          && [P_body ::traversal_retype {$w insert 0 $line}]
          && [P_body ::hier_traversal {-command [list traversal_upd }]}
+}
+
+# issue 2442: Upd of the Hierarchy window keeps the sheet on its level.
+startup_quiz::add hierarchy-upd-stays-on-its-level {
+  type tf  kind shipped  topic {The Hierarchy window}
+  q   {You are two levels down in a design, change the line of a block in the Hierarchy window
+       (traversal typed at the prompt) and press Upd. The sheet is still two levels down, and
+       Ctrl+E goes up as before.}
+  ok  true
+  why {Upd writes the schematic into the block's sheet and leaves the window on its level; u takes
+       the change back in the window when the block is on the sheet you see. A block that was
+       opened read-only is refused with one sentence: Edit > Make Editable, then Upd again
+       (issue 2442).}
+  proof {[P_body ::traversal_setlabels {[cellview_save_back .trav $current]}]
+         && [P_body ::cellview_save_back {-noundoreset $current}]
+         && [P_body ::traversal_setlabels {xschem push_undo}]
+         && [P_body ::traversal_setlabels {make it editable (Edit > Make Editable), then press Upd again}]}
 }
 
 # issue 2384: the editor's own symbols are asked of the library registry first; one that is

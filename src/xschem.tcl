@@ -5409,15 +5409,6 @@ proc sheet_unsaved_edits {} {
   if {[catch {xschem get modified} m]} { return 0 }
   return [expr {[string is true -strict $m] ? 1 : 0}]
 }
-## 1 when the window is one or more levels down and a sheet above holds unsaved edits (the
-## engine's own list). The Hierarchy window's `Upd` makes the sheet in the window the top
-## sheet (its loads set the level to 0) and so leaves the sheets above.
-proc sheets_above_unsaved {} {
-  if {[catch {xschem get currsch} cur] || ![string is integer -strict $cur] || $cur < 1} { return 0 }
-  if {[catch {xschem get unsaved_levels} lv]} { return 0 }
-  foreach l $lv { if {[string is integer -strict $l] && $l < $cur} { return 1 } }
-  return 0
-}
 ## the sentence of a road that was not taken: in the Command window, and in a box over the
 ## window whose button was pressed (`over`), where the designer looks at that moment
 proc unsaved_sheet_say {over msg} {
@@ -5425,6 +5416,184 @@ proc unsaved_sheet_say {over msg} {
   if {[info commands winfo] eq {}} { return }
   if {![winfo exists $over]} { set over . }
   catch {tk_messageBox -parent $over -type ok -icon warning -message $msg}
+}
+## Issue 2442: THE ROWS OF THE TWO WINDOWS (`top`: .cv or .trav). A row's names had a width of
+## 25 or 30 letters whatever they held, so a long name was cut in the widest window, and in a
+## narrow one the names gave way to nothing with no way to read them. One layout for the rows
+## and the header: a column is as wide as its longest name; where the window is narrower a
+## scrollbar comes (Shift and the wheel too) that moves the long names inside their columns, each
+## to its own end and no further, so that a short name is never out of view; the line and
+## the buttons stay where they are. `rows_add`: a row, or the header with its labels and the pad.
+proc rows_begin {top font} {
+  global rows_of
+  array unset rows_of $top,*
+  set rows_of($top,rows) {} ; set rows_of($top,x) 0 ; set rows_of($top,under) 0
+  set rows_of($top,font) $font
+}
+proc rows_add {top frame names line buttons} {
+  global rows_of
+  lappend rows_of($top,rows) [list $frame $names $line $buttons]
+}
+## the width each column wants and the height of the rows; asked once, when the rows are made
+proc rows_measure {top least_names least_line} {
+  global rows_of
+  set font $rows_of($top,font)
+  set digit [font measure $font 0]
+  set cols {} ; set long {}
+  foreach n $least_names { lappend cols [expr {$n * $digit}] ; lappend long 1 }
+  set line [expr {$least_line * $digit}] ; set full $line ; set buttons 0
+  foreach row $rows_of($top,rows) {
+    lassign $row f names l bs
+    set i 0
+    foreach n $names {
+      $n configure -width 0
+      if {[winfo reqwidth $n] > [lindex $long $i]} { lset long $i [winfo reqwidth $n] }
+      if {[winfo reqwidth $n] > [lindex $cols $i]} { lset cols $i [winfo reqwidth $n] }
+      incr i
+    }
+    if {[winfo class $l] eq {Entry}} {
+      set w [expr {[font measure $font [$l get]] + 10}]
+      if {$w > $full} { set full $w }
+      set w 0
+      foreach b $bs { incr w [winfo reqwidth $b] }
+      if {$w > $buttons} { set buttons $w }
+    }
+  }
+  foreach row $rows_of($top,rows) {
+    set h 0
+    foreach k [concat [lindex $row 1] [list [lindex $row 2]] [lindex $row 3]] {
+      if {[winfo reqheight $k] > $h} { set h [winfo reqheight $k] }
+    }
+    [lindex $row 0] configure -height $h
+  }
+  set names 0 ; set need 0
+  foreach c $cols l $long { incr names $c ; incr need $l }
+  set rows_of($top,long) $long ; set rows_of($top,need) $need
+  set rows_of($top,cols) $cols ; set rows_of($top,names) $names
+  set rows_of($top,line) $line ; set rows_of($top,full) $full ; set rows_of($top,buttons) $buttons
+}
+## the width at which nothing of a row is cut, not less than `least` and not wider than the screen
+proc rows_width {top least} {
+  global rows_of
+  set w [expr {$rows_of($top,names) + $rows_of($top,full) + $rows_of($top,buttons) + [winfo reqwidth $top.center.vs]}]
+  lassign [screen_room $top] x0 y0 x1 y1
+  set most [expr {$x1 - $x0 - 2 * [screen_usual border]}]
+  if {$w > $most} { set w $most }
+  return [expr {$w > $least ? $w : $least}]
+}
+proc rows_layout {top} {
+  global rows_of
+  if {![info exists rows_of($top,cols)] || ![winfo exists $top.center.f]} { return }
+  set room [expr {[winfo width $top.center.f] - $rows_of($top,buttons)}]
+  # the line takes what the names leave; it gives way to its usual width, then to 300 dots
+  # for the names' own lengths, and the names give way after it, down to 60 dots each
+  set cols $rows_of($top,cols) ; set long $rows_of($top,long)
+  set line [expr {$room - $rows_of($top,names)}]
+  set usual $rows_of($top,line)
+  if {$line < $usual} {
+    set line [expr {$room - $rows_of($top,need)}]
+    if {$line > $usual} { set line $usual }
+    if {$line < 300 && $line < $usual} { set line [expr {$usual < 300 ? $usual : 300}] }
+    set least [expr {60 * [llength $cols]}]
+    if {$room - $line < $least} { set line [expr {$room > 2 * $least ? $room - $least : $room / 2}] }
+    if {$line < 1} { set line 1 }
+    # each name's column: its longest name or an equal part, and what is left to those cut
+    set left [expr {$room - $line}] ; set got {} ; set open 0
+    foreach l $long { lappend got 0 ; incr open }
+    while {$open && $left >= $open} {
+      set part [expr {$left / $open}] ; set open 0 ; set i 0
+      foreach l $long g $got {
+        set d [expr {$l - $g}]
+        if {$d > 0} {
+          if {$d > $part} { set d $part ; incr open }
+          lset got $i [expr {$g + $d}] ; incr left -$d
+        }
+        incr i
+      }
+    }
+    set cols [lreplace $got end end [expr {[lindex $got end] + $left}]]
+  }
+  set over 0 ; set part 1 ; set seen 0
+  foreach l $long c $cols {
+    incr seen $c
+    if {$l - $c > $over} { set over [expr {$l - $c}] ; set part $c }
+  }
+  set rows_of($top,part) $part ; set rows_of($top,whole) [expr {$over + $part}]
+  if {$rows_of($top,x) > $over} { set rows_of($top,x) $over }
+  if {$rows_of($top,x) < 0} { set rows_of($top,x) 0 }
+  # a name that is moved to the left goes under the column before it; with none moved the
+  # labels stand in the order they were made
+  set under [expr {$rows_of($top,x) > 0}] ; set flip [expr {$under != $rows_of($top,under)}]
+  set rows_of($top,under) $under
+  foreach row $rows_of($top,rows) {
+    lassign $row f ns l bs
+    if {$flip} { foreach n [expr {$under ? $ns : [lreverse $ns]}] { lower $n } }
+    set x 0
+    foreach n $ns c $cols {
+      set by [expr {[winfo reqwidth $n] - $c}]
+      if {$by > $rows_of($top,x)} { set by $rows_of($top,x) }
+      if {$by < 0} { set by 0 }
+      place $n -x [expr {$x - $by}] -y 0 -width [expr {$c + $by}] -relheight 1
+      incr x $c
+    }
+    place $l -x $seen -y 0 -width $line -relheight 1
+    set x [expr {$seen + $line}]
+    if {[winfo class $l] ne {Entry}} {
+      place [lindex $bs 0] -x $x -y 0 -relwidth 1 -relheight 1
+    } else {
+      foreach b $bs { place $b -x $x -y 0 -relheight 1 ; incr x [winfo reqwidth $b] }
+    }
+  }
+  if {$over} {
+    set w [expr {double($rows_of($top,whole))}]
+    $top.hs set [expr {$rows_of($top,x) / $w}] [expr {($rows_of($top,x) + $part) / $w}]
+    if {[winfo manager $top.hs] eq {}} { pack $top.hs -after $top.bottom -side bottom -fill x }
+  } elseif {[winfo manager $top.hs] ne {}} { pack forget $top.hs }
+  # no taller than its rows
+  set h [winfo height $top.center.f.scrl]
+  foreach k [list $top.top $top.bottom] { incr h [winfo reqheight $k] }
+  if {$over} { incr h [winfo reqheight $top.hs] }
+  if {[lindex [wm maxsize $top] 1] != $h} { wm maxsize $top 9999 $h }
+}
+## the scrollbar under the names, and Shift with the wheel
+proc rows_xview {top how n {unit {}}} {
+  global rows_of
+  if {![info exists rows_of($top,whole)]} { return }
+  if {$how eq {moveto}} {
+    set rows_of($top,x) [expr {round($n * $rows_of($top,whole))}]
+  } else {
+    incr rows_of($top,x) [expr {$n * ($unit eq {pages} ? $rows_of($top,part) : 40)}]
+  }
+  rows_layout $top
+}
+## rows made again in a window that stands: one that is taller than its rows now is cut to them
+proc rows_shrink {top} {
+  update idletasks
+  set h [lindex [wm maxsize $top] 1]
+  if {[winfo height $top] > $h} { wm geometry $top [winfo width $top]x$h }
+}
+## the scrollbar and the bindings of a window whose rows are made
+proc rows_ready {top} {
+  bind $top.center.f <Configure> "sframeyview $top.center ; rows_layout $top"
+  bind $top <ButtonPress-4> "sframeyview $top.center scroll -0.1"
+  bind $top <ButtonPress-5> "sframeyview $top.center scroll 0.1"
+  bind $top <Shift-ButtonPress-4> "rows_xview $top scroll -1 units"
+  bind $top <Shift-ButtonPress-5> "rows_xview $top scroll 1 units"
+  rows_layout $top
+  sframeyview $top.center
+}
+## Issue 2442: the size and place of a window, to be given back to `wm geometry` later. `winfo
+## geometry` answers the place of the window's own area, and `wm geometry` takes the FRAME's: each
+## time it was given back the window stood a title bar lower. A window nobody moved yet can
+## read +0+0 wherever the window manager put it: its place is then taken from the screen.
+proc window_place {win} {
+  set g [wm geometry $win]
+  if {![regexp {^(.*)\+(-?[0-9]+)\+(-?[0-9]+)$} $g -> size x y]} { return $g }
+  set dx [expr {[winfo rootx $win] - $x}] ; set dy [expr {[winfo rooty $win] - $y}]
+  if {$dx >= 0 && $dx <= 64 && $dy >= 0 && $dy <= 200} { return $g }
+  lassign [screen_frame_read $win] l title
+  if {$title eq {}} { set title 0 }
+  return $size+[expr {[winfo rootx $win] - $l}]+[expr {[winfo rooty $win] - $title}]
 }
 ## Issue 2432: THE TWO WINDOWS STAY UP WHILE THE SHEET IN FRONT CHANGES. {} when the sheet in
 ## front is the one the window was made for (`sheet`), else the sentence of a button that
@@ -5501,7 +5670,7 @@ proc cellview_stopped {sheet symbol} {
 ## its own alert; one that raised is said here.
 proc cellview_save_back {over current} {
   set rc [catch {xschem save fast} saved]
-  xschem load -keep_symbols -nodraw -noundoreset $current
+  xschem load -keep_symbols -nodraw -nofullzoom -noundoreset $current
   if {!$rc && $saved eq {1}} { return 1 }
   catch {xschem set_modify 0}
   if {$rc} { unsaved_sheet_say $over "NOT saved: $saved" }
@@ -5569,7 +5738,7 @@ proc cellview_setlabels {w symbol derived_symbol {apply 0}} {
       }
       return 0
     }
-    xschem load -keep_symbols -nodraw -noundoreset $symbol
+    xschem load -keep_symbols -nodraw -nofullzoom -noundoreset $symbol
     set oldprop [xschem get schsymbolprop]
     if { $new_sch eq $default_sch } {
       set newprop [xschem subst_tok $oldprop schematic {}] ;# delete schematic attr in symbol
@@ -5654,7 +5823,7 @@ proc cellview_edit_item {symbol w} {
         unsaved_sheet_say .cv "NOT saved: [lindex $stop_ 0], and the text typed in the editor is not kept; [lindex $stop_ 1], then press Sch again."
         return
       }
-      xschem load -keep_symbols -nodraw -noundoreset $symbol
+      xschem load -keep_symbols -nodraw -nofullzoom -noundoreset $symbol
       set oldprop [xschem get schsymbolprop]
       set newprop [xschem subst_tok $oldprop spice_sym_def $new_sym_def]
       xschem set schsymbolprop $newprop
@@ -5737,11 +5906,12 @@ proc cellview_row_show {e block} {
 }
 
 # derived_symbols: empty or 'derived_symbols'
-# upd: 1 is the window's button `Update` (cellview_update)
+# upd: 1 is the window's button `Update` (cellview_update); 2: the rows are made again in the
+# window that stands (cellview_again, issue 2442)
 proc cellview { {derived_symbols {}} {upd 0}} {
   global dark_gui_colorscheme netlist_type
 
-  if {$upd} { return [cellview_update $derived_symbols] }
+  if {$upd == 1} { return [cellview_update $derived_symbols] }
   set save_netlist_type [xschem get netlist_type]
 
   if {$dark_gui_colorscheme} {
@@ -5759,18 +5929,18 @@ proc cellview { {derived_symbols {}} {upd 0}} {
   xschem set netlist_type $netlist_type
   xschem reload_symbols ;# purge unused symbols
   xschem netlist -keep_symbols -noalert;# traverse the hierarchy and retain all encountered symbols
-  catch {destroy .cv}
-  toplevel .cv
-  wm geometry .cv 800x200
-  update
-  raise .cv
+  if {$upd == 2} {
+    foreach k [winfo children .cv] { destroy $k }
+  } else {
+    catch {destroy .cv}
+    toplevel .cv
+  }
+  rows_begin .cv $font
   frame .cv.top
-  label .cv.top.sym -text {   SYMBOL} -width 30 -bg grey60 -anchor w -padx 4 -font $font
-  label .cv.top.sch -text SCHEMATIC -width 45 -bg grey60 -anchor w -padx 4 -font $font
-  label .cv.top.pad -text {      } -width 4 -bg grey60 -font $font
-  pack .cv.top.pad -side right -fill x
-  pack .cv.top.sch -side right -fill x -expand 1
-  pack .cv.top.sym -side left -fill x -expand 1
+  label .cv.top.sym -text {   SYMBOL} -bg grey60 -anchor w -padx 4 -font $font
+  label .cv.top.sch -text SCHEMATIC -bg grey60 -anchor w -padx 4 -font $font
+  label .cv.top.pad -text {      } -bg grey60 -font $font
+  rows_add .cv .cv.top .cv.top.sym .cv.top.sch .cv.top.pad
   frame .cv.center
   set sf [sframe .cv.center]
 
@@ -5783,7 +5953,7 @@ proc cellview { {derived_symbols {}} {upd 0}} {
     lassign $block i symbol base_name sym_sch sym_spice_sym_def
     frame $sf.f$i
     pack $sf.f$i -side top -fill x
-    label  $sf.f$i.l -text $symbol -width 30 -anchor w -padx 4 -borderwidth 1 \
+    label  $sf.f$i.l -text $symbol -anchor w -padx 4 -borderwidth 1 \
       -relief sunken -pady 1 -font $font
     if {$base_name ne {}} {
       $sf.f$i.l configure -fg $instfg
@@ -5796,11 +5966,8 @@ proc cellview { {derived_symbols {}} {upd 0}} {
     $sf.f$i.s insert 0 [cellview_line $block]
     lappend ::cellview_rows [list $sf.f$i.s $symbol [cellview_line $block] [list [expr {$sym_spice_sym_def ne {}}] $base_name]]
     cellview_row_show $sf.f$i.s $block
-    # (the packer takes from the last one first: in a narrow window the name gives way, then the
-    # line, and the buttons keep their place)
-    pack $sf.f$i.sym $sf.f$i.sch -side right
-    pack $sf.f$i.s -side right -fill x -expand 1
-    pack $sf.f$i.l -side left -fill x -expand 1
+    # (in a narrow window the name is scrolled, and the line and the buttons keep their place)
+    rows_add .cv $sf.f$i $sf.f$i.l $sf.f$i.s [list $sf.f$i.sch $sf.f$i.sym]
   }
 
   frame .cv.bottom
@@ -5808,15 +5975,15 @@ proc cellview { {derived_symbols {}} {upd 0}} {
   pack .cv.bottom.update -side left
   label .cv.bottom.status -text {STATUS LINE}
   pack .cv.bottom.status -fill x -expand yes
+  scrollbar .cv.hs -orient horizontal -command {rows_xview .cv}
   pack .cv.top -side top -fill x -expand no
+  pack .cv.bottom -side bottom -fill x -expand no ;# (before the rows: a short window keeps its button)
   pack .cv.center -side top -fill both -expand yes
-  pack .cv.bottom -side top -fill x -expand no
+  rows_measure .cv 30 45
+  if {$upd != 2} { wm geometry .cv [rows_width .cv 800]x200 }
   sframeyview .cv.center place
-  set maxsize [expr {[winfo height ${sf}] + [winfo height .cv.top] + [winfo height .cv.bottom]}]
-  wm maxsize .cv 9999 $maxsize
-  bind .cv.center.f <Configure> {sframeyview .cv.center}
-  bind .cv <ButtonPress-4> { sframeyview .cv.center scroll -0.1}
-  bind .cv <ButtonPress-5> { sframeyview .cv.center scroll 0.1}
+  rows_ready .cv
+  if {$upd == 2} { rows_shrink .cv } else { raise .cv }
   bind .cv <Escape> {destroy .cv}
 }
 
@@ -5896,20 +6063,15 @@ proc cellview_update {derived_symbols} {
   }
   xschem reload_symbols
 }
-## the window made again where it stands, with the lines that are typed and not applied
+## the rows made again in the window that stands (it was destroyed and made at the same place,
+## issue 2442), with the lines that are typed and not applied
 proc cellview_again {derived_symbols} {
   set typed {}
   foreach row $::cellview_rows {
     lassign $row e symbol made
     if {[$e get] ne $made} { lappend typed $symbol [$e get] }
   }
-  set geom [wm geometry .cv]
-  # a window nobody moved yet reads +0+0 wherever the window manager put it: its place on the screen
-  if {[string match {*+0+0} $geom]} {
-    set geom [winfo width .cv]x[winfo height .cv]+[winfo rootx .cv]+[winfo rooty .cv]
-  }
-  cellview $derived_symbols
-  wm geometry .cv $geom
+  cellview $derived_symbols 2
   set lost {}
   foreach {symbol line} $typed {
     set e [lindex [lsearch -inline -exact -index 1 $::cellview_rows $symbol] 0]
@@ -5929,7 +6091,7 @@ proc cellview_again {derived_symbols} {
 ## window's sheet is read back the same way. Asked for a window with no unsaved edit only.
 proc traversal_row_there {parent_sch current instname symbol} {
   if {![file isfile [abs_sym_path $parent_sch]]} { return 0 }
-  xschem load -keep_symbols -nodraw -noundoreset $parent_sch
+  xschem load -keep_symbols -nodraw -nofullzoom -noundoreset $parent_sch
   set found {}
   set n [xschem get instances]
   for {set i 0} {$i < $n} {incr i} {
@@ -5937,11 +6099,11 @@ proc traversal_row_there {parent_sch current instname symbol} {
   }
   # (one symbol with and without `.sym`: a sheet of file version 1.0, issue 2425)
   if {[llength $found] == 1 && [regsub {\.sym$} [lindex $found 0] {}] eq [regsub {\.sym$} $symbol {}]} { return 1 }
-  xschem load -keep_symbols -nodraw -noundoreset $current
+  xschem load -keep_symbols -nodraw -nofullzoom -noundoreset $current
   return 0
 }
 proc traversal_setlabels {w parent_sch instname symbol inst_sch sym_sch default_sch
-                          inst_spice_sym_def sym_spice_sym_def {pressed 0}} {
+                          inst_spice_sym_def sym_spice_sym_def type {pressed 0}} {
   global traversal dark_gui_colorscheme netlist_type
   set sf .trav.center.f.scrl
 
@@ -5960,6 +6122,12 @@ proc traversal_setlabels {w parent_sch instname symbol inst_sch sym_sch default_
     # issue 2398 one box for each such device). An emptied line of an instance that names
     # a schematic of its own takes that name away, as before.
     if { $pressed && $inst_sch ne [$w get] && ([$w get] ne {} || $inst_sch ne $sym_sch) } {
+      # issue 2442: a device that is no block. Its line is empty and stays so, whatever its
+      # schematic attribute is: a text typed there was written on it and never seen again
+      if {$type ne {subcircuit}} {
+        unsaved_sheet_say .trav "NOT changed: $instname is no block (its symbol [expr {$type eq {} ? {has no type} : "is of type $type"}]), and this window sets the schematic of blocks only; to give it a schematic attribute select it on the sheet [file tail $parent_sch], then q (Properties > Edit) (the line of $instname is left as typed)."
+        return 0
+      }
       # issue 2398: applying the line loads the parent sheet from its file, saves it and
       # reads the window's sheet again from its file. On a sheet with unsaved edits nothing
       # is changed or written, the line is left as typed, and the answer 0 tells the `Upd`
@@ -5969,10 +6137,6 @@ proc traversal_setlabels {w parent_sch instname symbol inst_sch sym_sch default_
       set typed_ [expr {[$w get] ne {} ? " (the line of $instname is left as typed)" : {}}]
       if {[sheet_unsaved_edits]} {
         unsaved_sheet_say .trav "NOT changed: the sheet [file tail $current] has unsaved edits; save it, then press Upd again$typed_."
-        return 0
-      }
-      if {[sheets_above_unsaved]} {
-        unsaved_sheet_say .trav "NOT changed: a sheet above [file tail $current] has unsaved edits, and Upd leaves the sheets above; go up and save, then press Upd again$typed_."
         return 0
       }
       # issue 2426: the sheet's file cannot be written: `setprop` raised here (the load of such a
@@ -5997,19 +6161,23 @@ proc traversal_setlabels {w parent_sch instname symbol inst_sch sym_sch default_
         xschem set netlist_type $save_netlist_type
         return 2
       }
-      xschem load -undoreset -nodraw $parent_sch
+      # issue 2442: THE WINDOW KEEPS ITS PLACE IN THE HIERARCHY. The sheet was loaded, and read
+      # again, the way that makes it the top sheet: one level down the way up was gone and
+      # the sheets above were left. The quiet way (cellview_save_back) keeps the level, the
+      # view and the undo steps; the row's sheet is in the window now (traversal_row_there).
+      # A change of the sheet in the window itself is a step that `u` takes back.
+      if {$parent_sch eq $current} { xschem push_undo }
       if { [$w get] eq  $sym_sch} {
         xschem setprop -fast instance $instname schematic  ;# remove schematic attr on instance
       } else {
         xschem setprop -fast instance $instname schematic [$w get]  ;# set schematic attr on instance
       }
       xschem set_modify 3 ;# set only modified flag to force a save, do not update window/tab titles
-      xschem save fast
-      set inst_sch [$w get]
-      # puts "inst_sch set to: $inst_sch"
-      xschem load -undoreset -nodraw $current
+      set done_ [cellview_save_back .trav $current]
       set netlist_type $save_netlist_type
       xschem set netlist_type $netlist_type
+      if {!$done_} { return 0 }
+      set inst_sch [$w get]
     }
   }
   # /update schematic
@@ -6312,6 +6480,8 @@ proc traversal {{only_subckts 1} {all_hierarchy 1}} {
 
 proc traversal_body {only_subckts all_hierarchy} {
   global traversal keep_symbols
+  # issue 2442: 1 when `Upd` makes the rows again in the window that stands
+  set again [expr {[info exists traversal(again)] && $traversal(again) && [winfo exists .trav]}]
   set traversal(only_subckts) $only_subckts
   set traversal(all_hierarchy) $all_hierarchy
   set traversal(cnt) 0
@@ -6331,15 +6501,18 @@ proc traversal_body {only_subckts all_hierarchy} {
     set font fixed
   }
 
-  toplevel .trav
+  if {$again} {
+    foreach k [winfo children .trav] { destroy $k }
+  } else {
+    toplevel .trav
+  }
+  rows_begin .trav $font
   frame .trav.top
-  label .trav.top.inst -text {INSTANCE} -width 25 -bg grey60 -anchor w -padx 4 -font $font
-  label .trav.top.sym  -text {SYMBOL} -width 30 -bg grey60 -anchor w -padx 4 -font $font
-  label .trav.top.sch  -text SCHEMATIC -width 45 -bg grey60 -anchor w -padx 4 -font $font
+  label .trav.top.inst -text {INSTANCE} -bg grey60 -anchor w -padx 4 -font $font
+  label .trav.top.sym  -text {SYMBOL} -bg grey60 -anchor w -padx 4 -font $font
+  label .trav.top.sch  -text SCHEMATIC -bg grey60 -anchor w -padx 4 -font $font
   label .trav.top.pad  -text {        } -bg grey60 -font $font
-  pack .trav.top.pad .trav.top.sch -side right -fill x
-  pack .trav.top.inst -side left -fill x -expand 1
-  pack .trav.top.sym -side left -fill x
+  rows_add .trav .trav.top {.trav.top.inst .trav.top.sym} .trav.top.sch .trav.top.pad
   frame .trav.center
   set sf [sframe .trav.center]
   hier_traversal 0 $only_subckts $all_hierarchy
@@ -6350,27 +6523,31 @@ proc traversal_body {only_subckts all_hierarchy} {
   frame .trav.bottom
   label .trav.bottom.status -text {STATUS LINE}
   pack .trav.bottom.status -fill x -expand yes
+  scrollbar .trav.hs -orient horizontal -command {rows_xview .trav}
   pack .trav.top -side top -fill x -expand no
+  pack .trav.bottom -side bottom -fill x -expand no
   pack .trav.center -side top -fill both -expand yes
-  pack .trav.bottom -side top -fill x -expand no
-  sframeyview .trav.center place
-  set maxsize [expr {[winfo height ${sf}] + [winfo height .trav.top] + [winfo height .trav.bottom]}]
-  wm maxsize .trav 9999 $maxsize
-  bind .trav.center.f <Configure> {sframeyview .trav.center}
-  bind .trav <ButtonPress-4> { sframeyview .trav.center scroll -0.1}
-  bind .trav <ButtonPress-5> { sframeyview .trav.center scroll 0.1}
-  bind .trav <Escape> "
-    set traversal(geom) \[winfo geometry .trav\]
-    destroy .trav
-  "
-  if {[info exists traversal(geom)]} {
+  rows_measure .trav {25 30} 45
+  if {$again} {
+    # the window stands where it stood, as large as it was (issue 2442)
+  } elseif {[info exists traversal(geom)]} {
     wm geometry .trav [geom_remembered_inside .trav $traversal(geom)] ;# issue 1955
   } else {
-    wm geometry .trav 1200x400
+    wm geometry .trav [rows_width .trav 1200]x400
   }
+  sframeyview .trav.center place
+  rows_ready .trav
+  bind .trav <Escape> traversal_close
+  wm protocol .trav WM_DELETE_WINDOW traversal_close
+  if {$again} { rows_shrink .trav }
   update
-  set traversal(geom) [winfo geometry .trav]
+  set traversal(geom) [window_place .trav]
   return {}
+}
+## the window closed, by Escape or by its corner: the next one comes where it stood
+proc traversal_close {} {
+  global traversal
+  if {[winfo exists .trav]} { set traversal(geom) [window_place .trav] ; destroy .trav }
 }
 
 ## Issue 2383: THE SENTENCE OF THE EDITOR THAT THE HIERARCHY WINDOW'S `Sch` OPENS FOR READING:
@@ -6393,6 +6570,7 @@ proc traversal_editor_reads {kind {name {}} {sheet {}}} {
 ##    (the change took it out of the hierarchy) is said.
 ## Issue 2432: with another sheet in front than the one the window was made for, that one comes
 ## to the front first; where it cannot, nothing is done, in one sentence. A line that reads as the window made it applies nothing, whatever the row.
+## Issue 2442: the rows are made again in the window that stands; it is not destroyed.
 proc traversal_upd {only_subckts all_hierarchy w args} {
   global traversal
   set why [other_sheet_words {NOT changed} Hierarchy $traversal(sheet) Upd $traversal(window)]
@@ -6409,9 +6587,11 @@ proc traversal_upd {only_subckts all_hierarchy w args} {
     return
   }
   set typed [traversal_typed [expr {$done == 2 ? {} : $w}]]
-  set traversal(geom) [winfo geometry .trav]
-  destroy .trav
-  traversal $only_subckts $all_hierarchy
+  set traversal(again) 1
+  set rc [catch {traversal $only_subckts $all_hierarchy} res opts]
+  set traversal(again) 0
+  if {$rc} { return -options $opts $res }
+  xschem redraw
   traversal_retype $typed
 }
 ## the lines that do not read as the window made them, but for the one of the button that was
@@ -6448,6 +6628,20 @@ proc traversal_retype {typed} {
   }
 }
 
+## the button `Sch` of a row: the schematic its line names, or the text in the editor for reading
+proc traversal_sch {w parent_sch instname symbol type inst_def sym_def} {
+  global traversal
+  other_sheet_words {} Hierarchy $traversal(sheet) Sch $traversal(window)
+  if {$sym_def ne {}} {
+    editdata $sym_def "Symbol spice_sym_def attribute: $symbol" none 1 [traversal_editor_reads symbol]
+  } elseif {$inst_def ne {}} {
+    editdata $inst_def "Instance spice_sym_def attribute: $instname" none 1 [traversal_editor_reads instance $instname $parent_sch]
+  } elseif {$type ne {subcircuit} && [$w get] eq {}} {
+    unsaved_sheet_say .trav "NOT opened: $instname is no block (its symbol [expr {$type eq {} ? {has no type} : "is of type $type"}]) and has no schematic below it."
+  } else {
+    by_hand {xschem load_new_window [$w get]}
+  }
+}
 # recursive procedure
 proc hier_traversal {{level 0} {only_subckts 0} {all_hierarchy 1}} {
   global nolist_libs traversal
@@ -6476,8 +6670,15 @@ proc hier_traversal {{level 0} {only_subckts 0} {all_hierarchy 1}} {
     set sch_exists [expr {[file exists $schematic] ? {} : {**missing**}}]
     set inst_sch [rel_sym_path $schematic]
     set sch_rootname [file tail [file rootname $inst_sch]]
-    set inst_spice_sym_def [xschem getprop instance $i spice_sym_def]
-    set sym_spice_sym_def [xschem getprop instance $i cell::spice_sym_def]
+    # issue 2442: the texts as they are written on the symbol and the instance (what the property
+    # form and the Cellview window's editor show), not as they read once evaluated. And one of
+    # the two, the one the netlist holds: the instance's own counts where the instance names
+    # a schematic of its own (get_additional_symbols(), actions.c), else the symbol's.
+    set inst_spice_sym_def [xschem getprop instance_notcl $i spice_sym_def]
+    set sym_spice_sym_def [xschem getprop instance_notcl $i cell::spice_sym_def]
+    if {$inst_spice_sym_def ne {} && $sym_spice_sym_def ne {}} {
+      if {[xschem getprop instance $i schematic] ne {}} { set sym_spice_sym_def {} } else { set inst_spice_sym_def {} }
+    }
     if {$only_subckts && ($type ne {subcircuit})} { continue }
 
     set skip 0
@@ -6495,9 +6696,9 @@ proc hier_traversal {{level 0} {only_subckts 0} {all_hierarchy 1}} {
     frame $sf.f$cnt
     pack $sf.f$cnt -side top -fill x
     label  $sf.f$cnt.i -text "[spaces $level 1 {* }]$instname" \
-        -width 25 -anchor w -padx 4 -borderwidth 1 \
+        -anchor w -padx 4 -borderwidth 1 \
         -relief sunken -pady 1 -font $font
-    label  $sf.f$cnt.l -text $symbol -width 30 -anchor w -padx 4 -borderwidth 1 \
+    label  $sf.f$cnt.l -text $symbol -anchor w -padx 4 -borderwidth 1 \
         -relief sunken -pady 1 -font $font
     entry $sf.f$cnt.s -width 45 -borderwidth 1 -relief sunken -font $font
     if {$type eq {subcircuit}} {
@@ -6519,27 +6720,15 @@ proc hier_traversal {{level 0} {only_subckts 0} {all_hierarchy 1}} {
               by_hand {xschem load_new_window \[$sf.f$cnt.l cget -text\]}
             "
     button $sf.f$cnt.bsch -text {Sch} -padx 4 -borderwidth 1 -pady 0 -font $font \
-         -command "
-            other_sheet_words {} Hierarchy \$traversal(sheet) Sch \$traversal(window)
-            if { [list $sym_spice_sym_def] eq {} && [list $inst_spice_sym_def] eq {}} {
-              by_hand {xschem load_new_window \[$sf.f$cnt.s get\]}
-            } elseif {[list $sym_spice_sym_def] ne {}} {
-              editdata [list $sym_spice_sym_def] [list "Symbol spice_sym_def attribute: $symbol"] none 1 [list [traversal_editor_reads symbol]]
-            } else {
-              editdata [list $inst_spice_sym_def] [list "Instance spice_sym_def attribute: $instname"] none 1 [list [traversal_editor_reads instance $instname $parent_sch]]
-            }"
+         -command [list traversal_sch $sf.f$cnt.s $parent_sch $instname $symbol $type $inst_spice_sym_def $sym_spice_sym_def]
     button $sf.f$cnt.upd -text Upd  -padx 4 -borderwidth 1 -pady 0 -font $font \
       -command [list traversal_upd $only_subckts $all_hierarchy $sf.f$cnt.s $parent_sch $instname $symbol $inst_sch \
-        $sym_sch $default_sch $inst_spice_sym_def $sym_spice_sym_def]
+        $sym_sch $default_sch $inst_spice_sym_def $sym_spice_sym_def $type]
 
     traversal_setlabels $sf.f$cnt.s $parent_sch $instname $symbol $inst_sch $sym_sch \
-                        $default_sch $inst_spice_sym_def $sym_spice_sym_def
-    # (the packer takes from the last one first: in a narrow window the symbol's name gives way,
-    # then the device's, then the line, and the buttons keep their place)
-    pack $sf.f$cnt.upd $sf.f$cnt.bsch $sf.f$cnt.bsym -side right
-    pack $sf.f$cnt.s -side right -fill x
-    pack $sf.f$cnt.i -side left -fill x -expand 1
-    pack $sf.f$cnt.l -side left -fill x
+                        $default_sch $inst_spice_sym_def $sym_spice_sym_def $type
+    # (in a narrow window the names are scrolled, and the line and the buttons keep their place)
+    rows_add .trav $sf.f$cnt [list $sf.f$cnt.i $sf.f$cnt.l] $sf.f$cnt.s [list $sf.f$cnt.bsym $sf.f$cnt.bsch $sf.f$cnt.upd]
     set done_print 1
     if {$type eq {subcircuit} && $all_hierarchy} {
       xschem select instance $i fast nodraw
@@ -8316,7 +8505,7 @@ proc graph_edit_properties {n} {
   if { ![info exists has_x]} {return}
   set graph_change_done 0
   if { [winfo exists .graphdialog]} {
-    set graph_dialog_default_geometry [winfo geometry .graphdialog]
+    set graph_dialog_default_geometry [window_place .graphdialog]
   }
   catch {destroy .graphdialog}
   toplevel .graphdialog -class Dialog ;# -width 1 -height 1
@@ -8499,7 +8688,7 @@ proc graph_edit_properties {n} {
 
   # bottom frame
   button .graphdialog.bottom.cancel -padx 1 -borderwidth 1 -pady 0 -text Cancel -command {
-    set graph_dialog_default_geometry [winfo geometry .graphdialog]
+    set graph_dialog_default_geometry [window_place .graphdialog]
     destroy .graphdialog
     set graph_selected {}
     set graph_schname {}
@@ -8514,7 +8703,7 @@ proc graph_edit_properties {n} {
       xschem setprop -fast rect 2 $graph_selected y2 [.graphdialog.top3.ymax get]
       set_rect_flags $graph_selected
     }
-    set graph_dialog_default_geometry [winfo geometry .graphdialog]
+    set graph_dialog_default_geometry [window_place .graphdialog]
     destroy .graphdialog
     set graph_selected {}
     set graph_schname {}

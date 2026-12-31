@@ -5604,6 +5604,9 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 - **2441** was TAKEN on 2026-12-30: what a move remembers of the nets for the labels it carries was one record for all windows; and an end of a slanted wire was taken where a free grid point inside was nearer. File: `2441-what-a-move-knows-of-the-nets-is-each-windows-own.md`.
 
 **The next free number is 2442.**
+- **2442** was TAKEN on 2026-12-30 (2438 to 2441 are held by other work of that day): `Upd` of the Hierarchy window one or more levels down made the block's sheet the top sheet, so the way up was gone; the window stood a title bar lower at each `Upd`; long symbol names were cut. The level and the place on the screen stay, the names are read whole or under a scrollbar. File: `2442-the-hierarchy-window-keeps-its-place.md`; suite `test_hierarchy_window_keeps_its_place_2442`.
+
+**The next free number is 2443.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

@@ -3519,6 +3519,18 @@ fullscreen <window>` acted on the current window whatever name it was given.
   Hierarchy window again after a refused `Upd`, one second xschem ended without its report
   and did not put the pointer back. Read the rows of the road first.
 
+### Where a window stands, and what orders its children (issue 2442)
+
+- **`winfo geometry` is not what `wm geometry` takes.** Its place is the window's own area, the other's
+  the frame's: given back, the window goes down by a title bar. A row that allows "a title
+  bar or two" passes on that fault: measure `winfo rootx`/`rooty` before and after, ask for
+  equality, and press more than once.
+- **`winfo children` answers in stacking order, not in the order of making.** A `raise` or `lower` in
+  the program turns a helper that reads a row's labels by their order red (`no row`), also
+  in the suites of other issues. Sort the children by name.
+- **A subcircuit text in a fixture holds no bare brace**: `[expr {1+1}]` inside a symbol's attributes
+  ends the attributes early and the block has no text at all.
+
 ### A tab's menu and an image's lines (issues 2366, 2367)
 
 - **A tip's proof pins the TEXT of a statement.** `P_body ::<proc> {<literal>}` of

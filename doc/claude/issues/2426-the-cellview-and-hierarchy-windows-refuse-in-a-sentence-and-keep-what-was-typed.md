@@ -62,7 +62,7 @@ window, as issue 2398's.
 
 1. **The words of the sentences.**
 2. **`Upd` one or more levels down** makes the sheet in the window the top sheet (issue 2398,
-   Open 4); not changed.
+   Open 4): done, it stays on its level (issue 2442).
 
 `Upd` with a changed line in a read-only WINDOW whose file can be written was the third
 question; it is ruled and done: refused as `Update` is (issue 2432).

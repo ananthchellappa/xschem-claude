@@ -70,7 +70,8 @@ nothing is loaded, changed or written, and one sentence names the cure.
 - **The Hierarchy window's `Upd` one or more levels down**, where a sheet ABOVE has unsaved
   edits (the engine's list `xschem get unsaved_levels`): `NOT changed: a sheet above tf.sch
   has unsaved edits, and Upd leaves the sheets above; go up and save, then press Upd again
-  (the line of x4 is left as typed).`
+  (the line of x4 is left as typed).` (Since issue 2442 `Upd` keeps the level and is not refused
+  there: `sheets_above_unsaved` is gone.)
 - **A line is applied only by a press of `Upd`, never while the window is made**
   (`traversal_setlabels` is told by the button that it was pressed): `traversal 0` on a
   sheet with devices that are no blocks writes no file, reads no sheet again and puts up
@@ -153,7 +154,7 @@ as small; it is not built.
    meanwhile. The other way: the editor is opened again on the typed text.
 3. **The words of the five sentences.**
 4. **`Upd` one or more levels down** takes the window to the top sheet also when every
-   sheet is saved. Older, a place lost and no edit; left.
+   sheet is saved. Older, a place lost and no edit; left. (Done: issue 2442.)
 
 ## Tests
 

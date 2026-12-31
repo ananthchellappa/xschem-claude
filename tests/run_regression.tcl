@@ -2782,6 +2782,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_two_cells_one_name_2433" \
                  "headless/test_cellview_hierarchy_refusals_2426" \
                  "headless/test_cellview_hierarchy_rows_by_name_2432" \
+                 "headless/test_hierarchy_window_keeps_its_place_2442" \
                  "headless/test_close_first_tab_beside_detached_window_2422" \
                  "headless/test_ctrl_s_over_a_graph_saves_2421" \
                  "headless/test_wire_end_on_a_terminal_2427" \

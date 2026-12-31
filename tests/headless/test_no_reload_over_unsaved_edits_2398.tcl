@@ -556,7 +556,6 @@ seq $steps
   set RW [list {Symbol spice_sym_def attribute: colib/sa.sym} 1 Cancel normal {}]
   set SAYL {NOT changed: the sheet tf.sch has unsaved edits; save it, then press Update again (the changed lines of the Cellview window are left as typed).}
   set SAYU {NOT changed: the sheet tf.sch has unsaved edits; save it, then press Upd again (the line of x4 is left as typed).}
-  set SAYA {NOT changed: a sheet above tf.sch has unsaved edits, and Upd leaves the sheets above; go up and save, then press Upd again (the line of x4 is left as typed).}
   set SAYE {NOT saved: the sheet tf.sch got unsaved edits while the editor was open, and the text typed in the editor is not kept; save the sheet, then press Sch again.}
   set KEPT [list $TXT {} {}]
     set LINE <fx>/sd.sch ; set LINE2 <fx>/sd2.sch
@@ -594,8 +593,11 @@ seq $steps
   check "U4-2398 `Upd` IN THE ROW OF A DEVICE THAT IS NO BLOCK AND CARRIES A SCHEMATIC OF ITS OWN (`traversal 0`; its line is empty, as the window made it), ON A SHEET WITH A WIRE THAT IS NOT SAVED: nothing is changed or written, and the sentence does not speak of a line that was typed (it ended `(the line of R1 is left as typed)`, in a row nobody typed in) ($WHAT)" \
     [got $U4] [list 0 [list {} {} {} [list {box over .trav} $SAYU0] [list 1 {} $LINE] {2 2 1} {1 1} {? {} {}} {tq.sch 0} {{} {} {0 0 0} 1} 0 {} {}]]
   set U3 [road u3 upd none 1 {xschem load [file join $::fx tg.sch] ; xschem wire 0 150 100 150 ; xschem select instance x8 ; xschem descend ; update}]
-  check "U3-2398 ONE LEVEL DOWN, THE SHEET IN THE WINDOW SAVED AND THE SHEET ABOVE IT NOT (a wire drawn on tg.sch, then the way down into its block; the autosave on): the Hierarchy window's `Upd` after a line was changed changes nothing, the window is still one level down, and the way up shows the sheet above with its wire (`Upd` made the sheet in the window the top sheet and left the sheet above) ({$WHAT; the sheet above after the way up: {its name; its wires; its unsaved mark}})" \
-    [list [got $U3] [lindex [line_of $U3 up] 1]] [list [list 0 [list {} {} {} [list {box over .trav} $SAYA] [list 1 $LINE2 $LINE2] {1 1 1} {0 0} $KEPT {tf.sch 1} {{} tg~.sch {0 0 0} 1} 0 [list $SAYA] {}]] {tg.sch 2 1}]
+  # (issue 2442: this press was refused, because `Upd` made the sheet in the window the top sheet.
+  # `u` is pressed after the way up: the sheet above has its two wires after it, as after any
+  # edit that was made and saved one level down)
+  check "U3-2398 ONE LEVEL DOWN, THE SHEET IN THE WINDOW SAVED AND THE SHEET ABOVE IT NOT (a wire drawn on tg.sch, then the way down into its block; the autosave on): the Hierarchy window's `Upd` after a line was changed applies it, the window is still one level down, and the way up shows the sheet above with its wire ({$WHAT; the sheet above after the way up: {its name; its wires; its unsaved mark}})" \
+    [list [got $U3] [lindex [line_of $U3 up] 1]] [list [list 0 [list {} {} {} {} [list 1 $LINE2 $LINE2] {1 1 2} {0 0} [list $TXT {} $LINE2] {tf.sch 1} {tf.sch tg~.sch {0 0 1} 1} 1 {} {}]] {tg.sch 2 1}]
   set CWHAT "{status; {after the sentence, the sheet saved by Ctrl-s: {its unsaved mark; the wires of its file}; the editor that then comes: {its title; it has an OK; the word on the button that leaves it; whether its text takes typing; a sentence in it}; letters typed into it are in its text; the wires: {in the window; in the sheet's file}; {the unsaved mark; the title shows it}; the files hold: {the letters in sa.sym; the other schematic in sd.sym; in tf.sch}; the files that differ; times anything was saved after the second press; the window of the road stands; the same click and Ctrl-s tried while the editor still stood: {the unsaved mark; the wires of the sheet's file} after them}}"
   proc cure {r} { return [list [lindex $r 0] [lrange [line_of $r cure] 1 end]] }
   set C1 [road c1 sch wire 0 {} cure]

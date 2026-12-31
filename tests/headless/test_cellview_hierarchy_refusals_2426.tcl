@@ -229,8 +229,8 @@ xschem unselect_all ; xschem select instance 0 ; xschem descend
 traversal
 ch_type .trav $h4 colib/sd2.sch ; ch_type .trav $h71 colib/below.sch
 set r [ch_press [ch_row .trav $h4 Upd]]
-check {CH2426-T4 the window made one level down: the same (the sheet is the top sheet after an applied line, as before)} \
-  [list $r [ch_line .trav $h4] [ch_line .trav $h71] [xschem get currsch]] {{{} {}} colib/sd2.sch colib/below.sch 0}
+check {CH2426-T4 the window made one level down: the same (the sheet stays one level down after an applied line, issue 2442)} \
+  [list $r [ch_line .trav $h4] [ch_line .trav $h71] [xschem get currsch]] {{{} {}} colib/sd2.sch colib/below.sch 1}
 ch_open ; ch_put $L/tf.sch [string map {name=x5 name=x4} [ch_get $L/tf.sch]] ; xschem load $L/tf.sch
 traversal
 set twins {}
