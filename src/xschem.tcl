@@ -5915,11 +5915,11 @@ proc cellview_save_back {over current} {
   return 0
 }
 
-## the text the netlist holds for a symbol, as it is written; {} where its schematic is netlisted
+## the text the netlist holds for a symbol, as it is written; {} where its schematic is netlisted.
+## ::cellview_def: the attribute of the format the rows were made in (cellview, cellview_update)
 proc cellview_text {symbol} {
-  set attr [netlist_text_attr]
-  if {$attr eq {}} { return {} }
-  return [xschem getprop symbol $symbol $attr 2]
+  if {$::cellview_def eq {}} { return {} }
+  return [xschem getprop symbol $symbol $::cellview_def 2]
 }
 ## the colours of a row's line, and with `apply` the line written into the symbol's file where
 ## it names another schematic. 1: written.
@@ -6010,7 +6010,7 @@ proc cellview_edit_item {symbol w} {
   set save_netlist_type [xschem get netlist_type]
   # issue 2454: a placement with a schematic of its own that is netlisted from its SYMBOL's text
   lassign [lindex [lsearch -inline -exact -index 1 $::cellview_rows $symbol] 3] has_ base_ of_
-  set attr [netlist_text_attr]
+  set attr $::cellview_def
   if {$why_ ne {} || [catch {cellview_text [expr {$of_ eq {symbol} && $base_ ne {} ? $base_ : $symbol}]} sym_spice_sym_def]} {
     if {[string is true -strict $has_]} {
       if {$why_ eq {}} { set why_ "NOT opened: the block [file tail $symbol] is not on the sheet [file tail $::cellview_sheet] any more; press Update to make the rows again." }
@@ -6135,7 +6135,7 @@ proc cellview_blocks {derived_symbols} {
 proc cellview_line {block} {
   lassign $block i symbol base_name sym_sch text whose
   if {$text eq {}} { return $sym_sch }
-  return "defined in $whose [netlist_text_attr]"
+  return "defined in $whose $::cellview_def"
 }
 ## the balloon and the colours of a row
 proc cellview_row_show {e block} {
@@ -6199,6 +6199,7 @@ proc cellview { {derived_symbols {}} {upd 0}} {
   # issue 2432: the sheet the window is made for, and what each row stands for: its line's
   # widget, its symbol, the line as the window wrote it, {the text is in the symbol; the base symbol}
   set ::cellview_sheet [xschem get schname]
+  set ::cellview_def [netlist_text_attr] ;# issue 2454
   set ::cellview_window [xschem get window_number]
   set ::cellview_rows {}
   foreach block [cellview_blocks $derived_symbols] {
@@ -6254,6 +6255,7 @@ proc cellview_update {derived_symbols} {
   if {$why ne {}} { unsaved_sheet_say .cv $why ; return }
   set save_netlist_type [xschem get netlist_type]
   set ::cellview_unsaved_said 0 ;# issue 2398: one sentence for one press of `Update`
+  set ::cellview_def [netlist_text_attr] ;# issue 2454
   array unset ::cellview_stop ;# issue 2426: the symbols of changed lines that cannot be written
   set netlist_type $save_netlist_type
   xschem set netlist_type $netlist_type
@@ -6365,7 +6367,7 @@ proc traversal_holds {def i instname symbol inst_sch parent_sch} {
   }
   if {$why eq {}} { return [list $itext $iname $stext $sname $line {} {}] }
   switch -- $why {
-    none    { set because {it has no schematic attribute} }
+    none    { set because "$instname has no schematic attribute" }
     empty   { set because {its schematic attribute is empty} }
     default {
       if {[string is integer -strict $by]} { set by [xschem getprop instance $by name] }

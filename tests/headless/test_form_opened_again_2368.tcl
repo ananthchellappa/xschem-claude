@@ -118,7 +118,7 @@ wfile [file join $FX tb.sch] "$head\nN 0 50 100 50 {lab=w}\nC {colib/sa.sym} 300
 # (a second sheet for the Hierarchy window's other title: a block whose symbol carries no
 #  subcircuit text and whose instance carries its own)
 wfile [file join $FX sc.sym] [string map [list "spice_sym_def=\".subckt sc A B\nRsc A B 1k\n.ends\"" {}] [symtext sc]]
-wfile [file join $FX tc.sch] "$head\nN 0 50 100 50 {lab=w}\nC {colib/sc.sym} 300 0 0 0 {name=x7 spice_sym_def=\".subckt own A B\nRown A B 2k\n.ends\"}"
+wfile [file join $FX tc.sch] "$head\nN 0 50 100 50 {lab=w}\nC {colib/sc.sym} 300 0 0 0 {name=x7 schematic=own.sch spice_sym_def=\".subckt own A B\nRown A B 2k\n.ends\"}"
 set FXFILES {sa.sym sb.sym tb.sch sc.sym tc.sch}
 set RC [file join $S rc] ; wfile $RC "set no_recent_files 1\nset startup_quiz 0\nset autosave_backup 0"
 

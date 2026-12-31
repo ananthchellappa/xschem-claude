@@ -104,7 +104,7 @@ wfile [file join $FX sa.sym] [symtext sa]
 wfile [file join $FX sb.sym] [symtext sb]
 wfile [file join $FX tb.sch] "$head\nN 0 50 100 50 {lab=w}\nC {colib/sa.sym} 300 0 0 0 {name=x1}\nC {colib/sb.sym} 300 200 0 0 {name=x2}"
 wfile [file join $FX sc.sym] [string map [list "spice_sym_def=\".subckt sc A B\nRsc A B 1k\n.ends\"" {}] [symtext sc]]
-wfile [file join $FX tc.sch] "$head\nN 0 50 100 50 {lab=w}\nC {colib/sc.sym} 300 0 0 0 {name=x7 spice_sym_def=\".subckt own A B\nRown A B 2k\n.ends\"}"
+wfile [file join $FX tc.sch] "$head\nN 0 50 100 50 {lab=w}\nC {colib/sc.sym} 300 0 0 0 {name=x7 schematic=own.sch spice_sym_def=\".subckt own A B\nRown A B 2k\n.ends\"}"
 wfile [file join $FX te.sch] "$head\nN 0 50 100 50 {lab=w}\nC {colib/sa.sym} 300 0 0 0 {name=x9 spice_sym_def=\".subckt mine A B\nRmine A B 3k\n.ends\"}"
 wfile [file join $FX tc.sym] [string map [list "spice_sym_def=\".subckt tc A B\nRtc A B 1k\n.ends\"" {}] [symtext tc]]
 wfile [file join $FX td.sch] "$head\nN 0 50 100 50 {lab=w}\nC {colib/tc.sym} 300 0 0 0 {name=x3}"

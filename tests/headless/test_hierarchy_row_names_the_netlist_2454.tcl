@@ -277,12 +277,12 @@ proc open_ {insts} {
 proc press {n s b} { set ::boxes {} ; set rc [catch {uplevel #0 [list [row $n $s $b] invoke]} e] ; update ; return [list [expr {$rc ? "RAISED $e" : {}}] $::boxes] }
 proc type {n s t} { set e [row $n $s Entry] ; $e delete 0 end ; $e insert 0 $t }
 proc read_ {n s} { return [[row $n $s Entry] get] }
-set note { (spice_sym_def of x1 not used: it has no schematic attribute)}
+set note { (spice_sym_def of x1 not used: x1 has no schematic attribute)}
 open_ [list x1 tf $t1 x2 tf {}]
 check {HR2454-W1 the words of the row, and no words in the row of the same block without a text} [list [read_ x1 tf] [read_ x2 tf]] [list hrlib/tf.sch$note hrlib/tf.sch]
 set tip [bind [row x1 tf Entry] <Enter>]
 check {HR2454-W2 the tip says that the text is not in the netlist, what is, and the cure; the other row has none} \
-  [list [string match {*The text in spice_sym_def of x1 is NOT in the netlist: it has no schematic attribute.*The netlist holds: hrlib/tf.sch*give x1 a schematic attribute with a name that no other block has*stands in the .subckt line of the text*type it here*press Upd.*} $tip] [bind [row x2 tf Entry] <Enter>]] {1 {}}
+  [list [string match {*The text in spice_sym_def of x1 is NOT in the netlist: x1 has no schematic attribute.*The netlist holds: hrlib/tf.sch*give x1 a schematic attribute with a name that no other block has*stands in the .subckt line of the text*type it here*press Upd.*} $tip] [bind [row x2 tf Entry] <Enter>]] {1 {}}
 check {HR2454-W3 Sch opens the schematic the row names, without the words behind it} [press x1 tf Sch] {{} {{open hrlib/tf.sch}}}
 set was [get $L/tb.sch]
 check {HR2454-W4 Upd with nothing typed changes nothing and the row stays} [list [press x1 tf Upd] [expr {[get $L/tb.sch] eq $was}] [read_ x1 tf]] [list {{} {}} 1 hrlib/tf.sch$note]
@@ -328,6 +328,12 @@ foreach {k fmt words insts sym} [list \
     set ::boxes {} ; cellview_edit_item own.sym [lindex [lsearch -inline -exact -index 1 $::cellview_rows own.sym] 0]
     check {HR2454-V3b its Sch opens that text for editing, as the symbol's own row does} [lrange [lindex $::boxes 0] 0 0] {{Symbol spice_sym_def attribute: hrlib/ts.sym}}
     check {HR2454-V3c (not for reading only)} [lindex $::boxes 0 2] {}
+  }
+  if {$k == 1} {
+    xschem set netlist_type tedax ; set ::boxes {} ; cellview_edit_item $sym [lindex $::cellview_rows 0 0]
+    check {HR2454-V1b another netlist format chosen while the window stands: Sch shows the text its row names} [lindex $::boxes 0 0] {Symbol spice_sym_def attribute: hrlib/ts.sym}
+    set netlist_type tedax ; xschem set netlist_type tedax ; cellview_update derived_symbols
+    check {HR2454-V1c Update makes the row of the format in use} [cvline $sym] hrlib/ts.sch
   }
   destroy .cv
 }

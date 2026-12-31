@@ -19,10 +19,10 @@ something else, not in the reported case alone. A real netlist of each, beside i
 
 | the instance carries | the netlist holds | the row said | the row says now |
 |---|---|---|---|
-| a text, no `schematic` | the block's schematic | instance text | `lib/tf.sch (spice_sym_def of x1 not used: it has no schematic attribute)` |
+| a text, no `schematic` | the block's schematic | instance text | `lib/tf.sch (spice_sym_def of x1 not used: x1 has no schematic attribute)` |
 | a text, no `schematic`; the symbol a text too | the symbol's text | symbol text | the same, and the words behind it |
 | a text, `schematic` with a name of its own | the instance's text | right | as before |
-| a text, `schematic=""` | the call names no block (Not cured, 2) | instance text | the schematic, `...: its schematic attribute is empty` |
+| a text, `schematic=""` | a call that names no block (Not cured, 2) | instance text | the schematic, `...: its schematic attribute is empty` |
 | a text, `schematic` naming the block's own schematic | the block's schematic | instance text | the schematic, `...: its schematic attribute names the block of lib/tf.sym` |
 | a text, `schematic` naming another placed block | that block's symbol text or schematic | instance text | that, and the words |
 | x1 and x2 with one `schematic` name, each with a text | the first one's text, for both | each its own | x2: `own defined in instance spice_sym_def of x1 (... of x2 not used: ... names the block of x1)` |
@@ -51,7 +51,7 @@ something else, not in the reported case alone. A real netlist of each, beside i
 
 The netlist is what it was: no line of a netlister is changed.
 
-## Not cured: other causes, measured
+## Not cured: other causes (4 is read from the code, the others are measured)
 
 1. **An unused text still turns the pins of the call round.** `has_included_subcircuit()` (`src/token.c`) reads
    the instance's text for the ORDER of the nodes without asking whether the text is used. With

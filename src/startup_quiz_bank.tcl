@@ -11680,7 +11680,7 @@ startup_quiz::add hierarchy-instance-text-not-used {
        (issue 2454).}
   proof {[P_body ::hier_traversal {[xschem instance_definitions $traversal(def)]}]
          && [P_body ::traversal_holds {not used: $because}]
-         && [P_body ::traversal_holds {it has no schematic attribute}]
+         && [P_body ::traversal_holds {has no schematic attribute}]
          && [P_body ::traversal_holds {and press Upd.}]}
 }
 
