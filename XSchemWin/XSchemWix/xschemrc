@@ -466,6 +466,11 @@ set to_pdf {gswin64c -sDEVICE=pdfwrite -o}
 #### For Windows
 set editor {notepad.exe}
 
+#### A Verilog-A view is compiled and checked each time its editor is closed. A window comes up
+#### only where there are errors or warnings. 0 turns it off. default: 1
+#### The close is seen of an editor that waits (gvim -f, gedit -w, code --wait).
+# set veriloga_check_on_close 0
+
 ###########################################################################
 #### SHOW ERC INFO WINDOW (erc errors, warnings etc)
 ###########################################################################

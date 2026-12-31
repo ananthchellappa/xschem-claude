@@ -5619,7 +5619,10 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 ~~**The next free number is 2446.**~~
 - **2446** was TAKEN on 2026-12-30: with a DC sweep and AC ticked and only rows of the DC sweep ticked Plot, the plot chose AC and refused every row; it shows the highest ticked analysis that a ticked row needs. File: `2446-the-plot-shows-an-analysis-a-ticked-row-needs.md`; suite `test_plot_needed_analysis_2446`.
 
-**The next free number is 2447.**
+~~**The next free number is 2447.**~~
+- **2447** was TAKEN on 2026-12-31: a Verilog-A view is compiled and checked each time its editor closes; a window comes up only where there are errors or warnings. File: `2447-a-verilog-a-view-is-checked-each-time-its-editor-closes.md`; suite `test_veriloga_check_on_close_2447`.
+
+**The next free number is 2448.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

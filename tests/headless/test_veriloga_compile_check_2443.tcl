@@ -12,6 +12,7 @@
 #   C2443-G*  the menu entry and the window              (need a display)
 # Run: tests/headless/run_suites.sh [--nogui] test_veriloga_compile_check_2443
 set ::autosave_backup 0
+set ::veriloga_check_on_close 0   ;# the check at an editor's close (issue 2447) has a suite of its own
 source [file join [file dirname [info script]] scratch.tcl]
 catch {test_sim_registry_isolate}
 
@@ -377,7 +378,7 @@ if {![info exists ::has_x] || !$::has_x} {
   proc edit_file {args} { set ::edit_got $args }
   set ::edit_got {} ; catch {.vacheck.b.open invoke}
   rename edit_file {} ; rename edit_file_2443 edit_file
-  check {C2443-G6 the button opens the view at the first error} [list $btn $::edit_got] [list {Open at Line 8} [list $D/vl/bad/veriloga/bad.va 8]]
+  check {C2443-G6 the button opens the view at the first error (and names the view to check at the close, issue 2447)} [list $btn $::edit_got] [list {Open at Line 8} [list $D/vl/bad/veriloga/bad.va 8 {vl/bad veriloga}]]
   set ::editor $D/ed/myedit
   safe libmgr::compile_check vl/bad veriloga ; until {[idle]}
   check {C2443-G7 an editor that takes no line: the button does not promise one, the text says it} [list [safe .vacheck.b.open cget -text] [regexp {bad\.va, line 8} [body]]] {{Open in Editor} 1}

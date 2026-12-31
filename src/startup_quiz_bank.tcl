@@ -11761,8 +11761,8 @@ startup_quiz::add veriloga-view-is-the-cells-body {
 # issue 2443: a Verilog-A view is compiled and checked from the Library Manager.
 startup_quiz::add veriloga-compile-and-check {
   type mc  kind howto  topic {Verilog-A views}
-  q   {You saved a change to a cell's Verilog-A view. How do you see the compiler's errors, and
-       whether the ports still agree with the symbol, without netlisting a bench?}
+  q   {You saved a change to a Verilog-A view and leave its editor open. How do you see the
+       compiler's errors, and whether the ports still agree with the symbol, without a netlist?}
   a   {{Library Manager: right click on the veriloga view, Compile and Check}
        {Library Manager: right click on the symbol view, Check in}
        {File > Check and Save in the bench}
@@ -11778,6 +11778,24 @@ startup_quiz::add veriloga-compile-and-check {
          && [P_body ::veriloga_check_end {veriloga_block_netlist}]}
 }
 
+# issue 2447: a Verilog-A view is checked each time its editor closes.
+startup_quiz::add veriloga-check-at-the-close {
+  type mc  kind shipped  topic {Verilog-A views}
+  q   {You edit a cell's Verilog-A view, save it and close the editor. What does the program do?}
+  a   {{It compiles and checks the view, and opens a window only if there is something to say}
+       {Nothing, until the next Netlist of a bench that uses the cell}
+       {It opens the check window each time, also with no errors}
+       {It makes the symbol again from the module's ports}}
+  ok  0
+  why {With no errors, one line in the Command window says it. With errors or warnings the Compile
+       and Check window comes up, and does not take the keyboard. The editor must wait until the
+       text is closed (gvim -f). veriloga_check_on_close 0 turns it off (issue 2447).}
+  proof {[P_body ::edit_file {veriloga_editor_ended $filename $closing}]
+         && [P_body ::veriloga_text_closed {libmgr::compile_check {*}$closing 1}]
+         && [P_body ::libmgr::vacheck_show {if {$bad && [llength [info commands ::winfo]]} }]
+         && [P_has src/xschem.tcl {set_ne veriloga_check_on_close 1}]
+         && [veriloga_editor_waits {gvim -f}] eq {yes}}
+}
 # issue 2423: a copy of a device that is two devices is two devices.
 startup_quiz::add copy-of-two-devices {
   type mc  kind howto  topic {Vector instances}

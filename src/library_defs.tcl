@@ -1887,7 +1887,7 @@ proc veriloga_compile {view osdi {files {}}} {
 # Its first half (issue 2443: the check of a view runs the same compile without holding the
 # program up): a dict with `answer`, where there is nothing to run, or with `cmd`, the command
 # line, and what veriloga_compile_end needs. $check 1 is a check's: it compiles also what is there
-# and good, and it NEVER TOUCHES THE FILE A NETLIST LOADS. A check can end long after the text it
+# and good (2, the check at an editor's close, takes that), and it NEVER TOUCHES THE FILE A NETLIST LOADS. A check can end long after the text it
 # compiled was edited and netlisted again, here or in another program, and a netlist written
 # earlier may be simulated at any time: an older or a newer compile put over its file would be
 # simulated with no word. The check's file stands beside it, with its own note, in the folder
@@ -1927,6 +1927,9 @@ proc veriloga_compile_begin {view osdi files {check 0}} {
   set shut [expr {![file isdirectory $dir] || ![file writable $dir]
       || ([file exists $osdi] && (![file isfile $osdi] || ![file writable $osdi]))}]
   if {!$check && !$shut && [veriloga_take_checked $osdi $note $ccline]} { return {answer {}} }
+  ## issue 2447: the check at an editor's close ($check 2) compiles nothing where nothing changed
+  if {$check == 2 && $ccline ne {} && (([file isfile $osdi] && $from eq $note && $fromcc eq $ccline)
+      || [veriloga_checked_same $osdi $note $ccline])} { return {answer {}} }
   if {$cc eq {}} { return {answer {nocompiler {} {}}} }
   if {$shut} { return {answer {unwritable {} {}}} }
   set tmp $osdi.[pid].tmp
@@ -1973,6 +1976,12 @@ proc veriloga_take_checked {osdi note ccline} {
   }
   catch {file delete -force -- $mine}
   return $ok
+}
+# issue 2447: is a check's compile there, of the texts and by the compiler of now? Moves nothing.
+proc veriloga_checked_same {osdi note ccline} {
+  if {![file isfile $osdi.check/osdi]} { return 0 }
+  if {[catch {set fd [open $osdi.check/from r] ; set from [read $fd] ; close $fd}]} { return 0 }
+  return [veriloga_same_note $from $note $ccline]
 }
 proc veriloga_same_note {from note ccline} {
   set fromcc {}
@@ -2419,7 +2428,8 @@ proc veriloga_view_file {lib cell view} {
   return {}
 }
 
-proc veriloga_check_begin {ref {view veriloga}} {
+# $check: 1 compiles always, 2 not where the compiled file is of the texts of now (issue 2447).
+proc veriloga_check_begin {ref {view veriloga} {check 1}} {
   set lib {} ; set cell {} ; set path {} ; set sym {} ; set symref {} ; set sch {}
   if {[view_type_of_ext [file extension $ref]] eq {veriloga} && [file isfile $ref]} {
     set path [file normalize $ref]
@@ -2456,7 +2466,7 @@ proc veriloga_check_begin {ref {view veriloga}} {
     set dir [set_netlist_dir 0 {} 1]
     if {$dir ne {}} {
       set osdi [veriloga_compiled_file $path [file normalize $dir]]
-      set job [veriloga_compile_begin $path $osdi $files 1]
+      set job [veriloga_compile_begin $path $osdi $files $check]
       if {[dict exists $job answer] && [lindex [dict get $job answer] 0] eq {unwritable}} { set job {} } \
       else { dict set ctx osdi $osdi }
     }

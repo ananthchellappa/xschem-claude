@@ -2832,12 +2832,16 @@ proc editor_line_args {filename line} {
 }
 
 # $line (optional, 0 none): where the editor can be told, it opens the file there
-proc edit_file {filename {line 0}} {
+# $closing (issue 2447): what is checked when the editor is closed. {}: a Verilog-A text itself;
+# {ref view}: that view; `none`: nothing (the file is opened to be read).
+proc edit_file {filename {line 0} {closing {}}} {
 
  global editor
+ set closing [veriloga_closing $filename $closing]
  if {![editor_exists]} {
    # no external editor available: internal text window with a Save button
    textwindow $filename
+   if {[llength $closing]} { veriloga_textwindow $::textwindow_w $filename $closing }
    if {$line > 0} {
      set t $::textwindow_w.text
      $t mark set insert $line.0
@@ -2849,8 +2853,155 @@ proc edit_file {filename {line 0}} {
  }
  # since $editor can be an executable with options (gvim -f) I *need* to use eval
  # (the file's words as a list: a path with a blank is one word)
- eval execute 0  $editor  [editor_line_args $filename $line]
+ set id_ [eval execute 0  $editor  [editor_line_args $filename $line]]
+ if {[llength $closing] && [string is integer -strict $id_] && [info exists ::execute(pipe,$id_)]} {
+   veriloga_editor_open $filename 1
+   set ::execute(callback,$id_) [list veriloga_editor_ended $filename $closing [veriloga_editor_waits $editor] \
+     [clock milliseconds] [veriloga_text_stamp $filename]]
+ }
  return {}
+}
+
+# ---- issue 2447: A VERILOG-A VIEW IS CHECKED EACH TIME ITS EDITOR CLOSES ----
+# edit_file is the one door of an editor, so the check hangs there. The check itself is the one of
+# the Library Manager's Compile and Check, without a press (libmgr::compile_check, $quiet 1).
+# The Tcl variable veriloga_check_on_close, 1 as shipped, 0 turns it off; it is read at the close.
+
+# What edit_file has checked at the close of $filename: {} or {ref view}.
+proc veriloga_closing {filename closing} {
+  if {$closing eq {none}} { return {} }
+  if {[llength $closing] == 2} { return $closing }
+  if {[view_type_of_ext [file extension $filename]] ne {veriloga}} { return {} }
+  set path [file normalize $filename]
+  set cv {}
+  catch {set cv [schematic_cellview $path]}
+  if {[llength $cv]} {
+    lassign $cv lib cell view
+    set p {}
+    catch {set p [veriloga_view_file $lib $cell $view]}
+    if {$p ne {} && [file normalize $p] eq $path} { return [list $lib/$cell $view] }
+  }
+  return [list $path veriloga]
+}
+
+# DOES THE END OF THE PROGRAM $editor MEAN THAT ITS TEXT WAS CLOSED? `yes`: it is known to stay
+# until then. `no`: it is known to hand the file to a program that runs already, or to go to the
+# background, and to come back at once. `ask`: not known (veriloga_editor_ended then looks).
+# Read of its words: the program, or the one a terminal runs (`xterm -e vim`), and its options.
+proc veriloga_editor_waits {editor} {
+  if {[catch {llength $editor}]} { return ask }
+  set k [lsearch -exact $editor -e]
+  set term [string tolower [file rootname [file tail [lindex $editor 0]]]]
+  if {$k > 0} {
+    if {$term ni {xterm uxterm lxterm rxvt urxvt st alacritty kitty foot}} { return ask }
+    set editor [lrange $editor [expr {$k + 1}] end]
+  }
+  set e [string tolower [file rootname [file tail [lindex $editor 0]]]]
+  set o [lrange $editor 1 end]
+  set has [list apply {{o args} { foreach a $args { if {[lsearch -glob $o $a] >= 0} { return 1 } } ; return 0 }} $o]
+  if {$e in {vi vim nvim gvim evim vimx rvim rgvim view gview vimdiff gvimdiff}} {
+    if {[{*}$has --remote*]} { return [expr {[{*}$has --remote*wait*] ? {yes} : {no}}] }
+    if {[string match *g* $e] || $e eq {evim} || [{*}$has -g]} { return [expr {[{*}$has -f --nofork] ? {yes} : {ask}}] }
+    return yes
+  }
+  if {$e in {code codium code-insiders subl sublime_text atom zed}} { return [expr {[{*}$has -w --wait] ? {yes} : {no}}] }
+  if {$e in {emacsclient gnuclient}} { return [expr {[{*}$has -n --no-wait] ? {no} : {yes}}] }
+  if {$e in {gedit pluma xed gnome-text-editor}} { return [expr {[{*}$has -w --wait -s --standalone] ? {yes} : {ask}}] }
+  if {$e in {kate kwrite}} { return [expr {[{*}$has -b --block] ? {yes} : {ask}}] }
+  if {$e in {emacs xemacs nano pico joe micro mcedit nedit xnedit notepad}} { return yes }
+  return ask
+}
+
+# The time and the size of a file, {} where it is not there.
+proc veriloga_text_stamp {filename} {
+  set r {}
+  catch {set r [list [file mtime $filename] [file size $filename]]}
+  return $r
+}
+
+# The editors that this program opened and that are not closed, for each file.
+proc veriloga_editor_open {filename n} {
+  global veriloga_open_editors
+  set f [file normalize $filename]
+  if {![info exists veriloga_open_editors($f)]} { set veriloga_open_editors($f) 0 }
+  if {[incr veriloga_open_editors($f) $n] <= 0} { unset veriloga_open_editors($f) }
+}
+proc veriloga_editors_on {filename} { return [info exists ::veriloga_open_editors([file normalize $filename])] }
+
+# Is there a process that was given the file $filename as a word of its command line? An editor
+# that went to the background still is one. 0 where the system has no /proc.
+proc veriloga_file_in_hand {filename} {
+  set f [file normalize $filename]
+  foreach d [glob -nocomplain -directory /proc -type d {[0-9]*}] {
+    if {[file tail $d] eq [pid]} continue
+    set words {}
+    catch {set fd [open $d/cmdline r] ; set words [split [read $fd] \0] ; close $fd}
+    if {$filename in $words || $f in $words} { return 1 }
+  }
+  return 0
+}
+
+# The editor's program has ended. $waits is veriloga_editor_waits', $t0 the milliseconds of its
+# start, $was the stamp of the text then. For an editor that is not known to stay until the text is
+# closed: while a program holds the file, it is looked again each second; one that came back within
+# $least with the text as it was may have handed it on, and then nothing is said of the text.
+proc veriloga_editor_ended {filename closing waits t0 was {least 5000}} {
+  if {$waits eq {ask} && [veriloga_file_in_hand $filename]} {
+    after 1000 [list veriloga_editor_ended $filename $closing $waits $t0 $was $least]
+    return
+  }
+  veriloga_editor_open $filename -1
+  if {$waits eq {no} || ($waits eq {ask} && [clock milliseconds] - $t0 < $least
+      && [veriloga_text_stamp $filename] eq $was)} {
+    if {![veriloga_close_checked]} return
+    global veriloga_editor_told editor
+    if {[info exists veriloga_editor_told] && $veriloga_editor_told eq $editor} return
+    set veriloga_editor_told $editor
+    libmgr::vacheck_say "$filename: not checked at its close, which is not seen: the editor '$editor' came back at once. Compile and Check does it; an editor that waits (gvim -f, code --wait) is seen."
+    return
+  }
+  veriloga_text_closed $filename $closing
+}
+proc veriloga_close_checked {} {
+  return [expr {![info exists ::veriloga_check_on_close] || ![string is false -strict $::veriloga_check_on_close]}]
+}
+# From the event loop: the caller may be in the middle of taking a window or a process down.
+proc veriloga_text_closed {filename closing} {
+  if {![veriloga_close_checked] || ![file isfile $filename]} return
+  after 1 [list libmgr::compile_check {*}$closing 1]
+}
+
+# The program's own text window as the editor of a Verilog-A text: an edit that is not saved is
+# asked about before the window goes, and the close is an editor's.
+proc veriloga_textwindow {w filename closing} {
+  veriloga_editor_open $filename 1
+  $w.text edit modified 0
+  $w.buttons.dismiss configure -command [list veriloga_textwindow_leave $w $filename]
+  wm protocol $w WM_DELETE_WINDOW [list veriloga_textwindow_leave $w $filename]
+  bind $w <Destroy> +[list veriloga_textwindow_gone %W $w $filename $closing]
+}
+proc veriloga_textwindow_leave {w filename} {
+  if {![winfo exists $w]} return
+  set had {}
+  catch {set had [lindex $::textwindow_read($w) 1]}
+  if {[$w.text get 1.0 {end - 1 chars}] ne $had} {
+    switch -- [veriloga_textwindow_ask $w $filename] {
+      yes { textwindow_save $w $filename ; return }
+      no {}
+      default { return }
+    }
+  }
+  destroy $w
+}
+# yes, no or cancel. A suite redefines it to answer.
+proc veriloga_textwindow_ask {w filename} {
+  return [tk_messageBox -parent $w -icon question -type yesnocancel -default yes -title {Save the text?} \
+    -message "[file tail $filename] was changed and is not saved.\n\nSave it before the window is closed?"]
+}
+proc veriloga_textwindow_gone {W w filename closing} {
+  if {$W ne $w} return
+  veriloga_editor_open $filename -1
+  veriloga_text_closed $filename $closing
 }
 
 # ============================================================
@@ -33921,6 +34072,7 @@ set_ne erc_open_net_is_error 0;# if set to 1 turn warnings into errors
 set_ne erc_shorted_output_is_error 0;# if set to 1 turn warnings into errors
 set_ne symbol_width 150
 set_ne editor {gvim -f}
+set_ne veriloga_check_on_close 1 ;# issue 2447: 0: a Verilog-A view is not checked when its editor closes
 set_ne rainbow_colors 0
 set_ne edit_symbol_prop_new_sel {}
 if {$OS == "Windows"} {

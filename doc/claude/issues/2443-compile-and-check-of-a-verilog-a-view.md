@@ -89,7 +89,7 @@ blank to the editor as one word.
 
 ## Open (the user's to decide)
 
-1. A check at each closing of the editor, as Virtuoso does it: not built.
+1. A check at each closing of the editor, as Virtuoso does it: built since, issue 2447.
 2. The words `Compile and Check` and the place of the entry (below `Open (read-only)`).
 3. Whether one check at a time is enough.
 

@@ -515,7 +515,8 @@ proc libmgr::view_handler {view {path {}}} {
 proc libmgr::open_text_view {lib cell view {ro 0}} {
   set path [xschem cellview_path "$lib/$cell" $view]
   if {$path eq {}} { libmgr::status "no $view view for $lib/$cell"; return 0 }
-  edit_file $path
+  ## (a Verilog-A view that is opened to be read is not checked when it is closed: issue 2447)
+  if {$ro && [view_type_of_ext [file extension $path]] eq {veriloga}} { edit_file $path 0 none } else { edit_file $path }
   set note [expr {$ro ? " (an external editor cannot be forced read-only)" : ""}]
   libmgr::status "opened $lib/$cell/$view in the text editor$note"
   return 1
@@ -529,6 +530,10 @@ proc libmgr::open_text_view {lib cell view {ro 0}} {
 # its window up and starts nothing.
 #   vacheck(run)   1 while a compiler runs
 #   vacheck(ref) vacheck(view)   what the window is about
+#   vacheck(rref) vacheck(rview) vacheck(quiet)   what is checked now; 1: an editor was closed,
+#                    nobody pressed anything (issue 2447)
+#   vacheck(queue)   {ref view quiet} each: checked after the one that runs
+#   vacheck(before)  the answers with errors that the window showed since the queue began
 #   vacheck(ctx) vacheck(chan) vacheck(said) vacheck(timer)   the run
 #   vacheck(first)   {file line} the Open button opens; line 0: none known
 proc libmgr::ctx_compile_check {} {
@@ -539,29 +544,54 @@ proc libmgr::ctx_compile_check {} {
 }
 
 # Answers 1 where a check was started (or done), 0 where none was.
-proc libmgr::compile_check {ref view} {
+# $quiet 1 (issue 2447): an editor on the view was closed. The window comes up where there are
+# errors or warnings, and never takes the keyboard; else one line in the Command window says it.
+proc libmgr::compile_check {ref view {quiet 0}} {
   variable vacheck
-  if {![info exists vacheck(run)]} { set vacheck(run) 0 }
+  foreach {k v} {run 0 queue {} before {} quiet 0} { if {![info exists vacheck($k)]} { set vacheck($k) $v } }
   if {$vacheck(run)} {
-    if {$ref ne $vacheck(ref) || $view ne $vacheck(view)} {
-      libmgr::status "one check at a time: $vacheck(ref) $vacheck(view) is still being compiled"
+    set same [expr {$ref eq $vacheck(rref) && $view eq $vacheck(rview)}]
+    if {$quiet} { libmgr::vacheck_add $ref $view 1 ; return 0 }
+    if {!$same} {
+      if {$vacheck(quiet)} {
+        ## the check that runs is one nobody asked for: this one is asked for, and comes next
+        libmgr::vacheck_add $ref $view 0
+        libmgr::status "$ref $view is checked after $vacheck(rref) $vacheck(rview)"
+        return 0
+      }
+      libmgr::status "one check at a time: $vacheck(rref) $vacheck(rview) is still being compiled"
     }
+    set vacheck(quiet) 0
+    set vacheck(ref) $vacheck(rref)
+    set vacheck(view) $vacheck(rview)
+    set vacheck(first) [list [dict get $vacheck(ctx) path] 0]
     libmgr::vacheck_window
     libmgr::vacheck_running   ;# (the window may be a new one: closed meanwhile)
     raise_activate_toplevel .vacheck
     return 0
   }
-  if {[catch {veriloga_check_begin $ref $view} ctx]} { libmgr::status "compile and check: $ctx" ; return 0 }
-  ## what a replay runs: the check without a window, which waits for its compiler
-  xschem log_action [list veriloga_check $ref $view]
-  set vacheck(ref) $ref
-  set vacheck(view) $view
+  if {[catch {veriloga_check_begin $ref $view [expr {$quiet ? 2 : 1}]} ctx]} {
+    libmgr::status "compile and check: $ctx"
+    libmgr::vacheck_next
+    return 0
+  }
+  ## what a replay runs: the check without a window, which waits for its compiler. A check that
+  ## an editor's close began is not in the log: the replay closes no editor (issue 2447)
+  if {!$quiet} { xschem log_action [list veriloga_check $ref $view] }
+  set vacheck(rref) $ref
+  set vacheck(rview) $view
+  set vacheck(quiet) $quiet
   set vacheck(ctx) $ctx
   set vacheck(said) {}
   set vacheck(cut) 0
-  set vacheck(first) [list [dict get $ctx path] 0]
-  libmgr::vacheck_window
-  raise_activate_toplevel .vacheck
+  if {!$quiet} {
+    set vacheck(before) {}
+    set vacheck(ref) $ref
+    set vacheck(view) $view
+    set vacheck(first) [list [dict get $ctx path] 0]
+    libmgr::vacheck_window
+    raise_activate_toplevel .vacheck
+  }
   if {[dict exists $ctx answer]} { libmgr::vacheck_show [dict get $ctx answer] ; return 1 }
   set job [dict get $ctx job]
   if {[catch {::open "|[dict get $job cmd] 2>@1" r} ch]} { ;# (`open` alone is libmgr::open)
@@ -582,10 +612,40 @@ proc libmgr::compile_check {ref view} {
   return 1
 }
 
+# issue 2447: a check for later: one entry for a view, loud where one of its askers pressed for it.
+proc libmgr::vacheck_add {ref view quiet} {
+  variable vacheck
+  set q {}
+  foreach e $vacheck(queue) {
+    lassign $e r v qu
+    if {$r eq $ref && $v eq $view} { set quiet [expr {$quiet && $qu}] } else { lappend q $e }
+  }
+  set vacheck(queue) [lappend q [list $ref $view $quiet]]
+}
+# The next one, from the event loop: the answer before it is painted first.
+proc libmgr::vacheck_next {} {
+  variable vacheck
+  if {[llength $vacheck(queue)]} { after 1 libmgr::vacheck_take } else { set vacheck(before) {} }
+}
+proc libmgr::vacheck_take {} {
+  variable vacheck
+  if {$vacheck(run) || ![llength $vacheck(queue)]} return
+  set e [lindex $vacheck(queue) 0]
+  set vacheck(queue) [lrange $vacheck(queue) 1 end]
+  libmgr::compile_check {*}$e
+}
+# Is the window there? (0 with no display, where `winfo` is not.)
+proc libmgr::vacheck_there {} { return [expr {[llength [info commands ::winfo]] && [winfo exists .vacheck]}] }
+# Is it there, and about what is checked now?
+proc libmgr::vacheck_mine {} {
+  variable vacheck
+  return [expr {[libmgr::vacheck_there] && $vacheck(ref) eq $vacheck(rref) && $vacheck(view) eq $vacheck(rview)}]
+}
+
 # The window while the compiler works.
 proc libmgr::vacheck_running {} {
   variable vacheck
-  if {![winfo exists .vacheck]} return
+  if {![libmgr::vacheck_mine]} return
   set limit $::veriloga_compile_timeout
   libmgr::vacheck_fill "Compiling…" [list [list {} [dict get $vacheck(ctx) path]] \
     [list {} "$::veriloga_compiler is at work[expr {$limit > 0 ? ", for at most $limit s" : {}}]. The program can be used meanwhile."]]
@@ -625,12 +685,51 @@ proc libmgr::vacheck_ended {rc code} {
 proc libmgr::vacheck_show {answer} {
   variable vacheck
   if {[catch {veriloga_check_end $vacheck(ctx) $answer $vacheck(said)} res]} {
-    set res [dict create head "The check could not be finished: $res" items {} notes {} \
-               first $vacheck(first) path [dict get $vacheck(ctx) path]]
+    set res [dict create head "The check could not be finished: $res" items {} notes {} errors 1 warnings 0 \
+               first [list [dict get $vacheck(ctx) path] 0] path [dict get $vacheck(ctx) path]]
+  }
+  ## issue 2447: the text moved while it was compiled, and the editor on it is closed, or was closed
+  ## meanwhile: this answer is of an older text, and the next check has the one that counts
+  set path [dict get $res path]
+  foreach e $vacheck(queue) {
+    if {[lindex $e 0] eq $vacheck(rref) && [lindex $e 1] eq $vacheck(rview)} {
+      libmgr::vacheck_add $vacheck(rref) $vacheck(rview) $vacheck(quiet)
+      libmgr::vacheck_next
+      return
+    }
+  }
+  if {$vacheck(quiet) && [lindex $answer 0] eq {changed}} {
+    ## (still open in an editor: its close asks again)
+    if {![veriloga_editors_on $path]} {
+      if {![info exists vacheck(again)]} { set vacheck(again) 0 }
+      if {[incr vacheck(again)] <= 5} { libmgr::vacheck_add $vacheck(rref) $vacheck(rview) 1 }
+    }
+    libmgr::vacheck_next
+    return
+  }
+  set vacheck(again) 0
+  set head "[dict get $vacheck(ctx) label]: [dict get $res head]"
+  libmgr::status $head
+  if {$vacheck(quiet)} {
+    set nocc [expr {[lindex $answer 0] eq {nocompiler}}]
+    if {$nocc} { set head "[dict get $vacheck(ctx) label]: not checked: the compiler '$::veriloga_compiler' was not found on PATH" }
+    set bad [expr {!$nocc && [dict get $res errors] + [dict get $res warnings] > 0}]
+    if {!$bad && !$nocc && [dict exists $vacheck(ctx) answer]} { append head " (nothing changed since it was compiled)" }
+    libmgr::vacheck_say $head [expr {$bad || $nocc ? {error} : {}}]
+    if {$bad && [llength [info commands ::winfo]]} {
+      if {[libmgr::vacheck_there] && ![libmgr::vacheck_mine] && $vacheck(shown) ne {}} { lappend vacheck(before) $vacheck(shown) }
+      set vacheck(ref) $vacheck(rref)
+      set vacheck(view) $vacheck(rview)
+      libmgr::vacheck_quietly
+    } elseif {$nocc || ![libmgr::vacheck_mine]} {
+      if {$nocc && [libmgr::vacheck_mine]} { .vacheck.b.again configure -state normal }
+      libmgr::vacheck_next
+      return
+    }
   }
   set vacheck(first) [dict get $res first]
-  libmgr::status "[dict get $vacheck(ctx) label]: [dict get $res head]"
-  if {![winfo exists .vacheck]} return
+  if {![libmgr::vacheck_mine]} { libmgr::vacheck_next ; return }
+  set vacheck(shown) [expr {[dict get $res errors] + [dict get $res warnings] > 0 ? $head : {}}]
   set lines {} ; set n 0
   foreach it [dict get $res items] {
     if {[incr n] > 200} { lappend lines [list item "… and [expr {[llength [dict get $res items]] - 200}] more that are not shown."] ; break }
@@ -640,6 +739,7 @@ proc libmgr::vacheck_show {answer} {
   }
   if {$vacheck(cut)} { lappend lines [list item "The compiler wrote more than a million characters: the rest was dropped, and errors in it are neither shown nor counted."] }
   foreach l [dict get $res notes] { lappend lines [list {} $l] }
+  foreach l $vacheck(before) { lappend lines [list item "Before this one, $l."] }
   libmgr::vacheck_fill [dict get $res head] $lines
   lassign $vacheck(first) f ln
   set txt "Open in Editor"
@@ -649,6 +749,25 @@ proc libmgr::vacheck_show {answer} {
   .vacheck.b.open configure -text $txt
   .vacheck.b.again configure -state normal
   libmgr::vacheck_least
+  libmgr::vacheck_next
+}
+
+# issue 2447: one line in the Command window (on stderr where there is none).
+proc libmgr::vacheck_say {line {tag {}}} { catch {::xschem::notify_safe $line $tag} }
+
+# The window up, or up again from an icon, without the keyboard: whoever types goes on typing
+# where they are. A window that says `active` is given no keyboard by the window manager when it
+# is mapped; once it is up it is an ordinary window again (a click in it gives it the keyboard).
+proc libmgr::vacheck_quietly {} {
+  set w .vacheck
+  if {![winfo exists $w]} { libmgr::vacheck_window ; set up 0 } else { set up [winfo ismapped $w] }
+  if {!$up} {
+    wm focusmodel $w active
+    if {[wm state $w] in {iconic withdrawn}} { wm deiconify $w }
+    update idletasks
+    after 1000 {if {[winfo exists .vacheck]} { wm focusmodel .vacheck passive }}
+  }
+  catch {raise $w}
 }
 
 # The window is never narrower than its row of buttons, nor lower than that row, the sentence
@@ -678,9 +797,10 @@ proc libmgr::vacheck_fill {head lines} {
   wm title .vacheck "Compile and Check: $vacheck(ref) $vacheck(view)"
 }
 
+# (the file may be one the view includes: at the editor's close the view is checked, issue 2447)
 proc libmgr::vacheck_open {} {
   variable vacheck
-  edit_file {*}$vacheck(first)
+  edit_file {*}$vacheck(first) [list $vacheck(ref) $vacheck(view)]
 }
 
 # The window: a sentence, the text (wrapped, never scrolled sideways), the buttons. The
@@ -688,6 +808,7 @@ proc libmgr::vacheck_open {} {
 proc libmgr::vacheck_window {} {
   set w .vacheck
   if {[winfo exists $w]} return
+  set ::libmgr::vacheck(shown) {}
   toplevel $w
   set wd [expr {min(820, [winfo screenwidth $w] - 60)}]
   set ht [expr {min(420, [winfo screenheight $w] - 120)}]
