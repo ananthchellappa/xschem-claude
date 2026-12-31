@@ -730,8 +730,8 @@ group S {
     set here [list $d $r1 [at] [has R1] [xschem get modified] [saved_has $::TB R1]]
     set ::asked {} ; set ::ciw {}
     set rc [catch {xschem save} r]
-    check "A2096-S1 `xschem save` FROM A SCRIPT in the tab whose file the other tab saved (on both arms): nothing is asked, the sheet is written as before (R1 is back in the cell), the command answers 1, and the note of a Yes is not said" \
-        [list $here $rc $r $::asked [xschem get modified] [saved_has $::TB R1] [saved_has $::TB RD] [lsearch -exact $::ciw $OVERNOTE]] [list {1 1 {0 tb.sch} 1 1 0} 0 1 {} 0 1 0 -1]
+    check "A2096-S1 `xschem save` FROM A SCRIPT in the tab whose file the other tab saved (on both arms): nothing is asked and nothing is written (issue 2453: the cell stays without R1), the command answers 0, the `*` stays, and `xschem save anyway` writes the sheet with no note of a Yes" \
+        [list $here $rc $r $::asked [xschem get modified] [saved_has $::TB R1] [saved_has $::TB RD] [xschem save anyway] [saved_has $::TB R1] [lsearch -exact $::ciw $OVERNOTE]] [list {1 1 {0 tb.sch} 1 1 0} 0 0 {} 1 0 0 1 1 -1]
     if {!$GUI} {
         puts "skip: A2096-S2 a command typed by a hand is asked only with a display"
     } else {

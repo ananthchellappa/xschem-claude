@@ -1379,7 +1379,7 @@ typedef struct {
   int on;             /* 1: the level's list is put aside here; 2: it is being given back */
   int kind;           /* the engine it was taken in: 0 disk, 1 memory (xctx->undo_type) */
   int cur, head, tail;
-  int reread;         /* xctx->undo_reread_ptr (issue 2453) */
+  int reread, reread_who; /* xctx->undo_reread_ptr, undo_reread_who (issue 2453) */
   int cut_cur;        /* where a cut's step stood on that list (xctx->cut_undo_cur, issue 2005) */
   char *dirname;      /* disk: the folder of the level's steps */
   Undo_ids *ids;      /* disk: the id ring of those steps */
@@ -2157,7 +2157,14 @@ typedef struct {
                                    * taken off when this window reads the file (load_schematic()) or writes
                                    * it (save_schematic()); a level that comes back from its autosave file
                                    * or from the bytes kept keeps it. save_schematic() asks before it
-                                   * writes such a sheet over the file (save_saved_elsewhere_ask). */
+                                   * writes such a sheet over the file (save_saved_elsewhere_ask).
+                                   * Issue 2453: bits. 1: as above. 2: `u` has brought back a sheet
+                                   * from before this window read such a save, 4: the same, and the file was another
+                                   * program's (undo_reread_popped()). */
+  /* ISSUE 2453: what that other tab wrote: the size of the file (0: not known) and the sum of its
+   * bytes. Only a file that still is that one is read again unasked (sheet_take_saved()). */
+  off_t sch_told_size[CADMAXHIER];
+  unsigned int sch_told_sum[CADMAXHIER][2];
   /* ISSUE 2453: the cell file of level i as this window last read or wrote it (sheet_file_note(),
    * save.c): what stat() said, and a sum of its bytes. sch_seen_name[i] is a hash of the path it
    * belongs to, 0 for none; sheet_file_changed() asks it. */
@@ -2169,6 +2176,8 @@ typedef struct {
   int undo_reread_ptr; /* ISSUE 2453: cur_undo_ptr right after the sheet was read again because another
                         * tab had saved its file (sheet_take_saved(), save.c); a step below it holds a
                         * sheet older than the file. 0: none */
+  int undo_reread_who; /* ISSUE 2453: whose change that read took in, the bit such a step gives
+                        * sch_saved_elsewhere[]: 2 another tab's save, 4 another program's */
   int sch_backup_unwritten[CADMAXHIER]; /* ISSUE 2097: 1 when this window went down from level i showing a
                                    * sheet it ONLY CARRIED (taken from the file of another tab's line of edits
                                    * at a way up, no edit made here) with NO autosave file beside the cell,
@@ -4359,7 +4368,8 @@ extern int save_schematic_failed(void); /* save.c, issue 1974 */
 extern int save_schematic_declined(int clear); /* save.c, issue 2096: the last save was answered No (2: Reload from disk, issue 2453) */
 extern int save_over_changed(int what);        /* save.c, issue 2453 */
 extern int sheet_file_changed(void);           /* save.c, issue 2453 */
-extern int sheet_take_saved(int busy, int now);         /* save.c, issue 2453 */
+extern int sheet_take_saved(int busy, int now);
+extern int sheet_reload_keep_undo(void);         /* save.c, issue 2453 */
 extern void undo_reread_pushed(void);          /* save.c, issue 2453 */
 extern void undo_reread_popped(int redo);      /* save.c, issue 2453 */
 extern void save_schematic_failed_forget(void); /* save.c, issue 2096 */

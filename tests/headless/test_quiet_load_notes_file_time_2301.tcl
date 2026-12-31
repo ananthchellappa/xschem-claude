@@ -125,7 +125,7 @@ set ::ASKED {}
 if {[llength [info procs ::ask_save]]} { rename ::ask_save ::q_real_ask_save }
 proc ::ask_save {args} { lappend ::ASKED [string range [lindex $args 0] 0 200] ; return yes }
 # issue 2453: the save of these rows is a hand's; a script's is not asked and writes nothing over a changed file
-proc ::save_file_changed_ask {f told} { if {$told} { return yes } ; return [save_changed_file_box [save_file_changed_words $f]] }
+proc ::save_file_changed_ask {f told} { return [save_changed_file_box [save_file_changed_words $f]] }
 if {[llength [info commands ::tk_messageBox]]} { rename ::tk_messageBox ::q_real_box }
 proc ::tk_messageBox {args} { return ok }
 

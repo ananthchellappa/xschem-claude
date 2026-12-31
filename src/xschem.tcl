@@ -17891,7 +17891,10 @@ proc ask_save { {ask {save file?}} {cancel 1}} {
   if { $cancel} {
     pack .dialog.f1.b2 -side left -fill x -expand yes
   }
-  if {$changed_} { pack .dialog.f1.b4 -side left -fill x -expand yes }
+  if {$changed_} {
+    pack .dialog.f1.b4 -side left -fill x -expand yes
+    bind .dialog <r> {ask_save_key .dialog.f1.b4 %K %t %s}
+  }
   pack .dialog.f1.b3 -side left -fill x -expand yes
   if {$cancel} {
     bind .dialog <Escape> {ask_save_key .dialog.f1.b2 %K %t 0}
@@ -17908,7 +17911,9 @@ proc ask_save { {ask {save file?}} {cancel 1}} {
     ## wrote this tab's sheet over the other tab's save, the box unread. y is still Yes.
     bind .dialog <Return> {ask_save_key .dialog.f1.b3 %K %t 0}
     .dialog.f1.b3 configure -default active
-    .dialog.f1.b1 configure -default normal
+    ## (issue 2453: `normal` keeps room for a ring, a frame wider than the ring itself: `Save
+    ## anyway` looked like the chosen button)
+    .dialog.f1.b1 configure -default disabled
   }
   # needed, otherwise problems when descending with double clixk 23012004
   catch {box_text_scrolls .dialog .dialog.l1} ;# issue 2269: a text taller than the screen scrolls
@@ -22651,8 +22656,19 @@ proc chksave::show {d} {
   if {[dict exists $d net]} { catch {xschem hilight_netname [dict get $d net]} }
 }
 
+## issue 2453: 1 while the report is up and a line of it names a device by its number
+proc chksave::holds_numbers {} {
+  variable shown
+  if {![winfo exists .chksave] || ![info exists shown]} { return 0 }
+  foreach d $shown {
+    if {[dict exists $d inst] && ![dict exists $d byname] && [regexp {(^| )[0-9]+( |$)} [dict get $d inst]]} { return 1 }
+  }
+  return 0
+}
+
 proc chksave::report {findings summary} {
   global has_x
+  variable shown $findings
   if {![info exists has_x]} return
   set w .chksave
   if {![winfo exists $w]} {
@@ -22727,10 +22743,13 @@ proc check_and_save {} {
     catch {xschem statusmsg -hold {Check and Save: read-only, NOT saved}}
     return {}
   }
+  set ::save_changed_file_reloaded 0
+  set again {Check and Save: NOT saved: read again from disk} ;# issue 2453
   if {[file extension [xschem get schname]] eq {.sym}} {
-    xschem save
+    set r [xschem save]
+    if {$r ne {1} && $::save_changed_file_reloaded} { catch {xschem statusmsg -hold $again} ; return {} }
     ## issue 1974: a save that failed (its alert has said why) is not called saved
-    if {[xschem get modified]} {
+    if {$r ne {1} || [xschem get modified]} {
       catch {xschem statusmsg -hold {Check and Save: symbol NOT saved}}
       return {}
     }
@@ -22750,8 +22769,15 @@ proc check_and_save {} {
   set dirty 1
   catch {set dirty [xschem get modified]}
   set findings [chksave::run]
-  xschem save
-  set saved [expr {![xschem get modified]}]
+  set r [xschem save]
+  ## issue 2453: the answer of the save, not the `*`: `Reload from disk` leaves none, and
+  ## what the checks found was of the sheet that went
+  if {$r ne {1} && $::save_changed_file_reloaded} {
+    if {[winfo exists .chksave]} { destroy .chksave }
+    catch {xschem statusmsg -hold $again}
+    return {}
+  }
+  set saved [expr {$r eq {1} && ![xschem get modified]}]
   if {[string is integer -strict $gave] && $gave > 0} {
     catch {xschem give_up_under_way said $gave [expr {$dirty ? $saved : 2}]}
   }
@@ -25091,9 +25117,10 @@ proc toolbar_hide { { topwin {} } } {
 ## doors (action_reload; the toolbar's Reload File) note what the question is about and
 ## reload only when the same window still shows the same sheet at the Yes.
 proc reload_asked_about {} { return [list [xschem get current_win_path] [xschem get schname]] }
-proc reload_discard_backup {} {
+## `args`: keep_undo, from the box of a save over a file that changed (issue 2453)
+proc reload_discard_backup {args} {
   catch {xschem backup discard_note}
-  set rc [catch {xschem reload} r o]
+  set rc [catch {xschem reload {*}$args} r o]
   catch {xschem backup discard_done}
   return -options $o $r
 }
@@ -25417,8 +25444,8 @@ proc save_empty_over_design_ask {f} {
 # and the door that asked stops with the sheet and its `*` as they are. Asked only of a hand
 # (a menu, a key, the toolbar, a close button, a command typed in the Command window:
 # typed_by_hand), as the question before an empty sheet goes over a design: a file that is
-# being read as a script, and a session started with --pipe, are not asked (unasked) and are
-# as before: the older box when the file's time differs, else the save they asked for.
+# being read as a script, and a session started with --pipe, are not asked (unasked): nothing
+# is written and one line says so (save_file_changed_ask, issue 2453).
 proc save_saved_elsewhere_words {f} {
   ## the word of the note that follows a No (save_saved_elsewhere_who): `window` for a sheet
   ## in a window of its own or with the tab strip off, so that the two read as one thought
@@ -25430,46 +25457,51 @@ proc save_saved_elsewhere_words {f} {
 ## ISSUE 2453: THE THREE ANSWERS OF THE TWO QUESTIONS OF A SAVE OVER A FILE THAT CHANGED (the one
 ## above and save_file_changed_ask), in one form of words.
 proc save_changed_file_choices {{w tab}} {
-  set edits {} ; catch {if {[xschem get modified] ne {0}} { set edits {drops the unsaved edits here and } }}
+  set edits {} ; catch {if {[xschem get modified] ne {0}} { set edits {drops the unsaved edits here (u brings them back) and } }}
   return "Save anyway writes this $w's sheet over it.\nReload from disk ${edits}shows the\
  file as it is now.\nCancel changes nothing; File > Save as then writes this $w's sheet under\
  another name."
 }
 ## The box, for both: yes, no (Cancel, Return, Escape, the box closed by its corner) or reloaded
-## (the file is read again by the road of File > Reload, which writes its own line in the
-## session log; one that did not give the sheet has said why, and is a no).
+## (the file is read again by the road of File > Reload, with the undo list kept
+## (`xschem reload keep_undo`, the line in the session log): `u` brings the dropped edits back; one that did not give the sheet has said why, and is a no).
 proc save_changed_file_box {msg} {
   set ::ask_save_changed_file 1
   set ::ask_save_escape_is_no 1 ; set ::ask_save_return_is_no 1
   set here {} ; catch {set here [xschem get current_win_path]}
   set ans {}
+  set ::save_changed_file_reloaded 0
   catch {set ans [ask_save $msg 0]}
   set ::ask_save_changed_file 0
   set ::ask_save_escape_is_no 0 ; set ::ask_save_return_is_no 0
   if {$ans eq {yes}} { return yes }
   if {$ans ne {reload}} { return no }
   if {[catch {xschem get current_win_path} now] || $now ne $here} { return no }
-  catch {reload_discard_backup}
+  set had 0 ; catch {set had [xschem get modified]}
+  catch {reload_discard_backup keep_undo}
   if {[xschem get modified] ne {0}} { return no }
+  set f {} ; catch {set f [file tail [xschem get schname]]}
+  set line "'$f' was read again from disk[expr {$had ne {0} ? {: the unsaved edits here are dropped, u brings them back.} : {.}}]"
+  catch { if {[info procs ciw_echo] ne {}} { ciw_echo $line note } }
+  catch { xschem statusmsg -hold $line }
+  set ::save_changed_file_reloaded 1 ;# for a door that says how the save ended (check_and_save)
   return reloaded
 }
 ## THE QUESTION WHERE NO TAB OF THIS XSCHEM IS KNOWN TO HAVE SAVED THE FILE (another program,
 ## another xschem; save_schematic(), src/save.c). Answers yes, no, reloaded or unasked. A script,
 ## a --pipe session and one with no display are never held by a box: nothing is written and one
-## line says so (unasked). `told`: another tab saved it within the second of this tab's read,
-## and it is a script that saves: written as before, and one line says so.
+## line says so (unasked). `told`: another tab or window of this xschem saved it, and it is
+## a script that saves (a hand gets the question above): the line names it.
 proc save_file_changed_words {f} {
-  return "Schematic file: $f\nHas been changed since opening.\n\n[save_changed_file_choices]"
+  set w [lindex [split [save_saved_elsewhere_who]] 0] ; if {$w eq {}} { set w tab }
+  return "Schematic file: $f\nHas been changed since opening.\n\n[save_changed_file_choices $w]"
 }
 proc save_file_changed_ask {f told} {
   set hand [expr {[info exists ::has_x] && $::has_x && [typed_by_hand]}]
   if {[info exists ::cli_opt_pipe] && [string is true -strict $::cli_opt_pipe]} { set hand 0 }
   if {$hand} { return [save_changed_file_box [save_file_changed_words $f]] }
-  if {$told} {
-    save_file_changed_line "xschem save: '[file tail $f]' was saved in another tab or window since this sheet was read; this sheet was written over it."
-    return yes
-  }
-  save_file_changed_line "xschem save: NOT saved: '[file tail $f]' has changed on the disk since this sheet was read. xschem reload reads it again; xschem save anyway writes this sheet over it."
+  set what [expr {$told ? {was saved in another tab or window} : {has changed on the disk}}]
+  save_file_changed_line "xschem save: NOT saved: '[file tail $f]' $what since this sheet was read. xschem reload reads it again; xschem save anyway writes this sheet over it."
   return unasked
 }
 proc save_file_changed_line {msg} {
@@ -25479,11 +25511,16 @@ proc save_file_changed_line {msg} {
 }
 ## ISSUE 2453: A TAB WITH NO UNSAVED EDIT WHOSE FILE ANOTHER TAB SAVED (sheet_take_saved(),
 ## src/save.c, asks here only when that is so). 1: it may be read again now; -1: not now, a
-## form or a question is up; 0: not at all (a script, a --pipe session).
+## form or a question is up, or a window that holds an object of the sheet by its number, which
+## another object has after the read (a graph's properties; the report of Check and Save, when
+## a line of it names devices by number); 0: not at all (a script, a --pipe session).
+## Not waited for: the Hierarchy window, the cellview window, the results and the parameter
+## windows, which find a device by its name at the moment they use it.
 proc sheet_take_saved_may {} {
   if {[info exists ::cli_opt_pipe] && [string is true -strict $::cli_opt_pipe]} { return 0 }
   if {![typed_by_hand]} { return 0 }
   if {[winfo exists .dialog] || [winfo exists .alert] || [grab current .] ne {}} { return -1 }
+  if {[winfo exists .graphdialog] || [chksave::holds_numbers]} { return -1 }
   return 1
 }
 proc sheet_take_saved_soon {} {

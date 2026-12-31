@@ -1,6 +1,6 @@
 # 2453 — No save writes over a change on the disk that the tab has not read, without asking; a tab with no unsaved edit shows what another tab saved
 
-**STAMP:** `v1 claim=fixed tree=ddaa433d9 stamped=2026-12-31 fix=taken open=4`
+**STAMP:** `v1 claim=fixed tree=ddaa433d9 stamped=2026-12-31 fix=taken open=3`
 
 Reported by the second reader of issue 2442: one sheet in two tabs, `Upd` in the Hierarchy window
 of one, an edit and a save in the other, and the older line was back in the file with no word.
@@ -26,18 +26,29 @@ over it, for a change nobody had made there; and a file that only got a new time
 - **A tab with no unsaved edit reads the file again by itself** when another tab or window of this
   xschem wrote it (a save, `Upd`): at the first pointer move, click or key over the sheet, or right after a
   click on its tab. Level, view, read-only mode, highlights and undo steps stay; one line says so. `u` brings the older sheet
-  back, with its `*`, and its save asks. With something selected or in hand, or with a form or a box up,
-  the sheet waits, without a `*`. (`sheet_take_saved()`, `undo_reread_popped()`, src/save.c.)
+  back, with its `*`, and its save asks, also when the tab has saved in between. With something selected
+  or in hand, with a form or a box up, with the properties of a graph open, or with a report of Check and
+  Save that names devices by number, the sheet waits, without a `*`: those two windows hold an object by its
+  number. The Hierarchy, cellview, results and parameter windows find a device by its name and hold nothing up. (`sheet_take_saved()`, `undo_reread_popped()`, src/save.c.)
+- **It takes only what that tab wrote**, known by the size and the sum of the bytes. A file with anything
+  else in it (a merge that left its marks, a file half written) is another program's change: not read, the
+  tab gets its `*`, and its save asks.
 - **The question has three answers**: `Save anyway`, `Reload from disk`, `Cancel`. Return, Escape,
   `n` and the box's corner are Cancel, in both boxes (another tab's save; `Has been changed since
-  opening.`). `Reload from disk` stops the door it came from: the tab stays, with the file's sheet.
+  opening.`). `Reload from disk` stops the door it came from: the tab stays, with the file's sheet; Check and Save then says `NOT saved: read again from disk`.
+  The undo list
+  stays: `u` brings the dropped edits back, the line says so, and the save of that sheet asks.
+  (`xschem reload keep_undo`; File > Reload empties the undo list, as before.) Cancel alone has the ring; the keys are `y` (Save anyway), `r` (Reload from disk), `n`.
 - **A change within the second is seen**: the nanoseconds, the size and a sum of the bytes are noted
   at each read and write (`sheet_file_changed()`). The bytes decide, so a touched file, a file
   put back as it was, a disk with a coarse clock and a server's clock ask nothing. The bytes are read
   again only when the file's entry on the disk moved.
-- **A script is never held by a box.** Over a changed file: nothing is written, the answer is 0, one
-  line says so and names the ways. New: `xschem save anyway` writes it.
-- **The session log**: `xschem save anyway`, `xschem reload` and `xschem backup take_saved now` are
+- **A script is never held by a box.** Over any change its tab has not read (another program's or another
+  tab's, in the same second or not, or after `u` back past the read of one): nothing is written, the
+  answer is 0, one line says so and names the ways. New: `xschem save anyway` writes it. A file that was
+  touched or copied back with the bytes the tab had read is no change, and a script's save writes it (it
+  was refused before).
+- **The session log**: `xschem save anyway`, `xschem reload keep_undo` and `xschem backup take_saved now` are
   the lines of the three; the log given again ends on the same sheets.
 
 ## Limits
@@ -47,15 +58,15 @@ over it, for a change nobody had made there; and a file that only got a new time
 - Another program's write does not refresh a tab with no edit; it gets its `*` as before, and its save asks.
 - Two windows side by side: the other one is read again when the pointer comes to it, not before.
 - A symbol changed by `Update` of the Cellview window is not read again in tabs that only place it.
+- `u` as the first key in a second WINDOW, with no pointer move or click before it: the sheet is read again
+  and that read undone by one press. The older sheet shows, with its `*`, and its save asks: nothing is lost.
 - `Save anyway` leaves the other tab as it is (issue 2096, Open 5).
 
 ## Open (the user's to decide)
 
-1. **A script's save over another TAB's save of the same second** writes, as it did, and says so in
-   one line. The other way (recommended): refused with the answer 0, as a second later.
-2. **`Reload from disk` at Ctrl-w or Quit** leaves the tab open. The other way: the tab closes.
-3. **Return is Cancel in the older box too** (it was Yes).
-4. **The words of the box and of the lines.**
+1. **`Reload from disk` at Ctrl-w or Quit** leaves the tab open. The other way: the tab closes.
+2. **Return is Cancel in the older box too** (it was Yes).
+3. **The words of the box and of the lines.**
 
 ## Tests
 

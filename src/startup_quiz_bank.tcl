@@ -9351,10 +9351,10 @@ startup_quiz::add save-asks-after-another-tabs-save {
        saved the file since this tab read it.}
   ok  true
   why {Each tab holds a sheet of its own. Before issue 2096 the later save wrote over the
-       other tab's edit with nothing asked. Now the box Ask Save names the file and says that another tab saved it: Save
-       anyway writes this tab's sheet; Reload from disk shows what the other tab saved;
-       Cancel, Escape or the box's corner write nothing and the tab keeps its sheet and its
-       *. File > Save as under another name keeps both.}
+       other tab's edit with nothing asked. Now the box Ask Save names the file: Save anyway
+       writes this tab's sheet; Reload from disk shows what the other tab saved (u brings
+       your edits back); Cancel, Escape or the box's corner write nothing and the tab keeps
+       its sheet and its *. File > Save as under another name keeps both.}
   proof {[P_proc ::save_saved_elsewhere_ask]
          && [P_body ::save_saved_elsewhere_words {has saved '[file tail $f]' since this $w}]
          && [P_has src/save.c {static void save_tell_other_tabs(const char *schname)}]}

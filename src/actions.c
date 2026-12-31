@@ -1091,9 +1091,9 @@ int save(int confirm, int fast)
   /* current schematic exists on disk ... */
   if(!stat(name, &buf)) {
     /* ... and it has changed since file loaded (issue 2453: sheet_file_changed(), save.c) ... */
-    /* (within one second of the read the door goes its own way: its own question first, and
+    /* (within one second of the read a door that asks goes its own way: its own question first, and
      * save_schematic() asks about the file; a sheet with no edit has nothing to save) */
-    if(xctx->time_last_modify != buf.st_mtime && sheet_file_changed()) {
+    if((!confirm || xctx->time_last_modify != buf.st_mtime) && sheet_file_changed()) {
       /* ... so force a save. save_schematic() will again ask to save if file has been written externally */
       force = 1;
       confirm = 0;
@@ -5655,7 +5655,11 @@ int copy_hierarchy_data(const char *from_win_path, const char *to_win_path)
     /* issue 2096: and what each level above was told of another tab's save. Not the sheet on
      * screen: the new window has read it from the cell, or takes it from the autosave file
      * (load_backup_as_1(), save.c, which asks the tab that holds it) */
-    if(i < from->currsch) to->sch_saved_elsewhere[i] = from->sch_saved_elsewhere[i];
+    if(i < from->currsch) {
+      to->sch_saved_elsewhere[i] = from->sch_saved_elsewhere[i];
+      to->sch_told_size[i] = from->sch_told_size[i]; /* issue 2453 */
+      memcpy(to->sch_told_sum[i], from->sch_told_sum[i], sizeof(to->sch_told_sum[i]));
+    }
     to->sch_readonly[i] = from->sch_readonly[i]; /* issue 1905: and how each level above was open */
     to->zoom_array[i].x = zoom_array[i].x;
     to->zoom_array[i].y = zoom_array[i].y;

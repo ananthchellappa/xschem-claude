@@ -10611,8 +10611,8 @@ void save_schematic_failed_forget(void) { save_did_fail = 0; }
  * does). ONE question per save: this one comes whenever the session knows that another tab
  * saved the file, at any pace; `Has been changed since opening.` comes only for a change no tab
  * of this session is known to have made. Asked only of a hand in a session with a display; a
- * script, and a session with no display, are not asked and are as before (the older box when
- * the file's time differs, else the save they asked for). */
+ * script, and a session with no display, are not asked: nothing is written and one line says
+ * so (issue 2453; `xschem save anyway` writes). */
 static int save_was_declined = 0; /* the last save was answered No at one of the two questions; 2: Reload from disk (issue 2453) */
 int save_schematic_declined(int clear)
 {
@@ -10727,6 +10727,13 @@ int save_over_changed(int what)
   return what;
 }
 
+/* the note is of this very sheet: its file, read or written at the time the window keeps */
+static int sheet_note_valid(int l)
+{
+  return xctx->sch_seen_name[l] && xctx->sch_seen_time[l] == xctx->time_last_modify &&
+         xctx->sch[l] && xctx->sch_seen_name[l] == sheet_name_hash(xctx->sch[l]);
+}
+
 int sheet_file_changed(void)
 {
   int l = xctx->currsch;
@@ -10735,9 +10742,7 @@ int sheet_file_changed(void)
   unsigned int sum[2];
 
   if(!name || !name[0] || !xctx->time_last_modify || stat(name, &sb)) return 0;
-  /* the note is of this very sheet: its file, read or written at the time the window keeps */
-  if(!xctx->sch_seen_name[l] || xctx->sch_seen_time[l] != xctx->time_last_modify ||
-     xctx->sch_seen_name[l] != sheet_name_hash(name)) return xctx->time_last_modify != sb.st_mtime;
+  if(!sheet_note_valid(l)) return xctx->time_last_modify != sb.st_mtime;
   if(sb.st_mtime == xctx->sch_seen_st[l].st_mtime && backup_stat_nsec(&sb) == xctx->sch_seen_nsec[l] &&
      sb.st_size == xctx->sch_seen_st[l].st_size && sb.st_ino == xctx->sch_seen_st[l].st_ino &&
      sb.st_dev == xctx->sch_seen_st[l].st_dev) return 0;
@@ -10757,11 +10762,15 @@ int sheet_file_changed(void)
  * Now such a tab reads its file again by itself, at the first event a hand brings it (callback())
  * or right after a click on its tab (`xschem backup take_saved`). Only when nothing can be lost or
  * pulled from under a hand: the sheet has no unsaved edit, nothing is selected, in hand or under way, no
- * form is up (sheet_take_saved_may, xschem.tcl; a script and a --pipe session are as before). Else it
- * waits for the next event, still told, so that a save asks.
+ * form or window that holds an object of the sheet by its number is up (sheet_take_saved_may,
+ * xschem.tcl; a script and a --pipe session are as before). Else it waits for the next event, still
+ * told, so that a save asks.
+ * ONLY WHAT THAT TAB WROTE IS TAKEN: a file with anything else in it (sch_told_size[], sch_told_sum[]:
+ * a merge that left its marks, a file still being written, another program's) is another program's
+ * change. It is not read: the sheet gets its `*` as for any such change, and the save asks.
  * The level, the view, the read-only mode and the highlights stay. The undo list stays too, with the sheet as
  * it was as one more step; a step from before this read is older than the file, so `u` back to it
- * makes the tab a told one again (undo_reread_popped()) and its save asks.
+ * makes the tab a told one again (undo_reread_popped()) and its save asks, also after saves of its own.
  * The session log holds the read as `xschem backup take_saved now`, so that a log given again shows
  * the same sheet (`now`: not asked whether a hand is there); where no other tab saved it does nothing.
  * Answers 1 read again, -1 waiting, 0 nothing to do. `busy`: the count of the event under way. */
@@ -10769,23 +10778,25 @@ int sheet_take_saved(int busy, int now)
 {
   int l = xctx->currsch, logged;
   char name[PATH_MAX];
-  FILE *fd;
+  struct stat sb;
+  unsigned int sum[2];
 
-  if(l < 0 || l >= CADMAXHIER || !xctx->sch_saved_elsewhere[l] || xctx->modified || (!has_x && !now)) return 0;
+  if(l < 0 || l >= CADMAXHIER || !(xctx->sch_saved_elsewhere[l] & 1) || !xctx->sch_told_size[l] ||
+     xctx->modified || (!has_x && !now)) return 0;
   if(!xctx->sch[l] || !xctx->sch[l][0] || strstr(xctx->sch[l], ".xschem_embedded_") ||
      xctx->undo_reread_ptr > xctx->cur_undo_ptr) return 0;
   tcleval(now ? "set _x_ 1" : "if {[info procs sheet_take_saved_may] ne {}} {sheet_take_saved_may} else {set _x_ 0}");
   if(!strcmp(tclresult(), "0")) return 0;
   if(strcmp(tclresult(), "1") || xctx->semaphore > busy || xctx->ui_state || xctx->lastsel) return -1;
   my_strncpy(name, xctx->sch[l], S(name));
-  fd = my_fopen(name, fopen_read_mode);
-  if(!fd) return 0;
-  fclose(fd);
-  tcl_call("is_xschem_file", name, NULL, NULL);
-  if(!strcmp(tclresult(), "0")) return 0; /* no sheet (an empty file): as before */
-  if(xctx->sch_seen_name[l] && xctx->sch_seen_name[l] == sheet_name_hash(name) &&
-     xctx->sch_seen_time[l] == xctx->time_last_modify && !sheet_file_changed()) {
+  if(stat(name, &sb) || !S_ISREG(sb.st_mode)) return 0;
+  if(sheet_note_valid(l) && !sheet_file_changed()) {
     xctx->sch_saved_elsewhere[l] = 0; /* the other tab saved the very sheet this one shows */
+    return 0;
+  }
+  if(sb.st_size != xctx->sch_told_size[l] || !sheet_file_sum(name, sum) ||
+     sum[0] != xctx->sch_told_sum[l][0] || sum[1] != xctx->sch_told_sum[l][1]) {
+    xctx->sch_told_size[l] = 0; /* not what the tab saved: not looked at again at every event */
     return 0;
   }
   xctx->push_undo();
@@ -10793,6 +10804,7 @@ int sheet_take_saved(int busy, int now)
   remove_symbols();
   load_schematic(1, name, 0, 0); /* the undo list, the mode and the title stay */
   xctx->undo_reread_ptr = xctx->cur_undo_ptr;
+  xctx->undo_reread_who = 2;
   xctx->prep_hash_inst = xctx->prep_hash_wires = xctx->prep_net_structs = xctx->prep_hi_structs = 0;
   if(xctx->hilight_nets) propagate_hilights(1, 1, XINSERT_NOREPLACE);
   draw();
@@ -10801,6 +10813,24 @@ int sheet_take_saved(int busy, int now)
   actionlog_cmd_logged = logged;
   tcl_call("sheet_take_saved_say", name, NULL, NULL);
   return 1;
+}
+
+/* `xschem reload keep_undo`, the reload of the box's `Reload from disk`: File > Reload's, but the undo
+ * list stays, with the sheet and its unsaved edits as one more step: `u` brings them back, and the save
+ * of that sheet asks, as after the read above. Answers 1 when the step was kept. */
+static int load_keeps_undo = 0;
+int sheet_reload_keep_undo(void)
+{
+  int l = xctx->currsch, before = xctx->cur_undo_ptr, who, ret;
+
+  who = (l >= 0 && l < CADMAXHIER && (xctx->sch_saved_elsewhere[l] & 3)) ? 2 : 4;
+  xctx->push_undo();
+  remove_symbols();
+  load_keeps_undo = 1;
+  ret = load_schematic(1, xctx->sch[l], 1, 1);
+  load_keeps_undo = 0;
+  if(xctx->cur_undo_ptr != before) { xctx->undo_reread_ptr = xctx->cur_undo_ptr; xctx->undo_reread_who = who; }
+  return ret;
 }
 
 /* a step is pushed on top of a sheet from before the read: the steps from here on grow from it */
@@ -10813,24 +10843,29 @@ void undo_reread_popped(int redo)
 {
   if(!xctx->undo_reread_ptr || redo == 2 || xctx->currsch < 0 || xctx->currsch >= CADMAXHIER ||
      xctx->undo_level != xctx->currsch) return;
-  xctx->sch_saved_elsewhere[xctx->currsch] = (xctx->cur_undo_ptr < xctx->undo_reread_ptr);
+  xctx->sch_saved_elsewhere[xctx->currsch] = (xctx->sch_saved_elsewhere[xctx->currsch] & 1) |
+                                             (xctx->cur_undo_ptr < xctx->undo_reread_ptr ? xctx->undo_reread_who : 0);
 }
 
 static void save_tell_other_tabs(const char *schname)
 {
   Xschem_ctx **ctxs = get_save_xctx();
   Xschem_ctx *c;
-  int w, i;
+  int w, i, l = xctx->currsch, known;
 
-  if(xctx->currsch >= 0 && xctx->currsch < CADMAXHIER) xctx->sch_saved_elsewhere[xctx->currsch] = 0;
-  xctx->undo_reread_ptr = 0; /* issue 2453 */
+  if(l >= 0 && l < CADMAXHIER) xctx->sch_saved_elsewhere[l] = 0;
+  /* issue 2453: a sheet from before the read is what the file holds now. Else the place of the read
+   * stays: `u` past this save and past the read brings a sheet older than the other tab's save */
+  if(xctx->cur_undo_ptr < xctx->undo_reread_ptr && xctx->undo_level == l) xctx->undo_reread_ptr = 0;
+  known = l >= 0 && l < CADMAXHIER && xctx->sch_seen_name[l] == sheet_name_hash(schname); /* sheet_file_note(), just now */
   for(w = 0; w < MAX_NEW_WINDOWS; ++w) {
     c = ctxs[w];
     if(!c || c == xctx) continue;
     for(i = 0; i <= c->currsch && i < CADMAXHIER; ++i) {
       if(c->sch[i] && backup_same_file(schname, c->sch[i])) {
-        c->sch_saved_elsewhere[i] = 1;
-        if(i == c->currsch) c->undo_reread_ptr = 0; /* issue 2453: a redo does not make it newer than this save */
+        c->sch_saved_elsewhere[i] |= 1; /* (a redo takes bit 2 off, not this one) */
+        c->sch_told_size[i] = known ? xctx->sch_seen_st[l].st_size : 0; /* issue 2453: what was written */
+        if(known) memcpy(c->sch_told_sum[i], xctx->sch_seen_sum[l], sizeof(c->sch_told_sum[i]));
       }
     }
   }
@@ -10882,15 +10917,14 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
        * is asked, whatever the file's time says, before anything is written (a hand's two
        * saves lie seconds apart, and the box below does not say who changed the file). An
        * answer given after another window came in front is no Yes for this one. `unasked`: not
-       * a hand (a script, a session started with --pipe): the test below holds, as before. */
+       * a hand (a script, a session started with --pipe): the test below holds. */
+      int told = (xctx->currsch >= 0 && xctx->currsch < CADMAXHIER) ? xctx->sch_saved_elsewhere[xctx->currsch] : 0;
       save_over_done = 0;
       if(save_over_on) {
-        if(sheet_file_changed() || (xctx->currsch >= 0 && xctx->currsch < CADMAXHIER &&
-           xctx->sch_saved_elsewhere[xctx->currsch])) save_over_done = 1;
+        if(told || sheet_file_changed()) save_over_done = 1;
         asked = 1;
       }
-      if(!asked && has_x && xctx->currsch >= 0 && xctx->currsch < CADMAXHIER &&
-         xctx->sch_saved_elsewhere[xctx->currsch]) {
+      if(!asked && has_x && (told & 3)) {
         Xschem_ctx *asked_in = xctx;
         tclsetvar("save_unwritable_file", schname);
         tcleval("if {[info procs save_saved_elsewhere_ask] ne {}} "
@@ -10908,19 +10942,18 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
         }
       }
       /* the file changed and no tab or window of this session is known to have saved it
-       * (another program, another xschem). Issue 2096: Escape answers No in this box
+       * (another program, another xschem), or it is a script that saves. Issue 2096: Escape answers No in this box
        * (ask_save, xschem.tcl), and its No stops the door that asked, as the No above does:
        * File > Clear Schematic and File > Open went on, and the edit was in no file */
-      if(!asked && sheet_file_changed()) {
+      if(!asked && (sheet_file_changed() || (told & 6) || (told && !sheet_note_valid(xctx->currsch)))) {
         /* issue 2453: the box is Tcl's (save_file_changed_ask, xschem.tcl): Save anyway, Reload
          * from disk or Cancel. `unasked`: a script, a session started with --pipe or with no
          * display. It is never held by a box: nothing is written, one line says so and the save
-         * answers 0 (with no display it did, after an error of Tcl's about the box). A script's
-         * save over another TAB's save within one second, which the older test did not see,
-         * writes as it did, and one line says so: the choice is in the issue. */
+         * answers 0 (with no display it did, after an error of Tcl's about the box). So is a
+         * script's save over another TAB's save, at any pace, and of a sheet that `u` brought
+         * back from before the read of one: `told`, which the file's time does not show. A tab
+         * that saved the very sheet this one had read changed nothing. */
         Xschem_ctx *asked_in = xctx; /* issue 2098 */
-        int told = xctx->currsch >= 0 && xctx->currsch < CADMAXHIER && xctx->sch_saved_elsewhere[xctx->currsch] &&
-                   xctx->time_last_modify == buf.st_mtime;
         tcl_call("save_file_changed_ask", schname, told ? "1" : "0", NULL);
         if(strcmp(tclresult(), "yes") || xctx != asked_in) {
           save_was_declined = !strcmp(tclresult(), "reloaded") ? 2 : 1;
@@ -10928,7 +10961,7 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
           if(xctx == asked_in) backup_after_declined_save(); /* issue 2098 */
           return 0;
         }
-        save_over_done = !told;
+        save_over_done = 1;
       }
     }
   }
@@ -11612,7 +11645,7 @@ int load_schematic(int load_symbols, const char *fname, int reset_undo, int aler
   my_strdup2(_ALLOC_ID_, &ffname, trim_chars(fname, " \t\n"));
   backup_line_read(ffname); /* issue 2100: the cell read from its own file is not another tab's line */
   if(reset_undo) {
-    xctx->clear_undo();
+    if(!load_keeps_undo) xctx->clear_undo(); /* issue 2453 */
     /* issue 1716: a new document instance -- an orphaned drag's geometry went with the old one, so
      * fluid_reroute_orphan_check() (move.c) must not declare this one for it (a reload is the same
      * level and file, so only this tells them apart) */
@@ -12948,6 +12981,7 @@ void undo_park_level(const char *below, int titled)
   p->head = xctx->head_undo_ptr;
   p->tail = xctx->tail_undo_ptr;
   p->reread = xctx->undo_reread_ptr;
+  p->reread_who = xctx->undo_reread_who;
   p->cut_cur = xctx->cut_undo_cur;
   if(p->kind == 0) {
     p->dirname = xctx->undo_dirname;
@@ -13071,6 +13105,7 @@ void undo_park_back(void)
   xctx->head_undo_ptr = p->head;
   xctx->tail_undo_ptr = p->tail;
   xctx->undo_reread_ptr = p->reread;
+  xctx->undo_reread_who = p->reread_who;
   /* the place of a cut's step belongs to the list (issue 2005): the load a moment ago set it to
    * "not known", and with the list back `u` can take the cut back again. A Ctrl-v after that is
    * a copy of a block that is on the sheet, and stays out of every write while it hangs */
@@ -13386,6 +13421,7 @@ int undo_trip_park(void)
   p->head = xctx->head_undo_ptr;
   p->tail = xctx->tail_undo_ptr;
   p->reread = xctx->undo_reread_ptr;
+  p->reread_who = xctx->undo_reread_who;
   p->cut_cur = xctx->cut_undo_cur;
   if(p->kind == 0) {
     p->dirname = xctx->undo_dirname;
@@ -13448,6 +13484,7 @@ int undo_trip_back(void)
   xctx->head_undo_ptr = p->head;
   xctx->tail_undo_ptr = p->tail;
   xctx->undo_reread_ptr = p->reread;
+  xctx->undo_reread_who = p->reread_who;
   xctx->cut_undo_cur = p->cut_cur;
   xctx->gest_undo_kind = 0; /* a gesture's note is of a list that is not this one */
   xctx->wire_run_n = xctx->wire_run_top = 0;

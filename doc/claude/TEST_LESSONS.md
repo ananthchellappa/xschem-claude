@@ -3548,8 +3548,8 @@ fullscreen <window>` acted on the current window whatever name it was given.
 
 - `file mtime $f <later>` alone is no change any more: the bytes decide. A row about another program's
   write changes the bytes too (append a line), and gives the time afterwards.
-- `xschem save` in a suite is a script's save: over a changed file it puts no question, writes nothing and
-  answers 0. A row about the question presses "as a hand" (`typed_mark_on` and `::cli_opt_pipe` 0 for
+- `xschem save` in a suite is a script's save: over a changed file, another tab's save of the same second
+  too, it puts no question, writes nothing and answers 0 (`xschem save anyway` writes). A row about the question presses "as a hand" (`typed_mark_on` and `::cli_opt_pipe` 0 for
   the call), or stands in for `save_file_changed_ask` with the hand's half of it.
 - A second tab of one file asks `Already open` in a `tk_messageBox`: with no stand-in the suite waits
   there to its timeout, before its first row and with no word.

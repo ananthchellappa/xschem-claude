@@ -13985,7 +13985,7 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
      event == KeyPress || event == ButtonPress)) took = sheet_take_saved(1, 0);
   /* (any other event, an uncovered window's, leaves such a sheet to the next one of these) */
   else if(!xctx->modified && xctx->currsch >= 0 && xctx->currsch < CADMAXHIER &&
-     xctx->sch_saved_elsewhere[xctx->currsch]) took = -1;
+     (xctx->sch_saved_elsewhere[xctx->currsch] & 1) && xctx->sch_told_size[xctx->currsch]) took = -1;
   if(took != -1 && !xctx->readonly && !xctx->modified && sheet_file_changed()) {
      set_modify(1);
   }

@@ -13367,7 +13367,7 @@ static int xschem_cmds_n(Tcl_Interp *interp, int argc, const char *argv[], int *
         /* issue 2453: a click on a tab brings a sheet whose file another tab saved: read again when
          * the command under way is over (a walk over the tabs has gone back by then) */
         if(has_x && !xctx->modified && xctx->currsch >= 0 && xctx->currsch < CADMAXHIER &&
-           xctx->sch_saved_elsewhere[xctx->currsch] && !strcmp(argv[2], "switch")) {
+           (xctx->sch_saved_elsewhere[xctx->currsch] & 1) && !strcmp(argv[2], "switch")) {
           tcleval("if {[info procs sheet_take_saved_soon] ne {}} {sheet_take_saved_soon}");
         }
         my_snprintf(s, S(s), "%d", r);
@@ -16524,12 +16524,14 @@ static int xschem_cmds_r(Tcl_Interp *interp, int argc, const char *argv[], int *
       Tcl_SetResult(interp, buf, TCL_VOLATILE);
     }
 
-    /* reload
-     *   Forced (be careful!) Reload current schematic from disk */
+    /* reload [zoom_full | keep_undo]
+     *   Forced (be careful!) Reload current schematic from disk
+     *   'keep_undo': the undo list stays, an undo brings the sheet as it was back (issue 2453) */
     else if(!strcmp(argv[1], "reload"))
     {
       int typed_yes = 0; /* issue 2029: a person typed it and answered Yes */
       int was_readonly; /* issue 2033 */
+      int keep = argc > 2 && !strcmp(argv[2], "keep_undo"); /* issue 2453 */
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
       /* issue 1995: a sheet whose file is gone, cannot be read or was never saved is not
        * reloaded: the reload emptied the window. Refused for a script too: nothing is
@@ -16560,11 +16562,11 @@ static int xschem_cmds_r(Tcl_Interp *interp, int argc, const char *argv[], int *
       give_up_in_hand(); /* issue 1996: what was begun on the sheet that is read again */
       unselect_all(1);
       move_back_drop();                      /* issue 2428 */
-      remove_symbols();
+      if(!keep) remove_symbols();
       text_unworked_hand(1); /* issue 1972: a hand loads this sheet */
       was_readonly = xctx->readonly; /* issue 2033 */
       /* issue 1980: the load's answer, for a door that noted the user's Yes before this reload */
-      discard_backup_loaded(load_schematic(1, xctx->sch[xctx->currsch], 1, 1));
+      discard_backup_loaded(keep ? sheet_reload_keep_undo() : load_schematic(1, xctx->sch[xctx->currsch], 1, 1));
       reload_keeps_readonly(was_readonly); /* issue 2033: a read-only sheet stays read-only */
       if(typed_yes) discard_backup_done(); /* issue 2029 */
       text_unworked_hand(0);
@@ -16578,7 +16580,7 @@ static int xschem_cmds_r(Tcl_Interp *interp, int argc, const char *argv[], int *
        * now the single site) and CIW/script (dedup). Both confirm dialogs sit in the
        * callers, so a Cancel never reaches this branch -> no line. The Alt-S key
        * reloads inline in callback.c and logs at its own site. */
-      log_action("xschem reload%s",
+      log_action("xschem reload%s", keep ? " keep_undo" :
                  (argc > 2 && !strcmp(argv[2], "zoom_full")) ? " zoom_full" : "");
       Tcl_ResetResult(interp);
     }

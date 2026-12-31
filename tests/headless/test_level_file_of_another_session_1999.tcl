@@ -310,7 +310,7 @@ proc ::tk_messageBox {args} {
   return [expr {$a eq {no} || $a eq {yes} || $a eq {ok} ? {ok} : {cancel}}]
 }
 # issue 2453: the save of these rows is a hand's; a script's is not asked and writes nothing over a changed file
-proc ::save_file_changed_ask {f told} { if {$told} { return yes } ; return [save_changed_file_box [save_file_changed_words $f]] }
+proc ::save_file_changed_ask {f told} { return [save_changed_file_box [save_file_changed_words $f]] }
 rename ::exit ::t_real_exit
 proc ::exit {args} { incr ::EXITS ; return }
 if {[llength [info commands ::alert_]]} { rename ::alert_ ::t_real_alert }

@@ -7,7 +7,7 @@
 #   NS2453-Q*  the question and its three answers
 #   NS2453-P*  another program: within the second of the read; a new time on the same bytes
 #   NS2453-E*  the everyday case asks nothing
-#   NS2453-S*  a script: no box, one line
+#   NS2453-S*  a script: no box, one line, nothing written
 #   NS2453-L*  the session log (needs --logdir)
 #
 # "As a hand": see test_save_asks_after_another_tabs_save_2096.tcl; an event a hand brings is
@@ -144,6 +144,32 @@ group T {
 
   two ; to .drw ; xschem set_modify 1 ; xschem save ; to $w1 ; set u0 [xschem get modified] ; move
   check "NS2453-T9 the other tab saved the very same sheet: nothing said, no `*`" [list [told] [xschem get modified]] {0 0}
+
+  # after the other tab's save the file gets the marks of a merge; then the first half of a file
+  set got {}
+  foreach what {merge half} {
+    two ; other_saves ; set b [string trimright [rbin $TB] \n]
+    if {$what eq {merge}} { append b "\n<<<<<<< HEAD\nC {devices/res} 900 0 0 0 {name=R8 value=8}\n=======\n>>>>>>> other" } else { set b [string range $b 0 [expr {[string first "name=V1" $b] - 20}]] }
+    wfile $TB $b ; move ; set s1 [sheet] ; set t1 [told] ; set b1 [rbin $TB] ; del R1 ; set a [ctrls no]
+    lappend got $s1 $t1 [has V1] $a [expr {[rbin $TB] eq $b1}]
+  }
+  check "NS2453-T10 ANOTHER PROGRAM WROTE THE FILE AFTER THE OTHER TAB'S SAVE (the marks of a merge; a file written half): the tab does not take it, it gets its `*` as at any program's change, and its save asks" \
+    $got {{{0 tb.sch} R1=1 RD=1 mark=1} 0 1 new 1 {{0 tb.sch} R1=1 RD=1 mark=1} 0 1 new 1}
+
+  # three graphs; the properties form of the second is open while the other tab deletes the first
+  reset ; set b [string trimright [rbin $TB] \n]
+  foreach {nm y} {aa -400 bb -250 cc -100} { append b "\nB 2 600 $y 800 [expr {$y+100}] {flags=graph\ny1=0\ny2=1\nx1=0\nx2=1\ndivx=5\ndivy=5\nsubdivx=1\nsubdivy=1\nnode=\"$nm\"\ncolor=\"4\"\ndataset=-1}" }
+  wfile $TB $b ; file mtime $TB [expr {[clock seconds] - 50}] ; xschem load $TB ; xschem new_schematic create {} $TB ; upd ; set w1 [cur]
+  hand {graph_edit_properties 1} ; upd ; to .drw ; xschem unselect_all ; xschem select rect 2 0 ; xschem delete ; xschem save ; to $w1 ; move
+  .graphdialog.center.right.rawentry insert 0 FOR_BB ; hand {graph_set_raw_props} ; upd
+  set o {} ; for {set i 0} {$i < [xschem get rects 2]} {incr i} { lappend o [xschem getprop rect 2 $i node]=[xschem getprop rect 2 $i rawfile] }
+  destroy .graphdialog
+  check "NS2453-T11 THE PROPERTIES FORM OF A GRAPH IS OPEN: the sheet is not read again under it, and what it sets goes to its own graph" $o {aa= bb=FOR_BB cc=}
+
+  two ; set fs [list [dict create sev error text {one} inst {1 2}]] ; chksave::report $fs one ; upd ; other_saves ; move ; set s1 [sheet]
+  chksave::report [list [dict create sev error text {two} net IN]] two ; upd ; move ; set s2 [sheet] ; destroy .chksave ; upd
+  check "NS2453-T12 THE REPORT OF CHECK AND SAVE that names devices by their number holds the read back; one that names a net does not" \
+    [list $s1 $s2] {{{0 tb.sch} R1=1 RD=1 mark=0} {{0 tb.sch} R1=1 RD=0 mark=0}}
 }
 
 group U {
@@ -157,6 +183,15 @@ group U {
     check "NS2453-U2 $eng: edits made on the sheet `u` brought back: the save still asks" [list $a [disk RD]] {new 0}
     two ; xschem undo_type $eng ; other_saves ; move ; down x1 ; xschem go_back 0 ; upd ; xschem undo ; set s1 [sheet] ; set a [ctrls no]
     check "NS2453-U3 $eng: the same after a way down and up between" [list $s1 $a [disk RD]] {{{0 tb.sch} R1=1 RD=1 mark=1} new 0}
+    two ; xschem undo_type $eng ; other_saves ; move ; del V1 ; set b [ctrls {}] ; xschem undo ; set c [ctrls {}] ; set v [disk V1] ; xschem undo ; set s1 [sheet] ; set a [ctrls no]
+    check "NS2453-U4 $eng: read again, an edit, Ctrl-s, then `u` TWICE: the first step back saves unasked, the second is older than the other tab's save and its save asks" \
+      [list $b $c $v $s1 $a [disk RD]] {{} {} 1 {{0 tb.sch} R1=1 RD=1 mark=1} new 0}
+    two ; xschem undo_type $eng ; del R1 ; other_saves ; ctrls reload ; set n [llength [lsearch -all -glob $::ciw {*was read again from disk: the unsaved edits here are dropped, u brings them back.}]] ; set s1 [sheet]
+    xschem undo ; set s2 [sheet] ; set a [ctrls no] ; set d [list [disk R1] [disk RD]] ; xschem redo ; set b [ctrls {}]
+    check "NS2453-U5 $eng: `u` AFTER `Reload from disk` brings the dropped edit back, as the line said, and its save asks; redone, the save asks nothing" \
+      [list $n $s1 $s2 $a $d [sheet] $b] {1 {{0 tb.sch} R1=1 RD=0 mark=0} {{0 tb.sch} R1=0 RD=1 mark=1} new {1 0} {{0 tb.sch} R1=1 RD=0 mark=0} {}}
+    reset ; xschem undo_type $eng ; del R1 ; program [expr {$T0 + 40}] ; ctrls reload ; xschem undo ; set a [ctrls no]
+    check "NS2453-U6 $eng: the same where another program wrote the file: the older question comes" [list [sheet] $a [disk RD]] {{{0 tb.sch} R1=0 RD=1 mark=1} old 0}
     reset ; xschem undo_type disk
   }
 }
@@ -172,6 +207,30 @@ group Q {
   check "NS2453-Q3 `Save anyway`: this tab's sheet is written; its next save asks nothing" [list $a $b [disk R1] [disk RD] [disk V1]] {new {} 0 1 0}
   two ; del R1 ; other_saves ; set n [llength [xschem tab_list]] ; set a [press {yes reload} {close_schematic_window}]
   check "NS2453-Q4 Ctrl-w, Yes, `Reload from disk`: the tab stays, with the file's sheet" [list $a [expr {[llength [xschem tab_list]] == $n}] [sheet]] {{unsaved new} 1 {{0 tb.sch} R1=1 RD=0 mark=0}}
+  two ; del R1 ; other_saves ; set a [press reload {check_and_save}] ; set m [xschem get statusmsg] ; catch {destroy .chksave}
+  check "NS2453-Q5 CHECK AND SAVE, `Reload from disk`: the status line says NOT saved and that the file was read again" [list $a [sheet] $m] \
+    {new {{0 tb.sch} R1=1 RD=0 mark=0} {Check and Save: NOT saved: read again from disk}}
+  reset ; set tabbed_interface 0 ; hand {xschem new_schematic create_window {} $::TB} ; upd ; set w [cur]
+  check "NS2453-Q6 in a window of its own both questions say `this window's sheet`" \
+    [list [expr {$w ne {.drw}}] [regexp -all {this window's sheet} [save_file_changed_words $TB]] [regexp {this tab's} [save_file_changed_words $TB]] [regexp -all {this window's sheet} [save_saved_elsewhere_words $TB]]] {1 2 0 2}
+  set tabbed_interface 1
+  # the box itself: which button looks chosen, and the key r
+  proc boxed {key} {
+    set ::seen {} ; set ::left 200
+    proc ::poll {key} {
+      if {[incr ::left -1] < 0} { catch {destroy .dialog} ; return }
+      if {![winfo exists .dialog.f1.b4] || ![winfo viewable .dialog]} { after 50 [list ::poll $key] ; return }
+      foreach c {b1 b4 b3} { lappend ::seen [.dialog.f1.$c cget -default] }
+      event generate .dialog <$key> ; if {[winfo exists .dialog]} { after 300 {catch {destroy .dialog}} }
+    }
+    after 50 [list ::poll $key] ; rename ::ask_save ::ask_save_standin ; rename ::ask_save_2453 ::ask_save
+    set r [hand {set ::ask_save_changed_file 1 ; set ::ask_save_return_is_no 1 ; set ::ask_save_escape_is_no 1 ; set r [ask_save words 0] ; set ::ask_save_changed_file 0 ; set ::ask_save_return_is_no 0 ; set ::ask_save_escape_is_no 0 ; set r}]
+    rename ::ask_save ::ask_save_2453 ; rename ::ask_save_standin ::ask_save ; after cancel [list ::poll $key]
+    return [list $r $::seen]
+  }
+  reset
+  check "NS2453-Q7 THE BOX: Cancel alone has the ring, and no other button a frame that is wider; Return answers no, the key r is Reload from disk, y is Save anyway" \
+    [list [boxed Return] [lindex [boxed r] 0] [lindex [boxed y] 0]] {{no {disabled disabled active}} reload yes}
 }
 
 group P {
@@ -205,10 +264,20 @@ group S {
     [list $r $::asked [disk R1] [disk RD] [has R1] [xschem get modified] [string match {xschem save: NOT saved: 'tb.sch' has changed on the disk*} $::save_file_changed_said]] {0 {} 1 0 0 1 1}
   set r [xschem save anyway]
   check "NS2453-S1b ...`xschem save anyway` writes it, and answers 1" [list $r [disk R1] [disk RD] [xschem get modified]] {1 0 1 0}
-  if {!$GUI} { puts "skip: NS2453-S2 NS2453-S3 two tabs need a display (the display arm runs them)" } else {
+  reset ; del R1 ; file mtime $TB [expr {$T0 + 40}]
+  check "NS2453-S5 a file that was touched or copied back with the bytes the tab had read is no change: a script's save writes" [list [xschem save] [disk R1]] {1 0}
+  if {!$GUI} { puts "skip: NS2453-S2 NS2453-S3 NS2453-S4 two tabs need a display (the display arm runs them)" } else {
   two ; del R1 ; other_saves ; file mtime $TB $T0 ; set ::asked {} ; set ::save_file_changed_said {} ; set r [xschem save]
-  check "NS2453-S2 a script's save over another tab's save of the same second writes, as before, and says so in one line" \
-    [list $r $::asked [disk R1] [disk RD] [string match {xschem save: 'tb.sch' was saved in another tab*} $::save_file_changed_said]] {1 {} 0 1 1}
+  check "NS2453-S2 A SCRIPT'S SAVE OVER ANOTHER TAB'S SAVE OF THE SAME SECOND is refused as at any pace: nothing written, one line that names the other tab, the answer 0; `xschem save anyway` writes" \
+    [list $r $::asked [disk R1] [disk RD] [string match {xschem save: NOT saved: 'tb.sch' was saved in another tab*} $::save_file_changed_said] [xschem save anyway] [disk R1] [disk RD]] {0 {} 1 0 1 1 0 1}
+  two ; to .drw ; xschem set_modify 1 ; xschem save ; to $w1 ; del R1
+  check "NS2453-S2b the other tab saved the very sheet this one had read: a script's save writes" [list [xschem save] [disk R1]] {1 0}
+  foreach eng {disk memory} {
+    two ; xschem undo_type $eng ; other_saves ; move ; xschem undo ; set ::save_file_changed_said {} ; set r [xschem save]
+    check "NS2453-S4 $eng: A SCRIPT'S SAVE AFTER `u` BACK PAST THE READ is refused with one line" \
+      [list $r [disk RD] [string match {xschem save: NOT saved:*} $::save_file_changed_said] [has RD]] {0 0 1 1}
+    reset ; xschem undo_type disk
+  }
   two ; other_saves ; catch {xschem callback [cur] 6 200 200 0 0 0 0}
   check "NS2453-S3 in a session driven by a script a sheet is not read again under it" [has RD] 1
   }
@@ -224,8 +293,8 @@ if {$GUI} {
       two ; del R1 ; other_saves ; set n [llength [lines]] ; ctrls reload ; set new [lrange [lines] $n end] ; set s [sheet]
       two ; del R1 ; other_saves ; set rec [file join $scratch rec.log] ; wfile $rec [join $new \n]
       set rc [catch {replay_action_log $rec} e] ; upd
-      check "NS2453-L1 `Reload from disk` at Ctrl-s is the line `xschem reload` in the session log, and no save; given again it ends on the same sheet" \
-        [list [lsearch -exact $new {xschem reload}] [lsearch -glob $new {*xschem save*}] $rc [expr {[sheet] eq $s}]] {0 -1 0 1}
+      check "NS2453-L1 `Reload from disk` at Ctrl-s is the line `xschem reload keep_undo` in the session log, and no save; given again it ends on the same sheet" \
+        [list [lsearch -exact $new {xschem reload keep_undo}] [lsearch -glob $new {*xschem save*}] $rc [expr {[sheet] eq $s}]] {0 -1 0 1}
       two ; other_saves ; set n [llength [lines]] ; move ; set new [lrange [lines] $n end] ; set s [sheet]
       two ; other_saves ; set s0 [sheet] ; wfile $rec [join $new \n] ; set rc [catch {replay_action_log $rec} e] ; upd
       check "NS2453-L2 a sheet read again by itself is one line of the log, and the log given again reads it again (a script does not by itself)" \
