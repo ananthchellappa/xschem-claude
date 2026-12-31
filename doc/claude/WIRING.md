@@ -2838,6 +2838,8 @@ Track-D gesture context: `typedef struct {...} Fluid_gesture` + the one instance
 (declared ahead of the first consumer, ~:1437) hold the four START snapshots AND the folded
 hidden-parameter scratch (slide_pushthrough_on / leg_future_* / stretch_premove_* / *_doomed_from);
 lifecycle `fluid_gesture_arm` / `fluid_gesture_free` (the latter also called by clear_schematic).
+Since issue 2448 `fluid_g` is the record of the CURRENT tab or window: it lives in `xctx->fluid_gesture`,
+made and freed with the context (`fluid_gesture_make` / `fluid_gesture_drop`).
 Track-D pass table (D3): `Fluid_pass` typedef + FLUID_PASS_* gate bits + `Fluid_verify_dir`/
 `Fluid_mut_class` enums + `static const Fluid_pass fluid_end_passes[]` (all just after
 fluid_manhattanize_relay_diagonals); the END cluster driver loop lives at the old call site
