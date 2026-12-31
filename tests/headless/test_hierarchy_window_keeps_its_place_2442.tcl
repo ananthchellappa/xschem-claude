@@ -191,6 +191,20 @@ check {HP2442-P7 a wire not saved on the sheet above (the autosave holds it), Up
 xschem save ; set ::autosave_backup 0
 catch {destroy .trav}
 
+# the save of the applied line fails (answers 0), as on a full disk
+ch_open ; xschem wire 0 500 100 500 ; xschem save ; ch_mark
+traversal ; ch_type .trav $h4 colib/sd2.sch
+rename xschem ch_xschem
+proc xschem {args} { if {$args eq {save fast}} { return 0 } ; return [uplevel 1 [list ch_xschem {*}$args]] }
+set r [ch_press [ch_row .trav $h4 Upd]]
+rename xschem {} ; rename ch_xschem xschem
+lappend r [ch_diff] [ch_line .trav $h4] [xschem getprop instance x4 schematic] [xschem get modified] [xschem get wires]
+xschem undo ; lappend r [xschem get wires] [xschem get instances]
+xschem redo ; lappend r [xschem get wires]
+check {HP2442-P8 the save of an applied line fails: the line stays as typed, the sheet is as it was and not marked, and the first `u` takes back the last wire that was drawn, not a step of the press} \
+  $r {{} {} {} colib/sd2.sch {} 0 2 1 5 2}
+xschem set_modify 0 ; catch {destroy .trav}
+
 # ---- N: a device that is no block (its symbol sr.sym is of type resistor)
 ch_put $L/sr.sym [string map {type=subcircuit type=resistor} [ch_sym]]
 proc ch_devices {} {
@@ -206,14 +220,42 @@ ch_type .trav $r1 colib/sd2.sch
 set r [ch_press [ch_row .trav $r1 Upd]]
 check {HP2442-N2 a schematic typed there, Upd: one sentence, nothing is written, the line as typed (it was written on the device, and the row was empty again with no word)} \
   [list $r [ch_diff] [ch_line .trav $r1]] \
-  [list {{} {{.trav {NOT changed: R1 is no block (its symbol is of type resistor), and this window sets the schematic of blocks only; to give it a schematic attribute select it on the sheet tf.sch, then q (Properties > Edit) (the line of R1 is left as typed).}}}} {} colib/sd2.sch]
+  [list {{} {{.trav {NOT changed: R1 is no block (its symbol is of type resistor), and a schematic named on it is not gone down into; to write the attribute all the same select it on the sheet tf.sch, then q (Properties > Edit) (the line of R1 is left as typed).}}}} {} colib/sd2.sch]
 ch_type .trav $r1 {}
 set n [llength [xschem windows]]
 set r [ch_press [ch_row .trav $r1 Sch]]
 check {HP2442-N3 Sch there: one sentence, no tab is opened (an empty untitled sheet came)} \
   [list $r [expr {[llength [xschem windows]] - $n}]] \
-  [list {{} {{.trav {NOT opened: R1 is no block (its symbol is of type resistor) and has no schematic below it.}}}} 0]
+  [list {{} {{.trav {NOT opened: R1 is no block (its symbol is of type resistor): there is no way down into it.}}}} 0]
 if {[xschem get current_win_path] ne {.drw}} { set tab2 [xschem get current_win_path] ; ch_untab }
+
+# a primitive with a schematic (sp), one with none (sq), a symbol whose file is not there (nofile)
+foreach s {sp sq} { ch_put $L/$s.sym [string map {type=subcircuit type=primitive} [ch_sym]] }
+ch_put $L/sp.sch [ch_get $L/sd.sch]
+ch_open
+ch_put $L/tf.sch "[ch_get $L/tf.sch]C {colib/sp.sym} 0 -200 0 0 {name=P1}\nC {colib/sq.sym} 0 -400 0 0 {name=P2}\nC {colib/nofile.sym} 0 -600 0 0 {name=Z1}\n"
+xschem load $L/tf.sch ; ch_mark ; traversal 0
+set p1 {P1 colib/sp.sym} ; set p2 {P2 colib/sq.sym} ; set z1 {Z1 colib/nofile.sym}
+rename by_hand ch_by_hand
+proc by_hand {s} { lappend ::boxes [list open [file tail [lindex [uplevel 1 [list subst $s]] end]]] }
+set r [list [ch_line .trav $p1] [ch_press [ch_row .trav $p1 Sch]]]
+ch_type .trav $p1 colib/sd2.sch
+lappend r [ch_press [ch_row .trav $p1 Upd]] [ch_diff] [ch_names tf.sch] [ch_line .trav $p1]
+ch_type .trav $p2 colib/se2.sch
+lappend r [ch_press [ch_row .trav $p2 Upd]] [ch_line .trav $p2]
+foreach i {P1 P2} { ch_down $i ; lappend r [ch_front] ; xschem go_back }
+check {HP2442-N4 a primitive is gone down into as a block is: its row names its schematic and Sch opens it, Upd of a typed line is applied and shown, also for one that had none, and the way down follows it} \
+  $r {colib/sp.sch {{} {{open sp.sch}}} {{} {}} tf.sch schematic=colib/sd2.sch colib/sd2.sch {{} {}} colib/se2.sch {.drw sd2.sch} {.drw se2.sch}}
+ch_open ; ch_put $L/tf.sch "[ch_get $L/tf.sch]C {colib/sq.sym} 0 -400 0 0 {name=P2}\nC {colib/nofile.sym} 0 -600 0 0 {name=Z1}\n"
+xschem load $L/tf.sch ; ch_mark ; traversal 0
+set r [list [ch_press [ch_row .trav $p2 Sch]] [ch_press [ch_row .trav $z1 Sch]]]
+ch_type .trav $z1 colib/sd2.sch
+lappend r [ch_press [ch_row .trav $z1 Upd]] [ch_diff] [ch_line .trav $z1]
+rename by_hand {} ; rename ch_by_hand by_hand
+check {HP2442-N5 Sch of a primitive that has no schematic says so; a symbol that is not found is said to be not found, at Sch and at Upd, and nothing is written} \
+  $r [list {{} {{.trav {NOT opened: P2 is a primitive and has no schematic.}}}} {{} {{.trav {NOT opened: the symbol nofile.sym of Z1 is not found.}}}} \
+    {{} {{.trav {NOT changed: the symbol nofile.sym of Z1 is not found; put its file back or place another symbol, then press Upd again (the line of Z1 is left as typed).}}}} {} colib/sd2.sch]
+catch {destroy .trav}
 
 # ---- S: a text of its own on the symbol, on the instance, on both
 rename editdata ch_ed2
@@ -329,6 +371,10 @@ set c [ch_name .trav $hl 1]
 for {set k 0} {$k < 60} {incr k} { event generate .trav <Shift-ButtonPress-4> } ; update
 check {HP2442-W2 drawn to 700 wide: a scrollbar comes; the long name's beginning is seen, moved to the right its end, with the short names of the other rows still whole; Shift and the wheel move it back; the buttons stay in view} \
   [list $a $b $c [ch_name .trav $hl 1]] {{{1 0} {1 1 1} 1} {{0 1} {1 1} {1 1} {1 1 1}} {0 0} {1 0}}
+catch {rows_xview .trav moveto 1.0} ; update
+ch_type .trav $h4 colib/sd2.sch ; set r [ch_press [ch_row .trav $h4 Upd]] ; ch_at .trav
+check {HP2442-W5 the names moved to their ends, Upd of a changed line: they are still there, and the scrollbar with them} \
+  [list $r [ch_name .trav $hl 1] [ch_scroll .trav.hs] [expr {[lindex [.trav.hs get] 1] > 0.99}]] {{{} {}} {0 1} 1 1}
 wm geometry .trav 1500x300 ; ch_at .trav
 check {HP2442-W3 drawn wide again: the scrollbar is gone and the names are whole} \
   [list [ch_name .trav $hl 0] [ch_name .trav $hl 1] [ch_scroll .trav.hs]] {{1 1} {1 1} 0}
@@ -348,4 +394,16 @@ rename screen_room {} ; rename ch_room screen_room
 check {HP2442-W4 a screen of 1366x768: neither window opens wider than it, and the buttons are in view there and in a window drawn narrow and short} \
   [list $a $b] {{1 {1 1 1} {1 1 1} 1} {1 {1 1} {1 1} {1 1} 1 1}}
 destroy .cv
+# as wide as the screen and never moved: it stands near the upper left corner, and `wm geometry` answers +0+0
+set LN2 colib/[string repeat a_long_name_ 20].sym
+wm geometry . 300x100+0+650 ; update ; after 300 ; update
+ch_open ; ch_put $L/[file tail $LN2] [ch_sym]
+set t [ch_get $L/tf.sch] ; for {set i 0} {$i < 30} {incr i} { append t "C {$LN2} 900 [expr {$i * 100}] 0 0 {name=y$i}\n" }
+ch_put $L/tf.sch $t ; xschem load $L/tf.sch
+unset -nocomplain traversal(geom) ; traversal ; set a [ch_at .trav] ; set g [wm geometry .trav]
+set p {}
+foreach k {1 2} { event generate .trav <Escape> ; update ; traversal ; lappend p [expr {[ch_at .trav] eq $a}] }
+check {HP2442-M6 a Hierarchy window as wide as the screen and never moved, closed and opened again, twice: where it stood} $p {1 1}
+puts "note: it stood at $a (wm geometry $g), then at [ch_at .trav]"
+destroy .trav ; wm geometry . $g0
 ch_done

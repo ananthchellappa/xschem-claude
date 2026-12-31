@@ -5424,10 +5424,13 @@ proc unsaved_sheet_say {over msg} {
 ## scrollbar comes (Shift and the wheel too) that moves the long names inside their columns, each
 ## to its own end and no further, so that a short name is never out of view; the line and
 ## the buttons stay where they are. `rows_add`: a row, or the header with its labels and the pad.
-proc rows_begin {top font} {
+## `again`: the rows are made again in a window that stands: the names stay moved as far as they were
+proc rows_begin {top font {again 0}} {
   global rows_of
+  set x 0
+  if {$again && [info exists rows_of($top,x)]} { set x $rows_of($top,x) }
   array unset rows_of $top,*
-  set rows_of($top,rows) {} ; set rows_of($top,x) 0 ; set rows_of($top,under) 0
+  set rows_of($top,rows) {} ; set rows_of($top,x) $x ; set rows_of($top,under) 0
   set rows_of($top,font) $font
 }
 proc rows_add {top frame names line buttons} {
@@ -5585,14 +5588,25 @@ proc rows_ready {top} {
 ## Issue 2442: the size and place of a window, to be given back to `wm geometry` later. `winfo
 ## geometry` answers the place of the window's own area, and `wm geometry` takes the FRAME's: each
 ## time it was given back the window stood a title bar lower. A window nobody moved yet can
-## read +0+0 wherever the window manager put it: its place is then taken from the screen.
+## read +0+0 wherever the window manager put it: its place is then taken from the screen. It is
+## believed only where the window's own area lies from it by what the frame measures: a window
+## near the upper left corner of the screen reads +0+0 too. The frame is the smallest one that the
+## windows of the program show (a place that is not true shows a larger one, never a smaller).
 proc window_place {win} {
   set g [wm geometry $win]
   if {![regexp {^(.*)\+(-?[0-9]+)\+(-?[0-9]+)$} $g -> size x y]} { return $g }
   set dx [expr {[winfo rootx $win] - $x}] ; set dy [expr {[winfo rooty $win] - $y}]
-  if {$dx >= 0 && $dx <= 64 && $dy >= 0 && $dy <= 200} { return $g }
-  lassign [screen_frame_read $win] l title
-  if {$title eq {}} { set title 0 }
+  if {$dx == 0 && $dy == 0} { return $g }
+  set l 0 ; set title 0
+  foreach w [concat . [winfo children .]] {
+    if {[winfo toplevel $w] ne $w || ![winfo ismapped $w] || [wm overrideredirect $w]} { continue }
+    if {![regexp {\+(-?[0-9]+)\+(-?[0-9]+)$} [wm geometry $w] -> gx gy]} { continue }
+    set fx [expr {[winfo rootx $w] - $gx}]
+    set fy [expr {[winfo rooty $w] - $gy - [screen_menubar $w 1]}]
+    if {$fx < 0 || $fx > 64 || $fy < 8 || $fy > 200} { continue }
+    if {!$title || $fy < $title} { set title $fy ; set l $fx }
+  }
+  if {$dx == $l && $dy == $title} { return $g }
   return $size+[expr {[winfo rootx $win] - $l}]+[expr {[winfo rooty $win] - $title}]
 }
 ## Issue 2432: THE TWO WINDOWS STAY UP WHILE THE SHEET IN FRONT CHANGES. {} when the sheet in
@@ -5935,7 +5949,7 @@ proc cellview { {derived_symbols {}} {upd 0}} {
     catch {destroy .cv}
     toplevel .cv
   }
-  rows_begin .cv $font
+  rows_begin .cv $font [expr {$upd == 2}]
   frame .cv.top
   label .cv.top.sym -text {   SYMBOL} -bg grey60 -anchor w -padx 4 -font $font
   label .cv.top.sch -text SCHEMATIC -bg grey60 -anchor w -padx 4 -font $font
@@ -6124,8 +6138,13 @@ proc traversal_setlabels {w parent_sch instname symbol inst_sch sym_sch default_
     if { $pressed && $inst_sch ne [$w get] && ([$w get] ne {} || $inst_sch ne $sym_sch) } {
       # issue 2442: a device that is no block. Its line is empty and stays so, whatever its
       # schematic attribute is: a text typed there was written on it and never seen again
-      if {$type ne {subcircuit}} {
-        unsaved_sheet_say .trav "NOT changed: $instname is no block (its symbol [expr {$type eq {} ? {has no type} : "is of type $type"}]), and this window sets the schematic of blocks only; to give it a schematic attribute select it on the sheet [file tail $parent_sch], then q (Properties > Edit) (the line of $instname is left as typed)."
+      # (a primitive has a way down like a block: its line is applied)
+      if {$type eq {missing}} {
+        unsaved_sheet_say .trav "NOT changed: the symbol [file tail $symbol] of $instname is not found; put its file back or place another symbol, then press Upd again (the line of $instname is left as typed)."
+        return 0
+      }
+      if {$type ni {subcircuit primitive}} {
+        unsaved_sheet_say .trav "NOT changed: $instname is no block (its symbol [expr {$type eq {} ? {has no type} : "is of type $type"}]), and a schematic named on it is not gone down into; to write the attribute all the same select it on the sheet [file tail $parent_sch], then q (Properties > Edit) (the line of $instname is left as typed)."
         return 0
       }
       # issue 2398: applying the line loads the parent sheet from its file, saves it and
@@ -6176,7 +6195,16 @@ proc traversal_setlabels {w parent_sch instname symbol inst_sch sym_sch default_
       set done_ [cellview_save_back .trav $current]
       set netlist_type $save_netlist_type
       xschem set netlist_type $netlist_type
-      if {!$done_} { return 0 }
+      if {!$done_} {
+        # nothing was changed: the step made for it goes, with no step to do again and no line in
+        # the session log, so that `u` takes back the designer's own last act
+        if {$parent_sch eq $current} {
+          xschem log_action -suppress push
+          catch {xschem undo 4 0}
+          xschem log_action -suppress pop
+        }
+        return 0
+      }
       set inst_sch [$w get]
     }
   }
@@ -6506,7 +6534,7 @@ proc traversal_body {only_subckts all_hierarchy} {
   } else {
     toplevel .trav
   }
-  rows_begin .trav $font
+  rows_begin .trav $font $again
   frame .trav.top
   label .trav.top.inst -text {INSTANCE} -bg grey60 -anchor w -padx 4 -font $font
   label .trav.top.sym  -text {SYMBOL} -bg grey60 -anchor w -padx 4 -font $font
@@ -6636,8 +6664,12 @@ proc traversal_sch {w parent_sch instname symbol type inst_def sym_def} {
     editdata $sym_def "Symbol spice_sym_def attribute: $symbol" none 1 [traversal_editor_reads symbol]
   } elseif {$inst_def ne {}} {
     editdata $inst_def "Instance spice_sym_def attribute: $instname" none 1 [traversal_editor_reads instance $instname $parent_sch]
+  } elseif {$type eq {missing} && [$w get] eq {}} {
+    unsaved_sheet_say .trav "NOT opened: the symbol [file tail $symbol] of $instname is not found."
+  } elseif {$type eq {primitive} && [$w get] eq {}} {
+    unsaved_sheet_say .trav "NOT opened: $instname is a primitive and has no schematic."
   } elseif {$type ne {subcircuit} && [$w get] eq {}} {
-    unsaved_sheet_say .trav "NOT opened: $instname is no block (its symbol [expr {$type eq {} ? {has no type} : "is of type $type"}]) and has no schematic below it."
+    unsaved_sheet_say .trav "NOT opened: $instname is no block (its symbol [expr {$type eq {} ? {has no type} : "is of type $type"}]): there is no way down into it."
   } else {
     by_hand {xschem load_new_window [$w get]}
   }
@@ -6709,6 +6741,10 @@ proc hier_traversal {{level 0} {only_subckts 0} {all_hierarchy 1}} {
       } else {
         $sf.f$cnt.s insert 0 "$inst_sch"
       }
+    } elseif {$type eq {primitive} && $inst_spice_sym_def eq {} && $sym_spice_sym_def eq {}
+              && ([file isfile $schematic] || [xschem is_generator $inst_sch] || [xschem getprop instance $i schematic] ne {})} {
+      # issue 2442: a primitive that has a schematic is gone down into as a block is: its row shows it
+      $sf.f$cnt.s insert 0 $inst_sch
     }
     # issue 2426: the row's block (its place under the sheet the walk left from, its name, its
     # symbol, the sheet it is on), its line's widget and the line as the window made it

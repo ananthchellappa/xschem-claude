@@ -30,7 +30,8 @@ the Hierarchy window (`traversal`) after issues 2426 and 2432, and two met since
   one level down is refused as before (issue 2432); made editable as the sentence says, `Upd`
   applies the line and the window is still one level down. With unsaved edits on a sheet
   above, which the autosave holds, `Upd` is no longer refused: they are there after the way up.
-  A save that does not happen leaves the window as it stands, with the line as typed.
+  A save that does not happen leaves the window as it stands, with the line as typed, and no
+  step for `u` (the first `u` takes back the designer's own last act).
 - **The rows are made again in the window that stands** (`traversal_upd`, `cellview_again`): it is not
   destroyed, so it does not move. The place kept for the next opening is the one `wm geometry`
   takes (`window_place`); the window closed by its corner is remembered too.
@@ -40,9 +41,12 @@ the Hierarchy window (`traversal`) after issues 2426 and 2432, and two met since
   columns, each to its own end, so that the short names stay in view. The line and the buttons
   keep their place, and a short window keeps its lower edge (the button `Update`).
 - **A device that is no block**: `NOT changed: R1 is no block (its symbol is of type resistor), and
-  this window sets the schematic of blocks only; to give it a schematic attribute select it on the
-  sheet tf.sch, then q (Properties > Edit) (the line of R1 is left as typed).` and `NOT opened: R1 is
-  no block (its symbol is of type resistor) and has no schematic below it.`
+  a schematic named on it is not gone down into; to write the attribute all the same select it on
+  the sheet tf.sch, then q (Properties > Edit) (the line of R1 is left as typed).` and `NOT opened: R1
+  is no block (its symbol is of type resistor): there is no way down into it.`
+- **A primitive** (type `primitive`) can be gone down into: its row shows the schematic it has, `Sch`
+  opens it and `Upd` applies a typed one. With none: `NOT opened: P1 is a primitive and has no
+  schematic.` **A symbol that is not found** is said to be not found, at both buttons.
 - **The row names the text the netlist holds**, and `Sch` shows that one, as it is written.
 
 ## Looked at and left
@@ -58,11 +62,15 @@ the Hierarchy window (`traversal`) after issues 2426 and 2432, and two met since
 - A text on the INSTANCE alone, with no `schematic` attribute beside it, is not in the netlist (the
   block's own sheet is); the row still says `defined in instance spice_sym_def`.
 - `Upd` and `Update` take the highlights of nets off, as before.
+- `Upd` in the row of a device on a sheet BELOW is no undo step of the sheet in the window: `u` then
+  takes back the last edit of that sheet, not the `Upd`.
+- After a save that failed, with the autosave on, the autosave file of the sheet (`tf~.sch`) holds the
+  refused change and stays beside the sheet, as before.
 - A very narrow window shows about 60 dots of each name at a time.
 
 ## Open (the user's to decide)
 
-1. **The words of the two new sentences.**
+1. **The words of the new sentences.**
 2. **A text on the instance alone** (the first limit): the row could name the sheet the netlist holds,
    or say that the text is not used. Not changed.
 
