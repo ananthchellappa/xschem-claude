@@ -10011,3 +10011,45 @@ and 2452 an older fault met by a reader.
   minutes, 1248 rows skipped. Only papers came after it: this section, one limit in issue 2448 and a line of
   `FLAKES.tsv`.
 - Landed on `fluid-editing` by fast-forward, not pushed.
+
+## Batch 20: a save never writes over a change this tab has not read; the Hierarchy window's row tells what the netlist holds; a netlist with warnings says so (issues 2453 to 2455)
+
+Three items and one measurement the user chose on 31 December 2026, side by side in copies of their own.
+
+### What a designer gets
+
+- **One sheet in two tabs or windows** (2453). A tab with no edit shows what the other tab saved, at the
+  first move of the pointer over it. A save over a change this tab has not read asks: `Save anyway`,
+  `Reload from disk` or `Cancel` (Return and Escape are Cancel). After `Reload from disk`, `u` brings the
+  dropped edits back. A change by another program is never taken by itself: a merged or half-written file
+  is asked about. A script's save over an unread change writes nothing and says one line;
+  `xschem save anyway` writes.
+- **A row of the Hierarchy window** says when a text on the instance is not used in the netlist, and when
+  the netlist holds no block for it; the tip gives cause and cure (2454). No netlist changes.
+- **A netlist with warnings says so in one line** of the status line; a click on it opens the messages,
+  whose long lines are folded (2455). Open nets alone give no line.
+
+### Readings and repairs
+
+- 2453, second reader: a clean tab took any content of the file; `u` past the read, then a save, lost the
+  other tab's change unasked. Closing read: the same with two reads in the undo list, and after the
+  Hierarchy window had read the sheet. Every read in the undo list is now kept.
+- 2454, second reader: two high faults of the first form, repaired; closing read: two small ones.
+- 2455, second reader: the notice outlived its sheet, and was said on a symbol's sheet.
+
+### Found beside
+
+- An instance with a text of its own that is not used, no schematic attribute and ports in another order
+  is netlisted with its nets crossed, with no word (2456, number held). A cure was tried and left out: it
+  crossed nets in three other cases.
+- Thirteen more diodes of the combined library, besides the two of issue 2450, carry the same factor in
+  their series resistance. Measured in small circuits: a node held by one of them can come out wrong.
+  Not changed: the user decides.
+
+### The gate
+
+- Targeted: 555 runs of the changed suites and of every registered suite that saves, undoes, netlists or
+  uses the Hierarchy window, at `ca1c7ad7b`: 554 pass, one skips itself.
+- Whole regression at `ca1c7ad7b`, this PC, four parts at low priority, 31 December 2026 15:42 to 16:17:
+  green on the first run, 1405 cases, 0 counted failures, 1254 skips, 35 min. No red to judge.
+- After it only this text was added.
