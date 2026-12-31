@@ -572,6 +572,7 @@ proc libmgr::compile_check {ref view {quiet 0}} {
   }
   if {[catch {veriloga_check_begin $ref $view [expr {$quiet ? 2 : 1}]} ctx]} {
     libmgr::status "compile and check: $ctx"
+    if {[libmgr::vacheck_there] && $ref eq $vacheck(ref) && $view eq $vacheck(view)} { libmgr::vacheck_stopped $ctx }
     libmgr::vacheck_next
     return 0
   }
@@ -693,19 +694,23 @@ proc libmgr::vacheck_show {answer} {
   set path [dict get $res path]
   foreach e $vacheck(queue) {
     if {[lindex $e 0] eq $vacheck(rref) && [lindex $e 1] eq $vacheck(rview)} {
-      libmgr::vacheck_add $vacheck(rref) $vacheck(rview) $vacheck(quiet)
       libmgr::vacheck_next
       return
     }
   }
   if {$vacheck(quiet) && [lindex $answer 0] eq {changed}} {
-    ## (still open in an editor: its close asks again)
-    if {![veriloga_editors_on $path]} {
-      if {![info exists vacheck(again)]} { set vacheck(again) 0 }
-      if {[incr vacheck(again)] <= 5} { libmgr::vacheck_add $vacheck(rref) $vacheck(rview) 1 }
+    if {![info exists vacheck(again)]} { set vacheck(again) 0 }
+    if {[veriloga_editors_on $path]} {
+      if {[libmgr::vacheck_mine]} { libmgr::vacheck_stopped "[file tail $path] is open in an editor: it is checked when that is closed." }
+      libmgr::vacheck_next
+      return
     }
-    libmgr::vacheck_next
-    return
+    ## (a text that never comes to rest: the fifth answer is shown as it is)
+    if {[incr vacheck(again)] < 5} {
+      libmgr::vacheck_add $vacheck(rref) $vacheck(rview) 1
+      libmgr::vacheck_next
+      return
+    }
   }
   set vacheck(again) 0
   set head "[dict get $vacheck(ctx) label]: [dict get $res head]"
@@ -750,6 +755,13 @@ proc libmgr::vacheck_show {answer} {
   .vacheck.b.again configure -state normal
   libmgr::vacheck_least
   libmgr::vacheck_next
+}
+
+# The window about a check that has no answer: one sentence, and it can check again.
+proc libmgr::vacheck_stopped {msg} {
+  libmgr::vacheck_fill $msg {}
+  .vacheck.b.open configure -text "Open in Editor"
+  .vacheck.b.again configure -state normal
 }
 
 # issue 2447: one line in the Command window (on stderr where there is none).

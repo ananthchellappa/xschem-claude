@@ -270,7 +270,7 @@ check {V2447-X1 xschem left with an editor open: it ends, and nothing is checked
 
 # ---- G: the window, the keyboard, the program's own text window
 if {![info exists ::has_x] || !$::has_x} {
-  skip {V2447-G1 to V2447-G12} {no display}
+  skip {V2447-G0 to V2447-G15} {no display}
 } else {
   proc body {} { return [expr {[winfo exists .vacheck.f.t] ? [.vacheck.f.t get 1.0 end] : {}}] }
   proc head {} { return [expr {[winfo exists .vacheck.head] ? [.vacheck.head cget -text] : {}}] }
@@ -317,6 +317,25 @@ if {![info exists ::has_x] || !$::has_x} {
   safe libmgr::compile_check vl/good veriloga
   until {[idle] && [winfo exists .vacheck]}
   check {V2447-G9 ... of another view: that one is checked next, in the window} [list [head] [wm title .vacheck]] {{No errors: module good} {Compile and Check: vl/good veriloga}}
+  destroy .vacheck
+  # a close while a check runs that was pressed for
+  set told {} ; set logged {} ; set n [runs]
+  put [va slow] "[va_text slow {in out}]// SLOW pressed\n"
+  edit slow
+  safe libmgr::compile_check vl/slow veriloga
+  focus -force .typing.e ; until {[focus] eq {.typing.e}} 5000
+  leave slow.va "[va_text slow {in out}]// SLOW ERROR left\n"
+  until {[runs] > $::n + 1} ; until {[idle]}
+  check {V2447-G14 Compile and Check pressed, and the editor closed while it runs: the window has the answer of the latest text, the keyboard stays, the log has the one press} \
+    [list [head] [focus] [llength $logged] $told] {{1 error} .typing.e 1 {{vl/slow veriloga: 1 error}}}
+  put [va slow] "[va_text slow {in out}]// SLOW once more\n"
+  edit slow ; leave slow.va ; until {[runs] > $::n + 2}
+  edit slow ; put [va slow] "[va_text slow {in out}]// SLOW half an edit\n" ; until {[idle]}
+  set mid [list [head] [safe .vacheck.b.again instate disabled]]
+  leave slow.va ; tell 2
+  check {V2447-G15 the window up on a view that is open in an editor again when its text moved: it says so, then has the answer} [list $mid [head]] \
+    {{{slow.va is open in an editor: it is checked when that is closed.} 0} {No errors: module slow}}
+  set logged {}
   destroy .vacheck
 
   # no editor installed: the program's own text window
