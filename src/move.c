@@ -12481,7 +12481,7 @@ static int label_ride_lost(const Label_ride *r, double px, double py, double nx,
  * endpoint-crossing stretch. Parametric t survives only inside label_ride_project()'s clamp, which
  * is what catches a PARTIALLY selected owner -- that does not translate, it changes SHAPE, so the
  * transformed anchor can land off the final span. */
-static void label_ride_apply_ride(const Label_ride *r, int li)
+static void label_ride_apply_ride(const Label_ride *r, int li, unsigned int along)
 {
   double pvx, pvy, nx, ny, ndx, ndy, wdx, wdy;
   double sx1, sy1, sx2, sy2, tx = 0.0, ty = 0.0, cx, cy, corr2, span2;
@@ -12548,10 +12548,12 @@ static void label_ride_apply_ride(const Label_ride *r, int li)
     else label_ride_project(sx1, sy1, sx2, sy2, nx, ny, &tx, &ty);
     /* Sanity gate, RIDE's form. A label rides a span, so the largest clamp it can legitimately need
      * is that span's own length (an endpoint-to-endpoint correction). More than that means the
-     * resolution bound to copper this label was never on -- decline rather than teleport it. */
+     * resolution bound to copper this label was never on -- decline rather than teleport it.
+     * A wire that stayed while its label was dragged along it (issue 2440, along: its id) is the
+     * label's own: however far the drag went, the label stops at the end. */
     corr2  = (tx - nx) * (tx - nx) + (ty - ny) * (ty - ny);
     span2  = (r->sx2 - r->sx1) * (r->sx2 - r->sx1) + (r->sy2 - r->sy1) * (r->sy2 - r->sy1);
-    found = corr2 <= span2 + 1e-6;
+    found = corr2 <= span2 + 1e-6 || (along && r->wid == along);
     if(found && (!(tx == nx && ty == ny) || label_ride_joins(r, wi, tx, ty)))
       label_ride_settle(r, wi, nx, ny, &tx, &ty);          /* issues 2434 and 2436 */
   }
@@ -12608,8 +12610,9 @@ static void label_ride_apply_ride(const Label_ride *r, int li)
  * (bus_connect.sym's pin is at (10,-10), ~28 units of travel under a rotate), because rot/flip
  * are already baked into the instance and a translation moves origin and pin by the same vector.
  * get_inst_pin_coord() is the forward authority for where the pin ended up -- do not
- * reimplement it. */
-static void label_ride_apply(void)
+ * reimplement it.
+ * along: the id of the picked wire that stayed (wire_along_stays()), 0 for none. */
+static void label_ride_apply(unsigned int along)
 {
   int j;
   if(!xctx->label_ride || xctx->label_ride_n <= 0) return;
@@ -12633,7 +12636,7 @@ static void label_ride_apply(void)
     if(!inst_is_netlabel(li)) continue;                    /* defensive: id no longer a label */
     sym = xctx->inst[li].ptr + xctx->sym;
     if(sym->rects[PINLAYER] < 1) continue;                 /* the (0,0) trap again */
-    if(r->mode == LABEL_RIDE_RIDE) { label_ride_apply_ride(r, li); continue; }
+    if(r->mode == LABEL_RIDE_RIDE) { label_ride_apply_ride(r, li, along); continue; }
     if(r->mode != LABEL_RIDE_LEASH) continue;              /* unknown mode: do nothing */
     /* Resolve the owner FIRST: it decides both whether the leash may act at all and what the
      * label is clamped to. A DECLINE here is the load-bearing "the owner moved with the label"
@@ -13893,21 +13896,22 @@ static int wire_rest_inside(const xWire *w, double x, double y)
 }
 
 /* does a wire of another net pass (x,y), with no end there? A device pin on such a crossing joins nothing,
- * but an end of wire w there would: w is not cut at it. */
-static int wire_rest_crossed(const xWire *w, double x, double y)
+ * but an end of wire w there would: w is not cut at it. *read: the nets were read for this call of
+ * wire_rest_split() already; a cut changes no net, and both pieces carry its name (wire_store_split()). */
+static int wire_rest_crossed(const xWire *w, double x, double y, int *read)
 {
-  int k, read = 0;
+  int k;
   for(k = 0; k < xctx->wires; ++k) {
     const xWire *o = &xctx->wire[k];
     if(o == w || (o->x1 == o->x2 && o->y1 == o->y2) || !wire_rest_inside(o, x, y)) continue;
-    if(!read) { prepare_netlist_structs(0); read = 1; }
+    if(!*read) { prepare_netlist_structs(0); *read = 1; }
     if(!o->node || !w->node || strcmp(o->node, w->node)) return 1;
   }
   return 0;
 }
 
 static void wire_rest_near(const xWire *w, double nx, double ny, double x, double y,
-                           double *best, double *px, double *py)
+                           double *best, double *px, double *py, int *read)
 {
   int e1 = w->sel == SELECTED1;                                 /* which end the move holds */
   double hx = e1 ? w->x1 : w->x2, hy = e1 ? w->y1 : w->y2, fx = e1 ? w->x2 : w->x1, fy = e1 ? w->y2 : w->y1, d;
@@ -13919,13 +13923,13 @@ static void wire_rest_near(const xWire *w, double nx, double ny, double x, doubl
   }
   d = (x - hx) * (x - hx) + (y - hy) * (y - hy);
   if(*best >= 0.0 && d >= *best) return;
-  if(wire_rest_crossed(w, x, y)) return;
+  if(wire_rest_crossed(w, x, y, read)) return;
   *best = d; *px = x; *py = y;
 }
 
 static void wire_rest_split(void)
 {
-  int i, k, p, n = xctx->wires;
+  int i, k, p, n = xctx->wires, read = 0;
   if(!xctx->stretch_select || tclgetboolvar("orthogonal_wiring") || tclgetboolvar("autotrim_wires")) return;
   for(k = 0; k < n; ++k) {
     const xWire *w = &xctx->wire[k];
@@ -13942,15 +13946,15 @@ static void wire_rest_split(void)
         /* a net label goes along with the wire (label_ride_apply()), but not one that something
          * else holds: on a crossing it is what ties the two wires */
         if(inst_is_netlabel(i) && !label_ride_anchor_held(x, y, i)) continue;
-        wire_rest_near(w, nx, ny, x, y, &best, &px, &py);
+        wire_rest_near(w, nx, ny, x, y, &best, &px, &py, &read);
       }
     }
     for(i = 0; i < n; ++i) {                                    /* the end of a wire that stays there */
       const xWire *o = &xctx->wire[i];
       if(i == k || (o->sel && o->sel != SELECTED1 && o->sel != SELECTED2)) continue;
       if(o->x1 == o->x2 && o->y1 == o->y2) continue;
-      if(o->sel != SELECTED1) wire_rest_near(w, nx, ny, o->x1, o->y1, &best, &px, &py);
-      if(o->sel != SELECTED2) wire_rest_near(w, nx, ny, o->x2, o->y2, &best, &px, &py);
+      if(o->sel != SELECTED1) wire_rest_near(w, nx, ny, o->x1, o->y1, &best, &px, &py, &read);
+      if(o->sel != SELECTED2) wire_rest_near(w, nx, ny, o->x2, o->y2, &best, &px, &py, &read);
     }
     if(best < 0.0) continue;
     m = wire_store_split(k, px, py, 0);                         /* may move xctx->wire */
@@ -14015,6 +14019,21 @@ static unsigned int wire_along_stays(void)
   if(!wire_along_tied(w, xctx->wire[w].x1, xctx->wire[w].y1) ||
      !wire_along_tied(w, xctx->wire[w].x2, xctx->wire[w].y2)) return 0;
   return xctx->wire[w].id;
+}
+
+/* did such a drag leave everything where it was: only wires and labels picked, and each label, picked or
+ * riding, as in s, the sheet before it? Then it is no edit. */
+static int wire_along_idle(const Undo_slot *s)
+{
+  int i;
+  for(i = 0; i < xctx->lastsel; ++i)
+    if(xctx->sel_array[i].type != WIRE && xctx->sel_array[i].type != ELEMENT) return 0;
+  if(s->instances != xctx->instances) return 0;
+  for(i = 0; i < xctx->instances; ++i) {
+    const xInstance *a = &s->iptr[i], *b = &xctx->inst[i];
+    if(a->x0 != b->x0 || a->y0 != b->y0 || a->rot != b->rot || a->flip != b->flip) return 0;
+  }
+  return 1;
 }
 
 /* merge param unused, RFU */
@@ -14299,6 +14318,8 @@ void move_objects(int what, int merge, double dx, double dy)
    int back_snapped = 0;
    double back_dx = 0.0, back_dy = 0.0;
    unsigned int along = 0;   /* issue 2440: the id of the picked wire that stays where it is */
+   Undo_slot idle_snap;      /* the sheet before a move with such a wire: put back if nothing moved */
+   int idle_snapped = 0, idle = 0;
    Undo_slot back_snap;
    int mod_held = 0;         /* issue 1716: this block holds xctx->modify_hold (see below) */
    /* issue 2326: how many wires remove_move_orphan_wires() took out of the result that is kept
@@ -14400,21 +14421,22 @@ void move_objects(int what, int merge, double dx, double dy)
    int kiss_note = xctx->kissing && undo_gesture_holds(GEST_UNDO_KISS);
    int kiss_cur = xctx->gest_undo_cur, kiss_head = xctx->gest_undo_head, kiss_tail = xctx->gest_undo_tail;
    if(xctx->gest_undo_kind == GEST_UNDO_KISS) xctx->gest_undo_kind = 0;
+   /* B3: the undo counters before this move's step, so that a refuse can EXACTLY invert the push
+    * (restoring all three is correct even when push_undo no-ops under no_undo, or when the
+    * ring is saturated and tail advanced -- a plain cur--/head=cur would mis-handle both). */
+   enf_cur = xctx->cur_undo_ptr; enf_head = xctx->head_undo_ptr; enf_tail = xctx->tail_undo_ptr;
+   if(xctx->kissing) {                                  /* issue 2352: the press pushed; see above */
+     enf_kiss = 1;
+     if(kiss_note) {
+       int t = (kiss_cur + 1 <= MAX_UNDO) ? 0 : kiss_cur + 1 - MAX_UNDO;     /* as undo_gesture_drop() */
+       enf_cur = kiss_cur; enf_head = kiss_head; enf_tail = kiss_tail > t ? kiss_tail : t;
+     }
+   }
    /* no undo push for MERGE ad PLACE, already done before */
    if(!(xctx->ui_state & (START_SYMPIN | STARTMERGE | PLACE_SYMBOL | PLACE_TEXT)) &&
       (!xctx->kissing || (tclgetboolvar("fluid_editing") && tclgetboolvar("fluid_enforce_invariants") &&
                           xctx->stretch_select))) {
-     /* B3: capture the pre-push undo counters so a refuse can EXACTLY invert this push
-      * (restoring all three is correct even when push_undo no-ops under no_undo, or when the
-      * ring is saturated and tail advanced -- a plain cur--/head=cur would mis-handle both). */
-     int pre_cur = xctx->cur_undo_ptr, pre_head = xctx->head_undo_ptr, pre_tail = xctx->tail_undo_ptr;
-     if(xctx->kissing) {                                /* issue 2352: the press pushed; see above */
-       enf_kiss = 1;
-       if(kiss_note) {
-         int t = (kiss_cur + 1 <= MAX_UNDO) ? 0 : kiss_cur + 1 - MAX_UNDO;   /* as undo_gesture_drop() */
-         pre_cur = kiss_cur; pre_head = kiss_head; pre_tail = kiss_tail > t ? kiss_tail : t;
-       }
-     } else {
+     if(!xctx->kissing) {
      dbg(1, "move_objects(END): push undo state\n");
      xctx->push_undo();
      }
@@ -14425,12 +14447,8 @@ void move_objects(int what, int merge, double dx, double dy)
       * drop it. */
      if(tclgetboolvar("fluid_editing") && tclgetboolvar("fluid_enforce_invariants") &&
         xctx->stretch_select) {
-       enf_mod_before = xctx->modified;
-       enf_cur = pre_cur; enf_head = pre_head; enf_tail = pre_tail;
        memset(&enf_snap, 0, sizeof(enf_snap));
        mem_snapshot_alloc(&enf_snap); mem_serialize_slot(&enf_snap); enf_snapped = 1;
-       enf_wid = xctx->wire_id_counter; enf_iid = xctx->inst_id_counter;
-       enf_gid = xctx->gfx_id_counter;  enf_tid = xctx->text_id_counter;
        /* issue 0123: baseline the ABSOLUTE label-short count on the gesture-START (pristine, pre-delta)
         * geometry, so the END gate refuses only on shorts THIS gesture INTRODUCES. A pre-existing
         * naming short on a foreign net (that the move never touches) had been vetoing valid moves. */
@@ -14460,6 +14478,9 @@ void move_objects(int what, int merge, double dx, double dy)
    }
    back_want = wires_along && !placing && !xctx->move_rot && !xctx->move_flip && xctx->move_back.now.n > 0;
    back_dx = xctx->deltax; back_dy = xctx->deltay;
+   enf_mod_before = xctx->modified;
+   enf_wid = xctx->wire_id_counter; enf_iid = xctx->inst_id_counter;
+   enf_gid = xctx->gfx_id_counter;  enf_tid = xctx->text_id_counter;
    if(!move_trying) {
      trial_turn.rot = xctx->move_rot; trial_turn.flip = xctx->move_flip; trial_turn.local = xctx->rotatelocal;
      trial_turn.x = xctx->x1; trial_turn.y = xctx->y1;
@@ -14470,6 +14491,11 @@ void move_objects(int what, int merge, double dx, double dy)
      mem_snapshot_alloc(&back_snap); mem_serialize_slot(&back_snap); back_snapped = 1;
    }
    } /* end if(!commit_now): END-only pre-commit finalizers */
+   along = wire_along_stays();                                      /* issue 2440 */
+   if(along && !commit_now && !move_trying) {
+     memset(&idle_snap, 0, sizeof(idle_snap));
+     mem_snapshot_alloc(&idle_snap); mem_serialize_slot(&idle_snap); idle_snapped = 1;
+   }
 
    /* issue 1716: HOLD every set_modify() the commit pipeline below makes, on the two paths where
     * the gesture can still come to nothing. The passes call set_modify(1) as they mutate --
@@ -14487,9 +14513,10 @@ void move_objects(int what, int merge, double dx, double dy)
     *     (read above, after the live steps) is the true pre-gesture flag because those steps were
     *     held. An accepted END then declares the edit with its own unheld set_modify(1), so a
     *     completed drag ends in the same flag and the same backup content as before this fix.
+    *   - an END that may turn out to have moved nothing (idle_snapped, issue 2440): the same.
     * Every other END (no fluid stretch, enforcement off, a merge or a place) is unheld. A move whose
     * press put short wires at its pins (xctx->kissing) is refusable since issue 2352, and held. */
-   if(commit_now || enf_snapped) { xctx->modify_hold++; mod_held = 1; }
+   if(commit_now || enf_snapped || idle_snapped) { xctx->modify_hold++; mod_held = 1; }
 
    /* issue 2428: the same under the pointer: the live step shows what the release will leave */
    if(commit_now && move_back_is_home()) { move_back_apply(); goto live_step_laid; }
@@ -14516,7 +14543,6 @@ void move_objects(int what, int merge, double dx, double dy)
     * in place (only wrapped + per-leg delta set) -- the strongest byte-identical guarantee, matching
     * the Phase-II commit_now fall-through discipline; the body indentation is intentionally not
     * re-flowed to keep this a minimal, auditable diff (`git diff -w` shows only the scaffolding). */
-   along = wire_along_stays();
    if(!along) wire_rest_split();                                    /* issue 2438 */
    totdx = xctx->deltax; totdy = xctx->deltay;
    fluid_g.end_rot = xctx->move_rot; fluid_g.end_flip = xctx->move_flip;       /* issue 1819 */
@@ -15545,7 +15571,7 @@ void move_objects(int what, int merge, double dx, double dy)
     * re-derives from the TOTAL delta, so this is never applied twice to the same geometry -- the
     * "absolute, never +=" rule of §5.3, and release == stepwise is asserted by test_label_ride.tcl
     * N8 (LEASH) and V43 (RIDE). The rider set is NOT freed here: the gesture is still open. */
-   if(commit_now) { label_ride_apply(); label_ride_drop_tails(); }
+   if(commit_now) { label_ride_apply(along); label_ride_drop_tails(); }
    /* --- END-only post-commit finalizers. A live fluid RUBBER step (commit_now) keeps the gesture
     * state and only repaints. stretch_select / stretch_grabbed_xy MUST be cleared/freed HERE, not
     * inside the shared commit above -- they scope the reroute (remove_move_orphan_wires reads
@@ -15556,7 +15582,7 @@ void move_objects(int what, int merge, double dx, double dy)
      xctx->stretch_grab_sel = 0;
      xctx->stretch_grabbed_n = 0;
      my_free(_ALLOC_ID_, &xctx->stretch_grabbed_xy);
-     if(enf_snapped && xctx->fluid_startsel_nid > 0 && xctx->fluid_startsel_id) {  /* issue 1741 */
+     if((enf_snapped || idle_snapped) && xctx->fluid_startsel_nid > 0 && xctx->fluid_startsel_id) {  /* issue 1741 */
        ref_nuid = xctx->fluid_startsel_nid;
        ref_uid = my_malloc(_ALLOC_ID_, ref_nuid * sizeof(unsigned int));
        memcpy(ref_uid, xctx->fluid_startsel_id, ref_nuid * sizeof(unsigned int));
@@ -15593,9 +15619,10 @@ void move_objects(int what, int merge, double dx, double dy)
       * highlighted net whose label the leash pulled back can carry a stale highlight until the
       * next edit. Names are re-derived by fluid_check_move_invariants' prepare_netlist_structs
       * below; only the hilight-hash insert is early. */
-     label_ride_apply();
+     label_ride_apply(along);
      label_ride_drop_tails();                           /* issue 2397 */
      label_ride_free();
+     idle = idle_snapped && wire_along_idle(&idle_snap);
      xctx->move_rot=xctx->move_flip=0;
      xctx->x1=xctx->y1=xctx->x2=xctx->y2=xctx->deltax=xctx->deltay=0.;
      /* P3 write-through: a moved pin-name view records its new offset on the owning pin;
@@ -15639,17 +15666,19 @@ void move_objects(int what, int merge, double dx, double dy)
        /* issue 1741: a gesture whose every dragged wire was held in place (junc_frozen 2) moved
         * nothing. It is refused the same way, so it leaves no undo step that undoes nothing and
         * does not mark an untouched sheet modified. */
-       if((enforce && enf_snapped && (p2bad || netchg || relay_slant)) || (enf_snapped && junc_frozen_end == 2)) {
+       /* issue 2440: a wire dragged along its own line that stayed, and no label of it went anywhere: nothing
+        * was done. The same way back as a refusal, with nothing said. */
+       if(idle || (enforce && enf_snapped && (p2bad || netchg || relay_slant)) || (enf_snapped && junc_frozen_end == 2)) {
          /* REFUSE. Restore ritual mirrors the leg_snap rollback (:7171): preserve ui_state across
           * mem_restore_slot (which zeroes it via unselect_all), put the START id counters back
           * (deterministic tool-wire ids), rebuild sel_array + movelastsel (dce0bea6 overflow guard). */
          unsigned int saved_ui = xctx->ui_state;
          int saved_preview_n = xctx->preview_sel_n; /* issue 0244 -- see fluid_reroute_restore() */
-         said = (junc_frozen_end == 2 && !(enforce && (p2bad || netchg || relay_slant))) ? 2 :
+         said = idle ? 0 : (junc_frozen_end == 2 && !(enforce && (p2bad || netchg || relay_slant))) ? 2 :
                 (!p2bad && !netchg && relay_slant) ? 5 :      /* issue 2394: only the slanted wire refuses it */
                 (p2bad || netchg != 1) ? 1 : 4;
          if(fcase_ctx == xctx) fcase_sheet(1, "attempted");    /* issue 1817 */
-         mem_restore_slot(&enf_snap, 0);
+         mem_restore_slot(idle ? &idle_snap : &enf_snap, 0);
          xctx->ui_state = saved_ui;
          xctx->preview_sel_n = saved_preview_n;
          xctx->wire_id_counter = enf_wid;
@@ -15674,7 +15703,7 @@ void move_objects(int what, int merge, double dx, double dy)
          {
            int wi, k2;
            for(wi = 0; wi < xctx->wires; ++wi) {
-             if(!xctx->wire[wi].sel) continue;
+             if(!xctx->wire[wi].sel || (idle && xctx->wire[wi].id == along)) continue;
              for(k2 = 0; k2 < ref_nuid; ++k2) if(ref_uid[k2] == xctx->wire[wi].id) break;
              if(k2 >= ref_nuid) xctx->wire[wi].sel = 0;
            }
@@ -15755,6 +15784,7 @@ void move_objects(int what, int merge, double dx, double dy)
      draw();
      if(enf_snapped) mem_snapshot_free(&enf_snap);
      if(back_snapped) mem_snapshot_free(&back_snap);
+     if(idle_snapped) mem_snapshot_free(&idle_snap);
      xctx->move_back.armed = 0;
      my_free(_ALLOC_ID_, &ref_uid);
      xctx->rotatelocal=0;

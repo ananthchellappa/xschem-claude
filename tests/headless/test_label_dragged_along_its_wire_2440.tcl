@@ -76,6 +76,10 @@ group A {
         sheet $m $W ; drag 60.01 0.01 {-30 0} kissing stretch ; xschem undo ; catch {xschem rebuild_connectivity 0}
         check "A4 ($m) one undo" [list [wires] [at l1]] {0,0,120,0 {60 0}}
     }
+    foreach m {plain first user} { foreach {d x} {110 120 180 120 190 120 2000 120 -190 0 -2000 0} {
+        sheet $m $W ; drag 60.01 0.01 [list $d 0] kissing stretch
+        check "A6 ($m) dragged by $d, far past the end: it stops at the end" [list [wires] [at l1] [nets R1 P R2 P]] [list 0,0,120,0 [list $x 0] {OUT OUT}]
+    }}
     sheet plain "N 0 0 100 100 {}\n[res R1 0 -30][res R2 100 130][lab l1 50 50 OUT]" ; drag 50.01 50.01 {-20 -20} kissing stretch
     check "A5 a slanted wire, along its line" [list [wires] [at l1] [nets R1 M R2 P]] {0,0,100,100 {30 30} {OUT OUT}}
 }
@@ -101,6 +105,32 @@ group S {
         sheet $m "$W[res R3 60 -30]" ; xschem select wire 0 ; xschem select instance R3 ; xschem move_objects -30 0 kissing stretch ; catch {xschem rebuild_connectivity 0}
         check "S4 ($m) a device picked with the wire: as before" [wires] -30,0,120,0
     }
+}
+
+# a drag that leaves everything where it was is no edit: no undo step, the sheet not marked, the wire still picked
+proc steps {} { lindex [lindex [xschem get edit_marks] 0 end] end }   ;# the undo position
+proc still {} { list [xschem get modified] [steps] [xschem get lastsel] [wires] }
+set N "N 0 0 120 0 {}\n[res R1 0 30][res R2 120 30]"
+group I {
+    foreach m {plain first user} { foreach door {{kissing stretch} stretch} {
+        sheet $m $N ; set u [steps] ; drag 60.01 0.01 {-30 0} {*}$door
+        check "I1 ($m, $door) a wire with no label" [still] [list 0 $u 1 0,0,120,0]
+        sheet $m "$N[lab l1 120 0 OUT]" ; set u [steps] ; drag 60.01 0.01 {40 0} {*}$door
+        check "I2 ($m, $door) its label is at the end already" [list [still] [at l1]] [list [list 0 $u 1 0,0,120,0] {120 0}]
+        sheet $m $W ; set u [steps] ; drag 60.01 0.01 {-30 0} {*}$door
+        check "I3 ($m, $door) a label that goes along is an edit" [list [xschem get modified] [expr {[steps] > $u}] [at l1]] {1 1 {30 0}}
+        # an edit before it, taken back by the one undo; and a sheet marked before stays marked
+        sheet $m $N ; xschem unselect_all ; xschem select instance R2 ; xschem move_objects 40 0 kissing stretch
+        set u [steps] ; set w [wires] ; drag 60.01 0.01 {-30 0} {*}$door
+        set z [list [xschem get modified] [expr {[steps] - $u}] [expr {[wires] eq $w}]] ; xschem undo
+        check "I4 ($m, $door) one undo takes back the edit before it" [list $z [wires]] {{1 0 1} 0,0,120,0}
+        sheet $m $N ; drag 60.01 0.01 {-30 0} {*}$door ; set l [xschem get lastsel]
+        xschem move_objects 0 -20 kissing stretch ; catch {xschem rebuild_connectivity 0}
+        check "I5 ($m, $door) the wire is still picked: dragged up it goes" [list $l [expr {{0,-20,120,-20} in [wires]}]] {1 1}
+        sheet $m $N ; xschem select_at 60.01 0.01 -pick 8 ; xschem move_objects start 0 0 {*}$door
+        foreach x {-10 -40 -20} { xschem move_objects step $x 0 } ; xschem move_objects end -20 0
+        check "I6 ($m, $door) by steps" [lrange [still] 0 0] 0
+    }}
 }
 
 catch {xschem abort_operation} ; xschem set_modify 0 ; xschem clear force

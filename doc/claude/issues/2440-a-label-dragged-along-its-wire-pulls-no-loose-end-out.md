@@ -19,8 +19,9 @@ short wires. Along the wire's own line the one short wire lies on the wire and t
 ## What it does now
 
 **A wire whose two ends are both on something that stays is not moved along its own line.** The label on it goes
-along the wire and stops at its end. It holds for level, upright and slanted wires, in every setting.
-What stays: a device pin, a sheet pin, a wire that the move does not take along.
+along the wire and stops at its end, however far the drag goes. It holds for level, upright and slanted wires, in every setting.
+A drag that leaves everything where it was (a wire with no label on it, or a label that is at the end already) is no edit:
+no undo step, and the sheet is not marked as changed. What stays: a device pin, a sheet pin, a wire that the move does not take along.
 
 ## What stays as it was
 
@@ -30,7 +31,8 @@ What stays: a device pin, a sheet pin, a wire that the move does not take along.
 
 ## Limits
 
-- A wire with no label on it, dragged so, does not move; the drag is still an undo step.
+- On a slanted wire that a tap has bent (issue 2439), a label beyond the tap can go over to the piece that is
+  slanted, though the wire under it stayed. Its net is right.
 - With fluid editing off the picture under the pointer shows the wire going along; the release leaves it.
 
 ## Open

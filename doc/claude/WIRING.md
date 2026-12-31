@@ -2193,7 +2193,9 @@ spec digest). Enforcement TODAY:
 - **A picked wire between two things that stay, moved along its own line (issue 2440)**: `wire_along_stays()` answers its id, and the
   commit loop passes over it and over the short wires of no length at its ends; the label ride goes on as if it had
   moved. One wire picked whole and nothing but net labels beside it; both ends on a pin or a wire that stays, and no
-  wire taken along at either end.
+  wire taken along at either end. The label's span gate in `label_ride_apply_ride()` does not hold for such a wire (its label
+  stops at the end however far the drag went), and an END that leaves every label where it was (`wire_along_idle()`) puts
+  back the sheet and the undo counters by the way of a refusal, with nothing said.
 - P1 **label strand, `cadence_compat` regression as of S2**: `wire_label_ride.md` S2 (2026-08-06)
   stops a `type=label` pin splitting a wire (`break_wires_at_attach_points`) and stops it blocking
   the collinear rejoin (`any_inst_pin_at`'s new skip-labels arg), behind

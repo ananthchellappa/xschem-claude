@@ -38,6 +38,8 @@ places before the move); there nothing is changed.
 - A device pin on the crossing of two wires that have no end there is on one of them only. The wire is not
   cut there: its end would join the two nets. The pin can still come off (or the move is refused).
 - A device that has two of its own pins on one wire takes the wire by the end; its other pin comes off.
+- With fluid editing off the slanted piece to the place where it bends can run over another pin of the moved device
+  and tie the two, with no word. With fluid editing on such a move is refused.
 
 ## Open
 
