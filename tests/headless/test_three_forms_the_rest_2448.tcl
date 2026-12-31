@@ -365,9 +365,9 @@ proc turns {both} {
   return $r
 }
 set ::enable_stretch 1
-set alone [turns 0]
+set alone [turns 0] ; set both [turns 1]
 check "B4 a resistor moved in one tab while another is moved in a second one, in turns: the wires are those of the move alone, and no pin of the other resistor came onto the net NETR" \
-  [list [lrange $alone 0 1] [expr {[turns 1] eq $alone}]] {{{180 -290} 0} 1}
+  [list [lrange $alone 0 1] [lrange $both 0 1] [expr {$both eq $alone}]] {{{180 -290} 0} {{180 -290} 0} 1}
 foreach {v x} $was { set ::$v $x }
 
 # ------------------------------------------------------------------ A: the engine's own line

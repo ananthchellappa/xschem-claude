@@ -65,7 +65,7 @@ name, as their line says.
 - **A tool that only waits for its first click** when a script gives a log waits on, as before
   (issue 2303 has the menu's door end it).
 - **Point 2, what it could do to a net**: a resistor moved in one tab while another was moved in a
-  second tab, in turns, ended with a wire that put the pin of a third thing on another net (row
+  second tab, in turns, ended with a wire that put a pin of another resistor of its sheet on another net (row
   B4, found by the second reader). A symbol put in hand, or put down, in another tab during one
   move changed no net (rows B1 to B3).
 - **A form made wider or narrower by hand while a refusal stands** wraps the next refusal at the
