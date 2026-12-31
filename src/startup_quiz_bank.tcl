@@ -8588,8 +8588,8 @@ startup_quiz::add port-inside-a-wire-that-is-bent {
   why {What rests on the inside of a wire stays where it is and keeps its net: the wire bends there. Only
        a net label goes along with the part that is slanted. With orthogonal wiring the wire gets a
        level and an upright piece instead of the slanted one.}
-  proof {[P_has src/move.c {static void wire_rest_split(void)}]
-         && [P_has src/move.c {wire_rest_split();}]
+  proof {[P_has src/move.c {static void wire_rest_split(int ties)}]
+         && [P_has src/move.c {wire_rest_split(ties);}]
          && [P_file tests/headless/test_tap_on_a_slanted_wire_2439.tcl]}
 }
 startup_quiz::add drag-that-would-change-the-nets-is-refused {

@@ -93,6 +93,36 @@ group L {
         check "L2 ($m) a label alone rides, the wire is not cut" [list [wires] [nets R1 P R2 P l1 p]] {0,-20,60,0 {OUT OUT OUT}}
     }
 }
+# two of three devices on one wire dragged off together: the short wire that the press puts at the middle one's pin
+# rests on the wire. And a device that has two of its own pins on it
+set RAIL "N 0 0 200 0 {}\n[res R1 0 30][res R3 100 -30][res R2 200 30]"
+group P {
+    foreach m {plain first user} { foreach {what d} {{R1 R3} {0 40} {R1 R3} {30 -20} {R2 R3} {0 40} {R2 R3} {-20 -30}} {
+        sheet $m $RAIL ; set w [wires] ; move $what $d kissing stretch
+        lassign [ends] a b c
+        check "P1 ($m) $what by $d: all three on one net" [list [xschem get modified] [expr {$a eq $b && $b eq $c}]] {1 1}
+        xschem undo ; catch {xschem rebuild_connectivity 0}
+        check "P2 ($m) ...one undo" [expr {[wires] eq $w}] 1
+        sheet $m $RAIL ; move $what $d kissing stretch ; move $what [lmap v $d {expr {-$v}}] kissing stretch
+        check "P3 ($m) ...there and back" [expr {[wires] eq $w}] 1
+    }}
+    foreach m {plain first} {
+        sheet $m $RAIL ; move {R1 R3} {0 40} kissing stretch
+        check "P4 ($m) the wires" [wires] {0,40,100,0 100,0,100,40 100,0,200,0}
+        sheet $m $RAIL ; xschem select instance R1 ; xschem select instance R3 ; xschem move_objects start 0 0 kissing stretch
+        foreach y {-20 50 20} { xschem move_objects step 0 $y } ; xschem move_objects end 0 40 ; catch {xschem rebuild_connectivity 0}
+        check "P5 ($m) ...by steps" [wires] {0,40,100,0 100,0,100,40 100,0,200,0}
+        # another net's pin where the short wire would run: none is put there, that net stays apart
+        sheet $m $RAIL[res R5 100 60] ; move {R1 R3} {0 40} kissing stretch
+        check "P7 ($m) another net's pin on the way is not joined" [expr {[xschem instance_net R5 P] in [ends]}] 0
+        # R1's other pin stands on a pin that stays: its short wire is no reason for one at the wire's own end
+        sheet $m "N 0 0 200 0 {}\n[res R1 0 30][res R2 200 30][res R6 0 90]" ; move R1 {40 0} kissing stretch
+        check "P8 ($m) along the wire, tied at the other pin: the wire is shorter" [wires] {0,60,40,60 40,0,200,0}
+        # R4 lies on the wire, its pins at 0 and 60
+        sheet $m "N 0 0 200 0 {}\n[res R4 30 0 1][res R2 200 30]" ; set w [nets R4 P R4 M R2 P] ; move R4 {0 -40} kissing stretch
+        check "P6 ($m) a device with both pins on the wire" [list $w [nets R4 P R4 M R2 P] [llength [lsort -unique $w]]] [list $w $w 1]
+    }
+}
 group N {
     foreach m {plain first} {
         sheet $m "N 0 0 60 0 {}\nN 30 -50 30 50 {}\n[res R1 0 30][res R2 60 30][res R3 30 -80][lab l1 60 0 OUT]" ; move R1 {0 -20} stretch

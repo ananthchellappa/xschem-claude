@@ -13927,10 +13927,83 @@ static void wire_rest_near(const xWire *w, double nx, double ny, double x, doubl
   *best = d; *px = x; *py = y;
 }
 
-static void wire_rest_split(void)
+/* wire i, of no length, is a short wire that ties a moving pin to its place: the one end goes, the other stays */
+static int wire_rest_is_tie(int i)
 {
-  int i, k, p, n = xctx->wires, read = 0;
+  return xctx->wire[i].sel == SELECTED1 && xctx->wire[i].x1 == xctx->wire[i].x2 && xctx->wire[i].y1 == xctx->wire[i].y2;
+}
+
+/* would the wire from pin p of instance i to its new place run over a pin of another net? A pin that moves
+ * counts at its new place, there the start of the wire too. */
+static int wire_rest_tie_shorts(int i, int p, double x, double y)
+{
+  int j, q;
+  double x1 = x, y1 = y, x2 = x + xctx->deltax, y2 = y + xctx->deltay;
+  ORDER(x1, y1, x2, y2);
+  for(j = 0; j < xctx->instances; ++j) {
+    int dev = xctx->inst[j].ptr >= 0;
+    for(q = 0; dev && q < (xctx->inst[j].ptr + xctx->sym)->rects[PINLAYER]; ++q) {
+      double px, py;
+      if(j == i && q == p) continue;
+      get_inst_pin_coord(j, q, &px, &py);
+      if(xctx->inst[j].sel) { px += xctx->deltax; py += xctx->deltay; }
+      if(!touch(x1, y1, x2, y2, px, py) || (px == x + xctx->deltax && py == y + xctx->deltay)) continue;
+      if(!xctx->inst[i].node || !xctx->inst[j].node || !xctx->inst[i].node[p] || !xctx->inst[j].node[q] ||
+         strcmp(xctx->inst[i].node[p], xctx->inst[j].node[q])) return 1;
+    }
+  }
+  return 0;
+}
+
+/* A pin that moves too can stand on the inside of a held wire: two of three devices on one wire are dragged off, or
+ * the device has two of its pins on it. connect_by_kissing() puts its short wire at a pin that stands on a
+ * wire that stays, and this one goes along by one end. The pin gets one here, where the wire as it will
+ * lie does not hold its new place, and where that short wire runs over no pin of another net; the wire is then
+ * cut there. Not where the selection is turned or flipped. (Issue 2439.) */
+static void wire_rest_tie(void)
+{
+  int i, k, p, t, n = xctx->wires, made = 0, read = 0;
+  if(xctx->move_rot || xctx->move_flip) return;
+  for(i = 0; i < xctx->instances; ++i) {
+    if(!xctx->inst[i].sel || xctx->inst[i].ptr < 0 || inst_is_netlabel(i)) continue;
+    for(p = 0; p < (xctx->inst[i].ptr + xctx->sym)->rects[PINLAYER]; ++p) {
+      double x, y, x1, y1, x2, y2;
+      get_inst_pin_coord(i, p, &x, &y);
+      for(k = 0; k < n; ++k) {
+        const xWire *w = &xctx->wire[k];
+        if((w->sel != SELECTED1 && w->sel != SELECTED2) || (w->x1 == w->x2 && w->y1 == w->y2)) continue;
+        if(!wire_rest_inside(w, x, y)) continue;
+        x1 = w->x1; y1 = w->y1; x2 = w->x2; y2 = w->y2;
+        if(w->sel == SELECTED1) { x1 += xctx->deltax; y1 += xctx->deltay; }
+        else { x2 += xctx->deltax; y2 += xctx->deltay; }
+        ORDER(x1, y1, x2, y2);
+        if(touch(x1, y1, x2, y2, x + xctx->deltax, y + xctx->deltay)) continue;
+        for(t = 0; t < xctx->wires; ++t)
+          if(wire_rest_is_tie(t) && xctx->wire[t].x1 == x && xctx->wire[t].y1 == y) break;
+        if(t < xctx->wires) break;                              /* tied already */
+        if(!read) { prepare_netlist_structs(0); read = 1; }
+        if(wire_rest_tie_shorts(i, p, x, y)) break;
+        storeobject(-1, x, y, x, y, WIRE, 0, SELECTED1, NULL);  /* may move xctx->wire */
+        made = 1;
+        break;
+      }
+    }
+  }
+  if(!made) return;
+  xctx->need_reb_sel_arr = 1; rebuild_selected_array();
+  xctx->movelastsel = xctx->lastsel;
+  xctx->prep_hash_wires = 0;
+  xctx->prep_net_structs = 0;
+  xctx->prep_hi_structs = 0;
+}
+
+/* ties: this door ties the pins that move to what stays (connect_by_kissing) */
+static void wire_rest_split(int ties)
+{
+  int i, k, p, n, read = 0;
   if(!xctx->stretch_select || tclgetboolvar("orthogonal_wiring") || tclgetboolvar("autotrim_wires")) return;
+  if(ties) wire_rest_tie();
+  n = xctx->wires;
   for(k = 0; k < n; ++k) {
     const xWire *w = &xctx->wire[k];
     double nx, ny, px = 0.0, py = 0.0, best = -1.0;
@@ -13952,7 +14025,7 @@ static void wire_rest_split(void)
     for(i = 0; i < n; ++i) {                                    /* the end of a wire that stays there */
       const xWire *o = &xctx->wire[i];
       if(i == k || (o->sel && o->sel != SELECTED1 && o->sel != SELECTED2)) continue;
-      if(o->x1 == o->x2 && o->y1 == o->y2) continue;
+      if(o->x1 == o->x2 && o->y1 == o->y2 && !wire_rest_is_tie(i)) continue;
       if(o->sel != SELECTED1) wire_rest_near(w, nx, ny, o->x1, o->y1, &best, &px, &py, &read);
       if(o->sel != SELECTED2) wire_rest_near(w, nx, ny, o->x2, o->y2, &best, &px, &py, &read);
     }
@@ -14317,6 +14390,7 @@ void move_objects(int what, int merge, double dx, double dy)
    int back_want = 0;        /* issue 2428: the sheet before this move is kept, if the move is made */
    int back_snapped = 0;
    double back_dx = 0.0, back_dy = 0.0;
+   int ties = xctx->connect_by_kissing == 2;       /* issue 2439: read before the END clears it */
    unsigned int along = 0;   /* issue 2440: the id of the picked wire that stays where it is */
    Undo_slot idle_snap;      /* the sheet before a move with such a wire: put back if nothing moved */
    int idle_snapped = 0, idle = 0;
@@ -14543,7 +14617,7 @@ void move_objects(int what, int merge, double dx, double dy)
     * in place (only wrapped + per-leg delta set) -- the strongest byte-identical guarantee, matching
     * the Phase-II commit_now fall-through discipline; the body indentation is intentionally not
     * re-flowed to keep this a minimal, auditable diff (`git diff -w` shows only the scaffolding). */
-   if(!along) wire_rest_split();                                    /* issue 2438 */
+   if(!along) wire_rest_split(ties);                                    /* issue 2438 */
    totdx = xctx->deltax; totdy = xctx->deltay;
    fluid_g.end_rot = xctx->move_rot; fluid_g.end_flip = xctx->move_flip;       /* issue 1819 */
    enf_turned = xctx->move_rot || xctx->move_flip;

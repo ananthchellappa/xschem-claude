@@ -2189,7 +2189,10 @@ spec digest). Enforcement TODAY:
   two: a device pin on a crossing does not), with `autotrim_wires` (the wire is in pieces there already), and with
   `orthogonal_wiring`. With orthogonal wiring and no autotrim it was tried: more of the nets are kept, but moves that
   kept their nets before do not any more, or are refused. Not covered: a wire carried whole (`connect_by_kissing()` puts short wires at its ends
-  only), and a moving device's own second pin on the inside of the wire it holds by the end.
+  only). A pin that moves too and stands on the inside of a held wire gets a short wire first (`wire_rest_tie()`: connect_by_kissing()
+  passes over a wire that is held), minted at each commit and gone with the roll-back; its staying end is a place to
+  cut at. None for a door that ties nothing, for a turned or flipped selection, where the wire as it will lie holds the pin's
+  new place, and where the short wire would run over a pin of another net (`wire_rest_tie_shorts()`).
 - **A picked wire between two things that stay, moved along its own line (issue 2440)**: `wire_along_stays()` answers its id, and the
   commit loop passes over it and over the short wires of no length at its ends; the label ride goes on as if it had
   moved. One wire picked whole and nothing but net labels beside it; both ends on a pin or a wire that stays, and no
