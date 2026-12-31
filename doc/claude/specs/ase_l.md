@@ -1615,7 +1615,13 @@ They should not influence the input to the simulator."* ADE-L is the floor
     the note a save writes, `ase::saved_viewtype`, ask it too): noise only
     where a row ticked Plot names a spectrum the result holds, drawn on a logarithmic X with
     the other rows refused with a line each; else the analysis below noise, as before that
-    issue (a DC sweep is drawn, the operating point says its sentence). **Where the run has
+    issue (a DC sweep is drawn, the operating point says its sentence). **Where no row ticked
+    Plot can be drawn from the analysis that order prefers** (issue 2446,
+    `ase::plot_state_needed`, the second half of `ase::plot_state_shown`, so every door above
+    asks it), the plot shows the highest ticked analysis below it that a ticked row needs
+    (`ase::plot_row_need`) and the results file holds a curve of; one line in the Command
+    window says which and why (`ase::ui::plot_lowered_line`). A row that names no analysis
+    keeps the preferred one, as does a result chosen in Results > Select. **Where the run has
     no waveform for the viewer it leaves the viewer as it is and says one sentence** (issue
     2147): the ticked analyses have no place in that order and the results file's first plot
     holds one point (a transfer function, a pole-zero analysis, a DC sensitivity alone:

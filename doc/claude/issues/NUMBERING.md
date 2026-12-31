@@ -5616,6 +5616,10 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 - **2444** was TAKEN on 2026-12-30 (2438 to 2443 are held by other work of that day): the `R=` the ten other sky130 resistor symbols print (metal, local interconnect, diffusion, 48 ohm poly, p-well) is the one of the combined model library, and `R=?` for a size that is no positive number. File: `2444-the-printed-resistance-of-the-other-sky130-resistors.md`; suite `test_sky130_generic_res_text_2444`.
 
 **The next free number is 2452.**
+~~**The next free number is 2446.**~~
+- **2446** was TAKEN on 2026-12-30: with a DC sweep and AC ticked and only rows of the DC sweep ticked Plot, the plot chose AC and refused every row; it shows the highest ticked analysis that a ticked row needs. File: `2446-the-plot-shows-an-analysis-a-ticked-row-needs.md`; suite `test_plot_needed_analysis_2446`.
+
+**The next free number is 2447.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

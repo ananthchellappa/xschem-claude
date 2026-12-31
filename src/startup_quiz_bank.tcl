@@ -4929,9 +4929,9 @@ startup_quiz::add ase-out-ph-column {
   why {ph(<signal>) is the phase read from the results file (degrees, wrapped): the
        reader works it out from every AC signal's real and imaginary part, and the
        row's Value reads 'wave'. For a phase that does not jump by 360 write
-       phaseDegUnwrapped(vf(out)). With a transient ticked too the viewer shows the
-       transient: the row's Value cell reads 'no curve', and the Command window says
-       what to untick to plot the AC rows.}
+       phaseDegUnwrapped(vf(out)). Where a transient and a row of it are ticked too, the
+       viewer shows the transient: this row's Value reads 'no curve', and the Command
+       window says what to untick.}
   proof {[P_proc ::calc::ix_ph_tok] && [P_body ::calc::ix_lex {calc::ix_ph_tok}]
          && [P_body ::calc::et_plan {calc::et_ph_analysis}]
          && [P_body ::calc::ix_ph_tok {return [list sig "ph($net)"]}]
@@ -5083,6 +5083,25 @@ startup_quiz::add ase-out-minus-in-front-and-between {
          && [ase::ui::plot_map_expr {-i(v1)}] eq {i(v1) -1 *}
          && [ase::ui::plot_map_expr {-vf(a)}] eq {v(a) -1 *}
          && [calc::rpn_maxtokens] == 1998 && [P_has src/save.c {#define STACKMAX 2000}]}
+}
+# issue 2446: the analysis a plot shows follows the rows ticked Plot.
+startup_quiz::add ase-plot-shows-what-the-rows-need {
+  type mc  kind howto  topic {ASE-L AC rows}
+  q   {In ASE-L a DC sweep and AC are ticked, and every row ticked Plot reads the DC
+       sweep (is(...), vs(...)). What does the plot of a finished run show?}
+  a   {{The DC sweep, with one line in the Command window that says why it is not AC}
+       {Nothing: AC comes before a DC sweep, and each row is refused}
+       {AC, with the DC rows drawn over frequency}
+       {A box that asks which of the two to show}}
+  ok  0
+  why {The viewer shows one analysis at a time: a transient before AC, AC before a DC
+       sweep. Where no row ticked Plot can be drawn from the first of them, it shows the
+       highest ticked one that a row needs. One row of AC, or a row that names no
+       analysis (v(out)), keeps AC, and the DC rows are then refused with a line each.}
+  proof {[ase::plot_row_need is(v1)] eq {dc} && [ase::plot_row_need vf(out)] eq {ac} && [ase::plot_row_need v(out)] eq {any}
+         && [ase::plot_sim_type [dict create simulator ngspice analyses {{type dc enabled 1} {type ac enabled 1}}]] eq {ac}
+         && [P_body ::ase::plot_state_shown {return [ase::plot_state_needed $state $raw]}]
+         && [P_body ::ase::ui::auto_plot {set low2446 [ase::ui::plot_lowered $key $st $sim_t}]}
 }
 # issue 2145: a measurement of an expression, typed into the Calculator window.
 startup_quiz::add calc-measure-of-an-expression {
@@ -7401,8 +7420,8 @@ startup_quiz::add ase-noise-run-plots-spectra {
        {The operating point, as one point on every strip}
        {The curves of the run before, drawn again from the new file}}
   ok  0
-  why {Noise is shown where a row ticked Plot names a spectrum the result holds and no
-       S-parameters, AC or transient is ticked: one strip in single plot mode, a strip
+  why {Noise is shown where a row ticked Plot names a spectrum the result holds and none
+       is drawn from S-parameters, AC or a transient: one strip in single plot mode, a strip
        each in multi. With no such row a DC sweep beside noise is drawn as before, and
        noise alone leaves the viewer as it was and says one sentence, as a transfer
        function alone does. The totals (onoise_total, inoise_total) read as Values.}

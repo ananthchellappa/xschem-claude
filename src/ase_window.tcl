@@ -9528,7 +9528,12 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
   catch {ase::ui::sel_file_lift $key}
   set st [ase::session_state $key]
   ## issue 2147: the analysis the session's own plot shows (the one rule)
-  catch {set st [ase::plot_state_shown $st [ase::last_rawfile $key]]}
+  ## issue 2446: not noise in the place of a higher analysis: the signals
+  ## picked here are nets, which a noise result does not hold
+  catch {
+    set low2446 [ase::plot_state_shown $st [ase::last_rawfile $key]]
+    if {[ase::plot_sim_type $low2446] ne {noise} || [ase::plot_sim_type $st] eq {noise}} { set st $low2446 }
+  }
   lassign [ase::ui::plot_picked_as $key [ase::plot_sim_type $st]] pf sim_t
   # WITH NO PICK IN FORCE, A RESULT THAT DOES NOT HOLD THE ANALYSIS THE SESSION
   # PLOTS IS READ AS THE ANALYSIS OF THE ROW RESULTS > SELECT NOTED (the check
@@ -29880,6 +29885,8 @@ proc ase::ui::reload_source {key} {
     if {$sim_t in {op {}}} { return {} }
   }
   if {$rf eq {}} { return {} }
+  ## issue 2446: as the plot of the ticked rows reads it (the one rule)
+  catch {set sim_t [lindex [ase::ui::plot_lowered $key [ase::session_state $key] $sim_t $rf [ase::ui::reload_noted $key]] 0]}
   return [list $rf $sim_t $vcds]
 }
 ## repair pass 3 (N1): WHETHER THE RESULT THAT RESULTS > SELECT NOTED IS NOTED
@@ -30010,6 +30017,10 @@ proc ase::ui::plot_refusal_cure {st ex sim_t} {
   if {$want eq {}} { set want ac }
   if {$want eq $sim_t} { return {} }
   if {$want eq {op}} { return "an operating point has no waveform to plot" }
+  ## issue 2446: ticked, and passed over because the result holds no curve of it
+  if {$want in [ase::state_get $st plot_over {}]} {
+    return "the result holds no [calc::analysis_word $want] curve: run to plot the [calc::analysis_word $want] rows"
+  }
   set sim [ase::state_get $st simulator ngspice]
   set rank [dict create]
   set on {}
@@ -31408,6 +31419,39 @@ proc ase::ui::plot_shown {st sim_t raw} {
   }
   return [list $below $lines $stop $below]
 }
+# ISSUE 2446: THE ANALYSIS A PLOT READS WHERE NO TICKED ROW CAN BE DRAWN FROM
+# THE PREFERRED ONE (the rule is the core's, ase::plot_state_needed), for the
+# doors that read the session's own file: ase::ui::auto_plot and
+# ase::ui::reload_source. `sim_t` is what the caller is about to read. A result
+# that Results > Select noted as an analysis is read as that analysis: the
+# designer chose it. -> {type line}: `line` is the one sentence that says which
+# analysis is shown and why, {} where nothing is lowered.
+proc ase::ui::plot_lowered {key st sim_t raw {noted 0}} {
+  if {$noted || $sim_t in {{} op noise}} { return [list $sim_t {}] }
+  if {[ase::plot_sim_type $st] ne $sim_t} { return [list $sim_t {}] }
+  set low [ase::plot_state_shown $st $raw]
+  if {![llength [ase::state_get $low plot_over {}]]} { return [list $sim_t {}] }
+  return [list [ase::plot_sim_type $low] [ase::ui::plot_lowered_line $low $raw]]
+}
+# That sentence, of a state that ase::plot_state_shown answered; {} for one it
+# did not lower. No Tk.
+proc ase::ui::plot_lowered_line {low raw} {
+  set over [ase::state_get $low plot_over {}]
+  if {![llength $over]} { return {} }
+  set have [ase::raw_curve_types $raw]
+  set names [dict create tran {the transient} ac AC dc {the DC sweep} noise {the noise analysis} sp {the S-parameters}]
+  set words {} ; set gone {}
+  foreach t $over {
+    set w $t
+    if {[dict exists $names $t]} { set w [dict get $names $t] }
+    lappend words $w
+    if {[expr {$t eq {sp} ? {ac} : $t}] ni $have} { lappend gone $w }
+  }
+  set words [calc::et_join $words or]
+  set s "ase: the plot shows [dict get $names [ase::plot_sim_type $low]], not $words: no row ticked Plot can be drawn from $words"
+  if {[llength $gone]} { append s " (the result holds no curve of [calc::et_join $gone or])" }
+  return $s
+}
 # ISSUE 2147, PURE: what a row is told whose name `tok` is one the simulator
 # gives a noise vector and that the noise result does not hold (the reader's
 # F2). A device's share is written only with the analysis' contributor table
@@ -31603,6 +31647,21 @@ proc ase::ui::auto_plot {key {why user}} {
         catch {ase::ui::plot_why $key {Nothing plotted: tick a spectrum row}}
         return
       }
+    }
+  }
+  ## issue 2446: no ticked row can be drawn from the analysis the order
+  ## prefers: the highest one that a ticked row needs is read, and one line
+  ## says so (ase::ui::plot_lowered; not over a file or a result picked by hand)
+  if {$pf eq {}} {
+    set low2446 {}
+    catch {
+      set low2446 [ase::ui::plot_lowered $key $st $sim_t [ase::last_rawfile $key] \
+                     [expr {!$run && [ase::ui::reload_noted $key]}]]
+    }
+    if {[lindex $low2446 1] ne {}} {
+      if {[lindex $low2446 0] eq {noise}} { set below2147 $sim_t ; set lownz2446 1 }
+      lassign $low2446 sim_t line2446
+      catch {::ase::echo $line2446 note}
     }
   }
   # R208c/R208d: a row qualified for an analysis the viewer does not show is
@@ -31940,7 +31999,7 @@ proc ase::ui::auto_plot {key {why user}} {
                           [dict get $look2023 allv] \
                           [expr {[llength [regexp -all -inline {\S+} $ex]] == 1}] [dict get $look2023 from] \
                           [dict get $look2023 iq] $sim_t \
-                          [expr {!$noted2147 && $sim_t eq [ase::plot_sim_type $st] ? [list $sim_t $below2147] : {}}]]
+                          [expr {!$noted2147 && ($sim_t eq [ase::plot_sim_type $st] || [info exists lownz2446]) ? [list $sim_t $below2147] : {}}]]
         }
       }
       catch {::ase::echo [ase::ui::plot_refused_line [ase::state_get $o expr] $err [ase::state_get $o name] $cure2023] error}

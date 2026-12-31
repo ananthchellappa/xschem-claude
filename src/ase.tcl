@@ -30470,7 +30470,8 @@ proc ase::noise_plot_rows {state raw} {
 # it holds needs one line. Nothing is written back: a caller hands it on only
 # to the questions about what is plotted.
 proc ase::plot_state_shown {state raw} {
-  if {[catch {ase::plot_sim_type $state} t] || $t ne {noise}} { return $state }
+  if {[catch {ase::plot_sim_type $state} t]} { return $state }
+  if {$t ne {noise}} { return [ase::plot_state_needed $state $raw] }
   if {[llength [lindex [ase::noise_plot_rows $state $raw] 0]]} { return $state }
   set an {}
   foreach a [ase::state_get $state analyses] { if {[ase::state_get $a type] ne {noise}} { lappend an $a } }
@@ -30478,7 +30479,127 @@ proc ase::plot_state_shown {state raw} {
   ## with nothing below, the session's own analysis is noise still (the run
   ## says the second fail-safe; a Direct Plot of a spectrum reads the result)
   if {[catch {ase::plot_sim_type $below} b] || $b eq {}} { return $state }
-  return $below
+  return [ase::plot_state_needed $below $raw]
+}
+
+# ISSUE 2446: THE PLOT SHOWS AN ANALYSIS THAT A TICKED ROW CAN BE DRAWN FROM.
+# With an operating point, a DC sweep and AC ticked and five rows ticked Plot,
+# all of the DC sweep (`is(...)`, `vs(...)`), the plot chose AC by the
+# registry's order, refused all five, and nothing was drawn. The rule: if no
+# row ticked Plot can be drawn from the analysis the order prefers, the plot
+# shows the highest ticked one below it that a ticked row does need. One row
+# that uses the preferred analysis is enough for it to stay.
+#
+# ase::plot_row_need -> what the text of a row asks of the viewer, PURE:
+#   any     it names no analysis (`v(out)`, a bare net, a digital signal, a
+#           device's parameter): it is drawn from whichever is shown;
+#   none    no analysis gives it a curve: a row that mixes two analyses, a
+#           measurement call or a formula with one inside (a number), a formula
+#           over a signal that names no analysis (its Value is a refusal), a
+#           total of a noise analysis, a number;
+#   noise   it names a noise vector;
+#   <type>  the analysis its qualifiers name (`vf()` AC, `is()` the DC sweep),
+#           AC for a row that reads a phase column.
+# The refusal of a row stays ase::ui::plot_row_refusal's: both read the
+# analysis off calc::aq_ids and calc::ix_ph_reads.
+proc ase::plot_row_need {ex} {
+  set ex [string trim $ex]
+  if {$ex eq {} || [string is double -strict $ex]} { return none }
+  regexp -nocase {^v\((.*)\)$} $ex -> nz
+  if {![info exists nz]} { set nz $ex }
+  if {[regexp -nocase {^[oi]noise_total} $nz]} { return none }
+  if {[regexp -nocase {^(onoise([._][a-z0-9_.:#]*)?|inoise(_spectrum)?)$} $nz]} { return noise }
+  if {[info commands ::calc::aq_ids] eq {}} { return any }
+  set want {}
+  foreach id [calc::aq_ids $ex] {
+    set a [calc::aq_analysis $id]
+    if {$want ne {} && $a ne $want} { return none }
+    set want $a
+  }
+  if {[ase::output_is_plain $ex]} {
+    if {$want ne {}} { return $want }
+    if {![catch {calc::ix_ph_reads $ex} ph] && $ph} { return ac }
+    return any
+  }
+  if {![catch {calc::meas_split $ex} m] && $m ne {}} { return none }
+  set rpn $ex
+  if {![catch {calc::ix_route $ex} r] && [dict get $r mode] ne {refuse}} {
+    if {[llength [dict get $r subs]]} { return none }
+    set rpn [dict get $r rpn]
+  }
+  if {![catch {calc::uq_first $ex} u] && $u ne {}} { return none }
+  if {$want ne {}} { return $want }
+  if {![catch {calc::ix_ph_reads $rpn} ph] && $ph} { return ac }
+  return any
+}
+# The analyses the results file `raw` holds a CURVE of (a plot of more than one
+# point), as sim types. An S-parameter plot answers `ac`, as
+# calc::analysis_of_plot reads it. Reads the file's headers only.
+proc ase::raw_curve_types {raw} {
+  set out {}
+  if {$raw eq {} || [info commands ::calc::analysis_of_plot] eq {}} { return $out }
+  catch {
+    foreach p [ase::cap_raw_plots $raw] {
+      if {[lindex $p 1] <= 1} { continue }
+      set t [calc::analysis_of_plot [lindex $p 0]]
+      if {$t ne {} && $t ni $out} { lappend out $t }
+    }
+  }
+  return $out
+}
+# The state as a plot of its ticked rows reads it: `state` itself, or, where no
+# row ticked Plot can be drawn from the analysis the order prefers, the state
+# WITHOUT the analyses above the one the plot shows (as ase::plot_state_shown
+# gives it without noise). `plot_over` in that answer lists the types left out,
+# highest first: ase::ui::plot_lowered_line and ase::ui::plot_refusal_cure read
+# it. The state itself answers for: no such row; no lower ticked analysis that
+# a ticked row needs AND that the file holds a curve of; a file that is not
+# there or holds no curve; an operating point (it has no waveform, so it is
+# never chosen for a row that needs it). A row that names the preferred analysis
+# keeps it only where the file holds a curve of it: ticked after the run, or
+# failed, it has nothing to draw.
+proc ase::plot_state_needed {state raw} {
+  if {[catch {ase::plot_sim_type $state} t] || $t in {{} op noise}} { return $state }
+  set needs {}
+  foreach o [ase::state_get $state outputs] {
+    if {[ase::state_get $o plot 0] ne {1} || ![dict exists $o expr]} { continue }
+    if {[catch {ase::plot_row_need [ase::state_get $o expr]} n]} { set n any }
+    if {$n eq {any}} { return $state }
+    if {$n ne {none} && $n ni $needs} { lappend needs $n }
+  }
+  if {![llength $needs]} { return $state }
+  set have [ase::raw_curve_types $raw]
+  if {![llength $have]} { return $state }
+  if {[expr {$t eq {sp} ? {ac} : $t}] in $have && $t in $needs} { return $state }
+  if {{noise} in $needs && ![llength [lindex [ase::noise_plot_rows $state $raw] 0]]} {
+    set needs [lsearch -all -inline -not -exact $needs noise]
+  }
+  set sim [ase::state_get $state simulator]
+  set rank [dict create]
+  set best {}
+  foreach a [ase::state_get $state analyses] {
+    if {[ase::state_get $a enabled 0] ne {1}} { continue }
+    set ty [ase::state_get $a type]
+    set e [ase::analysis_entry $sim $ty]
+    if {$e eq {} || ![dict exists $e viewrank]} { continue }
+    dict set rank $ty [dict get $e viewrank]
+    if {$ty in {op} || $ty eq $t || $ty ni $needs || $ty ni $have} { continue }
+    if {$best eq {} || [dict get $rank $ty] > [dict get $rank $best]} { set best $ty }
+  }
+  if {$best eq {}} { return $state }
+  set an {} ; set over {}
+  foreach a [ase::state_get $state analyses] {
+    set ty [ase::state_get $a type]
+    if {[ase::state_get $a enabled 0] eq {1} && [dict exists $rank $ty]
+        && [dict get $rank $ty] > [dict get $rank $best]} {
+      if {[lsearch -exact -index 1 $over $ty] < 0} { lappend over [list [dict get $rank $ty] $ty] }
+      continue
+    }
+    lappend an $a
+  }
+  set names {}
+  foreach p [lsort -integer -decreasing -index 0 $over] { lappend names [lindex $p 1] }
+  return [dict replace $state analyses $an plot_over $names]
 }
 # The analysis a plot of the session's own ticks shows for the file `raw`.
 proc ase::plot_shown_type {state raw} {
