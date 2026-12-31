@@ -1363,6 +1363,14 @@ typedef struct {
   int valid;                            /* 1 once captured by push_undo */
 } Undo_ids;
 
+/* ISSUE 2453: cur_undo_ptr right after each read of the sheet's file that kept the undo list, rising
+ * (undo_reread_note(), save.c): a step below such a place holds a sheet from before the change that was
+ * read. who: whose change, the bit such a step gives sch_saved_elsewhere[] (2 another tab's save, 4
+ * another program's). A list holds MAX_UNDO steps, so no more places than that can be crossed; and one
+ * that no step reaches (INT_MAX: the sheet on screen grew from a step below the read). */
+#define UNDO_REREAD_MAX (MAX_UNDO + 1)
+typedef struct { int n; int at[UNDO_REREAD_MAX]; int who[UNDO_REREAD_MAX]; } Undo_reread;
+
 /* ISSUE 2008: THE UNDO LIST OF ONE LEVEL, PUT ASIDE WHILE THE WINDOW LOOKS INTO A BLOCK BELOW IT.
  * A window has one undo list for whatever sheet it shows, and a load empties it; so a way down and
  * up left `u` with nothing to take back. The user's own way down (descend_schematic() with a title,
@@ -1379,7 +1387,7 @@ typedef struct {
   int on;             /* 1: the level's list is put aside here; 2: it is being given back */
   int kind;           /* the engine it was taken in: 0 disk, 1 memory (xctx->undo_type) */
   int cur, head, tail;
-  int reread, reread_who; /* xctx->undo_reread_ptr, undo_reread_who (issue 2453) */
+  Undo_reread reread; /* xctx->undo_reread (issue 2453) */
   int cut_cur;        /* where a cut's step stood on that list (xctx->cut_undo_cur, issue 2005) */
   char *dirname;      /* disk: the folder of the level's steps */
   Undo_ids *ids;      /* disk: the id ring of those steps */
@@ -2173,11 +2181,7 @@ typedef struct {
   unsigned int sch_seen_sum[CADMAXHIER][2];
   unsigned int sch_seen_name[CADMAXHIER];
   time_t sch_seen_time[CADMAXHIER];
-  int undo_reread_ptr; /* ISSUE 2453: cur_undo_ptr right after the sheet was read again because another
-                        * tab had saved its file (sheet_take_saved(), save.c); a step below it holds a
-                        * sheet older than the file. 0: none */
-  int undo_reread_who; /* ISSUE 2453: whose change that read took in, the bit such a step gives
-                        * sch_saved_elsewhere[]: 2 another tab's save, 4 another program's */
+  Undo_reread undo_reread; /* ISSUE 2453: the reads that stand in this window's undo list */
   int sch_backup_unwritten[CADMAXHIER]; /* ISSUE 2097: 1 when this window went down from level i showing a
                                    * sheet it ONLY CARRIED (taken from the file of another tab's line of edits
                                    * at a way up, no edit made here) with NO autosave file beside the cell,

@@ -9097,6 +9097,7 @@ static int load_backup_as_1(const char *cellfile, int set_title, int mine)
    * this window keeps what it was told (a file another tab of the same line wrote since has
    * handed its own over: backup_note_identity()); a file another tab holds is that tab's sheet */
   told = mine ? xctx->sch_saved_elsewhere[xctx->currsch] : backup_holder_saved_elsewhere(bak);
+  xctx->sch_saved_elsewhere[xctx->currsch] = 0; /* issue 2453: no read of the cell's file, no place in the undo list */
   annot_show_backup_load(1);  /* issue 1953: the sheet's own autosave file is the sheet (actions.c) */
   load_schematic(1, bak, set_title, 1);             /* content from the ~ file   */
   annot_show_backup_load(0);
@@ -10755,6 +10756,34 @@ int sheet_file_changed(void)
   return 0;
 }
 
+/* ISSUE 2453 -- THE READS THAT STAND IN THE UNDO LIST. The file is read again and the list stays: a
+ * step from below that place holds a sheet from before the change that was read. Every read on the
+ * list is noted, rising: a save writes one of those older sheets over the newest reads (they are in no
+ * file then, and their places go), and the change of an earlier read, which that sheet does hold, is
+ * still missing below its own place. */
+static int undo_reread_above(void) /* whose change the sheet on screen is without: 2, 4 or 0 */
+{
+  Undo_reread *r = &xctx->undo_reread;
+  return r->n && r->at[r->n - 1] > xctx->cur_undo_ptr ? r->who[r->n - 1] : 0;
+}
+
+static void undo_reread_note(int at, int who) /* the places above the sheet on screen go, `at` comes (0: none) */
+{
+  Undo_reread *r = &xctx->undo_reread;
+  while(undo_reread_above()) --r->n;
+  if(!at) return;
+  if(r->n && r->at[r->n - 1] == at) --r->n;
+  if(r->n == UNDO_REREAD_MAX) { /* the oldest is below the last step the list keeps */
+    memmove(r->at, r->at + 1, (UNDO_REREAD_MAX - 1) * sizeof(r->at[0]));
+    memmove(r->who, r->who + 1, (UNDO_REREAD_MAX - 1) * sizeof(r->who[0]));
+    --r->n;
+  }
+  r->at[r->n] = at;
+  r->who[r->n++] = who;
+}
+
+static void undo_reread_here(int who) { undo_reread_note(xctx->cur_undo_ptr, who); }
+
 /* ISSUE 2453 -- A TAB WITH NO UNSAVED EDIT SHOWS WHAT ANOTHER TAB SAVED. Two tabs on one bench: the
  * Hierarchy window's `Upd`, or a save, in one of them, and the other went on showing the sheet it
  * had read; at its first event it got a `*` for a change nobody had made there, an edit then went
@@ -10784,7 +10813,7 @@ int sheet_take_saved(int busy, int now)
   if(l < 0 || l >= CADMAXHIER || !(xctx->sch_saved_elsewhere[l] & 1) || !xctx->sch_told_size[l] ||
      xctx->modified || (!has_x && !now)) return 0;
   if(!xctx->sch[l] || !xctx->sch[l][0] || strstr(xctx->sch[l], ".xschem_embedded_") ||
-     xctx->undo_reread_ptr > xctx->cur_undo_ptr) return 0;
+     undo_reread_above()) return 0;
   tcleval(now ? "set _x_ 1" : "if {[info procs sheet_take_saved_may] ne {}} {sheet_take_saved_may} else {set _x_ 0}");
   if(!strcmp(tclresult(), "0")) return 0;
   if(strcmp(tclresult(), "1") || xctx->semaphore > busy || xctx->ui_state || xctx->lastsel) return -1;
@@ -10802,9 +10831,7 @@ int sheet_take_saved(int busy, int now)
   xctx->push_undo();
   move_back_drop();
   remove_symbols();
-  load_schematic(1, name, 0, 0); /* the undo list, the mode and the title stay */
-  xctx->undo_reread_ptr = xctx->cur_undo_ptr;
-  xctx->undo_reread_who = 2;
+  load_schematic(1, name, 0, 0); /* the undo list, the mode and the title stay; notes the read (undo_reread_here()) */
   xctx->prep_hash_inst = xctx->prep_hash_wires = xctx->prep_net_structs = xctx->prep_hi_structs = 0;
   if(xctx->hilight_nets) propagate_hilights(1, 1, XINSERT_NOREPLACE);
   draw();
@@ -10829,22 +10856,23 @@ int sheet_reload_keep_undo(void)
   load_keeps_undo = 1;
   ret = load_schematic(1, xctx->sch[l], 1, 1);
   load_keeps_undo = 0;
-  if(xctx->cur_undo_ptr != before) { xctx->undo_reread_ptr = xctx->cur_undo_ptr; xctx->undo_reread_who = who; }
+  if(xctx->cur_undo_ptr != before) undo_reread_here(who);
   return ret;
 }
 
-/* a step is pushed on top of a sheet from before the read: the steps from here on grow from it */
+/* a step is pushed on top of a sheet from before the read: the steps from here on grow from it,
+ * and every one of them is without that change until a save (a place no step reaches) */
 void undo_reread_pushed(void)
 {
-  if(xctx->undo_reread_ptr > xctx->cur_undo_ptr) xctx->undo_reread_ptr = 0;
+  int who = undo_reread_above();
+  if(who) undo_reread_note(INT_MAX, who);
 }
 
 void undo_reread_popped(int redo)
 {
-  if(!xctx->undo_reread_ptr || redo == 2 || xctx->currsch < 0 || xctx->currsch >= CADMAXHIER ||
+  if(!xctx->undo_reread.n || redo == 2 || xctx->currsch < 0 || xctx->currsch >= CADMAXHIER ||
      xctx->undo_level != xctx->currsch) return;
-  xctx->sch_saved_elsewhere[xctx->currsch] = (xctx->sch_saved_elsewhere[xctx->currsch] & 1) |
-                                             (xctx->cur_undo_ptr < xctx->undo_reread_ptr ? xctx->undo_reread_who : 0);
+  xctx->sch_saved_elsewhere[xctx->currsch] = (xctx->sch_saved_elsewhere[xctx->currsch] & 1) | undo_reread_above();
 }
 
 static void save_tell_other_tabs(const char *schname)
@@ -10854,9 +10882,9 @@ static void save_tell_other_tabs(const char *schname)
   int w, i, l = xctx->currsch, known;
 
   if(l >= 0 && l < CADMAXHIER) xctx->sch_saved_elsewhere[l] = 0;
-  /* issue 2453: a sheet from before the read is what the file holds now. Else the place of the read
-   * stays: `u` past this save and past the read brings a sheet older than the other tab's save */
-  if(xctx->cur_undo_ptr < xctx->undo_reread_ptr && xctx->undo_level == l) xctx->undo_reread_ptr = 0;
+  /* issue 2453: a sheet from before a read is what the file holds now: that read goes. The others
+   * stay: `u` past this save and past the read brings a sheet older than the other tab's save */
+  if(xctx->undo_level == l) undo_reread_note(0, 0);
   known = l >= 0 && l < CADMAXHIER && xctx->sch_seen_name[l] == sheet_name_hash(schname); /* sheet_file_note(), just now */
   for(w = 0; w < MAX_NEW_WINDOWS; ++w) {
     c = ctxs[w];
@@ -10954,7 +10982,7 @@ int save_schematic(const char *schname, int fast) /* 20171020 added return value
          * back from before the read of one: `told`, which the file's time does not show. A tab
          * that saved the very sheet this one had read changed nothing. */
         Xschem_ctx *asked_in = xctx; /* issue 2098 */
-        tcl_call("save_file_changed_ask", schname, told ? "1" : "0", NULL);
+        tcl_call("save_file_changed_ask", schname, (told & 3) ? "1" : "0", NULL);
         if(strcmp(tclresult(), "yes") || xctx != asked_in) {
           save_was_declined = !strcmp(tclresult(), "reloaded") ? 2 : 1;
           save_did_fail = 4;
@@ -11732,7 +11760,13 @@ int load_schematic(int load_symbols, const char *fname, int reset_undo, int aler
     }
     /* issue 2096: the sheet of this level is read now; what another tab saved before is in it.
      * The walks that load other sheets do so one level further down (the netlisters) */
-    if(xctx->currsch >= 0 && xctx->currsch < CADMAXHIER) xctx->sch_saved_elsewhere[xctx->currsch] = 0;
+    if(xctx->currsch >= 0 && xctx->currsch < CADMAXHIER) {
+      /* issue 2453: read with the undo list kept (a clean tab's own read; the walk of the Hierarchy
+       * window over a tab that waited to be read): `u` from here leads to a sheet without that save */
+      if(!reset_undo && !load_content_from && xctx->sch_saved_elsewhere[xctx->currsch] &&
+         xctx->undo_level == xctx->currsch) undo_reread_here((xctx->sch_saved_elsewhere[xctx->currsch] & 3) ? 2 : 4);
+      xctx->sch_saved_elsewhere[xctx->currsch] = 0;
+    }
     /* issue 2453: what the file is, noted before it is read. Not where the bytes come from another file */
     sheet_file_note(generator || load_content_from ? NULL : name);
     if(generator) {
@@ -11926,7 +11960,7 @@ void clear_undo(void)
   op_values_undo_cleared(); /* issue 1962 */
   undo_park_cleared(); /* issue 2008: a list put aside for this level or one below it is given up */
   xctx->cut_undo_cur = -1; /* issue 2005: the place of a cut's step is not known any more */
-  xctx->undo_reread_ptr = 0; /* issue 2453 */
+  xctx->undo_reread.n = 0; /* issue 2453 */
   xctx->cur_undo_ptr = 0;
   xctx->tail_undo_ptr = 0;
   xctx->head_undo_ptr = 0;
@@ -12980,8 +13014,7 @@ void undo_park_level(const char *below, int titled)
   p->cur = xctx->cur_undo_ptr;
   p->head = xctx->head_undo_ptr;
   p->tail = xctx->tail_undo_ptr;
-  p->reread = xctx->undo_reread_ptr;
-  p->reread_who = xctx->undo_reread_who;
+  p->reread = xctx->undo_reread;
   p->cut_cur = xctx->cut_undo_cur;
   if(p->kind == 0) {
     p->dirname = xctx->undo_dirname;
@@ -13104,8 +13137,7 @@ void undo_park_back(void)
   xctx->cur_undo_ptr = p->cur;
   xctx->head_undo_ptr = p->head;
   xctx->tail_undo_ptr = p->tail;
-  xctx->undo_reread_ptr = p->reread;
-  xctx->undo_reread_who = p->reread_who;
+  xctx->undo_reread = p->reread;
   /* the place of a cut's step belongs to the list (issue 2005): the load a moment ago set it to
    * "not known", and with the list back `u` can take the cut back again. A Ctrl-v after that is
    * a copy of a block that is on the sheet, and stays out of every write while it hangs */
@@ -13420,8 +13452,7 @@ int undo_trip_park(void)
   p->cur = xctx->cur_undo_ptr;
   p->head = xctx->head_undo_ptr;
   p->tail = xctx->tail_undo_ptr;
-  p->reread = xctx->undo_reread_ptr;
-  p->reread_who = xctx->undo_reread_who;
+  p->reread = xctx->undo_reread;
   p->cut_cur = xctx->cut_undo_cur;
   if(p->kind == 0) {
     p->dirname = xctx->undo_dirname;
@@ -13483,8 +13514,7 @@ int undo_trip_back(void)
   xctx->cur_undo_ptr = p->cur;
   xctx->head_undo_ptr = p->head;
   xctx->tail_undo_ptr = p->tail;
-  xctx->undo_reread_ptr = p->reread;
-  xctx->undo_reread_who = p->reread_who;
+  xctx->undo_reread = p->reread;
   xctx->cut_undo_cur = p->cut_cur;
   xctx->gest_undo_kind = 0; /* a gesture's note is of a list that is not this one */
   xctx->wire_run_n = xctx->wire_run_top = 0;

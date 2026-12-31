@@ -299,7 +299,7 @@ void mem_clear_undo(void)
   op_values_undo_cleared(); /* issue 1962 */
   undo_park_cleared(); /* issue 2008: a list put aside for this level or one below it is given up */
   xctx->cut_undo_cur = -1; /* issue 2005: the place of a cut's step is not known any more */
-  xctx->undo_reread_ptr = 0; /* issue 2453 */
+  xctx->undo_reread.n = 0; /* issue 2453 */
   xctx->cur_undo_ptr = 0;
   xctx->tail_undo_ptr = 0;
   xctx->head_undo_ptr = 0;

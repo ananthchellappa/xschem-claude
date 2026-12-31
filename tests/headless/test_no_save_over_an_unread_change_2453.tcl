@@ -192,6 +192,30 @@ group U {
       [list $n $s1 $s2 $a $d [sheet] $b] {1 {{0 tb.sch} R1=1 RD=0 mark=0} {{0 tb.sch} R1=0 RD=1 mark=1} new {1 0} {{0 tb.sch} R1=1 RD=0 mark=0} {}}
     reset ; xschem undo_type $eng ; del R1 ; program [expr {$T0 + 40}] ; ctrls reload ; xschem undo ; set a [ctrls no]
     check "NS2453-U6 $eng: the same where another program wrote the file: the older question comes" [list [sheet] $a [disk RD]] {{{0 tb.sch} R1=0 RD=1 mark=1} old 0}
+    # three reads: RD, V1 and R1 deleted and saved one after another in the other tab
+    two ; xschem undo_type $eng ; foreach nm {RD V1 R1} { to .drw ; del $nm ; xschem save ; to $w1 ; move }
+    set got {} ; foreach ans {yes yes no} { xschem undo ; lappend got [ctrls $ans] [disk RD][disk V1][disk R1] }
+    check "NS2453-U7 $eng: THREE READS ON THE LIST; `u` past the newest and `Save anyway`, `u` past the next and `Save anyway`, `u` past the oldest: every one of the three saves asks" \
+      $got {new 001 new 011 new 011}
+    two ; xschem undo_type $eng ; other_saves ; move ; xschem undo ; xschem wire 0 900 100 900 ; xschem undo ; set a [ctrls no]
+    check "NS2453-U8 $eng: `u` past a read, an edit there, and that edit undone: the save asks" [list [sheet] $a] {{{0 tb.sch} R1=1 RD=1 mark=1} new}
+    # a tab that waits to be read (a device is selected) is read by the walk of the Hierarchy window
+    two ; xschem undo_type $eng ; xschem wire 0 900 100 900 ; ctrls {} ; to .drw ; xschem reload ; xschem setprop instance RD value 77k ; xschem save
+    to $w1 ; xschem select instance [idx V1] ; move ; set v0 [xschem getprop instance RD value]
+    catch {destroy .trav} ; uplevel #0 {traversal} ; update ; catch {destroy .trav} ; update ; set v1 [xschem getprop instance RD value]
+    xschem unselect_all ; move ; xschem undo ; set v2 [xschem getprop instance RD value] ; set a [ctrls no]
+    check "NS2453-U9 $eng: THE HIERARCHY WINDOW OPENED OVER A TAB THAT WAITS TO BE READ reads its file; `u` then brings a sheet without the other tab's change, and its save asks" \
+      [list $v0 $v1 $v2 $a [regexp 77k [rbin $TB]]] {9k 77k 9k new 1}
+    # everyday: nobody else saved, or what was saved is read
+    set got {}
+    foreach other {0 1} {
+      two ; xschem undo_type $eng ; if {$other} { other_saves ; move }
+      xschem wire 0 900 100 900 ; lappend got {*}[ctrls {}] ; xschem wire 0 920 100 920 ; lappend got {*}[ctrls {}]
+      foreach look {{down x1 ; xschem go_back 0 ; upd} {catch {xschem netlist -noalert}} {uplevel #0 {traversal} ; update ; destroy .trav ; update}} {
+        eval $look ; lappend got {*}[move] ; xschem undo ; lappend got {*}[ctrls {}] ; xschem redo ; lappend got {*}[ctrls {}]
+      }
+    }
+    check "NS2453-U10 $eng: a way down and up, a netlist and the Hierarchy window between saves, `u` and redo after each: nothing is asked" [list $got [xschem get modified]] {{} 0}
     reset ; xschem undo_type disk
   }
 }
@@ -266,7 +290,12 @@ group S {
   check "NS2453-S1b ...`xschem save anyway` writes it, and answers 1" [list $r [disk R1] [disk RD] [xschem get modified]] {1 0 1 0}
   reset ; del R1 ; file mtime $TB [expr {$T0 + 40}]
   check "NS2453-S5 a file that was touched or copied back with the bytes the tab had read is no change: a script's save writes" [list [xschem save] [disk R1]] {1 0}
-  if {!$GUI} { puts "skip: NS2453-S2 NS2453-S3 NS2453-S4 two tabs need a display (the display arm runs them)" } else {
+  if {$GUI} {
+    reset ; del R1 ; program [expr {$T0 + 40}] ; ctrls reload ; xschem undo ; set r [xschem save]
+    check "NS2453-S6 after `Reload from disk` over ANOTHER PROGRAM's change and `u`: the line of the refused save says the disk, not another tab" \
+      [list $r [string match {xschem save: NOT saved: 'tb.sch' has changed on the disk*} $::save_file_changed_said]] {0 1}
+  }
+  if {!$GUI} { puts "skip: NS2453-S6 NS2453-S2 NS2453-S3 NS2453-S4 two tabs need a display (the display arm runs them)" } else {
   two ; del R1 ; other_saves ; file mtime $TB $T0 ; set ::asked {} ; set ::save_file_changed_said {} ; set r [xschem save]
   check "NS2453-S2 A SCRIPT'S SAVE OVER ANOTHER TAB'S SAVE OF THE SAME SECOND is refused as at any pace: nothing written, one line that names the other tab, the answer 0; `xschem save anyway` writes" \
     [list $r $::asked [disk R1] [disk RD] [string match {xschem save: NOT saved: 'tb.sch' was saved in another tab*} $::save_file_changed_said] [xschem save anyway] [disk R1] [disk RD]] {0 {} 1 0 1 1 0 1}

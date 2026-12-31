@@ -30,6 +30,9 @@ over it, for a change nobody had made there; and a file that only got a new time
   or in hand, with a form or a box up, with the properties of a graph open, or with a report of Check and
   Save that names devices by number, the sheet waits, without a `*`: those two windows hold an object by its
   number. The Hierarchy, cellview, results and parameter windows find a device by its name and hold nothing up. (`sheet_take_saved()`, `undo_reread_popped()`, src/save.c.)
+- **Every read on the undo list counts**, not the last one alone: after `Save anyway` of the sheet below one
+  read, `u` below an earlier one asks again. The walk of the Hierarchy window over a tab that waits counts as
+  a read too (`undo_reread_note()`, src/save.c).
 - **It takes only what that tab wrote**, known by the size and the sum of the bytes. A file with anything
   else in it (a merge that left its marks, a file half written) is another program's change: not read, the
   tab gets its `*`, and its save asks.
@@ -60,6 +63,9 @@ over it, for a change nobody had made there; and a file that only got a new time
 - A symbol changed by `Update` of the Cellview window is not read again in tabs that only place it.
 - `u` as the first key in a second WINDOW, with no pointer move or click before it: the sheet is read again
   and that read undone by one press. The older sheet shows, with its `*`, and its save asks: nothing is lost.
+- The Hierarchy window opened over a tab that waits to be read (something is selected), where the other tab
+  has deleted a device: the walk reads the new sheet under itself and stops with "instance not found". It did
+  so before this issue. Nothing is written; opened again it shows the sheet.
 - `Save anyway` leaves the other tab as it is (issue 2096, Open 5).
 
 ## Open (the user's to decide)
