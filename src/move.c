@@ -15824,6 +15824,10 @@ void move_objects(int what, int merge, double dx, double dy)
            m->dx += back_dx; m->dy += back_dy;
            ++m->count;
            move_pick_copy(&m->last, &m->now);
+           /* issue 2445: the passes of this END may have removed or merged wires the list of
+            * the selection still names */
+           xctx->need_reb_sel_arr = 1;
+           rebuild_selected_array();
            move_pick_note(&m->after, m->stretch);
            m->seq = xctx->modify_seq; m->undo = xctx->cur_undo_ptr; m->level = xctx->currsch;
            if(junc_frozen_end || !move_back_all_moved()) move_back_drop();

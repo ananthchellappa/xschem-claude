@@ -8,6 +8,7 @@
 #      that were refused; undo and redo; what is NOT taken back: an edit, another pick, a turn, an
 #      undo in between, a symbol read again, a door that tells nobody, a label that did not move; the
 #      block clicked first
+#   C  the same with the stock settings and several parts picked on one wire (issue 2445)
 #   A  (with a display) every way out a refusal's sentence names is followed, and is made; a plain
 #      drag that would be refused is not named; the trials leave nothing on the sheet, the undo
 #      list, the selection or the answers of the refused move
@@ -375,6 +376,26 @@ group B {
 }
 
 # ── the sentence ─────────────────────────────────────────────────────────────────────────
+# issue 2445: the stock settings; the parts drawn on one wire are picked, and the clean-up at the end
+# of the drag takes a wire the list of the selection still named
+group C {
+    proc R {n x y rot} { return "C {devices/res.sym} $x $y $rot 0 {name=$n value=1k}" }
+    proc raw {} { list [wires] [places] }
+    set r {}
+    foreach {pick dx dy text} [list \
+        {R0 R2} 30 0 "N 0 0 80 0 {}\n[R R0 0 30 0]\n[R R1 40 30 0]\n[R R2 50 0 1]\n[L lab_pin 0 0 l0 IO1]" \
+        {R2 R3} 0 40 "N 0 200 0 0 {}\n[R R0 -30 0 1]\n[R R1 -30 50 1]\n[R R2 -30 100 1]\n[R R3 30 150 3]\n[R R4 -30 200 1]" \
+    ] {
+        sheet $text
+        foreach v {cadence_compat fluid_editing orthogonal_wiring autotrim_wires} { set ::$v 0 }
+        set a [raw] ; take {*}$pick
+        xschem move_objects $dx $dy stretch kissing ; lappend r [expr {[raw] ne $a}]
+        xschem move_objects [expr {-$dx}] [expr {-$dy}] stretch kissing ; lappend r [expr {[raw] eq $a}]
+    }
+    check "B2428-C1 SEVERAL PARTS PICKED ON ONE WIRE, the stock settings, dragged and dragged back: the loaded sheet (issue 2445)" $r {1 1 1 1}
+    user
+}
+
 if {!$GUI} {
     puts "skip: B2428-A1 to B2428-A7 the sentence of a refusal -- no display: it is not made without one; the rows run on the display arm"
 } else { group A {
