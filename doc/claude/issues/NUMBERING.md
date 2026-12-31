@@ -5638,11 +5638,15 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2456** is HELD since 2026-12-31 (the coordinator): a definition text on an instance that the netlist does not hold sets the order of the nodes on the instance's call line, and the nets are crossed. Described in issue 2454 (Not cured, 1); no file of its own yet.
 
-**The next free number is 2457.**
+~~**The next free number is 2457.**~~ (joined below)
 - **2455** was TAKEN on 2026-12-31 (a number given by the coordinator; 2453 and 2454 are held by other work of that day): after Netlist a line in the status line says how many warnings the netlister has. File: `2455-a-warning-of-the-netlister-is-noticed-after-netlist.md`.
 - **2453** was TAKEN on 2026-12-31 (2454 and 2455 are held by other work of that day): a save over a change on the disk that the tab has not read asks (Save anyway, Reload from disk, Cancel), also within one second; a tab with no unsaved edit reads what another tab saved; `xschem save anyway`. File: `2453-no-save-writes-over-a-change-the-tab-has-not-read.md`; suite `test_no_save_over_an_unread_change_2453`.
 
-**The next free number is 2456.**
+~~**The next free number is 2456.**~~
+
+After the join of batch 20 (2456 is held for the crossed nodes of an unused text, not cured):
+
+**The next free number is 2457.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then
