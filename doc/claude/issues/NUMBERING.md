@@ -5631,6 +5631,8 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2448** was TAKEN on 2026-12-31 (2446 and 2447 are held by other work of that day): the points left of the three forms that put a thing in hand, after 2378, 2399 and 2430. File: `2448-the-three-placing-forms-the-points-left-after-2430.md`.
 
+- **2452** was TAKEN on 2026-12-31 (a number given by the coordinator; 2449 to 2451 are held by other work of that day): the way up with a net highlighted, after the sheet above was written meanwhile, ended the program. File: `2452-the-way-up-after-the-sheet-above-was-rewritten-ended-the-program.md`.
+
 **The next free number is 2449.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**

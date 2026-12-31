@@ -708,6 +708,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_label_and_pin_forms_in_the_window_they_were_opened_from_2399" \
                  "headless/test_two_forms_in_one_window_2430" \
                  "headless/test_three_forms_the_rest_2448" \
+                 "headless/test_way_up_after_the_sheet_above_was_rewritten_2452" \
                  "headless/test_port_message_runs_once_2387" \
                  "headless/test_own_symbols_through_the_registry_2384" \
                  "headless/test_double_esc_deselects_2388" \

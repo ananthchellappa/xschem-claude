@@ -1175,6 +1175,33 @@ void hilight_net_pin_mismatches(void)
   redraw_hilights(0);
 }
 
+/* Issue 2452: the instance of the sheet that is shown through which the level below it was
+ * entered (go_back(), actions.c), or -1. descend_schematic() notes its place in the list, but
+ * the sheet above is read from its file again on the way up, and the file may have been written
+ * meanwhile (another tab, another xschem, a version-control tool): with fewer instances the noted
+ * place was past the end of the list and the program ended with a signal, with others the colour
+ * went to the nets of another device. The instance is known by the name the path has for it; the
+ * noted place is only where it is looked for first. */
+static int parent_instance(int inst_number)
+{
+  int n, i, len, mult;
+  int noted = xctx->previous_instance[xctx->currsch];
+  const char *above = xctx->sch_path[xctx->currsch], *below = xctx->sch_path[xctx->currsch + 1];
+  const char *name;
+
+  if(!above || !below || strncmp(below, above, strlen(above))) return -1;
+  below += strlen(above);
+  for(n = -1; n < xctx->instances; ++n) {
+    i = n < 0 ? noted : n;
+    if(i < 0 || i >= xctx->instances || xctx->inst[i].ptr < 0) continue;
+    name = xctx->inst[i].instname ? xctx->inst[i].instname : "";
+    if(strpbrk(name, "[,*:")) name = find_nth(expandlabel(name, &mult), ",", "", 0, inst_number);
+    len = (int)strlen(name);
+    if(!strncmp(below, name, len) && !strcmp(below + len, ".")) return i;
+  }
+  return -1;
+}
+
 void hilight_parent_pins(void)
 {
  int rects, i, j, k;
@@ -1186,18 +1213,18 @@ void hilight_parent_pins(void)
 
  if(!xctx->hilight_nets) return;
  prepare_netlist_structs(0);
- i=xctx->previous_instance[xctx->currsch];
  inst_number = xctx->sch_inst_number[xctx->currsch];
 
  /* may be set to -1 by descend_symbol to notify we are
   * descending into a smbol from an instance with no embed flag set
   * this is used when descending into symbols created from generators */
  if(inst_number == -1) inst_number = 1;
+ i = parent_instance(inst_number);
 
  dbg(1, "hilight_parent_pins(): previous_instance=%d\n", xctx->previous_instance[xctx->currsch]);
  dbg(1, "hilight_parent_pins(): inst_number=%d\n", inst_number);
 
- rects = (xctx->inst[i].ptr+ xctx->sym)->rects[PINLAYER];
+ rects = i < 0 ? 0 : (xctx->inst[i].ptr+ xctx->sym)->rects[PINLAYER];
 
  /* propagate global nets */
  for(j=0;j<HASHSIZE; ++j) {
