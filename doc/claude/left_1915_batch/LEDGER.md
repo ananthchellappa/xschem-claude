@@ -9889,3 +9889,78 @@ older ones met on the way (2435, 2436), and one of the test harness (2437).
 - The whole regression of `227ea2e75` in four parts on this PC: green with no rerun, 1376 cases in 37.3
   minutes, 1230 rows skipped. Only this section came after it.
 - Landed on `fluid-editing` by fast-forward, not pushed.
+
+## Batch 17: what stands inside a wire stays on it when a move slants the wire; the Hierarchy window keeps its place (issues 2438 to 2442, and 2445)
+
+On `9d72b3e01`, two lanes side by side, 30 December 2026: the faults left by the readings of batch 16,
+the older faults of the Hierarchy and Cellview windows, and one the last reading met (2445).
+
+### What a designer gets
+
+- **A sheet pin, a device pin or a tap inside a wire stays on its net when a move lays that wire
+  slanted** (2438, 2439), also where two of three devices on one wire are dragged off together. Moves of
+  this kind that were refused with the settings of a first start are now made. The shipped Cadence
+  settings give what they gave.
+- **A net label dragged along its wire pulls no loose piece of wire out past a pin** (2440); dragged far
+  past the wire's end it stops at the end.
+- **A drag held in one window is not disturbed by a drag in another** (2441), and a label takes a free
+  grid point before a farther end of its wire.
+- **The Hierarchy window keeps its place** (2442): `Upd` one or more levels down leaves the way up, the
+  window no longer moves at each `Upd`, long names can be read whole, and what cannot be opened is said
+  in a sentence.
+- **Several parts dragged off one wire and back leave the sheet as it was**, also with the stock
+  settings (2445).
+
+### Readings and repairs
+
+- The wires: the second reader found no refusal lost: in every trial where two nets were joined the
+  moved part itself had been put down on the other net. Repaired after it: a label dragged far past its
+  wire's end jumped back; a drag that changed nothing was an undo step; many tapped wires held at once
+  were slow; two of three devices dragged off one wire.
+- The closing read found 2445 with valgrind, older than the batch. 4200 trials there and back: 28 did
+  not come back before the cure, none after, and every other result is the same.
+- 2442: the second reader found no lost edit; its smaller findings are repaired.
+
+### Limits
+
+- Moving a whole wire with fluid editing off leaves a pin behind that rests on its inside. Listed.
+- A row of the Hierarchy window can name a subcircuit text the netlist does not use. Listed.
+
+## Batch 18: Compile and Check of a Verilog-A view; the printed resistance of the other ten sky130 resistors (issues 2443 and 2444)
+
+The two items the user chose on 30 December 2026, two lanes side by side, joined with batch 17.
+
+### What a designer gets
+
+- **A right click on a Verilog-A view in the Library Manager: `Compile and Check`** (2443). It compiles as
+  Netlist does and compares the module's ports with the cell's symbol. One window says "No errors" with
+  the module's name, or the errors with file and line, and opens the view at the line. The next Netlist
+  uses the compiled file where the text and the compiler are still the same. For scripts:
+  `veriloga_check`.
+- **`R=` on the metal, diffusion, 48 ohm poly and p-well resistors is the resistance the combined
+  library simulates** (2444). The metals 1 and 2 were up to 27 % off, the 48 ohm poly 17 %.
+- On all 22 resistor symbols a sum or a quotient typed for `mult` or `ns` counts as its value.
+
+### Readings and repairs
+
+- 2443, second reader: a check that ended after a Netlist put an older compiled file over the newer one.
+  A check now never writes the file a netlist loads. Closing read: the window's check and a typed one of
+  the same view shared a folder, and one could give the other's compile: a folder for each now.
+- 2444, second reader: 315 resistors of its own, both simulators, worst difference 0.045 %.
+
+### Found beside, for the user
+
+- **The combined library's well diodes** have a series resistance of `900*1e-12`. In a simulation it makes
+  p-well resistors, and long p-diffusion ones, wrong at their pins. Not changed: it is a file of the PDK.
+- The first `Compile and Check` window can lie over the Library Manager's list on a small screen. Listed.
+
+### The join, the checks and the landing of batches 17 and 18
+
+- Four lanes picked into one copy; one live pointer in `NUMBERING.md` (2446).
+- Gates in eight copies: 665 suite runs at `6a486ffb2` and 36 more after issue 2445, none red; 426 at
+  `c13a6188a`, one red that did not repeat (`test_ase_campres_above_form_after_point_2087`).
+- The whole regression of `93ee48fbf` in four parts on this PC, twice: the first with one red that passed
+  3 of 3 alone (`test_wave_typed_x_kept_2083`), which is no landing by our rule; the second green with no
+  rerun: 1389 cases in 35.0 minutes, 1232 rows skipped. Both reds are in `FLAKES.tsv`. Only this section
+  and that table came after it.
+- Landed on `fluid-editing` by fast-forward, not pushed.
