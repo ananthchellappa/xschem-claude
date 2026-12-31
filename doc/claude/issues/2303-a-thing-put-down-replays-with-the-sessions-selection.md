@@ -220,8 +220,8 @@ windows" says what a replay of a session with two windows keeps.
   before them, and the Delete key takes what was selected before (the first: row
   R-left-wire-rest-script; the other two measured by a probe, with V1 selected: the Delete
   key takes V1, no word).
-  A symbol, a text, a pin or a paste IN HAND there is given up before the
-  log's first line since issue 2448, except at `source <file>`.
+  A symbol, a text, a pin or a paste IN HAND there is given up, in every
+  window and tab, before the log's first line since issue 2448, except at `source <file>`.
 - **A log written by a session of an earlier build of this issue, whose door ran with a tool
   armed** (the door then gave nothing up, or gave up a wire tool alone), now replays with its
   put-downs selected where that session ended with the selection of before them: the door's

@@ -5718,6 +5718,12 @@ int wire_label_try_commit(void)
 }
 
 /* complete the STARTWIRE, STARTRECT, STARTZOOM, STARTCOPY ... operations */
+/* a symbol, a text or a pin to be placed is in hand (issue 2448) */
+static int placing_in_hand(void)
+{
+  return (xctx->ui_state & (START_SYMPIN | PLACE_SYMBOL | PLACE_TEXT)) && (xctx->ui_state & STARTMOVE);
+}
+
 static int end_place_move_copy_zoom()
 {
   if(xctx->ui_state & STARTZOOM) {
@@ -12539,6 +12545,12 @@ static void handle_button_press(int event, int state, int rstate, KeySym key, in
         * path: with STARTMOVE already cleared and mouse_moved reset to 0 at press, that path would
         * otherwise collapse a moved multi-selection down to the single object under the cursor. */
        int had_move = (xctx->ui_state & (STARTMOVE | STARTCOPY)) ? 1 : 0;
+       /* issue 2448: the right button held (its press begins a zoom box) and a left click with
+        * a thing to be placed in hand: the click ended the box, which was none, and put nothing
+        * down; the release of the right button then did, where no form looks for a drop. A box
+        * that is none does not take the click. */
+       int no_box = (xctx->ui_state & STARTZOOM) && placing_in_hand() &&
+                    xctx->nl_x1 == xctx->nl_x2 && xctx->nl_y1 == xctx->nl_y2;
        /* issue 0123: a placement click witness. If a preview is live but STARTMOVE is absent, this
         * press will MISS end_place_move_copy_zoom (STARTMOVE branch) and, without the guard below,
         * would be stolen by the fluid tip-grab -- the exact desync that mis-routed Add-Pin. */
@@ -12547,7 +12559,7 @@ static void handle_button_press(int event, int state, int rstate, KeySym key, in
          fltrace("FLTRACE press: placement-live ui=%s sympin_preview=%d STARTMOVE=%d\n",
                  fltrace_uistate(xctx->ui_state), xctx->sympin_preview,
                  (xctx->ui_state & STARTMOVE) ? 1 : 0);
-       if(end_place_move_copy_zoom()) {
+       if(end_place_move_copy_zoom() || (no_box && end_place_move_copy_zoom())) {
          if(had_move) xctx->place_click_committed = 1;
          return;
        }
@@ -13045,7 +13057,10 @@ static void handle_button_release(int event, KeySym key, int state, int button, 
 
    /* bring up context menu if no pending operation */
    if(state == Button3Mask && xctx->semaphore <2) {
-     if(!end_place_move_copy_zoom()) {
+     /* issue 2448: with no zoom box of its own to end, the release of the right button puts
+      * nothing down: what is in hand came there after its press */
+     if(!(xctx->ui_state & STARTZOOM) && placing_in_hand()) ;
+     else if(!end_place_move_copy_zoom()) {
        context_menu_action(xctx->mousex_snap, xctx->mousey_snap);
      }
    }

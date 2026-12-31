@@ -3,16 +3,17 @@
 ## issue's table: doc/claude/issues/2448-*.md
 ##
 ## Rows H on every arm, the rest where there is a display (with the pointer of that display).
-## H  the engine alone: H4 a log given again with a symbol, a pin or a paste in hand;
-##    H5 a net label's line on a wire with no name; H7 two put-downs and the engine's own line.
+## H  the engine alone: H4 a log given again with a symbol, a text, a pin or a paste in hand;
+##    H5 a net label's line on a wire with no name; H6 a log that cannot be read; H7 two put-downs and the engine's own line.
 ## B  a move under way in one tab and a thing in hand in another: the move is still judged.
 ## A  the engine's own line `re-armed` where a window with a thing in hand is closed, and where
 ##    another window is pressed.
-## R  a right button held as the click that pays, and a left click meanwhile.
+## R  a right button held, as the click that pays (R) or with nothing owed (Q), and a left click.
+## W  a thing in hand in another window or tab when a log is given again.
 ## S  each form's line with another tab in front, with its own in front again, by a typed line
 ##    and by a click on the tab; clicked in the other tab.
 ## C  the pointer that comes in and goes on at once; an Escape at the place it came in at.
-## D  the width of each form when its sheet is closed, and its buttons.
+## D  the width of each form when its sheet is closed and while keys are typed then; its buttons.
 ## M  the Library Manager's Place symbol names the sheet.
 ## K  each form's own everyday way: a key, a name, two clicks, two things.
 source [file join [file dirname [info script]] scratch.tcl]
@@ -121,9 +122,12 @@ set WA [cur]
 # ------------------------------------------------------------------ H: on every arm
 proc all_names {} { set o {} ; for {set i 0} {$i < [xschem get instances]} {incr i} { lappend o [xschem getprop instance $i name] } ; return $o }
 proc fresh {} { catch {xschem abort_operation} ; xschem set_modify 0 ; xschem load $::FA ; xschem unselect_all }
+## the box a text is typed in, answered at once
+proc enter_text {args} { set ::tctx::retval hello ; set ::props {} ; return hello }
 set LOG4 [file join $S given.log]
-wfile $LOG4 "xschem instance tlib/dev 300 -100 0 0 {name=X1} selected\nxschem instance tlib/dev 300 -200 0 0 {name=X2} selected"
+wfile $LOG4 "xschem instance tlib/dev 300 -100 0 0 {name=X1} selected\nxschem instance tlib/dev 300 -200 0 0 {name=X2} selected\nxschem unselect_all"
 foreach {what cmd} {
+  text   {xschem place_text hello}
   symbol {xschem place_symbol tlib/dev}
   pin    {xschem add_symbol_pin -place IN1 input}
   paste  {xschem select instance 0 ; xschem copy ; xschem unselect_all ; xschem paste}
@@ -132,12 +136,18 @@ foreach {what cmd} {
   uplevel #0 $cmd
   uplevel #0 [list replay_action_log $LOG4]
   check "H4-$what a log given again with a $what in hand: the sheet the log makes, nothing in hand" \
-    [list [all_names] [expr {[xschem get ui_state] & ~8}] [expr {[xschem instance_coord 0] eq $at0}] [xschem get rects 5]] [list {RA X1 X2} 0 1 0]
+    [list [all_names] [expr {[xschem get ui_state] & ~8}] [expr {[xschem instance_coord 0] eq $at0}] [xschem get rects 5] [xschem get texts]] [list {RA X1 X2} 0 1 0 0]
 }
 wfile [file join $FX bare.sch] "$head\nN 100 -100 200 -100 {}\nC {devices/res.sym} 100 -70 0 0 {name=RA value=1k}"
 xschem set_modify 0 ; xschem load [file join $FX bare.sch]
 xschem instance lab_pin.sym 150 -100 0 0 {name=l1 lab=n1} selected
 check "H5 a net label's line on a wire with no name of its own: the wire holds the net's name, as after the click" [xschem getprop wire 0 lab] n1
+xschem set_modify 0 ; xschem load [file join $FX bare.sch] ; set fe $::fluid_editing ; set ::fluid_editing 0
+xschem instance lab_pin.sym 150 -100 0 0 {name=l1 lab=n1} selected ; set ::fluid_editing $fe
+check "H5b the same with fluid_editing off" [xschem getprop wire 0 lab] n1
+fresh ; xschem place_symbol tlib/dev
+set rc [catch {uplevel #0 [list replay_action_log [file join $S no_such.log]]}]
+check "H6 a log that cannot be read: the error, and the symbol is still in hand" [list $rc [expr {([xschem get ui_state] & 8192) != 0}]] {1 1}
 fresh
 set sc [file join $S two.tcl]
 wfile $sc "set ::XSCHEM_LIBRARY_DEFS {$FX/library.defs}\nset ::fluid_editing 1\nxschem load {$FA}\nxschem place_symbol tlib/dev\nforeach {x y} {300 200 340 260} {\n  xschem callback .drw 6 \$x \$y 0 0 0 0 ; xschem callback .drw 4 \$x \$y 0 1 0 0 ; xschem callback .drw 5 \$x \$y 0 1 0 256\n  puts \"DROP \[xschem get instances\] \[xschem get ui_state\]\"\n  xschem abort_operation ; xschem place_symbol tlib/dev\n}\nxschem abort_operation ; exit 0"
@@ -146,7 +156,7 @@ check "H7 two devices put down one after the other: both are there, and the engi
   [list [regexp -all {DROP } $out] [regexp {DROP 3} $out] [regexp -all {INVARIANT} $out]] {2 1 0}
 
 if {!$GUI} {
-  foreach r {B A R S C D M K} { puts "skip: $r-2448 the rows with the forms (no display)" }
+  foreach r {B A R Q W S C D M K} { puts "skip: $r-2448 the rows with the forms (no display)" }
   t_finish
 }
 
@@ -337,6 +347,27 @@ check "B1 a move that would put a block's pins on its neighbours' nets, nothing 
 check "B2 the same move with a symbol put in hand in another tab meanwhile: refused as well, every pin on its net" [block_row 1] $alone
 check "B3 the same with that symbol put down there before the move goes on" [block_row 2] $alone
 
+## a move in each of two tabs, taken in turns: what the move of the second tab does to its nets
+proc turns {both} {
+  t_reset 0
+  set f [file join $::FX rich.sch]
+  wfile $f "$::head\nN 100 -100 300 -100 {}\nN 200 -200 200 0 {}\nN 100 -300 300 -300 {lab=NETR}\nN 350 -350 350 0 {}\nN 300 -300 350 -300 {lab=NETR}\nC {devices/res.sym} 100 -70 0 0 {name=RR value=1k}\nC {devices/res.sym} 300 -70 0 0 {name=SR value=1k}\nC {devices/lab_pin.sym} 100 -300 0 0 {name=l9 lab=NETR}"
+  xschem load $f ; xschem unselect_all ; xschem zoom_full
+  xschem new_schematic create {} $::FC ; update ; set t2 [cur] ; xschem load $f ; xschem unselect_all ; xschem zoom_full
+  xschem select instance SR ; cb 6 300 -70 ; cb 2 300 -70 0 109
+  if {$both} { xschem new_schematic switch $::WA ; xschem select instance RR ; cb 6 100 -70 ; cb 2 100 -70 0 109 ; xschem new_schematic switch $t2 }
+  cb 6 140 -250
+  if {$both} { xschem new_schematic switch $::WA ; cb 6 190 -230 ; cb 4 190 -230 1 ; cb 5 190 -230 1 0 256 ; xschem new_schematic switch $t2 }
+  cb 6 180 -290 ; cb 4 180 -290 1 ; cb 5 180 -290 1 0 256
+  set w {} ; for {set i 0} {$i < [xschem get wires]} {incr i} { lappend w [xschem wire_coord $i] }
+  set r [list [lrange [xschem instance_coord SR] 2 3] [expr {{NETR} in [xschem instance_nodemap RR]}] [lsort $w]]
+  xschem set_modify 0 ; xschem new_schematic switch $::WA ; xschem set_modify 0
+  return $r
+}
+set ::enable_stretch 1
+set alone [turns 0]
+check "B4 a resistor moved in one tab while another is moved in a second one, in turns: the wires are those of the move alone, and no pin of the other resistor came onto the net NETR" \
+  [list [lrange $alone 0 1] [expr {[turns 1] eq $alone}]] {{{180 -290} 0} 1}
 foreach {v x} $was { set ::$v $x }
 
 # ------------------------------------------------------------------ A: the engine's own line
@@ -362,6 +393,28 @@ foreach f $FORMS {
   check "R-$f the right button held as the click that pays, a left click, the right one let go: one thing put down, the next in hand" \
     [list $a [expr {[count $WA] - $n1}] [held $WA] [expr {$n1 - $n0}]] {1 0 1 2}
 }
+
+# ------------------------------------------------------------------ Q: nothing owed
+foreach f $FORMS { foreach {n evs} {
+  Q1 {{ButtonPress 3 0} {ButtonPress 1 1024} {ButtonRelease 1 1280} {ButtonRelease 3 1024}}
+  Q2 {{ButtonPress 1 0} {ButtonPress 3 256} {ButtonRelease 1 1280} {ButtonRelease 3 1024}}
+} {
+  t_reset 0 ; into $WA ; ask $f ; to_wire ; set n0 [count $WA]
+  foreach e $evs { ev {*}$e }
+  check "$n-$f the right button held beside a left click, nothing owed ([lindex $evs 0 1] pressed first): one thing put down, the next in hand" \
+    [list [expr {[count $WA] - $n0}] [held $WA] [string match {placing *} [line $f]]] {1 1 1}
+}}
+
+# ------------------------------------------------------------------ W: another window or tab
+foreach f $FORMS { foreach how {window tab} {
+  t_reset [expr {$how eq {window}}] ; into $WA ; set n0 [count $WA] ; ask $f
+  if {$how eq {tab}} { xschem new_schematic create {} $FB ; rest } else { into $WB ; go $WB }
+  set o [cur] ; set lg [file join $S other.log]
+  wfile $lg "xschem new_schematic switch $WA\nxschem instance tlib/dev2 300 -100 0 0 {name=Y7} selected\nxschem unselect_all"
+  uplevel #0 [list replay_action_log $lg] ; rest
+  check "W-$f-$how a log that goes to the $how where the form's thing is in hand, given in another one: what the log puts there and no more, nothing in hand, the form paused" \
+    [list [expr {[count $WA] - $n0}] [held $WA] [string match {placement paused*} [line $f]] [expr {$o ne $WA}]] {1 0 1 1}
+}}
 
 # ------------------------------------------------------------------ S: the line and the tabs
 foreach f $FORMS {
@@ -419,6 +472,8 @@ foreach f $FORMS {
   go $WB ; xschem abort_operation ; xschem set_modify 0 ; xschem new_schematic destroy $WB {} ; rest ; rest
   set l [line $f] ; set w1 [winfo width .$f]
   check "D1-$f its window closed: the sentence is there and the form is no wider (from $w0 to $w1)" [list [string match {not placing: *is closed)} $l] [expr {$w1 <= $w0}]] {1 1}
+  set ws {} ; foreach k {a b c d e f g h} { retype $f [string repeat $k 3] ; rest ; lappend ws [winfo width .$f] }
+  check "D3-$f eight names typed then: the form keeps its width ($ws)" [llength [lsort -unique [concat $ws $w1]]] 1
   wm geometry .$f ${w0}x90 ; rest
   set b [winfo children .$f.b] ; set in 1
   foreach w $b { if {![winfo ismapped $w] || [winfo rooty $w] + [winfo height $w] > [winfo rooty .$f] + [winfo height .$f]} { set in 0 } }

@@ -9706,10 +9706,10 @@ static int xschem_cmds_i(Tcl_Interp *interp, int argc, const char *argv[], int *
       if(made && put_down_selects(argv[8])) { /* issue 2303: place_symbol() appended it */
         select_element(xctx->instances - 1, SELECTED, 1, 1);
         put_down_selected();
-        /* issue 2448: the end of the live placement reads the nets (move_objects()), and that
+        /* issue 2448: the live placement reads the nets when the thing is taken in hand, and that
          * writes the name of a net into the wires that have none of their own: without it the
          * sheet of the replayed log differed from the session's in those wires */
-        if(tclgetboolvar("fluid_editing")) prepare_netlist_structs(0);
+        prepare_netlist_structs(0);
       }
       Tcl_SetResult(interp, placed ? "1" : "0", TCL_STATIC); /* issue 0125: 1-placed / 0-refused */
     }

@@ -19209,10 +19209,12 @@ proc formplace::sheet {win} {
 ##           gesture since issue 2448, fluid_gesture_make(), move.c.)
 ##   held    `win` is in the middle of a command (a window that is cannot be left again)
 ##   busy    the window that is current is in the middle of a command and could not be left
-proc formplace::visit {win script} {
+## With `riding` 1 a move or a copy in the window that is current does not refuse the visit (the
+## give-up of formplace::hand_empty, which puts nothing in hand).
+proc formplace::visit {win script {riding 0}} {
   set cur {} ; catch {set cur [xschem get current_win_path]}
   if {$cur eq $win} { return [list ok [uplevel 1 $script]] }
-  if {[xschem get ui_state] & 96} { return inhand }
+  if {!$riding && ([xschem get ui_state] & 96)} { return inhand }
   set held 1
   catch {set held [expr {[xschem get semaphore $win] > 0}]}
   if {$held} { return held }
@@ -19588,6 +19590,23 @@ proc formplace::look {} {
     if {$win eq [xschem get current_win_path] && [regsub {^(not placing: )(.*) in the sheet you mean \(.*shows another sheet now\)$} $t {\1click once in this sheet or \2} t]} { formplace::say_no $ns $t }
   }
 }
+## Issue 2448: a symbol, a text or a pin to be placed, or a paste, is given up in every window
+## and tab, and a placing form there says that its placing is paused. Answers how many were.
+## The bits of ui_state: STARTMERGE, PLACE_TEXT, PLACE_SYMBOL, START_SYMPIN (xschem.h).
+proc formplace::hand_empty {} {
+  set n 0 ; set wins {}
+  catch { foreach e [xschem windows] { lappend wins [lindex $e 0] } }
+  set cur {} ; catch {set cur [xschem get current_win_path]}
+  foreach w [linsert [lsearch -all -inline -not -exact $wins $cur] 0 $cur] {
+    set did {}
+    catch { set did [formplace::visit $w {
+      expr {([xschem get ui_state] & (256 | 1024 | 8192 | 16384)) && [xschem give_up_under_way save] > 0
+            ? [catch {formplace::taken}] + 1 : 0}
+    } 1] }
+    if {[lindex $did 0] eq {ok} && [lindex $did 1]} { incr n }
+  }
+  return $n
+}
 proc formplace::look_soon {} {
   variable looking
   if {[info exists looking] || [info commands winfo] eq {}} return
@@ -19716,15 +19735,19 @@ proc formplace::say_unread {ns name why} {
   catch {.$ns.status configure -style AddLabelErr.TLabel -text [formplace::unread $name $why]}
   return
 }
+## The width the first refusal's sentence wrapped at is kept (`wrapw`) while refusals follow each
+## other: the wrapped text asks for a little less, and taken from the width of the moment the form
+## shrank at each key. It is forgotten when the form is idle with a line that is no refusal.
 proc formplace::wrap {ns} {
-  variable wrap0
+  variable wrap0 ; variable wrapw
   catch {
     if {![info exists wrap0($ns)]} { set wrap0($ns) [.$ns.status cget -wraplength] }
     set wl [winfo width .$ns.status]
     if {$wl < 50} { set wl [winfo reqwidth .$ns] }
     set most [expr {[winfo screenwidth .$ns] - 60}]
     if {$wl > $most} { set wl $most }
-    .$ns.status configure -wraplength [expr {$wl - 12}]
+    if {![info exists wrapw($ns)]} { set wrapw($ns) $wl }
+    .$ns.status configure -wraplength [expr {$wrapw($ns) - 12}]
   }
   return
 }
@@ -19736,7 +19759,12 @@ proc formplace::unwrap {ns} {
   if {![info exists wrap0($ns)]} return
   catch {.$ns.status configure -wraplength $wrap0($ns)}
   unset wrap0($ns)
+  after idle [list formplace::wrap_forget $ns]
   return
+}
+proc formplace::wrap_forget {ns} {
+  variable wrap0 ; variable wrapw
+  if {![info exists wrap0($ns)] || ![winfo exists .$ns]} { unset -nocomplain wrapw($ns) }
 }
 ## A form's hook of the button's release (`script`) on the own drawing area `cv` of a window
 ## of its own. The hook of the main canvas is never copied to a canvas made later (a new
@@ -32066,10 +32094,9 @@ proc replay_action_log {file {src {}} {bytes {}}} {
   ## was put down by the first line of the log that lets the selection go: a device of its own
   ## that the session never had. It is given up here, as before a save; a placing form says that
   ## its placing is paused. A move or a copy on the pointer makes no device of its own and is
-  ## left as it is (issue 2303). The bits: a symbol or a text to be placed, a paste.
-  if {![catch {xschem get ui_state} st_] && ($st_ & (8192 | 16384 | 256))
-      && ![catch {xschem give_up_under_way save} gave_] && $gave_ > 0} {
-    catch {formplace::taken}
+  ## left as it is (issue 2303). Asked of every window and tab, as a line of the log may make any
+  ## of them current. A file that cannot be read takes nothing out of hand.
+  if {[file readable $src] && ![file isdirectory $src] && [formplace::hand_empty]} {
     catch {ciw_echo "# what was in hand was given up before the log was replayed" result}
   }
   lappend ::replay_files_under_way [list [replay_file_id $file] $bytes]
