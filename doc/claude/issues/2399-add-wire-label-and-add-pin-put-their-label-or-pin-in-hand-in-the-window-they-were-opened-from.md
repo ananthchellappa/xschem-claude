@@ -206,13 +206,14 @@ that changes nothing).
   pointer at rest, the first press arms and the second puts down (issue 2378's file, its
   How and Limits).
 - **After a typed line that changes the tab** (no tab is closed) a form's line keeps the
-  sentence of before with its reason, `shows another sheet now`, until a door pays.
+  sentence of before with its reason, `shows another sheet now`, until a door pays. (Until
+  issue 2448: the line now follows the tab that is in front.)
 - **A press at the very place where the pointer's coming in armed a form's name, the
-  pointer not moved since, is used up whole** (the place is what is compared): nothing is
+  pointer not moved since, is used up whole** (the place the coming in itself reports, issue
+  2448): nothing is
   put down, the name stays in hand and the
   list is whole, the next press puts it down. It is for a display whose server sends an
-  `Enter` of the normal mode just before a press (none was seen). A hand that comes in and
-  stops at once, then clicks without having moved, loses that one click. What a form's key
+  `Enter` of the normal mode just before a press (none was seen). What a form's key
   or its field armed, the door after a change of tab, or a press that paid, is not held
   back.
 - **A key that pays leaves the form paused, whatever the key's own command is**: the form
@@ -220,20 +221,18 @@ that changes nothing).
   debt is paid). It goes on at its own key, at a name typed, or asked again.
 - **A move or a copy still in hand in another window** when the pointer comes back into the
   form's sheet is not looked for: the name is armed all the same, as the form's key typed
-  there always armed it, and the thing armed last takes the engine's one record of a gesture
-  under way.
+  there always armed it. (Issue 2448: each window has the engine's record of its own gesture.)
 - **A press on an object in another window, or in another tab, while a name is in hand**:
-  the engine keeps one record of a gesture under way for the whole program and a press on
-  an object takes it, before any code of a form runs; the engine's own line about a gesture
-  armed twice is written then (older; the same with a symbol of Create Instance in hand).
-  The name stays in hand in the form's window and the next click on a wire there puts it
+  each window has its own record of a gesture since issue 2448, and the engine's line about a
+  gesture armed twice is written no more. The name stays in hand in the form's window and the next click on a wire there puts it
   down (row B4).
 - **Two forms asked in two windows** each hold their own thing in hand in their own window,
   as before.
 - **The scripted doors** (`xschem add_wire_label -place`, `xschem add_sch_pin -place`,
   `xschem add_symbol_pin -place`) arm in the window that is current, as before: they are
   not the form.
-- **The form's status line is one line**, and the form grows as wide as its line. Measured
+- **The form's status line is one line**, and the form grew as wide as its line (a sentence
+  that says why nothing is in hand wraps within the form since issue 2448). Measured then
   at 1366x768: 659 to 820 pixels wide with the five sentences (991 with the menu's entry in
   the place of the key), whole on the screen; made 420 wide by hand the line's end is cut
   and `Close` stays in view.

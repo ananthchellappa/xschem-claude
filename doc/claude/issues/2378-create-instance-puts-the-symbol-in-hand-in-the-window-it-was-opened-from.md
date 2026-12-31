@@ -236,14 +236,14 @@ the form's mark of a refusal is cleared (Create Instance alone has one): it is w
   is a door of its own: it pauses the form, above.)
 - **After a typed line that changes the tab** (no tab is closed) the form's line keeps the
   sentence of before with its reason, `shows another sheet now`, until a door pays: the
-  first press, the form's key, the pointer coming in.
+  first press, the form's key, the pointer coming in. (Until issue 2448: the line now follows
+  the tab that is in front.)
 - **A press at the very place where the pointer's coming in armed the form's symbol, the
   pointer not moved since, is used up whole**: nothing is put down, the symbol stays in
-  hand, the next press puts it down. The place is what is compared: a pointer moved away
-  and brought back to the same point of the screen is held back too. It is for a display whose server sends an `Enter` of the normal
+  hand, the next press puts it down. (Issue 2448: the place is the one the coming in itself
+  reports, a motion elsewhere ends this, and so does an Escape.) It is for a display whose server sends an `Enter` of the normal
   mode just before a press (none was seen): the form would arm unseen and that press put the
-  symbol down. A hand that comes in and stops at once, then clicks without having moved,
-  loses that one click. What the form's key or a field armed, the door after a change of
+  symbol down. What the form's key or a field armed, the door after a change of
   tab, or a press that paid, is not held back; a key typed between the coming in and the
   press does not lift it.
 - **One notch of the wheel as the first press** is used up as any press that pays: the view
@@ -256,16 +256,16 @@ the form's mark of a refusal is cleared (Create Instance alone has one): it is w
   waveform viewer takes for itself never reaches a sheet and pays nothing.
 - **A move or a copy still in hand in another window** when the pointer comes back into the
   form's sheet is not looked for, there or in a third window: the symbol is armed all the
-  same, as the form's key typed there always armed it. The engine keeps one record of a
-  gesture under way for the whole program, and the thing armed last takes it, as a symbol
-  armed in any window always did.
+  same, as the form's key typed there always armed it. (Issue 2448: each window has the
+  engine's record of its own gesture, so neither takes the other's.)
 - **Escape typed in another tab of the main window** closes the form, as before; a symbol
   the form holds in hand in its own tab, which is not in front, is given up by a visit.
 - **The Library Manager's `Place symbol`** arms for the current window, as it did (measured,
-  see Open 4). The Add Wire Label form and the Add Pin form, which did the same, took this
+  see Open 4); its line names that window's sheet since issue 2448. The Add Wire Label form and the Add Pin form, which did the same, took this
   issue's rule in issue 2399.
 - **The form's status line is one line**, and the form grows as wide as its line, as it
-  did for a long cell name. A form made narrower by hand cuts the line's end; its buttons
+  did for a long cell name; a sentence that says why nothing is in hand wraps within the form
+  since issue 2448. A form made narrower by hand cuts the line's end; its buttons
   stay in view.
 - **Without a display** there is no form (`xschem create_instance` does nothing there, as
   before).

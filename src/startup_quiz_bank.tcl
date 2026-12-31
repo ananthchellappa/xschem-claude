@@ -11284,6 +11284,20 @@ startup_quiz::add two-placing-forms-one-thing-in-hand {
          && [P_has src/callback.c {tell_place_forms(what)}]}
 }
 
+# issue 2448: a placing form's thing stays in hand in its own tab while another tab is in front.
+startup_quiz::add placing-form-while-another-tab-is-in-front {
+  type tf  kind myth  topic {Create Instance}
+  q   {True or false? With a symbol of Create Instance in hand, a look at another tab takes it
+       out of hand: back in the first tab you have to ask the form again.}
+  ok  false
+  why {The symbol stays in hand in its own tab. While the other tab is in front the form's
+       status line says that another sheet is shown now; back in the first tab it says
+       placing again, and the first click puts the symbol down. Add Wire Label and Add Pin
+       do the same (issue 2448).}
+  proof {[P_proc ::formplace::look_soon] && [P_body ::housekeeping_ctx {formplace::look_soon}]
+         && [P_body ::formplace::look {${ns}::status $was}]}
+}
+
 # issue 2376: a switch to a window that does not arrive is an error for a message another
 # program sent, and for a script that writes the word -strict.
 startup_quiz::add switch-strict-word-for-a-script {

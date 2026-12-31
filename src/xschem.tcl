@@ -19204,10 +19204,9 @@ proc formplace::sheet {win} {
 ## was in front in front again (simulate_callback_back: the way back of issue 2377, used as it
 ## stands). Answers {ok <what the script answered>}, or one word where nothing was carried out:
 ##   inhand  a move or a copy rides the pointer in the window that is current (a label or a pin
-##           of a form in hand there is one too). The engine keeps ONE record of a gesture
-##           under way for the whole program (fluid_gesture_arm(), move.c): a thing put in
-##           hand, or given up, in another window would take that record from the gesture that
-##           is under way
+##           of a form in hand there is one too): the designer is carrying something there, and
+##           nothing is put in hand behind it. (Each window has the engine's record of its own
+##           gesture since issue 2448, fluid_gesture_make(), move.c.)
 ##   held    `win` is in the middle of a command (a window that is cannot be left again)
 ##   busy    the window that is current is in the middle of a command and could not be left
 proc formplace::visit {win script} {
@@ -19236,8 +19235,8 @@ proc formplace::visit {win script} {
 ## `later` is the form's own door as a script. The label and the pin form are asked by keys of
 ## the engine's own table: their door then runs in the middle of that key's command, and the
 ## window of the key cannot be left for the place before while it does (formplace::visit
-## answers busy). The thing in hand there must be given up BEFORE one is put in hand here (the
-## engine keeps one record of a gesture under way), so nothing is done now: `later` is run
+## answers busy). The thing in hand there is given up BEFORE one is put in hand here, so
+## nothing is done now: `later` is run
 ## once the key's command is over, and the answer is -1. With `later` empty (that second
 ## run) the form moves at once, whatever the place before answers.
 proc formplace::note {ns {later {}}} {
@@ -32223,8 +32222,8 @@ proc replay_door_tool_given_up {} {
 ## where it is): by the menu's door it lies under the schematic window, and a refusal nobody
 ## sees names no cure. NOT asked at a
 ## script's call of the runner, by the older command `replay_action_log <file>`, by `source`,
-## nor for a door's line read inside a replay: there the log runs as before (the issue's
-## Limits). Answers 1 when the window holds such a thing.
+## nor for a door's line read inside a replay: there the log runs, and what was in hand is
+## given up first (issue 2448, replay_action_log; a `source` gives nothing up). Answers 1 when the window holds such a thing.
 proc replay_door_in_hand {} {
   set r 0 ; catch {set r [xschem in_hand_or_begun]}
   return $r

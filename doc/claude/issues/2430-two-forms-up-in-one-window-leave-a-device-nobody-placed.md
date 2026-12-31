@@ -113,7 +113,7 @@ Instance waiting as it was, so its symbol is in hand when its own tab is in fron
   key's command at that moment).
 - The sheet stays marked after `u` has taken the last click back, as it always did.
 - The other points of the card this came from (two windows, a replay started with a symbol in
-  hand, a form's line after a click on a tab) have other causes and are as they were.
+  hand, a form's line after a click on a tab) have other causes: issue 2448.
 
 ## Rulings
 
