@@ -2174,6 +2174,10 @@ spec digest). Enforcement TODAY:
   a wire with the label's own name (read with the label lifted off, or a dragged label names the
   other wire itself) and the wires of a label that stood on both at the START (`Label_ride.tie`).
   Rows of `test_label_never_joins_two_nets_2436.tcl`.
+  What was on which net at START (`xctx->ride_net`) is the window's own, as the riders are, and is freed with
+  them (issue 2441): one static record was emptied by a drag in a second window. For a label on a wire held
+  by one end (`r->part`) `label_ride_settle()` asks the grid points inside and the ends together where an end was the
+  nearest place. Rows of `test_label_ride_two_windows_2441.tcl`.
 - P1 **what rests on the inside of a held wire (issues 2438, 2439)**: a wire held by one end is laid straight to its other
   end when wires are not kept orthogonal, and what touched it between was left beside it. `wire_rest_split()` runs
   once per commit (END and each live step), right before the leg and attempt snapshots, when the distance is known and

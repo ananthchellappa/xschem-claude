@@ -816,8 +816,7 @@ static void free_xschem_data()
    * wire_label_ride.md S1 rider set; the pre-existing siblings stretch_grabbed_xy (select.c) and
    * fluid_startsel_id (issue 0091), plus the fluid_reroute snapshot, have the same gap and are
    * worth folding into a shared gesture-teardown helper next time this is touched. */
-  my_free(_ALLOC_ID_, &xctx->label_ride);
-  xctx->label_ride_n = 0;
+  label_ride_free();
   move_back_drop();  /* issue 2428 */
   /* issue 2285: the record of what a stretch door took (select_attached_nets(), select.c) */
   my_free(_ALLOC_ID_, &xctx->stretch_wait_id);

@@ -2008,6 +2008,16 @@ typedef struct {
                                 * label has gone with its pin, is taken out again */
 } Label_ride;
 
+/* issue 1831: what was on which net at move START, for the riders above (the block at ride_net_free(),
+ * move.c). Each window's own, as the riders are (issue 2441). */
+typedef struct { int net; unsigned int id; unsigned short sel; double x1, y1, x2, y2; } Ride_net_wire;
+typedef struct { int net; unsigned int iid; int pin; } Ride_net_pin;
+typedef struct {
+  Ride_net_wire *w; int nw;
+  Ride_net_pin *p; int np;
+  int *end;                    /* the net of each wire now, for one apply */
+} Ride_net;
+
 /* One PIN MARKER (issue 1724): the cue on an instance pin a caller has chosen -- a
  * thin upright ellipse centred on the pin, stroked in `layer`'s colour. See the
  * block above pin_marker_add() in draw.c.
@@ -2719,6 +2729,7 @@ typedef struct {
    * the gesture is still open and END re-derives from the total delta. */
   Label_ride *label_ride;
   int label_ride_n;
+  Ride_net ride_net;           /* issue 2441: their nets at START; freed with them */
   /* Cadence deferred-selection: a plain (no-modifier) press-drag-release of an object that was NOT
    * already selected must MOVE it without changing the selection membership -- if nothing was
    * selected it ends unselected, and a pre-existing selection is preserved untouched. A CLICK (no
