@@ -5634,7 +5634,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2454** was TAKEN on 2026-12-31 (a number given by the coordinator; 2453 and 2455 are held by other work of that day): a block's row in the Hierarchy window names what the netlist holds, and says when a definition written as text on the instance is not used. File: `2454-the-hierarchy-window-names-what-the-netlist-holds.md`; suite `test_hierarchy_row_names_the_netlist_2454`.
 
-**The next free number is 2456.**
+~~**The next free number is 2456.**~~
+
+- **2456** is HELD since 2026-12-31 (the coordinator): a definition text on an instance that the netlist does not hold sets the order of the nodes on the instance's call line, and the nets are crossed. Described in issue 2454 (Not cured, 1); no file of its own yet.
+
+**The next free number is 2457.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

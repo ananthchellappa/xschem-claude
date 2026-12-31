@@ -9735,7 +9735,7 @@ static int xschem_cmds_i(Tcl_Interp *interp, int argc, const char *argv[], int *
       if(i >= 0 && xctx->inst[i].instname) Tcl_AppendResult(interp, xctx->inst[i].instname, NULL);
     }
 
-    /* instance_definitions attr
+    /* instance_definitions attr [walk_from|walk_below]
      *   issue 2454: where the netlist takes the definition of the block of each instance of the
      *   sheet from. 'attr' is the attribute of the netlist format that holds a definition
      *   written as text (spice_sym_def, spectre_sym_def, verilog_sym_def, vhdl_sym_def), or
@@ -9745,7 +9745,12 @@ static int xschem_cmds_i(Tcl_Interp *interp, int argc, const char *argv[], int *
      *   (the text on the instance number 'of'). why: the instance carries a text of its own
      *   that is not used, because it has no schematic attribute ('none'), an empty one
      *   ('empty') or one that names the block of the symbol or of the instance number 'by'
-     *   ('taken'); empty where it carries none or its text is used. */
+     *   ('taken'; a cell name is one block, whatever library stands before it); empty where it
+     *   carries none or its text is used. 'left', with or without a text: the netlist holds no
+     *   block of it, its symbol is left out ('by' is 'ignore' for a default_schematic=ignore).
+     *   The answer is about this sheet alone. A walk down the hierarchy gives 'walk_from' on the
+     *   sheet it starts on and 'walk_below' on the sheets below: a cell placed on a sheet the
+     *   walk was on is known there. */
     else if(!strcmp(argv[1], "instance_definitions"))
     {
       if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
@@ -9753,7 +9758,8 @@ static int xschem_cmds_i(Tcl_Interp *interp, int argc, const char *argv[], int *
         Tcl_SetResult(interp, "xschem instance_definitions: attribute name required", TCL_STATIC);
         return TCL_ERROR;
       }
-      instance_definitions(argv[2]);
+      instance_definitions(argv[2], argc < 4 ? 0 : !strcmp(argv[3], "walk_from") ? 1 :
+                                    !strcmp(argv[3], "walk_below") ? 2 : 0);
     }
 
     /* instance_origin inst

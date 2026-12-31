@@ -6971,9 +6971,11 @@ void auto_spec_clash_check(int inst, const char *typed)
   my_free(_ALLOC_ID_, &key);
 }
 
-/* issue 2454: while it stands, the symbol each instance's block is written from, by instance:
- * get_additional_symbols(1) notes it for instance_definitions() (-1: the instance names none) */
+/* issue 2454: while it stands, the symbol each instance's `schematic` attribute names, by instance:
+ * get_additional_symbols(1) notes it for sheet_blocks() (-1: the instance names none).
+ * additional_symbol_skip: the symbols of the window it does not look at, by symbol */
 static int *additional_symbol_of = NULL;
+static char *additional_symbol_skip = NULL;
 
 /* what = 1: start
  * what = 0 : end : should NOT be called if match_symbol() has been executed between start & end
@@ -6991,6 +6993,7 @@ void get_additional_symbols(int what)
     int_hash_init(&sym_table, HASHSIZE);
     num_syms = xctx->symbols;
     for(i = 0; i < xctx->symbols; ++i) {
+      if(additional_symbol_skip && additional_symbol_skip[i]) continue;
       int_hash_lookup(&sym_table, xctx->sym[i].name, i, XINSERT);
     }
     /* handle instances with "schematic=..." attribute (polymorphic symbols) */
@@ -7177,79 +7180,214 @@ void get_additional_symbols(int what)
   }
 }
 
+/* does symbol `k` have a block in a netlist of the format `fmt`?
+ *   BLOCK_NONE    the netlister passes it by
+ *   BLOCK_EMPTY   it takes its cell name, and nothing is written (<format>_primitive, no format)
+ *   BLOCK_THERE   it is written
+ * What the loop over the symbols in global_*_netlist() asks, in its order. */
+#define BLOCK_NONE 0
+#define BLOCK_EMPTY 1
+#define BLOCK_THERE 2
+static int block_of_symbol(int k, int fmt, int lvs_ignore)
+{
+  xSymbol *sym = xctx->sym + k;
+  unsigned int ign;
+  const char *prim = NULL;
+  char *abs_path = NULL;
+  int there;
+
+  switch(fmt) {
+    case CAD_SPICE_NETLIST:   ign = SPICE_IGNORE | SPICE_SHORT; prim = "spice_primitive"; break;
+    /* (global_spectre_netlist() asks the SPICE flags here: the block of a symbol with spectre_ignore is
+     * written, and nothing calls it) */
+    case CAD_SPECTRE_NETLIST: ign = SPICE_IGNORE | SPICE_SHORT; prim = "spectre_primitive"; break;
+    case CAD_VERILOG_NETLIST: ign = VERILOG_IGNORE | VERILOG_SHORT; prim = "verilog_primitive"; break;
+    case CAD_VHDL_NETLIST:    ign = VHDL_IGNORE | VHDL_SHORT; prim = "vhdl_primitive"; break;
+    default:                  ign = TEDAX_IGNORE | TEDAX_SHORT; break;
+  }
+  if(sym->flags & ign) return BLOCK_NONE;
+  if(lvs_ignore && (sym->flags & LVS_IGNORE)) return BLOCK_NONE;
+  if(!sym->name || !sym->type || strcmp(sym->type, "subcircuit")) return BLOCK_NONE;
+  if(!strcmp(get_tok_value(sym->prop_ptr, "default_schematic", 0), "ignore")) return BLOCK_NONE;
+  /* (a copy: abs_sym_path() answers Tcl's result, and check_lib() evaluates Tcl) */
+  my_strdup2(_ALLOC_ID_, &abs_path, abs_sym_path(sym->name, ""));
+  there = check_lib(1, abs_path);
+  my_free(_ALLOC_ID_, &abs_path);
+  if(!there) return BLOCK_NONE;
+  if(prim && !strboolcmp(get_tok_value(sym->prop_ptr, prim, 0), "true")) return BLOCK_EMPTY;
+  if((fmt == CAD_SPICE_NETLIST || fmt == CAD_SPECTRE_NETLIST) &&
+     !get_tok_value(sym->prop_ptr, "format", 0)[0]) return BLOCK_EMPTY;
+  return BLOCK_THERE;
+}
+
+/* the cells placed on the sheets a walk has been on: the cell name -> the symbol's name */
+static Str_hashtable walk_cells = {NULL, 0};
+
+/* THE SYMBOL THE BLOCK OF EACH INSTANCE OF THE SHEET IS WRITTEN FROM, as the netlister finds it
+ * (issue 2454). One block is written for a CELL name (get_cell()), from the first symbol of
+ * that name in the netlister's table: the symbols placed, then those get_additional_symbols() makes
+ * for a `schematic` attribute. For each instance:
+ *   named[i]  the symbol its `schematic` attribute names; -1 where it names none
+ *   block[i]  the symbol the block of its cell name is written from; -1 where there is none
+ * The window's own table can hold more than the netlister's: the symbols of sheets a walk went down
+ * to, and of placements deleted since. The netlister reads its symbols anew, so they are passed
+ * by here: the order is the one of the placements. Not so with the undo in memory or
+ * `keep_symbols`: there the netlister has the window's table (see erc_name_share()).
+ * walk: 0 this sheet alone; SHEET_WALK_FROM, SHEET_WALK_BELOW: the sheets of a walk down the
+ * hierarchy are asked one after the other, and a cell placed on one of them is known on the next.
+ * The symbols made stay until sheet_blocks_end(). */
+#define SHEET_WALK_FROM 1
+#define SHEET_WALK_BELOW 2
+static void sheet_blocks(int *named, int *block, int fmt, int walk)
+{
+  int i, j, k, ns = xctx->symbols, n = xctx->instances;
+  int lvs_ignore = tclgetboolvar("lvs_ignore");
+  int all = xctx->undo_type || tclgetboolvar("keep_symbols");
+  char *skip = NULL;
+  char *cell = NULL;
+  int *order, norder = 0;
+  Int_hashtable cells = {NULL, 0};
+  Int_hashentry *e;
+  Str_hashentry *w;
+
+  order = my_malloc(_ALLOC_ID_, (ns + 1) * sizeof(int));
+  if(walk == SHEET_WALK_FROM) {
+    str_hash_free(&walk_cells);
+    str_hash_init(&walk_cells, HASHSIZE);
+  }
+  if(all) {
+    for(k = 0; k < ns; ++k) order[norder++] = k;
+  } else {
+    skip = my_malloc(_ALLOC_ID_, ns + 1);
+    memset(skip, 1, ns + 1);
+    if(walk == SHEET_WALK_BELOW && walk_cells.table) for(k = 0; k < ns; ++k) {
+      if(!xctx->sym[k].name || xctx->sym[k].base_name) continue;
+      w = str_hash_lookup(&walk_cells, get_cell(xctx->sym[k].name, 0), "", XLOOKUP);
+      if(w && !strcmp(w->value, xctx->sym[k].name)) {
+        skip[k] = 0;
+        order[norder++] = k;
+      }
+    }
+    for(i = 0; i < n; ++i) {
+      j = xctx->inst[i].ptr;
+      if(j < 0 || !skip[j]) continue;
+      skip[j] = 0;
+      order[norder++] = j;
+    }
+  }
+  for(i = 0; i < n; ++i) named[i] = -1;
+  additional_symbol_of = named;
+  additional_symbol_skip = skip;
+  get_additional_symbols(1);
+  additional_symbol_skip = NULL;
+  additional_symbol_of = NULL;
+  int_hash_init(&cells, HASHSIZE);
+  for(k = 0; k < norder + xctx->symbols - ns; ++k) {
+    j = k < norder ? order[k] : ns + k - norder;
+    if(!xctx->sym[j].name) continue;
+    my_strdup2(_ALLOC_ID_, &cell, get_cell(xctx->sym[j].name, 0));
+    if(int_hash_lookup(&cells, cell, 0, XLOOKUP) || !block_of_symbol(j, fmt, lvs_ignore)) continue;
+    int_hash_lookup(&cells, cell, j, XINSERT);
+    if(walk && k < norder) str_hash_lookup(&walk_cells, cell, xctx->sym[j].name, XINSERT_NOREPLACE);
+  }
+  for(i = 0; i < n; ++i) {
+    block[i] = -1;
+    j = named[i] >= 0 ? named[i] : xctx->inst[i].ptr;
+    if(j < 0 || !xctx->sym[j].name) continue;
+    e = int_hash_lookup(&cells, get_cell(xctx->sym[j].name, 0), 0, XLOOKUP);
+    if(e) block[i] = e->value;
+  }
+  int_hash_free(&cells);
+  my_free(_ALLOC_ID_, &cell);
+  my_free(_ALLOC_ID_, &skip);
+  my_free(_ALLOC_ID_, &order);
+}
+
+static void sheet_blocks_end(void)
+{
+  get_additional_symbols(0);
+}
+
 /* ISSUE 2454: WHERE THE NETLIST TAKES THE DEFINITION OF EACH BLOCK OF THE SHEET FROM, for the
  * windows that name it (`xschem instance_definitions`). A text on an instance (`attr`:
  * spice_sym_def, spectre_sym_def, verilog_sym_def, vhdl_sym_def) reaches the netlist only
  * through the symbol get_additional_symbols() makes for a `schematic` attribute; the block of
  * every other instance is written from its symbol. So that function is asked, not its rule
- * written a second time. Tcl's result is a list with one element for each instance:
+ * written a second time (sheet_blocks()). Tcl's result is a list with one element for each instance:
  *   {from of why by}
  *   from  sheet      no text: the schematic (or whatever stands for it) is written
  *         symbol     the text on the symbol `of`
  *         instance   the text on the instance number `of`, which is another one where two
- *                    instances name one schematic: the first of them makes the block
+ *                    instances name one cell: the first of them makes the block
  *   why   the instance carries a text that is NOT used; {} where it carries none or it is used
  *         none       it has no `schematic` attribute
  *         empty      it has one, with nothing in it
- *         taken      the schematic it names is the block of the symbol, or of the instance
- *                    number, `by`
- * Asked of this sheet alone: a block of the same name on another sheet is not seen. */
-void instance_definitions(const char *attr)
+ *         taken      the schematic it names has the cell name of the block of the symbol, or of the
+ *                    instance number, `by`
+ *         left       (a text or none) the netlist holds no block of it at all: its symbol is left
+ *                    out; `by` is `ignore` where that is its default_schematic=ignore, which an
+ *                    instance that names a schematic gets round
+ * `walk` as in sheet_blocks(): a text in the block of another sheet is not seen. */
+void instance_definitions(const char *attr, int walk)
 {
-  int i, k, j, mode, n = xctx->instances;
-  int *block, *maker;
+  int i, j, w, fmt, lvs_ignore, n = xctx->instances;
+  int *named, *block, *maker, *state;
+  unsigned int ign;
   Tcl_DString ds, one;
   char num[40];
 
-  Tcl_ResetResult(interp);
-  if(n <= 0 || additional_symbol_of) return;
+  if(n <= 0 || additional_symbol_of) {
+    if(walk == SHEET_WALK_FROM) str_hash_free(&walk_cells);
+    Tcl_ResetResult(interp);
+    return;
+  }
+  fmt = !strcmp(attr, "spice_sym_def") ? CAD_SPICE_NETLIST :
+        !strcmp(attr, "spectre_sym_def") ? CAD_SPECTRE_NETLIST :
+        !strcmp(attr, "verilog_sym_def") ? CAD_VERILOG_NETLIST :
+        !strcmp(attr, "vhdl_sym_def") ? CAD_VHDL_NETLIST : CAD_TEDAX_NETLIST;
+  /* (an instance of such a symbol is not called either, whatever schematic it names) */
+  ign = fmt == CAD_SPICE_NETLIST ? SPICE_IGNORE | SPICE_SHORT : fmt == CAD_SPECTRE_NETLIST ? SPECTRE_IGNORE | SPECTRE_SHORT :
+        fmt == CAD_VERILOG_NETLIST ? VERILOG_IGNORE | VERILOG_SHORT : fmt == CAD_VHDL_NETLIST ? VHDL_IGNORE | VHDL_SHORT :
+        TEDAX_IGNORE | TEDAX_SHORT;
+  lvs_ignore = tclgetboolvar("lvs_ignore");
+  named = my_malloc(_ALLOC_ID_, n * sizeof(int));
   block = my_malloc(_ALLOC_ID_, n * sizeof(int));
-  maker = my_malloc(_ALLOC_ID_, n * sizeof(int));
-  for(i = 0; i < n; ++i) block[i] = -1;
-  additional_symbol_of = block;
-  get_additional_symbols(1);
-  additional_symbol_of = NULL;
-  /* as get_additional_symbols() reads the attribute */
-  mode = (!strcmp(attr, "verilog_sym_def") || !strcmp(attr, "vhdl_sym_def")) ? 4 : 6;
+  sheet_blocks(named, block, fmt, walk);
+  /* the first instance that names each symbol made */
+  maker = my_malloc(_ALLOC_ID_, (xctx->symbols + 1) * sizeof(int));
+  state = my_malloc(_ALLOC_ID_, (xctx->symbols + 1) * sizeof(int));
+  for(j = 0; j < xctx->symbols; ++j) maker[j] = state[j] = -1;
+  for(i = n - 1; i >= 0; --i) {
+    if(named[i] >= 0 && xctx->sym[named[i]].base_name) maker[named[i]] = i;
+  }
   Tcl_DStringInit(&ds);
   for(i = 0; i < n; ++i) {
     const char *from = "sheet", *why = "";
     int own = 0;     /* the instance carries a text */
-    int of = -1;
+    int of = -1, m, k;
 
-    j = block[i];
-    maker[i] = -1;
+    j = named[i] >= 0 ? named[i] : xctx->inst[i].ptr;
+    w = block[i] >= 0 ? block[i] : j;
+    m = w >= 0 ? maker[w] : -1;
     if(attr[0]) own = get_tok_value(xctx->inst[i].prop_ptr, attr, 0)[0] != '\0';
-    if(j >= 0 && xctx->sym[j].base_name) {
-      /* a symbol made for an instance: for the first one that names it. By name, because each
-       * gets one of its own where the symbol's default_schematic is `ignore` */
-      maker[i] = i;
-      for(k = 0; k < i; ++k) {
-        if(maker[k] == k && !strcmp(xctx->sym[block[k]].name, xctx->sym[j].name)) {
-          maker[i] = k;
-          break;
-        }
-      }
-      /* (the texts are read where the symbol made has them from: that symbol may be left from
-       * a netlist that kept its symbols, made before an edit) */
-      j = xctx->inst[maker[i]].ptr;
-    } else if(j < 0) {
-      j = xctx->inst[i].ptr;
-    }
+    /* (the texts are read where the symbol made has them from: that symbol may be left from
+     * a netlist that kept its symbols, made before an edit) */
+    if(m >= 0) w = xctx->inst[m].ptr;
     if(attr[0]) {
-      if(maker[i] >= 0 && get_tok_value(xctx->inst[maker[i]].prop_ptr, attr, mode)[0]) {
-        /* (one that is empty once its Tcl is worked out stands in the symbol's place all the
-         * same: the schematic is written) */
-        if(get_tok_value(xctx->inst[maker[i]].prop_ptr, attr, 0)[0]) {
-          from = "instance";
-          of = maker[i];
-        }
-      } else if(j >= 0 && get_tok_value(xctx->sym[j].prop_ptr, attr, 0)[0]) {
+      /* (one that is empty once its Tcl is worked out does not take the place of the symbol's) */
+      if(m >= 0 && get_tok_value(xctx->inst[m].prop_ptr, attr, 0)[0]) {
+        from = "instance";
+        of = m;
+      } else if(w >= 0 && get_tok_value(xctx->sym[w].prop_ptr, attr, 0)[0]) {
         from = "symbol";
       }
     }
-    if(own && !(from[0] == 'i' && of == i)) {
-      if(block[i] >= 0) why = "taken";
+    k = block[i] >= 0 ? block[i] : j;
+    if(k >= 0 && state[k] < 0) state[k] = block_of_symbol(k, fmt, lvs_ignore);
+    if(k >= 0 && (state[k] != BLOCK_THERE || (xctx->inst[i].ptr >= 0 && (xctx->sym[xctx->inst[i].ptr].flags & ign)))) {
+      why = "left";
+    } else if(own && k >= 0 && !(from[0] == 'i' && of == i)) {
+      if(named[i] >= 0) why = "taken";
       else {
         get_tok_value(xctx->inst[i].prop_ptr, "schematic", 6);
         why = xctx->tok_size ? "empty" : "none";
@@ -7261,21 +7399,26 @@ void instance_definitions(const char *attr)
       my_snprintf(num, S(num), "%d", of);
       Tcl_DStringAppendElement(&one, num);
     } else {
-      Tcl_DStringAppendElement(&one, j >= 0 && xctx->sym[j].name ? xctx->sym[j].name : "");
+      Tcl_DStringAppendElement(&one, w >= 0 && xctx->sym[w].name ? xctx->sym[w].name : "");
     }
     Tcl_DStringAppendElement(&one, why);
-    if(why[0] == 't' && maker[i] >= 0) {
-      my_snprintf(num, S(num), "%d", maker[i]);
+    if(why[0] == 't' && m >= 0) {
+      my_snprintf(num, S(num), "%d", m);
       Tcl_DStringAppendElement(&one, num);
+    } else if(why[0] == 'l') {
+      Tcl_DStringAppendElement(&one,
+        strcmp(get_tok_value(xctx->sym[k].prop_ptr, "default_schematic", 0), "ignore") ? "" : "ignore");
     } else {
-      Tcl_DStringAppendElement(&one, why[0] == 't' && xctx->sym[j].name ? xctx->sym[j].name : "");
+      Tcl_DStringAppendElement(&one, why[0] == 't' && xctx->sym[w].name ? xctx->sym[w].name : "");
     }
     Tcl_DStringAppendElement(&ds, Tcl_DStringValue(&one));
     Tcl_DStringFree(&one);
   }
-  get_additional_symbols(0);
+  sheet_blocks_end();
+  my_free(_ALLOC_ID_, &named);
   my_free(_ALLOC_ID_, &block);
   my_free(_ALLOC_ID_, &maker);
+  my_free(_ALLOC_ID_, &state);
   Tcl_DStringResult(interp, &ds);
 }
 

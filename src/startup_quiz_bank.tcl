@@ -11678,7 +11678,7 @@ startup_quiz::add hierarchy-instance-text-not-used {
        schematic, or its symbol's text. The Hierarchy window (traversal typed at the prompt) says
        which one in the block's row, and that the text is not used; the tip of the row says the cure
        (issue 2454).}
-  proof {[P_body ::hier_traversal {[xschem instance_definitions $traversal(def)]}]
+  proof {[P_body ::hier_traversal {xschem instance_definitions $traversal(def)}]
          && [P_body ::traversal_holds {not used: $because}]
          && [P_body ::traversal_holds {has no schematic attribute}]
          && [P_body ::traversal_holds {and press Upd.}]}

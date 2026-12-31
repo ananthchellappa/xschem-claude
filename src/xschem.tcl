@@ -6009,7 +6009,12 @@ proc cellview_edit_item {symbol w} {
   set why_ [other_sheet_words {NOT opened} Cellview $::cellview_sheet Sch $::cellview_window]
   set save_netlist_type [xschem get netlist_type]
   # issue 2454: a placement with a schematic of its own that is netlisted from its SYMBOL's text
-  lassign [lindex [lsearch -inline -exact -index 1 $::cellview_rows $symbol] 3] has_ base_ of_
+  lassign [lindex [lsearch -inline -exact -index 1 $::cellview_rows $symbol] 3] has_ base_ of_ other_
+  # (and one whose cell name another symbol has the block of)
+  if {$other_ ne {}} {
+    set symbol $other_
+    if {[catch {xschem symbol_base_name $symbol} base_]} { set base_ {} }
+  }
   set attr $::cellview_def
   if {$why_ ne {} || [catch {cellview_text [expr {$of_ eq {symbol} && $base_ ne {} ? $base_ : $symbol}]} sym_spice_sym_def]} {
     if {[string is true -strict $has_]} {
@@ -6095,10 +6100,21 @@ proc cellview_edit_sym {w} {
 ## The blocks the Cellview window has a row for, of the sheet in front and all below it: a list
 ## of {number symbol base_name schematic text whose}. The text: the one the netlist holds
 ## (netlist_text_attr), and whose it is, `symbol` or `instance`: a placement with a schematic of
-## its own and no text of its own is netlisted from its symbol's (issue 2454).
+## its own and no text of its own is netlisted from its symbol's (issue 2454). A seventh element,
+## where the netlist writes the block of that cell name from ANOTHER symbol: that symbol's name (one
+## block is written for a cell name, from the first symbol the netlister met).
 proc cellview_blocks {derived_symbols} {
   global nolist_libs
   set blocks {}
+  array set first {}
+  set fmt [expr {$::cellview_def eq {} ? {tedax} : [regsub {_sym_def$} $::cellview_def {}]}]
+  foreach {i symbol} [join [xschem symbols derived_symbols]] {
+    set cell [file rootname [get_cell $symbol 0]]
+    if {[info exists first($cell)] || [xschem getprop symbol $symbol type] ne {subcircuit}
+        || [xschem getprop symbol $symbol default_schematic] eq {ignore}
+        || [string tolower [xschem getprop symbol $symbol ${fmt}_ignore]] in {true open short}} { continue }
+    set first($cell) $symbol
+  }
   foreach {i symbol} [join [lsort -index 1 [xschem symbols $derived_symbols]]] {
     if { [catch {set base_name [xschem symbol_base_name $symbol]}] } {
       set base_name $symbol
@@ -6126,16 +6142,27 @@ proc cellview_blocks {derived_symbols} {
     if {$type ne {subcircuit}} { continue }
     set text [cellview_text $symbol]
     set whose symbol
-    if {$base_name ne {} && ([catch {cellview_text $base_name} own] || $own ne $text)} { set whose instance }
-    lappend blocks [list $i $symbol $base_name [rel_sym_path $abs_sch] $text $whose]
+    set of $base_name
+    set other {}
+    set cell [file rootname [get_cell $symbol 0]]
+    if {[info exists first($cell)] && $first($cell) ne $symbol} {
+      set other $first($cell)
+      if {[catch {xschem symbol_base_name $other} of]} { set of {} }
+      set own_ $text
+      set text [cellview_text $other]
+      # (a row that names a schematic keeps its own: `Update` writes that one)
+      if {$text eq {} && $own_ ne {}} { catch {set abs_sch [xschem get_sch_from_sym -1 $other]} }
+    }
+    if {$of ne {} && ([catch {cellview_text $of} own] || $own ne $text)} { set whose instance }
+    lappend blocks [list $i $symbol $base_name [rel_sym_path $abs_sch] $text $whose $other]
   }
   return $blocks
 }
 ## a row's line as the window writes it
 proc cellview_line {block} {
-  lassign $block i symbol base_name sym_sch text whose
+  lassign $block i symbol base_name sym_sch text whose other
   if {$text eq {}} { return $sym_sch }
-  return "defined in $whose $::cellview_def"
+  return "defined in $whose $::cellview_def[expr {$other eq {} ? {} : " of $other"}]"
 }
 ## the balloon and the colours of a row
 proc cellview_row_show {e block} {
@@ -6217,7 +6244,7 @@ proc cellview { {derived_symbols {}} {upd 0}} {
     button $sf.f$i.sch -text Sch -padx 4 -borderwidth 1 -pady 0 -font $font \
            -command [list cellview_edit_item $symbol $sf.f$i.s]
     $sf.f$i.s insert 0 [cellview_line $block]
-    lappend ::cellview_rows [list $sf.f$i.s $symbol [cellview_line $block] [list [expr {$sym_spice_sym_def ne {}}] $base_name [lindex $block 5]]]
+    lappend ::cellview_rows [list $sf.f$i.s $symbol [cellview_line $block] [list [expr {$sym_spice_sym_def ne {}}] $base_name [lindex $block 5] [lindex $block 6]]]
     cellview_row_show $sf.f$i.s $block
     # (in a narrow window the name is scrolled, and the line and the buttons keep their place)
     rows_add .cv $sf.f$i $sf.f$i.l $sf.f$i.s [list $sf.f$i.sch $sf.f$i.sym]
@@ -6267,7 +6294,8 @@ proc cellview_update {derived_symbols} {
   set wrote 0
   foreach row $::cellview_rows {
     lassign $row e symbol made more
-    if {[$e get] ne $made && $symbol in $there
+    # (a row that names a text has no schematic to change)
+    if {[$e get] ne $made && $symbol in $there && ![string is true -strict [lindex $more 0]]
         && [cellview_setlabels $e $symbol [expr {[lindex $more 1] ne {}}] 1]} {
       set made [$e get]
       set wrote 1
@@ -6310,7 +6338,7 @@ proc cellview_update {derived_symbols} {
       set block [lsearch -inline -exact -index 1 $blocks $symbol]
       set line [cellview_line $block]
       if {[$e get] eq $made} { $e delete 0 end ; $e insert 0 $line }
-      lappend rows [list $e $symbol $line [list [expr {[lindex $block 4] ne {}}] [lindex $block 2] [lindex $block 5]]]
+      lappend rows [list $e $symbol $line [list [expr {[lindex $block 4] ne {}}] [lindex $block 2] [lindex $block 5] [lindex $block 6]]]
       cellview_row_show $e $block
     }
     set ::cellview_rows $rows
@@ -6366,18 +6394,43 @@ proc traversal_holds {def i instname symbol inst_sch parent_sch} {
     default { set line $inst_sch }
   }
   if {$why eq {}} { return [list $itext $iname $stext $sname $line {} {}] }
+  set fmt [expr {$attr eq {} ? {tedax} : [regsub {_sym_def$} $attr {}]}]
+  if {$why eq {left}} {
+    set note { (no block in the netlist)}
+    set tip "The netlist holds no block of $instname: "
+    if {$by eq {ignore}} {
+      append tip "its symbol [file tail $symbol] says default_schematic=ignore.\nA block is written for an instance with a schematic attribute (its text in $attr, if it has one, is used then)."
+    } else {
+      append tip "its symbol [file tail $symbol] is left out of it\n(${fmt}_ignore, ${fmt}_primitive or lvs_ignore on the symbol, no format for the netlist, or a library in xschem_libs)."
+    }
+    return [list $itext $iname $stext $sname $line $note $tip]
+  }
   switch -- $why {
-    none    { set because "$instname has no schematic attribute" }
-    empty   { set because {its schematic attribute is empty} }
+    none    { set because {no schematic attribute} ; set full "$instname has no schematic attribute" }
+    empty   { set because {empty schematic attribute} ; set full {its schematic attribute is empty} }
     default {
-      if {[string is integer -strict $by]} { set by [xschem getprop instance $by name] }
-      set because "its schematic attribute names the block of $by"
+      # the file the block is written from: the name in the attribute can be the bare name of a cell
+      set taken_ [string is integer -strict $by]
+      if {$from eq {sheet}} {
+        catch {
+          set f_ [expr {$taken_ ? [xschem get_sch_from_sym $by] : [xschem get_sch_from_sym -1 $by]}]
+          # (a name with no file of its own: the one of the symbol)
+          if {$taken_ && ![file exists $f_] && ![xschem is_generator $f_]} {
+            set f_ [abs_sym_path [add_ext [xschem getprop instance $by cell::name] .sch]]
+          }
+          set line [rel_sym_path $f_]
+        }
+      }
+      if {$taken_} { set by [xschem getprop instance $by name] }
+      set because "same name as $by"
+      set full "its schematic attribute names the block of $by"
     }
   }
-  set note " ($attr of $instname not used: $because)"
+  # (short: the row has 45 characters and more only in a wide window; the tip has the whole story)
+  set note " (text on $instname not used: $because)"
   set word [dict get {spice_sym_def .subckt spectre_sym_def subckt verilog_sym_def module vhdl_sym_def entity} $attr]
-  set tip "The text in $attr of $instname is NOT in the netlist: $because.\nThe netlist holds: $line\n"
-  append tip "To use the text, give $instname a schematic attribute with a name that no other block has\nand that stands in the $word line of the text (no file of that name is needed): "
+  set tip "The text in $attr of $instname is NOT in the netlist: $full.\nThe netlist holds: $line\n"
+  append tip "To use the text, give $instname a schematic attribute with a name that no other block has,\nnot the one of the cell [file tail [file rootname $symbol]] either (no file of that name is needed),\nand the same name in the $word line of the text: "
   if {$from eq {sheet}} {
     append tip "type it here\nand press Upd."
   } else {
@@ -6390,9 +6443,24 @@ proc traversal_line {w} {
   global traversal
   set line [$w get]
   if {![info exists traversal(note,$w)]} { return $line }
-  set n [string length $traversal(note,$w)]
-  if {[string range $line end-[expr {$n - 1}] end] eq $traversal(note,$w)} { set line [string range $line 0 end-$n] }
-  return $line
+  # the words are cut off from their first letters on, wherever they stand and whatever was
+  # typed in them or behind them
+  set at [string first [lindex [regexp -inline {\(\S+ \S+} $traversal(note,$w)] 0] $line]
+  if {$at >= 0} { set line [string range $line 0 [expr {$at - 1}]] }
+  return [string trim $line]
+}
+
+# is `line`, typed in the row `w` that had words behind its name, plainly a name? Not with a
+# piece of those words in it, a bracket without its other one, or a blank in a name that is no file
+proc traversal_plain {w line} {
+  global traversal
+  if {![info exists traversal(note,$w)]} { return 1 }
+  foreach piece {{text on } {not used} {schematic attribute} {same name as} {no block in}} {
+    if {[string first $piece $line] >= 0} { return 0 }
+  }
+  if {[llength [split $line (]] != [llength [split $line )]]} { return 0 }
+  if {[string first { } $line] < 0 || [xschem is_generator $line] || [string match {tcleval(*)} $line]} { return 1 }
+  return [file exists [abs_sym_path $line]]
 }
 ## Issue 2432: does the FILE of the sheet hold one device of that name, of that symbol? The file
 ## is read the quiet way (the level and the undo steps stay), and where the answer is no the
@@ -6431,6 +6499,10 @@ proc traversal_setlabels {w parent_sch instname symbol inst_sch sym_sch default_
     # issue 2398 one box for each such device). An emptied line of an instance that names
     # a schematic of its own takes that name away, as before.
     if { $pressed && $inst_sch ne $line && ($line ne {} || $inst_sch ne $sym_sch) } {
+      if {![traversal_plain $w $line]} {
+        unsaved_sheet_say .trav "NOT changed: the line of $instname holds a piece of the words that stood behind the name; write the name alone, then press Upd again (the line is left as typed)."
+        return 0
+      }
       # issue 2442: a device that is no block. Its line is empty and stays so, whatever its
       # schematic attribute is: a text typed there was written on it and never seen again
       # (a primitive has a way down like a block: its line is applied)
@@ -6815,6 +6887,7 @@ proc traversal_body {only_subckts all_hierarchy} {
   set traversal(sheet) [xschem get schname] ;# issue 2432
   set traversal(window) [xschem get window_number]
   set save_keep $keep_symbols
+  set traversal(keep) $save_keep
   set keep_symbols 1
   xschem unselect_all own
   xschem set no_draw 1 ;# disable screen update
@@ -6902,7 +6975,11 @@ proc traversal_upd {only_subckts all_hierarchy w args} {
   set why [other_sheet_words {NOT changed} Hierarchy $traversal(sheet) Upd $traversal(window)]
   if {$why ne {}} { unsaved_sheet_say .trav $why ; return }
   set row [lsearch -inline -exact -index 1 $traversal(rows) $w]
-  set done [traversal_setlabels $w {*}$args [expr {[$w get] ne [lindex $row 2]}]]
+  # (a row can name another file than its instance does, the one the netlist holds: left as the
+  # window made it, it is not written)
+  set made [lindex $row 2]
+  if {[info exists traversal(note,$w)]} { set made [string range $made 0 end-[string length $traversal(note,$w)]] }
+  set done [traversal_setlabels $w {*}$args [expr {[$w get] ne [lindex $row 2] && [traversal_line $w] ne $made}]]
   if {!$done} { return }
   set why [quiet_walk_refusal]
   if {$why ne {}} {
@@ -6974,7 +7051,7 @@ proc traversal_sch {w parent_sch instname symbol type inst_def sym_def} {
 }
 # recursive procedure
 proc hier_traversal {{level 0} {only_subckts 0} {all_hierarchy 1}} {
-  global nolist_libs traversal
+  global nolist_libs traversal keep_symbols
 
   if {[info tclversion] >= 8.5} {
     set font {TkDefaultFont 10 bold} ;# Monospace
@@ -6989,7 +7066,10 @@ proc hier_traversal {{level 0} {only_subckts 0} {all_hierarchy 1}} {
   set instances  [xschem get instances]
   set current_level [xschem get currsch]
   # issue 2454: asked before the walk goes down: the symbols of the sheets below stay loaded
-  set defs [xschem instance_definitions $traversal(def)]
+  # (with the designer's own keep_symbols: the walk has it set for itself)
+  set keep_symbols $traversal(keep)
+  set defs [xschem instance_definitions $traversal(def) [expr {$level ? {walk_below} : {walk_from}}]]
+  set keep_symbols 1
   for {set i 0} { $i < $instances} { incr i} {
     # puts "hier_traversal: i=$i, current_level=$current_level, parent_sch=$parent_sch"
     set instname [xschem getprop instance $i name]

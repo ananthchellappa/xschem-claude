@@ -3540,6 +3540,10 @@ fullscreen <window>` acted on the current window whatever name it was given.
   name): on the display arm the suite stands until its timeout. Stand in for `alert_`.
 - **Say beside the comparison what the case is known to hold**: two sides that agree because the
   fixture lost its attribute pass too.
+- **Ask twice, with a walk down the hierarchy between.** A question that reads the symbols in memory was
+  right on a sheet just loaded and wrong once the sheets below had been visited.
+- **Two names with one cell name are a case of their own** (`own`, `lib/own`): the netlisters keep their
+  blocks by `get_cell()`, so a comparison of whole names passes every row that has one library.
 
 ### A tab's menu and an image's lines (issues 2366, 2367)
 
