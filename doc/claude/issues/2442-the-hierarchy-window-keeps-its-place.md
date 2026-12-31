@@ -40,8 +40,8 @@ the Hierarchy window (`traversal`) after issues 2426 and 2432, and two met since
   scrollbar comes under the rows (Shift and the wheel too): it moves the long names inside their
   columns, each to its own end, so that the short names stay in view. The line and the buttons
   keep their place, and a short window keeps its lower edge (the button `Update`).
-- **A device that is no block**: `NOT changed: R1 is no block (its symbol is of type resistor), and
-  a schematic named on it is not gone down into; to write the attribute all the same select it on
+- **A device that is no block**: `NOT changed: R1 is no block (its symbol is of type resistor):
+  xschem does not go down into it, whatever schematic it names; to write the attribute all the same select it on
   the sheet tf.sch, then q (Properties > Edit) (the line of R1 is left as typed).` and `NOT opened: R1
   is no block (its symbol is of type resistor): there is no way down into it.`
 - **A primitive** (type `primitive`) can be gone down into: its row shows the schematic it has, `Sch`
@@ -66,6 +66,12 @@ the Hierarchy window (`traversal`) after issues 2426 and 2432, and two met since
   takes back the last edit of that sheet, not the `Upd`.
 - After a save that failed, with the autosave on, the autosave file of the sheet (`tf~.sch`) holds the
   refused change and stays beside the sheet, as before.
+- A primitive whose netlist line uses `@symname`: a schematic typed in its row changes the name on that
+  line, and no `.subckt` of that name is written (a primitive's sheet is not netlisted). One that
+  uses `@model` keeps its line. As before.
+- A name that is not there, typed for a primitive with no schematic, or any line typed for one whose
+  symbol carries a subcircuit text, is gone after `Upd` with no word.
+- A redo that was held before a save that failed is gone.
 - A very narrow window shows about 60 dots of each name at a time.
 
 ## Open (the user's to decide)

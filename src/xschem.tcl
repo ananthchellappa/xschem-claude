@@ -6144,7 +6144,7 @@ proc traversal_setlabels {w parent_sch instname symbol inst_sch sym_sch default_
         return 0
       }
       if {$type ni {subcircuit primitive}} {
-        unsaved_sheet_say .trav "NOT changed: $instname is no block (its symbol [expr {$type eq {} ? {has no type} : "is of type $type"}]), and a schematic named on it is not gone down into; to write the attribute all the same select it on the sheet [file tail $parent_sch], then q (Properties > Edit) (the line of $instname is left as typed)."
+        unsaved_sheet_say .trav "NOT changed: $instname is no block (its symbol [expr {$type eq {} ? {has no type} : "is of type $type"}]): xschem does not go down into it, whatever schematic it names; to write the attribute all the same select it on the sheet [file tail $parent_sch], then q (Properties > Edit) (the line of $instname is left as typed)."
         return 0
       }
       # issue 2398: applying the line loads the parent sheet from its file, saves it and

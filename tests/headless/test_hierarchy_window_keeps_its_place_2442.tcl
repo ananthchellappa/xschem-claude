@@ -220,7 +220,7 @@ ch_type .trav $r1 colib/sd2.sch
 set r [ch_press [ch_row .trav $r1 Upd]]
 check {HP2442-N2 a schematic typed there, Upd: one sentence, nothing is written, the line as typed (it was written on the device, and the row was empty again with no word)} \
   [list $r [ch_diff] [ch_line .trav $r1]] \
-  [list {{} {{.trav {NOT changed: R1 is no block (its symbol is of type resistor), and a schematic named on it is not gone down into; to write the attribute all the same select it on the sheet tf.sch, then q (Properties > Edit) (the line of R1 is left as typed).}}}} {} colib/sd2.sch]
+  [list {{} {{.trav {NOT changed: R1 is no block (its symbol is of type resistor): xschem does not go down into it, whatever schematic it names; to write the attribute all the same select it on the sheet tf.sch, then q (Properties > Edit) (the line of R1 is left as typed).}}}} {} colib/sd2.sch]
 ch_type .trav $r1 {}
 set n [llength [xschem windows]]
 set r [ch_press [ch_row .trav $r1 Sch]]
