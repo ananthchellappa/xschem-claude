@@ -1258,6 +1258,7 @@ group SVR-D1 {
     ase::result_plotmap_state neither  ase::ui::meas_results_list reader
     ase::ui::reload_source reader
     ase::ui::plot_outputs reader
+    ase::ui::plot_state_for reader  ase::ui::viewer_snapshot reader
     ase::ui::netlist_display_text writer
     ase::probe_report neither  ase::ui::sod_terminal_pick reader
     ase::ui::plot_difference reader  ase::ui::pd_finish reader

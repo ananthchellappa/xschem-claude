@@ -268,6 +268,7 @@ group PH3 {
         [dg $a msg] {Cannot evaluate: lp names no analysis; write vt(lp), vf(lp) or vdc(lp)}
 }
 
+set PH_TROW {{name trow expr vt(lp) save 0 plot 1}}
 set PH_OUTS [list {name phout expr ph(lp) save 1 plot 1} \
                   {name sig expr vf(lp) save 1 plot 1} \
                   {name dbbad expr db(lp) save 1 plot 1} \
@@ -362,7 +363,9 @@ group PH6 {
 # PH7 -- THE TRANSIENT IN VIEW
 # =============================================================================
 group PH7 {
-    set key [ph_session ph7 $::PH_OUTS $::TR_AN]
+    ## (a row of the transient beside them: with none the plot shows AC since
+    ## issue 2446, and nothing is refused)
+    set key [ph_session ph7 [concat $::PH_OUTS $::PH_TROW] $::TR_AN]
     check "PH7 the viewer shows the transient" [pcall ase::plot_sim_type [ase::session_state $key]] tran
     check "PH7 the Value of `ph(lp)` still reads wave (the AC analysis is in the file)" [ph_value $key phout] wave
     set t [pcall ase::ui::plot_targets $key]
@@ -793,7 +796,7 @@ proc ph_an {on} {
     return $out
 }
 group PH16 {
-    set key [ph_session ph16 $::PH_OUTS $::TR_AN]
+    set key [ph_session ph16 [concat $::PH_OUTS $::PH_TROW] $::TR_AN]
     set t [pcall ase::ui::plot_targets $key]
     set r {}
     foreach e [dg $t refused] { if {[lindex $e 0] eq {ph(lp)}} { set r $e } }
@@ -814,6 +817,8 @@ group PH16 {
         if {[ase::state_get $a type] eq {tran}} { pcall ase::ui::toggle_flag $key analyses $i enabled }
         incr i
     }
+    ## (the transient's own row is not what the cure is about)
+    pcall ase::session_update $key [dict replace [ase::session_state $key] outputs $::PH_OUTS]
     set ::ph_echoes {}
     set ::ph_adds {}
     pcall ase::ui::plot_outputs $key

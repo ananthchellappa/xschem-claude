@@ -270,13 +270,13 @@ group T2147-N1 {
               [pcall ase::saved_viewtype [np_st $A_ACNZ [list $R_O $R_I]] {noise dc} $F_DCNZ] \
               [pcall ase::saved_viewtype [np_st $A_ACNZ [list $R_O $R_ON]] {noise dc} $F_DCNZ]] \
         {dc noise op noise dc noise}
-    check "T2147-N1 (M2) THE ANALYSIS EVERY OTHER DOOR READS IS THE RULE'S (ase::plot_shown_type): a DC sweep beside noise with net rows dc, with a spectrum's row noise; beside the operating point op; noise alone noise still (nothing stands below it); AC beside noise ac" \
+    check "T2147-N1 (M2) THE ANALYSIS EVERY OTHER DOOR READS IS THE RULE'S (ase::plot_shown_type): a DC sweep beside noise with net rows dc, with a spectrum's row noise; beside the operating point op; noise alone noise still (nothing stands below it); AC beside noise, over a file that holds no AC, noise for its row of a spectrum (issue 2446: AC draws neither row)" \
         [list [pcall ase::plot_shown_type [np_st $A_DCNZ [list $R_O $R_I]] $F_DCNZ] \
               [pcall ase::plot_shown_type [np_st $A_DCNZ [list $R_O $R_ON]] $F_DCNZ] \
               [pcall ase::plot_shown_type [np_st $A_NZOP [list $R_LP]] $F_NOISE] \
               [pcall ase::plot_shown_type [np_st $A_NZ [list $R_LP]] $F_NOISE] \
               [pcall ase::plot_shown_type [np_st $A_ACNZ [list $R_O $R_ON]] $F_DCNZ]] \
-        {dc noise op noise ac}
+        {dc noise op noise noise}
     ## N2 (the reader's F2): a net of a DC sweep named like a noise vector
     set fx [file join $scratch net_named_inoise.raw]
     set fh [open $fx w]
