@@ -744,6 +744,7 @@ set hcases [list "hilight_hier_oracle" "hilight_hier_dump_replay" \
                  "headless/test_wire_end_on_a_terminal_2427" \
                  "headless/test_drag_there_and_back_2428" \
                  "headless/test_label_on_a_slanted_wire_2434" \
+                 "headless/test_sheet_pin_on_a_slanted_wire_2438" \
                  "headless/test_label_never_joins_two_nets_2436" \
                  "headless/test_trim_keeps_a_parallel_wire_2435" \
                  "headless/test_no_untitled_litter"]
@@ -2783,6 +2784,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_wire_end_on_a_terminal_2427" \
                  "headless/test_drag_there_and_back_2428" \
                  "headless/test_label_on_a_slanted_wire_2434" \
+                 "headless/test_sheet_pin_on_a_slanted_wire_2438" \
                  "headless/test_label_never_joins_two_nets_2436" \
                  "headless/test_trim_keeps_a_parallel_wire_2435" \
                  "headless/test_rotate_stretch_short_0104" \

@@ -5596,7 +5596,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 - **2437** was TAKEN on 2026-12-30: once enough killed X servers had left their lock files, the regression found no free display number and its private display arm did not run; a lock that names a dead process holds no number now. Test harness only. File: `2437-a-dead-lock-holds-no-display-number.md`; row `DL2437` of `test_t1_display_arm`.
 
-**The next free number is 2438.**
+~~**The next free number is 2438.**~~
+
+- **2438** was TAKEN on 2026-12-30: a sheet pin inside a wire that a connected move lays slanted (the settings of a first start) had the move refused, or was left beside the wire with fluid editing off; it stays on its net, the wire bends at it. File: `2438-a-sheet-pin-on-a-wire-laid-slanted-stays-on-its-net.md`.
+
+**The next free number is 2439.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

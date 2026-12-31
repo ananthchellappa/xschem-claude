@@ -13867,6 +13867,92 @@ static void move_advice(char **msg, int said, int nokiss, int labels, int throug
   if(!n && near == 0) my_mstrcat(_ALLOC_ID_, msg, ". No distance up to three grid steps from it is made either", NULL);
 }
 
+/* ISSUE 2438 -- WHAT RESTS ON THE INSIDE OF A WIRE KEEPS ITS PLACE AND ITS NET.
+ * A wire that a connected move holds by one end is laid from that end's new place to the end that
+ * stays. With wires that are not kept orthogonal that is one slanted line, and what touched the wire
+ * between its ends was left beside it: a sheet pin and the wire lost each other. With Auto Join/Trim
+ * Wires on a wire is in two at such a place already and nothing is lost. Here it is cut there for
+ * this move: the piece from the held end to the first such place is laid anew, the rest stays as
+ * it is. Nothing is cut where the wire as it will lie holds the place (a move along the wire), and
+ * pieces that still lie in one line are joined again by the tidy at the END (trim_wires()).
+ * A sheet pin is not carried along as a net label is (label_ride_capture()): it is a port, and other
+ * wires may meet at its place. */
+
+/* is (x,y) inside wire w, not at an end of it? */
+static int wire_rest_inside(const xWire *w, double x, double y)
+{
+  return !(x == w->x1 && y == w->y1) && !(x == w->x2 && y == w->y2) && touch(w->x1, w->y1, w->x2, w->y2, x, y);
+}
+
+/* does a wire of another net pass (x,y), with no end there? A device pin on such a crossing joins nothing,
+ * but an end of wire w there would: w is not cut at it. */
+static int wire_rest_crossed(const xWire *w, double x, double y)
+{
+  int k, read = 0;
+  for(k = 0; k < xctx->wires; ++k) {
+    const xWire *o = &xctx->wire[k];
+    if(o == w || (o->x1 == o->x2 && o->y1 == o->y2) || !wire_rest_inside(o, x, y)) continue;
+    if(!read) { prepare_netlist_structs(0); read = 1; }
+    if(!o->node || !w->node || strcmp(o->node, w->node)) return 1;
+  }
+  return 0;
+}
+
+static void wire_rest_near(const xWire *w, double nx, double ny, double x, double y,
+                           double *best, double *px, double *py)
+{
+  int e1 = w->sel == SELECTED1;                                 /* which end the move holds */
+  double hx = e1 ? w->x1 : w->x2, hy = e1 ? w->y1 : w->y2, fx = e1 ? w->x2 : w->x1, fy = e1 ? w->y2 : w->y1, d;
+  if(!wire_rest_inside(w, x, y)) return;
+  if(!xctx->move_rot && !xctx->move_flip && !(nx == fx && ny == fy)) {
+    double x1 = nx, y1 = ny, x2 = fx, y2 = fy;
+    ORDER(x1, y1, x2, y2);
+    if(touch(x1, y1, x2, y2, x, y)) return;                     /* still on the wire after the move */
+  }
+  d = (x - hx) * (x - hx) + (y - hy) * (y - hy);
+  if(*best >= 0.0 && d >= *best) return;
+  if(wire_rest_crossed(w, x, y)) return;
+  *best = d; *px = x; *py = y;
+}
+
+static void wire_rest_split(void)
+{
+  int i, k, p, n = xctx->wires;
+  if(!xctx->stretch_select || tclgetboolvar("orthogonal_wiring") || tclgetboolvar("autotrim_wires")) return;
+  for(k = 0; k < n; ++k) {
+    const xWire *w = &xctx->wire[k];
+    double nx, ny, px = 0.0, py = 0.0, best = -1.0;
+    int e1 = w->sel == SELECTED1, m;
+    if((!e1 && w->sel != SELECTED2) || (w->x1 == w->x2 && w->y1 == w->y2)) continue;
+    nx = (e1 ? w->x1 : w->x2) + xctx->deltax; ny = (e1 ? w->y1 : w->y2) + xctx->deltay;
+    for(i = 0; i < xctx->instances; ++i) {
+      const char *type;
+      if(xctx->inst[i].sel || xctx->inst[i].ptr < 0) continue;
+      type = (xctx->inst[i].ptr + xctx->sym)->type;
+      if(!type || !IS_PIN(type)) continue;
+      for(p = 0; p < (xctx->inst[i].ptr + xctx->sym)->rects[PINLAYER]; ++p) {
+        double x, y;
+        get_inst_pin_coord(i, p, &x, &y);
+        if(!wire_rest_inside(w, x, y)) continue;
+        wire_rest_near(w, nx, ny, x, y, &best, &px, &py);
+      }
+    }
+    if(best < 0.0) continue;
+    m = wire_store_split(k, px, py, 0);                         /* may move xctx->wire */
+    if(e1) {                                                    /* wire k is the held piece: its id is known */
+      xctx->wire[m].x1 = px; xctx->wire[m].y1 = py;
+      xctx->wire[m].x2 = xctx->wire[k].x2; xctx->wire[m].y2 = xctx->wire[k].y2;
+      xctx->wire[k].x2 = px; xctx->wire[k].y2 = py;
+    } else {
+      xctx->wire[k].x1 = px; xctx->wire[k].y1 = py;
+    }
+    dbg(1, "wire_rest_split(): wire %d cut at %g %g\n", k, px, py);
+    xctx->prep_hash_wires = 0;
+    xctx->prep_net_structs = 0;
+    xctx->prep_hi_structs = 0;
+  }
+}
+
 /* merge param unused, RFU */
 void move_objects(int what, int merge, double dx, double dy)
 {
@@ -14365,6 +14451,7 @@ void move_objects(int what, int merge, double dx, double dy)
     * in place (only wrapped + per-leg delta set) -- the strongest byte-identical guarantee, matching
     * the Phase-II commit_now fall-through discipline; the body indentation is intentionally not
     * re-flowed to keep this a minimal, auditable diff (`git diff -w` shows only the scaffolding). */
+   wire_rest_split();                                               /* issue 2438 */
    totdx = xctx->deltax; totdy = xctx->deltay;
    fluid_g.end_rot = xctx->move_rot; fluid_g.end_flip = xctx->move_flip;       /* issue 1819 */
    enf_turned = xctx->move_rot || xctx->move_flip;
