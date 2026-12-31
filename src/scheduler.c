@@ -20030,6 +20030,17 @@ static int xschem_cmds_v(Tcl_Interp *interp, int argc, const char *argv[], int *
       }
       Tcl_ResetResult(interp);
     }
+    /* veriloga_symbol symbol
+     *   Put what a SPICE netlist asks of the symbol file 'symbol' for the cell's Verilog-A view
+     *   (pins, subcircuit nodes and parameters, type) into the Tcl array veriloga_block; the sheet
+     *   in the window is not touched. For veriloga_check (src/library_defs.tcl), issue 2443 */
+    else if(!strcmp(argv[1], "veriloga_symbol"))
+    {
+      if(!xctx) {Tcl_SetResult(interp, not_avail, TCL_STATIC); return TCL_ERROR;}
+      if(argc < 3) {Tcl_SetResult(interp, "xschem veriloga_symbol: symbol missing", TCL_STATIC); return TCL_ERROR;}
+      veriloga_symbol_read(argv[2]);
+      Tcl_ResetResult(interp);
+    }
     /* view_prop
      *   View attributes of selected element (read only)
      *   if multiple selection show the first element (in xschem  array order) */

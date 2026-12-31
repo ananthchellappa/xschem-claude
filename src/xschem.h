@@ -4958,6 +4958,7 @@ extern void name_share_block(const char *cell, int i);
 extern void name_share_say(void);
 extern void name_share_free(void);
 extern void erc_name_share(void); /* the same lines for `xschem check_schematic` */
+extern void veriloga_symbol_read(const char *name); /* issue 2443: spice_netlist.c */
 extern int print_spectre_element(FILE *fd, int inst);
 extern void print_spectre_subckt_nodes(FILE *fd, int symbol);
 extern void print_tedax_subckt(FILE *fd, int symbol);

@@ -11734,9 +11734,29 @@ startup_quiz::add veriloga-view-is-the-cells-body {
        that names the cell and the cure (issue 2405).}
   proof {[P_proc ::veriloga_block_netlist]
          && [P_has src/spice_netlist.c {veriloga_block_ask(i, filename)}]
-         && [P_body ::veriloga_compile {set veriloga_compiler openvaf-r}]
+         && [P_body ::veriloga_compile_begin {set veriloga_compiler openvaf-r}]
          && [P_body ::veriloga_block_netlist {".model $model $cell"}]
          && [P_body ::veriloga_block_netlist {"pre_osdi $osdi"}]}
+}
+
+# issue 2443: a Verilog-A view is compiled and checked from the Library Manager.
+startup_quiz::add veriloga-compile-and-check {
+  type mc  kind howto  topic {Verilog-A views}
+  q   {You saved a change to a cell's Verilog-A view. How do you see the compiler's errors, and
+       whether the ports still agree with the symbol, without netlisting a bench?}
+  a   {{Library Manager: right click on the veriloga view, Compile and Check}
+       {Library Manager: right click on the symbol view, Check in}
+       {File > Check and Save in the bench}
+       {Delete the compiled file; the program compiles it again by itself}}
+  ok  0
+  why {Compile and Check runs the compiler Netlist runs and compares the module with the symbol. One
+       window shows each error with its file and line, or "No errors", and a button opens the view
+       at the first error. veriloga_check lib/cell does it in the Command window (issue 2443).}
+  proof {[P_has src/library_manager.tcl {-label "Compile and Check" -command libmgr::ctx_compile_check}]
+         && [P_proc ::veriloga_check]
+         && [P_body ::libmgr::do_compile_check {veriloga_check_begin}]
+         && [P_body ::veriloga_check_begin {veriloga_compile_begin}]
+         && [P_body ::veriloga_check_end {veriloga_block_netlist}]}
 }
 
 # issue 2423: a copy of a device that is two devices is two devices.

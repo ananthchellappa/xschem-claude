@@ -3566,36 +3566,14 @@ void erc_name_share(void)
   name_share_free();
 }
 
-/* ISSUE 2405: A CELL WITH A SYMBOL AND A VERILOG-A VIEW AND NO SCHEMATIC NETLISTS FROM THAT
- * VIEW. spice_block_netlist() wrote the `.subckt` line of such a cell, loaded a schematic that
- * is not there (an empty sheet) and wrote `.ends`: a box with nothing in it, and the simulator
- * ran. Asked where the file get_sch_from_sym() names is not there (a file; a generator and a
- * sheet of the web are not asked about), and never for a netlist made for LVS (lvs_netlist:
- * that one holds no simulator command and no compiled device, the box is written as it was).
- * The answer is Tcl's (veriloga_block_netlist, src/library_defs.tcl: the view, its module's
- * ports and parameters, the compile):
- *   0  the cell has no Verilog-A view: the block is written as before
- *   1  ::veriloga_block(body) holds the lines between `.subckt` and `.ends` (one device, one
- *      model) and ::veriloga_block(load) the line that loads the compiled file
- *   2  the view cannot be used: its `Error:` line and what follows it are said here, as the
- *      netlister's other errors are (the ERC text), and the caller writes no subcircuit
- * A share directory older than this binary has no such proc: 0. */
-static int veriloga_block_ask(int i, const char *filename)
+/* What veriloga_block_netlist asks of the symbol xctx->sym[i], in the Tcl array veriloga_block:
+ * its pins, the nodes and the parameters of its `.subckt` line, its name */
+static void veriloga_block_symbol(int i)
 {
   Tcl_DString ds;
-  int j, mult, r = 0;
-  char *nodes = NULL, *extra = NULL, *say = NULL, *line, *next;
-  const char *answer;
+  int j, mult;
+  char *nodes = NULL, *extra = NULL;
 
-  if(!interp || !filename || !filename[0] || tclgetboolvar("lvs_netlist")) return 0;
-  if(!block_schematic_missing(filename)) return 0;
-  if(!veriloga_use_known(xctx->sym[i].name)) {
-    /* R449: no placement netlists from this block: it is written as the code before wrote it */
-    if(xctx->sym[i].name && veriloga_empty.table && empty_block_view(xctx->sym[i].name)[0])
-      str_hash_lookup(&veriloga_empty, veriloga_use_name(xctx->sym[i].name), xctx->sym[i].name, XINSERT);
-    return 0;
-  }
-  if(tcleval("info procs veriloga_block_netlist")[0] == '\0') return 0;
   Tcl_DStringInit(&ds);
   for(j = 0; j < xctx->sym[i].rects[PINLAYER]; ++j) {
     const char *prop = xctx->sym[i].rect[PINLAYER][j].prop_ptr;
@@ -3615,6 +3593,58 @@ static int veriloga_block_ask(int i, const char *filename)
   tclsetvar("veriloga_block(params)", get_sym_template(xctx->sym[i].templ, extra));
   my_free(_ALLOC_ID_, &extra);
   tclsetvar("veriloga_block(symbol)", xctx->sym[i].name ? xctx->sym[i].name : "");
+}
+
+/* `xschem veriloga_symbol <symbol>` (issue 2443): the same, of a symbol file that no sheet need
+ * hold, for the check of a Verilog-A view against its symbol (veriloga_check_symbol,
+ * src/library_defs.tcl). The file is read anew, as a netlist reads it, and leaves the window as
+ * it was. The caller has seen that the file is there. Also ::veriloga_block(type). */
+void veriloga_symbol_read(const char *name)
+{
+  char *save_format = NULL;
+  int i;
+
+  my_strdup(_ALLOC_ID_, &save_format, xctx->format);
+  my_strdup(_ALLOC_ID_, &xctx->format, xctx->custom_format); /* as global_spice_netlist() chooses it */
+  load_sym_def(name, NULL);
+  i = xctx->symbols - 1;
+  tclsetvar("veriloga_block(type)", xctx->sym[i].type ? xctx->sym[i].type : "");
+  veriloga_block_symbol(i);
+  remove_symbol(i);
+  my_strdup(_ALLOC_ID_, &xctx->format, save_format);
+  my_free(_ALLOC_ID_, &save_format);
+}
+
+/* ISSUE 2405: A CELL WITH A SYMBOL AND A VERILOG-A VIEW AND NO SCHEMATIC NETLISTS FROM THAT
+ * VIEW. spice_block_netlist() wrote the `.subckt` line of such a cell, loaded a schematic that
+ * is not there (an empty sheet) and wrote `.ends`: a box with nothing in it, and the simulator
+ * ran. Asked where the file get_sch_from_sym() names is not there (a file; a generator and a
+ * sheet of the web are not asked about), and never for a netlist made for LVS (lvs_netlist:
+ * that one holds no simulator command and no compiled device, the box is written as it was).
+ * The answer is Tcl's (veriloga_block_netlist, src/library_defs.tcl: the view, its module's
+ * ports and parameters, the compile):
+ *   0  the cell has no Verilog-A view: the block is written as before
+ *   1  ::veriloga_block(body) holds the lines between `.subckt` and `.ends` (one device, one
+ *      model) and ::veriloga_block(load) the line that loads the compiled file
+ *   2  the view cannot be used: its `Error:` line and what follows it are said here, as the
+ *      netlister's other errors are (the ERC text), and the caller writes no subcircuit
+ * A share directory older than this binary has no such proc: 0. */
+static int veriloga_block_ask(int i, const char *filename)
+{
+  int r = 0;
+  char *say = NULL, *line, *next;
+  const char *answer;
+
+  if(!interp || !filename || !filename[0] || tclgetboolvar("lvs_netlist")) return 0;
+  if(!block_schematic_missing(filename)) return 0;
+  if(!veriloga_use_known(xctx->sym[i].name)) {
+    /* R449: no placement netlists from this block: it is written as the code before wrote it */
+    if(xctx->sym[i].name && veriloga_empty.table && empty_block_view(xctx->sym[i].name)[0])
+      str_hash_lookup(&veriloga_empty, veriloga_use_name(xctx->sym[i].name), xctx->sym[i].name, XINSERT);
+    return 0;
+  }
+  if(tcleval("info procs veriloga_block_netlist")[0] == '\0') return 0;
+  veriloga_block_symbol(i);
   tclsetvar("veriloga_block(dir)", tclgetvar("netlist_dir"));
   /* the schematic that was looked for, and the one the symbol names itself (or none) */
   tclsetvar("veriloga_block(sch)", filename);

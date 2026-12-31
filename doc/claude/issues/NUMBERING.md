@@ -5610,6 +5610,9 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 - **2445** was TAKEN on 2026-12-30 (2443 and 2444 are held by other work of that day): several parts drawn on one wire, dragged and dragged back with the stock settings, did not always give the sheet as it was; the note of the pick named wires the clean-up had removed. File: `2445-several-parts-dragged-off-one-wire-and-back-leave-the-sheet-as-it-was.md`.
 
 **The next free number is 2446.**
+- **2443** was TAKEN on 2026-12-30 (2438 to 2442 and 2444 are held by other work of that day): a Verilog-A view is compiled and checked against its symbol from the Library Manager's right click (Compile and Check) or by `veriloga_check`. File: `2443-compile-and-check-of-a-verilog-a-view.md`.
+
+**The next free number is 2445.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

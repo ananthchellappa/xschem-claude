@@ -1878,6 +1878,16 @@ proc veriloga_compiled_file {view dir} {
 # compiler said, and the file that holds all of it. The compiler writes a file of another name
 # that takes $osdi's name when it is whole.
 proc veriloga_compile {view osdi {files {}}} {
+  set job [veriloga_compile_begin $view $osdi $files]
+  if {![dict exists $job cmd]} { return [dict get $job answer] }
+  set rc [catch {exec {*}[dict get $job cmd] 2>@1} said]
+  return [veriloga_compile_end $job $rc $said $::errorCode]
+}
+
+# Its first half (issue 2443: the check of a view runs the same compile without holding the
+# program up): a dict with `answer`, where there is nothing to run, or with `cmd`, the command
+# line, and what veriloga_compile_end needs. $force 1 compiles also what is there and good.
+proc veriloga_compile_begin {view osdi files {force 0}} {
   global veriloga_compiler veriloga_compile_timeout OS
   if {![info exists veriloga_compiler] || $veriloga_compiler eq {}} { set veriloga_compiler openvaf-r }
   if {![info exists veriloga_compile_timeout] || ![string is integer -strict $veriloga_compile_timeout]} {
@@ -1906,21 +1916,28 @@ proc veriloga_compile {view osdi {files {}}} {
   catch {set fd [open $osdi.from r] ; set from [read $fd] ; close $fd}
   set fromcc {}
   regexp {^(.*\n|)(compiler\t[^\n]*\n)$} $from -> from fromcc
-  if {[file isfile $osdi] && $from eq $note && ($cc eq {} || $fromcc eq $ccline)} { return {} }
-  if {$cc eq {}} { return [list nocompiler {} {}] }
+  if {!$force && [file isfile $osdi] && $from eq $note && ($cc eq {} || $fromcc eq $ccline)} { return {answer {}} }
+  if {$cc eq {}} { return {answer {nocompiler {} {}}} }
   set dir [file dirname $osdi]
   if {![file isdirectory $dir] || ![file writable $dir]
       || ([file exists $osdi] && (![file isfile $osdi] || ![file writable $osdi]))} {
-    return [list unwritable {} {}]
+    return {answer {unwritable {} {}}}
   }
-  set tmp $osdi.[pid].tmp
-  set log $osdi.log
+  ## (a check that runs while a netlist is written has a file of its own)
+  set tmp $osdi.[pid][expr {$force ? {.check} : {}}].tmp
   set cmd [concat $cc [list $view -o $tmp]]
   set to [auto_execok timeout]
   if {$to ne {} && $veriloga_compile_timeout > 0} { set cmd [concat $to [list $veriloga_compile_timeout] $cmd] }
   set null [expr {[info exists OS] && $OS eq {Windows} ? {NUL} : {/dev/null}}]
-  set rc [catch {exec {*}$cmd < $null 2>@1} said]
-  set timed [expr {$rc && [lindex $::errorCode 0] eq {CHILDSTATUS} && [lindex $::errorCode 2] == 124 && $to ne {}}]
+  return [dict create cmd [concat $cmd [list < $null]] osdi $osdi tmp $tmp note $note$ccline bounded [expr {$to ne {}}]]
+}
+
+# Its second half: $rc, $said and $code are what `exec` of the job's command gave.
+proc veriloga_compile_end {job rc said code} {
+  set osdi [dict get $job osdi]
+  set tmp [dict get $job tmp]
+  set log $osdi.log
+  set timed [expr {$rc && [lindex $code 0] eq {CHILDSTATUS} && [lindex $code 2] == 124 && [dict get $job bounded]}]
   if {$rc || ![file isfile $tmp]} {
     catch {file delete -- $tmp}
     ## Tcl's own last line is no word of the compiler
@@ -1931,13 +1948,42 @@ proc veriloga_compile {view osdi {files {}}} {
   }
   if {[catch {
     file rename -force -- $tmp $osdi
-    set fd [open $osdi.from w] ; puts -nonewline $fd $note$ccline ; close $fd
+    set fd [open $osdi.from w] ; puts -nonewline $fd [dict get $job note] ; close $fd
   } e]} {
     catch {file delete -- $tmp}
     return [list unwritable $e {}]
   }
   catch {file delete -- $log}
   return {}
+}
+
+# The sentence for a compile that did not go well ($why, veriloga_compile_end's word), on $who.
+# $all is where all of the compiler's words are, `-` where it said none.
+proc veriloga_compile_why {who why osdi end all} {
+  global veriloga_compiler veriloga_compile_timeout
+  switch -- $why {
+    nocompiler {
+      set l "$who, and the compiler '$veriloga_compiler' was not found on PATH. Install\
+ it, or name the compiler in the Tcl variable veriloga_compiler (in your xschemrc), then\
+ netlist again. $end"
+    }
+    unwritable {
+      set l "$who, and its compiled file cannot be written into the netlist folder\
+ ($osdi). Set a netlist folder that can be written (Simulation > Set netlist Dir), then\
+ netlist again. $end"
+    }
+    timeout {
+      set l "$who, and the compiler '$veriloga_compiler' did not end in time (the Tcl\
+ variable veriloga_compile_timeout: $veriloga_compile_timeout s). Correct the view or set a\
+ longer time, then netlist again. $end"
+      if {$end ne {} && $all ne {-}} { append l " The compiler said$all:" }
+    }
+    default {
+      set l "$who that does not compile. Correct the view, then netlist again. $end\
+ The compiler ($veriloga_compiler) said$all:"
+    }
+  }
+  return $l
 }
 
 # The names of $names that are $name but for the case of their letters.
@@ -1972,14 +2018,19 @@ proc veriloga_block_netlist {} {
   set sym $veriloga_block(symbol)
   set view {}
   catch {set view [cellview_sibling_path $sym veriloga]}
+  ## issue 2443: veriloga_check asks about the view it names; everything this proc knows of a view
+  ## and its symbol is said, and nothing is compiled or written
+  set check [info exists veriloga_block(check)]
+  if {$check} { set view $veriloga_block(check) }
   if {$view eq {} || ![file isfile $view]} { return none }
   set view [file normalize $view]
   set cell [file rootname [file tail $view]]
   set who "Symbol $sym: cell '$cell' has no schematic and a Verilog-A view ($view)"
   set end "No subcircuit is written for '$cell'."
+  if {$check} { set who "Symbol $sym: cell '$cell' has a Verilog-A view" ; set end {} }
   ## a flat netlist: src/flatten.awk takes a compiled device's line and its model's line as
   ## they stand (the nets of the block, one device name for every copy): a wrong circuit
-  if {[info exists ::flat_netlist] && [string is true -strict $::flat_netlist]} {
+  if {!$check && [info exists ::flat_netlist] && [string is true -strict $::flat_netlist]} {
     set veriloga_block(say) [list "Error: $who, and a flat netlist cannot hold it: the device and\
  the model of a compiled module are not flattened. Untick Options > Netlist format / Symbol\
  mode > Flat netlist, then netlist again. $end"]
@@ -2065,6 +2116,7 @@ proc veriloga_block_netlist {} {
     if {!$is} { dict set have [list $nd {}] $nd ; lappend order [list $nd {}] }
   }
   ## the module's ports, in the header's order; a bus port lowest index first
+  set all {}   ;# a check says every port and pin that does not agree, a netlist the first
   set dnodes {} ; set used [dict create] ; set wrongdir {} ; set portnames {}
   foreach port [dict get $mod ports] { lappend portnames [lindex $port 0] }
   foreach port [dict get $mod ports] {
@@ -2088,6 +2140,7 @@ proc veriloga_block_netlist {} {
         set veriloga_block(say) [list "Error: $who, and port '$shown' of module '$cell'$bit is no\
  pin of the symbol$hint. Give the symbol a pin of that name and width, or take the port out of the\
  view, then netlist again. $end"]
+        if {$check} { lappend all {*}$veriloga_block(say) ; break }
         return error
       }
       if {[dict exists $used $key]} {
@@ -2104,6 +2157,7 @@ proc veriloga_block_netlist {} {
       }
     }
   }
+  set badpins {}
   foreach key $order {
     if {![dict exists $used $key]} {
       set pname [lindex $key 0]
@@ -2114,9 +2168,11 @@ proc veriloga_block_netlist {} {
       set veriloga_block(say) [list "Error: $who, and the symbol's pin '$pname'$bit is no port of\
  module '$cell'$hint. Give the module a port of that name and width, or take the pin off the\
  symbol, then netlist again. $end"]
+      if {$check} { if {$pname ni $badpins} { lappend all {*}$veriloga_block(say) ; lappend badpins $pname } ; continue }
       return error
     }
   }
+  if {[llength $all]} { set veriloga_block(say) $all ; return error }
   ## the parameters: each one of the `.subckt` line that the module has, by its name or by a
   ## second name the module gives it (`aliasparam`); {module's name, symbol's name}
   set mp [dict get $mod params] ; set alias [dict get $mod alias]
@@ -2176,32 +2232,11 @@ proc veriloga_block_netlist {} {
     return error
   }
   ## the compiled file
-  set bad [veriloga_compile $view $osdi [dict get $rd files]]
+  set bad [expr {$check ? {} : [veriloga_compile $view $osdi [dict get $rd files]]}]
   if {[llength $bad]} {
     lassign $bad why said log
     set all [expr {$log ne {} ? " (all of it: $log)" : {}}]
-    switch -- $why {
-      nocompiler {
-        set l "Error: $who, and the compiler '$veriloga_compiler' was not found on PATH. Install\
- it, or name the compiler in the Tcl variable veriloga_compiler (in your xschemrc), then\
- netlist again. $end"
-      }
-      unwritable {
-        set l "Error: $who, and its compiled file cannot be written into the netlist folder\
- ($osdi). Set a netlist folder that can be written (Simulation > Set netlist Dir), then\
- netlist again. $end"
-      }
-      timeout {
-        set l "Error: $who, and the compiler '$veriloga_compiler' did not end in time (the Tcl\
- variable veriloga_compile_timeout: $::veriloga_compile_timeout s). Correct the view or set a\
- longer time, then netlist again. $end"
-        if {[string trim $said] ne {}} { append l " The compiler said$all:" }
-      }
-      default {
-        set l "Error: $who that does not compile. Correct the view, then netlist again. $end\
- The compiler ($veriloga_compiler) said$all:"
-      }
-    }
+    set l [veriloga_compile_why "Error: $who" $why $osdi $end [expr {$why ne {timeout} || [string trim $said] ne {} ? $all : {-}}]]
     set veriloga_block(say) [concat [list $l] [veriloga_said_lines $said]]
     return error
   }
@@ -2270,4 +2305,248 @@ proc veriloga_block_netlist {} {
   }
   set veriloga_block(say) $say
   return ok
+}
+
+# --- issue 2443: COMPILE AND CHECK of a Verilog-A view, without a netlist ----------------------
+# One check has three steps, so that a window stays alive between the first and the last
+# (libmgr::vacheck_*, src/library_manager.tcl) and a script runs them in one go (veriloga_check):
+#   veriloga_check_begin   which view, when it was saved, where the compiled file goes; its
+#                          `job` is veriloga_compile_begin's, the one Netlist runs
+#   the compiler           `exec`, or a pipe that is read from the event loop
+#   veriloga_check_end     what the compiler said, as items; then the view against the symbol,
+#                          by veriloga_block_netlist (what Netlist asks, in Netlist's words)
+# Where Netlist would take this view, the compiled file goes where Netlist looks for it and the
+# next netlist compiles nothing; else into a temporary folder that is removed.
+
+# The datafile of view $view of a cell when it is a Verilog-A text, else {}.
+proc veriloga_view_file {lib cell view} {
+  if {[view_type_of_ext .va] eq $view} { return [cellview_resolve_typed $lib $cell $view] }
+  set p [cellview_resolve $lib $cell $view]
+  if {$p ne {} && [view_type_of_ext [file extension $p]] eq {veriloga}} { return $p }
+  set lp [library_resolve $lib]
+  if {$lp eq {}} { return {} }
+  foreach e [view_exts_of_type veriloga] {
+    set f [file join $lp $cell $view $cell$e]
+    if {[file isfile $f]} { return $f }
+  }
+  return {}
+}
+
+proc veriloga_check_begin {ref {view veriloga}} {
+  set lib {} ; set cell {} ; set path {} ; set sym {} ; set symref {} ; set sch {}
+  if {[view_type_of_ext [file extension $ref]] eq {veriloga} && [file isfile $ref]} {
+    set path [file normalize $ref]
+    set cell [file rootname [file tail $path]]
+    set cv [schematic_cellview $path]
+    if {[llength $cv]} { lassign $cv lib c view }
+  } elseif {[regexp {^([^/]+)/([^/]+)$} $ref -> lib cell]} {
+    set cell [file rootname $cell]
+    if {[library_resolve $lib] eq {}} { error "no such library: $lib" }
+    set path [veriloga_view_file $lib $cell $view]
+    if {$path ne {}} { set path [file normalize $path] }
+  }
+  if {$path eq {}} { error "no Verilog-A view: $ref $view" }
+  if {$lib ne {}} {
+    set sym [cellview_resolve_typed $lib $cell symbol]
+    set sch [cellview_resolve_typed $lib $cell schematic]
+    set symref $lib/$cell.sym
+    set label "$lib/$cell $view"
+  } else {
+    set symref [file rootname $path].sym
+    if {[file isfile $symref]} { set sym $symref }
+    if {[file isfile [file rootname $path].sch]} { set sch [file rootname $path].sch }
+    set label [file tail $path]
+  }
+  set ctx [dict create path $path lib $lib cell $cell label $label sym $sym symref $symref sch $sch \
+             osdi {} place {} tmpdir {} saved [file mtime $path]]
+  if {![file readable $path]} { dict set ctx answer {unreadable {} {}} ; return $ctx }
+  set files [dict get [veriloga_view_read $path] files]
+  ## is this the view Netlist takes for the cell?
+  set mine {}
+  catch {set mine [file normalize [cellview_sibling_path $symref veriloga]]}
+  set job {}
+  if {$mine eq $path} {
+    set dir [set_netlist_dir 0 {} 1]
+    if {$dir ne {}} {
+      set osdi [veriloga_compiled_file $path [file normalize $dir]]
+      set job [veriloga_compile_begin $path $osdi $files 1]
+      if {[dict exists $job answer] && [lindex [dict get $job answer] 0] eq {unwritable}} { set job {} } \
+      else { dict set ctx osdi $osdi }
+    }
+    if {$job eq {}} { dict set ctx place "The netlist folder cannot be written ([expr {$dir eq {} ? {none is set} : $dir}]): the compiled file was not kept." }
+  } else {
+    dict set ctx place "Netlist does not take this view for the cell (it takes the view named 'veriloga'): the compiled file was not kept."
+  }
+  if {$job eq {}} {
+    set tmpdir [veriloga_check_tmpdir]
+    if {$tmpdir eq {}} { dict set ctx answer {notemp {} {}} ; return $ctx }
+    dict set ctx tmpdir $tmpdir
+    set job [veriloga_compile_begin $path [file join $tmpdir $cell.osdi] $files 1]
+  }
+  if {[dict exists $job answer]} { dict set ctx answer [dict get $job answer] } else { dict set ctx job $job }
+  return $ctx
+}
+
+# A new folder of the check's own; {} where none can be made.
+proc veriloga_check_tmpdir {} {
+  set bases {}
+  if {[info exists ::env(TMPDIR)]} { lappend bases $::env(TMPDIR) }
+  if {[info exists ::XSCHEM_TMP_DIR]} { lappend bases $::XSCHEM_TMP_DIR }
+  lappend bases /tmp
+  foreach base $bases {
+    if {$base eq {} || ![file isdirectory $base] || ![file writable $base]} continue
+    for {set i 0} {$i < 64} {incr i} {
+      set d [file join [file normalize $base] xschem_vacheck_[pid]_[incr ::veriloga_check_seq]]
+      if {[file exists $d]} continue
+      if {[catch {file mkdir $d}] || ![file isdirectory $d]} break
+      return $d
+    }
+  }
+  return {}
+}
+
+# What the compiler said, as a list of {kind file line column message detail}: kind error or
+# warning, detail the lines that show the place. openvaf-r writes `error: <message>` (a long one
+# over several lines), `  --> <file>:<line>:<column>`, the source line with a mark under it, and
+# an empty line. The sums it ends with are no items.
+proc veriloga_said_items {text} {
+  regsub -all {\x1b\[[0-9;]*[A-Za-z]} $text {} text
+  set items {} ; set cur {} ; set detail {}
+  foreach l [concat [split $text \n] [list {}]] {
+    set l [string trimright $l]
+    set new [regexp {^(error|warning)(?:\[[^\]]*\])?: (.*)$} $l -> kind msg]
+    if {[llength $cur] && ($new || $l eq {})} {
+      lappend items [lreplace $cur 5 5 $detail]
+      set cur {} ; set detail {}
+    }
+    if {$new} {
+      if {[regexp {^could not compile |^`.*` generated [0-9]+ warning} $msg]} continue
+      set cur [list $kind {} 0 0 $msg {}]
+    } elseif {[llength $cur]} {
+      if {[lindex $cur 2] == 0 && [regexp {^\s*--> (.*):([0-9]+):([0-9]+)$} $l -> f ln col]} {
+        set cur [lreplace $cur 1 3 $f $ln $col]
+      } elseif {[lindex $cur 2] == 0 && ![regexp {^\s} $l]} {
+        lset cur 4 "[lindex $cur 4] $l"
+      } elseif {![regexp {^\s*\|$} $l]} { lappend detail $l }
+    }
+  }
+  return $items
+}
+
+# The result: a dict with errors and warnings (counts), head (one line), items (above; those of
+# the symbol have no file and no line), notes (lines), first {file line} of the first error, path.
+# $said is all the compiler wrote, $answer veriloga_compile_end's ({} for a compile that went well).
+proc veriloga_check_end {ctx answer said} {
+  global veriloga_block veriloga_compiler
+  foreach k {path cell sym symref sch osdi place tmpdir saved} { set $k [dict get $ctx $k] }
+  if {$tmpdir ne {}} { catch {file delete -force -- $tmpdir} }
+  set items [veriloga_said_items $said]
+  set notes {}
+  set why [lindex $answer 0]
+  switch -- $why {
+    {} {}
+    failed {
+      if {[lsearch -exact -index 0 $items error] < 0} {
+        lappend items [list error {} 0 0 "The compiler ($veriloga_compiler) ended with an error[expr {[string trim $said] eq {} ? { and said nothing.} : {. It said:}}]" \
+                         [veriloga_said_lines $said 200]]
+      }
+    }
+    unreadable { lappend items [list error {} 0 0 "The view cannot be read. Make the file readable, then check again." {}] }
+    notemp - unwritable { lappend items [list error {} 0 0 "The compiled file can be written neither into the netlist folder nor into a temporary folder. Set a netlist folder that can be written (Simulation > Set netlist Dir), then check again." {}] }
+    default {
+      set msg [veriloga_check_words [veriloga_compile_why {The view was not compiled} $why {} {} {}]]
+      set items [linsert $items 0 [list error {} 0 0 $msg [expr {[llength $items] ? {} : [veriloga_said_lines $said 200]}]]]
+    }
+  }
+  ## the module, and the module against the symbol. Not where the compiler refused the text: a
+  ## statement that lacks its semicolon would be read as a port that is not there
+  set names {}
+  set broken [expr {$why in {failed unreadable}}]
+  if {!$broken} {
+    foreach m [dict get [veriloga_view_read $path] mods] { lappend names [dict get $m name] }
+    if {$sym eq {}} {
+      lappend notes "The cell has no symbol: the module's ports were compared with nothing."
+      if {[llength $names] && $cell ni $names} { lappend notes "Netlist looks for a module named as the cell, '$cell'." }
+    } else {
+      array unset veriloga_block
+      xschem veriloga_symbol $symref
+      if {$veriloga_block(type) ne {subcircuit}} {
+        lappend notes "The symbol's type is '$veriloga_block(type)', not 'subcircuit': Netlist does not take this view, and the ports were not compared with the pins."
+      } else {
+        set veriloga_block(symbol) $symref
+        set veriloga_block(dir) [set_netlist_dir 0 {} 1]
+        set veriloga_block(check) $path
+        if {[catch {veriloga_block_netlist} r]} {
+          set veriloga_block(say) [list "Error: the view could not be compared with the symbol: $r"]
+        }
+        foreach l $veriloga_block(say) {
+          if {[regexp {^(Error|Warning): (.*)$} $l -> kind msg]} {
+            lappend items [list [string tolower $kind] {} 0 0 [veriloga_check_words $msg] {}]
+          }
+        }
+      }
+      array unset veriloga_block
+    }
+    if {$sch ne {}} { lappend notes "The cell has a schematic: Netlist takes that, not this view." }
+  } elseif {$sym ne {} && $why eq {failed}} {
+    lappend notes "The ports are compared with the symbol's pins once the view compiles."
+  }
+  set nerr 0 ; set nwarn 0 ; set first [list $path 0]
+  foreach it $items {
+    if {[lindex $it 0] eq {error}} { incr nerr } else { incr nwarn ; continue }
+    if {[lindex $first 1] == 0 && [lindex $it 2] > 0 && [file isfile [lindex $it 1]]} { set first [lrange $it 1 2] }
+  }
+  set w {}
+  if {$nwarn} { set w "$nwarn warning[expr {$nwarn == 1 ? {} : {s}}]" }
+  if {$nerr} {
+    set head "$nerr error[expr {$nerr == 1 ? {} : {s}}][expr {$nwarn ? ", $w" : {}}]"
+  } else {
+    set head "No errors[expr {[llength $names] ? ": module[expr {[llength $names] == 1 ? {} : {s}}] [join $names {, }]" : {}}][expr {$nwarn ? " ($w)" : {}}]"
+  }
+  if {[catch {file mtime $path} now]} { set now 0 }
+  if {$now != $saved} { lappend notes "The file was saved again during the check: check again." }
+  lappend notes "Checked: $path as saved on [clock format $saved -format {%d %b %Y at %H:%M:%S}]. An edit that is not saved yet is not in it."
+  if {$why eq {}} {
+    lappend notes [expr {$osdi ne {} ? "Compiled into $osdi[expr {$nerr || $sch ne {} ? {.} : {: the next Netlist takes it as it is.}}]" : $place}]
+  }
+  return [dict create errors $nerr warnings $nwarn head $head items $items notes $notes first $first path $path]
+}
+
+# A sentence of the netlister's, said by a check.
+proc veriloga_check_words {msg} {
+  return [string trimright [string map {{then netlist again.} {then check again.}
+    {The netlist is written; make the two agree.} {Make the two agree.}} $msg]]
+}
+
+# `vamp.va, line 8, column 12: error: <message>`; a file other than the view by its path
+proc veriloga_item_line {it path} {
+  lassign $it kind f ln col msg
+  if {$ln == 0} { return "$kind: $msg" }
+  if {[file normalize $f] eq $path} { set f [file tail $f] }
+  return "$f, line $ln, column $col: $kind: $msg"
+}
+
+# For the Command window and scripts: veriloga_check <lib/cell> ?view?, or veriloga_check <file.va>.
+# Answers the number of errors (0: the view compiles and agrees with the symbol) and says what the
+# Library Manager's Compile and Check says: into the Command window, and as lines of the
+# variable veriloga_check_said. No such view is a Tcl error. The caller waits for the compiler, at
+# most veriloga_compile_timeout seconds.
+proc veriloga_check {ref {view veriloga}} {
+  global veriloga_check_said
+  set ctx [veriloga_check_begin $ref $view]
+  set said {}
+  if {[dict exists $ctx answer]} { set answer [dict get $ctx answer] } else {
+    set job [dict get $ctx job]
+    set rc [catch {exec {*}[dict get $job cmd] 2>@1} said]
+    set answer [veriloga_compile_end $job $rc $said $::errorCode]
+    if {[llength $answer]} { set said [lindex $answer 1] }
+  }
+  set res [veriloga_check_end $ctx $answer $said]
+  set veriloga_check_said [list "[dict get $ctx label]: [dict get $res head]"]
+  foreach it [dict get $res items] {
+    lappend veriloga_check_said [veriloga_item_line $it [dict get $res path]] {*}[lindex $it 5]
+  }
+  lappend veriloga_check_said {*}[dict get $res notes]
+  foreach l $veriloga_check_said { catch {ciw_echo $l} }
+  return [dict get $res errors]
 }

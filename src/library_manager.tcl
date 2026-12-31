@@ -234,6 +234,7 @@ proc libmgr::build_menus {w} {
   menu $w.mview -tearoff 0
   $w.mview add command -label "Open"             -command libmgr::open_view
   $w.mview add command -label "Open (read-only)" -command libmgr::open_view_ro
+  $w.mview add command -label "Compile and Check" -command libmgr::ctx_compile_check ;# issue 2443
   $w.mview add separator
   $w.mview add command -label "Check out"        -command libmgr::ctx_checkout_view
   $w.mview add command -label "Check in…"        -command libmgr::ctx_checkin_view
@@ -322,7 +323,15 @@ proc libmgr::ctx_post {col x y rootx rooty} {
     $lb selection set $id; $lb focus $id
     switch -- $col { lib {libmgr::on_lib} cell {libmgr::on_cell} view {libmgr::on_view} }
   }
+  if {$col eq {view}} { libmgr::compile_check_state }
   catch {tk_popup .libmgr.m$col $rootx $rooty}
+}
+
+# Compile and Check is for a Verilog-A view (issue 2443); greyed on another one.
+proc libmgr::compile_check_state {} {
+  set lcv [libmgr::current_view]
+  set is [expr {[llength $lcv] && [veriloga_view_file {*}$lcv] ne {}}]
+  catch {.libmgr.mview entryconfigure "Compile and Check" -state [expr {$is ? {normal} : {disabled}}]}
 }
 
 # helper: the selected item NAME in a pane treeview, or "" if none. The row id is
@@ -510,6 +519,177 @@ proc libmgr::open_text_view {lib cell view {ro 0}} {
   set note [expr {$ro ? " (an external editor cannot be forced read-only)" : ""}]
   libmgr::status "opened $lib/$cell/$view in the text editor$note"
   return 1
+}
+
+# --- compile and check (issue 2443) -----------------------------------------
+# The right-click entry of a Verilog-A view. veriloga_check_begin and _end
+# (library_defs.tcl) do the work, this file runs the compiler between them
+# from the event loop and shows the answer in ONE window, .vacheck, that the
+# next check fills again. One check at a time: a press while one runs brings
+# its window up and starts nothing.
+#   vacheck(run)   1 while a compiler runs
+#   vacheck(ref) vacheck(view)   what the window is about
+#   vacheck(ctx) vacheck(chan) vacheck(said) vacheck(timer)   the run
+#   vacheck(first)   {file line} the Open button opens; line 0: none known
+proc libmgr::ctx_compile_check {} {
+  set lcv [libmgr::current_view]
+  if {$lcv eq {}} return
+  lassign $lcv lib cell view
+  libmgr::do_compile_check $lib/$cell $view
+}
+
+# Answers 1 where a check was started (or done), 0 where none was.
+proc libmgr::do_compile_check {ref view} {
+  variable vacheck
+  if {![info exists vacheck(run)]} { set vacheck(run) 0 }
+  if {$vacheck(run)} {
+    if {$ref ne $vacheck(ref) || $view ne $vacheck(view)} {
+      libmgr::status "one check at a time: $vacheck(ref) $vacheck(view) is still being compiled"
+    }
+    libmgr::vacheck_window
+    raise_activate_toplevel .vacheck
+    return 0
+  }
+  if {[catch {veriloga_check_begin $ref $view} ctx]} { libmgr::status "compile and check: $ctx" ; return 0 }
+  ## what a replay runs: the check without a window, which waits for its compiler
+  xschem log_action [list veriloga_check $ref $view]
+  set vacheck(ref) $ref
+  set vacheck(view) $view
+  set vacheck(ctx) $ctx
+  set vacheck(said) {}
+  set vacheck(first) [list [dict get $ctx path] 0]
+  libmgr::vacheck_window
+  raise_activate_toplevel .vacheck
+  if {[dict exists $ctx answer]} { libmgr::vacheck_show [dict get $ctx answer] ; return 1 }
+  set job [dict get $ctx job]
+  if {[catch {::open "|[dict get $job cmd] 2>@1" r} ch]} { ;# (`open` alone is libmgr::open)
+    set vacheck(said) $ch
+    libmgr::vacheck_show [veriloga_compile_end $job 1 $ch {}]
+    return 1
+  }
+  set vacheck(run) 1
+  set vacheck(chan) $ch
+  fconfigure $ch -blocking 0
+  fileevent $ch readable libmgr::vacheck_read
+  ## `timeout` ends the compiler; this one is for a machine without it, and for a compiler that
+  ## does not go when it is told to
+  set vacheck(timer) {}
+  set limit $::veriloga_compile_timeout
+  if {$limit > 0} { set vacheck(timer) [after [expr {$limit * 1000 + 3000}] libmgr::vacheck_late] }
+  libmgr::vacheck_fill "Compiling…" [list [list {} "[dict get $ctx path]"] \
+    [list {} "$::veriloga_compiler is at work[expr {$limit > 0 ? ", for at most $limit s" : {}}]. The program can be used meanwhile."]]
+  .vacheck.b.open configure -text "Open in Editor"
+  .vacheck.b.again configure -state disabled
+  return 1
+}
+
+proc libmgr::vacheck_read {} {
+  variable vacheck
+  set ch $vacheck(chan)
+  if {[catch {read $ch 65536} got]} { set got {} }
+  ## (what a compiler run wild writes is read and dropped)
+  if {[string length $vacheck(said)] < 1000000} { append vacheck(said) $got }
+  if {![eof $ch]} return
+  fconfigure $ch -blocking 1
+  set rc [catch {close $ch} e]
+  libmgr::vacheck_ended $rc $::errorCode
+}
+
+proc libmgr::vacheck_late {} {
+  variable vacheck
+  fileevent $vacheck(chan) readable {}
+  catch {close $vacheck(chan)}   ;# not blocking: nothing is waited for
+  dict set vacheck(ctx) job bounded 1
+  libmgr::vacheck_ended 1 {CHILDSTATUS 0 124}
+}
+
+proc libmgr::vacheck_ended {rc code} {
+  variable vacheck
+  after cancel $vacheck(timer)
+  set vacheck(run) 0
+  libmgr::vacheck_show [veriloga_compile_end [dict get $vacheck(ctx) job] $rc $vacheck(said) $code]
+}
+
+# The answer, in the window and in one line of the Library Manager's status bar.
+proc libmgr::vacheck_show {answer} {
+  variable vacheck
+  if {[catch {veriloga_check_end $vacheck(ctx) $answer $vacheck(said)} res]} {
+    set res [dict create head "The check could not be finished: $res" items {} notes {} \
+               first $vacheck(first) path [dict get $vacheck(ctx) path]]
+  }
+  set vacheck(first) [dict get $res first]
+  libmgr::status "[dict get $vacheck(ctx) label]: [dict get $res head]"
+  if {![winfo exists .vacheck]} return
+  set lines {} ; set n 0
+  foreach it [dict get $res items] {
+    if {[incr n] > 200} { lappend lines [list {} "… and [expr {[llength [dict get $res items]] - 200}] more"] ; break }
+    lappend lines [list item [veriloga_item_line $it [dict get $res path]]]
+    foreach d [lindex $it 5] { lappend lines [list code $d] }
+    lappend lines {{} {}}
+  }
+  foreach l [dict get $res notes] { lappend lines [list {} $l] }
+  libmgr::vacheck_fill [dict get $res head] $lines
+  lassign $vacheck(first) f ln
+  set txt "Open in Editor"
+  if {$ln > 0 && [llength [editor_line_args $f $ln]] > 1} {
+    set txt "Open at Line $ln"
+    if {$f ne [dict get $res path]} { set txt "Open [string range [file tail $f] 0 30] at Line $ln" }
+  }
+  .vacheck.b.open configure -text $txt
+  .vacheck.b.again configure -state normal
+}
+
+# $lines: {tag text} each
+proc libmgr::vacheck_fill {head lines} {
+  variable vacheck
+  if {![winfo exists .vacheck]} return
+  .vacheck.head configure -text $head
+  set t .vacheck.f.t
+  $t configure -state normal
+  $t delete 1.0 end
+  foreach l $lines { $t insert end [lindex $l 1]\n [lindex $l 0] }
+  $t configure -state disabled
+  $t yview moveto 0
+  wm title .vacheck "Compile and Check: $vacheck(ref) $vacheck(view)"
+}
+
+proc libmgr::vacheck_open {} {
+  variable vacheck
+  edit_file {*}$vacheck(first)
+}
+
+# The window: a sentence, the text (wrapped, never scrolled sideways), the buttons. The
+# buttons are packed first, so that they stay in view in a window dragged small.
+proc libmgr::vacheck_window {} {
+  set w .vacheck
+  if {[winfo exists $w]} return
+  toplevel $w
+  set wd [expr {min(820, [winfo screenwidth $w] - 60)}]
+  set ht [expr {min(420, [winfo screenheight $w] - 120)}]
+  wm geometry $w ${wd}x$ht
+  wm minsize $w 380 160
+  ttk::frame $w.b
+  ttk::button $w.b.open  -text "Open in Editor" -command libmgr::vacheck_open
+  ttk::button $w.b.again -text "Check Again" \
+    -command {libmgr::do_compile_check $libmgr::vacheck(ref) $libmgr::vacheck(view)}
+  ttk::button $w.b.close -text Close -command [list destroy $w]
+  pack $w.b.open $w.b.again -side left -padx 4
+  pack $w.b.close -side right -padx 4
+  pack $w.b -side bottom -fill x -padx 4 -pady 6
+  font create libmgr_vacheck_bold {*}[font actual TkDefaultFont] -weight bold
+  ttk::label $w.head -font libmgr_vacheck_bold -anchor w -justify left
+  bind $w.head <Configure> {%W configure -wraplength [expr {max(100, %w - 4)}]}
+  pack $w.head -side top -fill x -padx 8 -pady {8 4}
+  ttk::frame $w.f
+  text $w.f.t -wrap word -width 20 -height 4 -font TkTextFont -state disabled -yscrollcommand "$w.f.sb set"
+  ttk::scrollbar $w.f.sb -orient vertical -command "$w.f.t yview"
+  $w.f.t tag configure item -font libmgr_vacheck_bold
+  $w.f.t tag configure code -font TkFixedFont
+  pack $w.f.sb -side right -fill y
+  pack $w.f.t -side left -fill both -expand 1
+  pack $w.f -side top -fill both -expand 1 -padx 8
+  bind $w <Escape> [list destroy $w]
+  bind $w.head <Destroy> {catch {font delete libmgr_vacheck_bold}}
 }
 
 # open the selected view in its editor (schematic OR symbol), in a new window or

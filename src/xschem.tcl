@@ -2812,16 +2812,43 @@ proc editor_exists {} {
   return [expr {[auto_execok [lindex $editor 0]] ne {}}]
 }
 
-proc edit_file {filename} {
+# The words that open $filename at $line in $editor, or the file name alone where the editor is not
+# one known to take a line. A terminal (`xterm -e vim`) is asked about what it runs.
+proc editor_line_args {filename line} {
+  global editor
+  set k [lsearch -exact $editor -e]
+  set e [string tolower [file rootname [file tail [lindex $editor [expr {$k >= 0 ? $k + 1 : 0}]]]]]
+  if {$line > 0} {
+    if {![editor_exists]} { return [list +$line $filename] } ;# the program's own text window
+    if {[regexp {^(g|n)?(vi|vim|view)(\.?[a-z]+)?$|^emacs|^(nano|gedit|pluma|xed|micro|joe)$} $e]} {
+      return [list +$line $filename]
+    }
+    if {$e in {kate kwrite}} { return [list -l $line $filename] }
+    if {$e in {nedit xnedit}} { return [list -line $line $filename] }
+    if {$e in {code codium}} { return [list -g $filename:$line] }
+  }
+  return [list $filename]
+}
+
+# $line (optional, 0 none): where the editor can be told, it opens the file there
+proc edit_file {filename {line 0}} {
 
  global editor
  if {![editor_exists]} {
    # no external editor available: internal text window with a Save button
    textwindow $filename
+   if {$line > 0} {
+     set t $::textwindow_w.text
+     $t mark set insert $line.0
+     $t tag add sel $line.0 "$line.0 lineend"
+     $t see $line.0
+     focus $t
+   }
    return {}
  }
  # since $editor can be an executable with options (gvim -f) I *need* to use eval
- eval execute 0  $editor  $filename
+ # (the file's words as a list: a path with a blank is one word)
+ eval execute 0  $editor  [editor_line_args $filename $line]
  return {}
 }
 
