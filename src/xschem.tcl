@@ -2841,7 +2841,9 @@ proc edit_file {filename {line 0} {closing {}}} {
  if {![editor_exists]} {
    # no external editor available: internal text window with a Save button
    textwindow $filename
-   if {[llength $closing]} { veriloga_textwindow $::textwindow_w $filename $closing }
+   if {[llength $closing] || [view_type_of_ext [file extension $filename]] eq {veriloga}} {
+     veriloga_textwindow $::textwindow_w $filename $closing
+   }
    if {$line > 0} {
      set t $::textwindow_w.text
      $t mark set insert $line.0
@@ -2867,7 +2869,9 @@ proc edit_file {filename {line 0} {closing {}}} {
 # the Library Manager's Compile and Check, without a press (libmgr::compile_check, $quiet 1).
 # The Tcl variable veriloga_check_on_close, 1 as shipped, 0 turns it off; it is read at the close.
 
-# What edit_file has checked at the close of $filename: {} or {ref view}.
+# What edit_file has checked at the close of $filename: {ref view}, or {} for a text that is no
+# cell's Verilog-A view (a file of definitions). A view is a library's, or the text that Netlist
+# takes for the symbol beside it.
 proc veriloga_closing {filename closing} {
   if {$closing eq {none}} { return {} }
   if {[llength $closing] == 2} { return $closing }
@@ -2881,6 +2885,10 @@ proc veriloga_closing {filename closing} {
     catch {set p [veriloga_view_file $lib $cell $view]}
     if {$p ne {} && [file normalize $p] eq $path} { return [list $lib/$cell $view] }
   }
+  set sym [file rootname $path].sym
+  set p {}
+  if {[file isfile $sym]} { catch {set p [cellview_sibling_path $sym veriloga]} }
+  if {$p eq {} || [file normalize $p] ne $path} { return {} }
   return [list $path veriloga]
 }
 
@@ -2957,7 +2965,8 @@ proc veriloga_editor_ended {filename closing waits t0 was {least 5000}} {
     global veriloga_editor_told editor
     if {[info exists veriloga_editor_told] && $veriloga_editor_told eq $editor} return
     set veriloga_editor_told $editor
-    libmgr::vacheck_say "$filename: not checked at its close, which is not seen: the editor '$editor' came back at once. Compile and Check does it; an editor that waits (gvim -f, code --wait) is seen."
+    set s [expr {([clock milliseconds] - $t0) / 1000}]
+    libmgr::vacheck_say "$filename: the editor's command ($editor) ended after [expr {$s < 1 ? {less than 1} : $s}] s; the view was not checked. Compile and Check does it; an editor whose command stays until the text is closed (gvim -f, code --wait) has it checked at the close."
     return
   }
   veriloga_text_closed $filename $closing
@@ -2972,19 +2981,34 @@ proc veriloga_text_closed {filename closing} {
 }
 
 # The program's own text window as the editor of a Verilog-A text: an edit that is not saved is
-# asked about before the window goes, and the close is an editor's.
+# asked about before the window goes, and at Quit (veriloga_quit_ask), and the close is an
+# editor's. $closing {} (opened to be read, no view): it asks and checks nothing.
 proc veriloga_textwindow {w filename closing} {
-  veriloga_editor_open $filename 1
-  $w.text edit modified 0
+  if {[llength $closing]} { veriloga_editor_open $filename 1 }
+  set ::veriloga_textwindows($w) $filename
   $w.buttons.dismiss configure -command [list veriloga_textwindow_leave $w $filename]
   wm protocol $w WM_DELETE_WINDOW [list veriloga_textwindow_leave $w $filename]
   bind $w <Destroy> +[list veriloga_textwindow_gone %W $w $filename $closing]
 }
-proc veriloga_textwindow_leave {w filename} {
-  if {![winfo exists $w]} return
+proc veriloga_textwindow_typed {w} {
   set had {}
   catch {set had [lindex $::textwindow_read($w) 1]}
-  if {[$w.text get 1.0 {end - 1 chars}] ne $had} {
+  return [expr {[$w.text get 1.0 {end - 1 chars}] ne $had}]
+}
+# Quit asks about each such text. 0: a Cancel, or a Yes whose save was not made: nothing is closed.
+proc veriloga_quit_ask {} {
+  foreach w [lsort -dictionary [array names ::veriloga_textwindows]] {
+    if {![winfo exists $w] || ![veriloga_textwindow_typed $w]} continue
+    catch {wm deiconify $w ; raise $w}
+    set a [veriloga_textwindow_ask $w $::veriloga_textwindows($w)]
+    if {$a eq {no}} continue
+    if {$a ne {yes} || ![textwindow_save $w $::veriloga_textwindows($w)]} { return 0 }
+  }
+  return 1
+}
+proc veriloga_textwindow_leave {w filename} {
+  if {![winfo exists $w]} return
+  if {[veriloga_textwindow_typed $w]} {
     switch -- [veriloga_textwindow_ask $w $filename] {
       yes { textwindow_save $w $filename ; return }
       no {}
@@ -3000,6 +3024,8 @@ proc veriloga_textwindow_ask {w filename} {
 }
 proc veriloga_textwindow_gone {W w filename closing} {
   if {$W ne $w} return
+  unset -nocomplain ::veriloga_textwindows($w)
+  if {![llength $closing]} return
   veriloga_editor_open $filename -1
   veriloga_text_closed $filename $closing
 }
@@ -28612,7 +28638,7 @@ proc quit_xschem { {force {}} {door {}}} {
     set rc [catch {
       set go 0
       set plan [quit_ask_all]
-      if {$plan ne {cancel} && [campaign_close_ask $again] && [run_close_ask $again]
+      if {$plan ne {cancel} && [veriloga_quit_ask] && [campaign_close_ask $again] && [run_close_ask $again]
           && [quit_carry $plan]} { set go 1 }
     } err opts]
     if {$rc || !$go} { quit_save_window }
@@ -28636,6 +28662,7 @@ proc quit_xschem { {force {}} {door {}}} {
     }
     set force force
   }
+  catch {libmgr::vacheck_quit}   ;# issue 2447
   xschem new_schematic destroy_all $force
   xschem new_schematic switch .drw
   # issue 2106: a session without a display has no Tk to ask for a window. This line raised

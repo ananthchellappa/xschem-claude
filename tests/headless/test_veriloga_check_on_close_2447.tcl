@@ -182,6 +182,29 @@ file delete -force $D/vl/good/veriloga ; file rename $D/vl/good/away $D/vl/good/
 check {V2447-C13 the view removed while its editor was open: nothing is said, nothing raised} $told {}
 check {V2447-C14 no check of a close is in the session log: a replay closes no editor} $logged {}
 
+set told {} ; set n [runs]
+put $D/vl/inc/veriloga/defs.va "// only definitions\n" ; put $D/loose/defs.va "// only definitions\n"
+foreach f [list $D/vl/inc/veriloga/defs.va $D/loose/defs.va] { set ::nopen [opened] ; safe edit_file $f ; until {[opened] > $::nopen} ; leave defs.va ; still 500 }
+check {V2447-C15 a file of definitions, no cell's view, opened by edit_file: no check} [list $told [runs]] [list {} $n]
+# a compile whose warnings nobody was shown, or that another program made
+put $D/tb.sch "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {}\nV {}\nS {}\nF {}\nE {}\nC {vl/warn.sym} 0 0 0 0 {name=x1}\nC {vl/slow.sym} 300 0 0 0 {name=x2}\nC {devices/lab_pin.sym} -80 0 0 0 {name=l1 lab=in}\nC {devices/lab_pin.sym} -80 20 0 0 {name=l2 lab=out}\nC {devices/lab_pin.sym} 220 0 0 0 {name=l4 lab=in}\nC {devices/lab_pin.sym} 220 20 0 0 {name=l5 lab=out2}\nC {devices/vsource.sym} -300 0 0 0 {name=V1 value=1}\nC {devices/gnd.sym} -300 30 0 0 {name=l0 lab=0}\nC {devices/lab_pin.sym} -300 -30 0 0 {name=l3 lab=in}\n"
+xschem load $D/tb.sch
+xschem set netlist_type spice
+set told {}
+edit warn ; put [va warn] "[va_text warn {in out}]// WARN\n" ; safe xschem netlist
+set mid [file isfile $D/net/vl__warn.osdi] ; set n [runs]
+leave warn.va ; tell 1
+check {V2447-C16 saved, netlisted with the editor open, then closed: the compile of Netlist is taken, and its warning is said} [list $mid $told [expr {[runs] - $n}]] {1 {{vl/warn veriloga: No errors: module warn (1 warning)}} 0}
+if {![noui]} { destroy .vacheck }
+set told {} ; set n [runs]
+edit warn ; leave warn.va ; tell 1
+check {V2447-C17 closed again with nothing saved: the warning is said again, no compile} [list $told [expr {[runs] - $n}]] {{{vl/warn veriloga: No errors: module warn (1 warning)}} 0}
+if {![noui]} { destroy .vacheck }
+set told {} ; set n [runs] ; unset -nocomplain ::veriloga_compiled_words
+edit warn ; leave warn.va ; tell 1
+check {V2447-C18 a compile whose words this program does not have (another one made it): compiled again, and the warning is said} [list $told [expr {[runs] - $n}]] {{{vl/warn veriloga: No errors: module warn (1 warning)}} 1}
+if {![noui]} { destroy .vacheck }
+
 # ---- Q: one after the other, and the latest text
 set told {} ; set n [runs]
 edit slow ; edit good
@@ -216,17 +239,40 @@ leave slow.va "[va_text slow {in out}]// six\n"
 tell 1
 check {V2447-Q4 the text moved, and it is open in an editor again: nothing is said of it until that one closes} [list $mid $told] {{} {{vl/slow veriloga: No errors: module slow}}}
 
+# the warnings are said once, whatever overtakes what
+put [va slow] "[va_text slow {in out}]// SLOW WARN seven\n"
+set told {} ; set n [runs]
+edit slow ; leave slow.va ; until {$::libmgr::vacheck(run)}
+edit slow ; leave slow.va ; until {[idle]} ; still 300
+check {V2447-Q5 closed again with nothing saved while it is checked: one answer, with its warning, one compile} [list $told [expr {[runs] - $n}]] {{{vl/slow veriloga: No errors: module slow (1 warning)}} 1}
+if {![noui]} { destroy .vacheck }
+put [va slow] "[va_text slow {in out}]// SLOW WARN eight\n"
+set told {} ; set n [runs]
+edit slow ; leave slow.va ; until {[runs] > $::n}
+set rc [safe xschem netlist]
+until {[idle]} ; still 300
+set mid [list $told [file isfile $D/net/vl__slow.osdi] [regexp vl__slow.osdi [get $D/net/tb.spice]]]
+if {![noui]} { destroy .vacheck }
+set told {} ; set n [runs]
+edit slow ; leave slow.va ; until {[idle] && [llength $::told]} ; still 300
+check {V2447-Q6 Netlist while the view is checked: the check says its warning, the netlist loads its own compile, and the next close says the warning without a compile} \
+  [list $rc $mid $told [expr {[runs] - $n}] [glob -nocomplain -tails -directory $D/net *tmp*]] \
+  {0 {{{vl/slow veriloga: No errors: module slow (1 warning)}} 1 1} {{vl/slow veriloga: No errors: module slow (1 warning)}} 0 {}}
+if {![noui]} { destroy .vacheck }
+put [va slow] [va_text slow {in out}]
+put [va warn] [va_text warn {in out}]
+
 # ---- B: editors that come back at once
 set told {} ; set n [runs]
 set ::editor "$D/ed/code -n"
 set ::lcv {vl good veriloga}
 safe libmgr::open_view ; until {[llength $::told]} ; safe libmgr::open_view ; still 700
 check {V2447-B1 an editor known to hand the file to a running program: its end is no close; said once, and never `No errors`} \
-  [list [llength $told] [string match "*good.va: not checked at its close, which is not seen: the editor '$D/ed/code -n' came back at once.*" [lindex $told 0]] [expr {[runs] - $n}]] {1 1 0}
+  [list [llength $told] [string match "*good.va: the editor's command ($D/ed/code -n) ended after * s; the view was not checked. Compile and Check does it;*" [lindex $told 0]] [expr {[runs] - $n}]] {1 1 0}
 set told {}
 set ::editor $D/ed/myedit
 safe libmgr::open_view ; until {[llength $::told]} ; still 300
-check {V2447-B2 an editor nobody knows that comes back at once with the text as it was: the same} [list [llength $told] [string match {*came back at once*} [lindex $told 0]] [expr {[runs] - $n}]] {1 1 0}
+check {V2447-B2 an editor nobody knows that comes back at once with the text as it was: the same} [list [llength $told] [string match {*myedit) ended after less than 1 s; the view was not checked.*} [lindex $told 0]] [expr {[runs] - $n}]] {1 1 0}
 set told {}
 set ::editor $D/ed/mysaver
 safe libmgr::open_view ; tell 1
@@ -268,9 +314,34 @@ set ed_there [expr {[opened] - $::nopen}]
 leave good.va ; still 500
 check {V2447-X1 xschem left with an editor open: it ends, and nothing is checked} [list $rc [regexp LEAVING $txt] $ed_there [expr {$took < 45000}] [expr {[runs] - $n}]] {0 1 1 1 0}
 
+put [va slow] "[va_text slow {in out}]// SLOW at the end\n"
+proc child {name text args} {
+  global D
+  put $D/$name.tcl "set ::autosave_backup 0\nset ::XSCHEM_LIBRARY_DEFS $D/library.defs\nset ::netlist_dir $D/net\nset ::veriloga_compiler $D/bin/cc\n$text"
+  set rc [catch {exec timeout 60 [info nameofexecutable] --nogui --pipe -q --nolog --norecent {*}$args --script $D/$name.tcl < /dev/null 2>@1} txt]
+  return [list $rc $txt]
+}
+lassign [child quit2 {libmgr::compile_check vl/slow veriloga 1
+puts "RUNNING $::libmgr::vacheck(run) [llength [glob -nocomplain $::netlist_dir/*.check.tmp]]" ; flush stdout
+quit_xschem
+puts STILLTHERE
+exit 0
+}] rc txt
+still 1300
+check {V2447-X2 Quit while a check runs: nothing of it stays in the netlist folder} \
+  [list $rc [regexp {RUNNING 1 1} $txt] [regexp STILLTHERE $txt] [glob -nocomplain -tails -directory $D/net *tmp*]] {0 1 0 {}}
+put $D/rc "set veriloga_check_on_close 0\n"
+set n [runs]
+lassign [child rcoff "set ::editor $D/ed/mysaver
+edit_file [va good]
+after 1500 {set ::go 1} ; vwait ::go
+puts \"SWITCH \$::veriloga_check_on_close\" ; exit 0
+" --rcfile $D/rc] rc txt
+check {V2447-X3 veriloga_check_on_close 0 in the rc file: no check at a close} [list $rc [regexp {SWITCH 0} $txt] [regexp {// saved} [get [va good]]] [expr {[runs] - $n}]] {0 1 1 0}
+
 # ---- G: the window, the keyboard, the program's own text window
 if {![info exists ::has_x] || !$::has_x} {
-  skip {V2447-G0 to V2447-G15} {no display}
+  skip {V2447-G0 to V2447-G20} {no display}
 } else {
   proc body {} { return [expr {[winfo exists .vacheck.f.t] ? [.vacheck.f.t get 1.0 end] : {}}] }
   proc head {} { return [expr {[winfo exists .vacheck.head] ? [.vacheck.head cget -text] : {}}] }
@@ -337,6 +408,24 @@ if {![info exists ::has_x] || !$::has_x} {
     {{{slow.va is open in an editor: it is checked when that is closed.} 0} {No errors: module slow}}
   set logged {}
   destroy .vacheck
+  set told {} ; set n [runs]
+  put [va slow] "[va_text slow {in out}]// SLOW WARN pressed\n"
+  edit slow ; safe libmgr::compile_check vl/slow veriloga ; leave slow.va
+  still 500 ; until {[idle]} ; still 300
+  check {V2447-G16 Compile and Check pressed, and the editor closed with nothing saved while it runs: the window has the warning} \
+    [list [head] [regexp {warning: a hint} [body]] [expr {[runs] - $n}]] {{No errors: module slow (1 warning)} 1 1}
+  set told {} ; set n [runs]
+  set ::nopen [opened] ; .vacheck.b.open invoke ; until {[opened] > $::nopen} ; leave slow.va ; tell 1 ; still 200
+  check {V2447-G17 Open in Editor from that window, closed with nothing saved: the warning stays in it} \
+    [list [head] [regexp {warning: a hint} [body]] $told [expr {[runs] - $n}]] {{No errors: module slow (1 warning)} 1 {{vl/slow veriloga: No errors: module slow (1 warning)}} 0}
+  destroy .vacheck
+  set logged {}
+  put [va slow] "[va_text slow {in out}]// SLOW joined\n"
+  edit slow ; leave slow.va ; until {$::libmgr::vacheck(run)}
+  safe libmgr::compile_check vl/slow veriloga ; safe libmgr::compile_check vl/slow veriloga ; until {[idle]}
+  check {V2447-G18 a press that joins the check of a close is in the session log, once} $logged {{log_action {veriloga_check vl/slow veriloga}}}
+  set logged {}
+  destroy .vacheck
 
   # no editor installed: the program's own text window
   set ::editor no_such_editor_2447
@@ -366,6 +455,26 @@ if {![info exists ::has_x] || !$::has_x} {
   foreach w [winfo children .] { if {$w ni $was && [winfo exists $w.buttons.dismiss]} { $w.buttons.dismiss invoke } }
   still 500
   check {V2447-G13 opened read-only in it: no check} $told {}
+  # typed into it all the same
+  set asked 0 ; set answer cancel ; set was [winfo children .] ; safe libmgr::open_view_ro ; update
+  set w [lindex [lmap w [winfo children .] {if {$w in $was} continue ; set w}] 0]
+  $w.text insert end "typed" ; $w.buttons.dismiss invoke
+  set mid [list $asked [winfo exists $w]]
+  if {[winfo exists $w]} { set answer no ; $w.buttons.dismiss invoke }
+  still 500
+  check {V2447-G19 opened read-only, typed in and dismissed: it is asked; still no check} [list $mid [winfo exists $w] $told] {{1 1} 0 {}}
+  # Quit
+  set asked 0 ; set answer cancel ; set w [own good] ; $w.text insert end "// typed\n"
+  if {[llength [info commands veriloga_quit_ask]]} {
+    safe quit_xschem
+    set r [list $asked [winfo exists $w]]
+    set answer no ; lappend r [safe veriloga_quit_ask] [winfo exists $w]
+    set answer yes ; lappend r [safe veriloga_quit_ask] [winfo exists $w] [regexp {// typed} [get [va good]]]
+    set asked 0 ; lappend r [safe veriloga_quit_ask] $asked
+  } else { set r {Quit does not ask} ; destroy $w }
+  check {V2447-G20 Quit with an unsaved Verilog-A text: it is asked; Cancel keeps xschem and the window, No goes on, Yes saves} $r {1 1 1 1 1 0 1 1 0}
+  still 300 ; until {[idle]}
+  put [va good] [va_text good {in out}]
   catch {destroy .vacheck} ; destroy .typing
   rename veriloga_textwindow_ask {} ; rename textwindow_ask_2447 veriloga_textwindow_ask
   set ::editor $D/ed/vim

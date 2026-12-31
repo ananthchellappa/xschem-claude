@@ -561,6 +561,8 @@ proc libmgr::compile_check {ref view {quiet 0}} {
       }
       libmgr::status "one check at a time: $vacheck(rref) $vacheck(rview) is still being compiled"
     }
+    ## (this check began at a close and is not in the log: the press puts it there)
+    if {$same && $vacheck(quiet)} { xschem log_action [list veriloga_check $ref $view] }
     set vacheck(quiet) 0
     set vacheck(ref) $vacheck(rref)
     set vacheck(view) $vacheck(rview)
@@ -583,7 +585,7 @@ proc libmgr::compile_check {ref view {quiet 0}} {
   set vacheck(rview) $view
   set vacheck(quiet) $quiet
   set vacheck(ctx) $ctx
-  set vacheck(said) {}
+  set vacheck(said) [expr {[dict exists $ctx said] ? [dict get $ctx said] : {}}]
   set vacheck(cut) 0
   if {!$quiet} {
     set vacheck(before) {}
@@ -682,6 +684,15 @@ proc libmgr::vacheck_ended {rc code} {
   libmgr::vacheck_show [veriloga_compile_end [dict get $vacheck(ctx) job] $rc $vacheck(said) $code]
 }
 
+# xschem ends while a compiler runs: what that one would leave in the netlist folder goes.
+proc libmgr::vacheck_quit {} {
+  variable vacheck
+  if {![info exists vacheck(run)] || !$vacheck(run)} return
+  foreach d [list [file dirname [dict get $vacheck(ctx) job tmp]] [dict get $vacheck(ctx) tmpdir]] {
+    if {$d ne {}} { catch {file delete -force -- $d} }
+  }
+}
+
 # The answer, in the window and in one line of the Library Manager's status bar.
 proc libmgr::vacheck_show {answer} {
   variable vacheck
@@ -689,14 +700,17 @@ proc libmgr::vacheck_show {answer} {
     set res [dict create head "The check could not be finished: $res" items {} notes {} errors 1 warnings 0 \
                first [list [dict get $vacheck(ctx) path] 0] path [dict get $vacheck(ctx) path]]
   }
-  ## issue 2447: the text moved while it was compiled, and the editor on it is closed, or was closed
-  ## meanwhile: this answer is of an older text, and the next check has the one that counts
+  ## issue 2447: an editor on the view was closed while it was compiled. Where the text moved, this
+  ## answer is of an older one, and the next check has the one that counts. Where it did not (the
+  ## compile's end has just compared), this IS the answer of that close too, warnings and all
   set path [dict get $res path]
+  set k -1
   foreach e $vacheck(queue) {
-    if {[lindex $e 0] eq $vacheck(rref) && [lindex $e 1] eq $vacheck(rview)} {
-      libmgr::vacheck_next
-      return
-    }
+    incr k
+    if {[lindex $e 0] ne $vacheck(rref) || [lindex $e 1] ne $vacheck(rview)} continue
+    if {[lindex $answer 0] eq {changed} || ![lindex $e 2]} { libmgr::vacheck_next ; return }
+    set vacheck(queue) [lreplace $vacheck(queue) $k $k]
+    break
   }
   if {$vacheck(quiet) && [lindex $answer 0] eq {changed}} {
     if {![info exists vacheck(again)]} { set vacheck(again) 0 }

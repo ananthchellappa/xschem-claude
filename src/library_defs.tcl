@@ -1887,8 +1887,9 @@ proc veriloga_compile {view osdi {files {}}} {
 # Its first half (issue 2443: the check of a view runs the same compile without holding the
 # program up): a dict with `answer`, where there is nothing to run, or with `cmd`, the command
 # line, and what veriloga_compile_end needs. $check 1 is a check's: it compiles also what is there
-# and good (2, the check at an editor's close, takes that), and it NEVER TOUCHES THE FILE A NETLIST LOADS. A check can end long after the text it
-# compiled was edited and netlisted again, here or in another program, and a netlist written
+# and good (2, the check at an editor's close, takes that with the compiler's words of it:
+# veriloga_words_of), and it NEVER TOUCHES THE FILE A NETLIST LOADS. A check can end long after the
+# text it compiled was edited and netlisted again, here or in another program, and a netlist written
 # earlier may be simulated at any time: an older or a newer compile put over its file would be
 # simulated with no word. The check's file stands beside it, with its own note, in the folder
 # $osdi.check, and the next netlist takes it from there where that note is what the texts are THEN
@@ -1928,8 +1929,11 @@ proc veriloga_compile_begin {view osdi files {check 0}} {
       || ([file exists $osdi] && (![file isfile $osdi] || ![file writable $osdi]))}]
   if {!$check && !$shut && [veriloga_take_checked $osdi $note $ccline]} { return {answer {}} }
   ## issue 2447: the check at an editor's close ($check 2) compiles nothing where nothing changed
-  if {$check == 2 && $ccline ne {} && (([file isfile $osdi] && $from eq $note && $fromcc eq $ccline)
-      || [veriloga_checked_same $osdi $note $ccline])} { return {answer {}} }
+  ## and this program knows what the compiler said then
+  if {$check == 2 && $ccline ne {}} {
+    set words [veriloga_words_of $osdi $note$ccline]
+    if {[llength $words]} { return [dict create answer {} said [lindex $words 0]] }
+  }
   if {$cc eq {}} { return {answer {nocompiler {} {}}} }
   if {$shut} { return {answer {unwritable {} {}}} }
   set tmp $osdi.[pid].tmp
@@ -1977,11 +1981,31 @@ proc veriloga_take_checked {osdi note ccline} {
   catch {file delete -force -- $mine}
   return $ok
 }
-# issue 2447: is a check's compile there, of the texts and by the compiler of now? Moves nothing.
-proc veriloga_checked_same {osdi note ccline} {
-  if {![file isfile $osdi.check/osdi]} { return 0 }
-  if {[catch {set fd [open $osdi.check/from r] ; set from [read $fd] ; close $fd}]} { return 0 }
-  return [veriloga_same_note $from $note $ccline]
+# issue 2447: WHAT THE COMPILER SAID OF A COMPILE THAT WENT WELL, kept while the program runs: a
+# compile that is taken again without the compiler has its warnings said again. For each compiled
+# file the last compile of this program, Netlist's or a check's: its note (the texts and the
+# compiler), the time and the size of the file it made, the words.
+proc veriloga_words_keep {osdi file note said} {
+  global veriloga_compiled_words
+  unset -nocomplain veriloga_compiled_words($osdi)
+  if {[string length $said] < 200000} {
+    set veriloga_compiled_words($osdi) [list $note [veriloga_text_stamp $file] $said]
+  }
+}
+# A list with the words of the compile that is there now, beside Netlist's file or as it, where it is
+# of the note $note; an empty list where it is not, or another program made it.
+proc veriloga_words_of {osdi note} {
+  global veriloga_compiled_words
+  if {![info exists veriloga_compiled_words($osdi)]} { return {} }
+  lassign $veriloga_compiled_words($osdi) was stamp said
+  if {$was ne $note} { return {} }
+  foreach {f fromfile} [list $osdi $osdi.from $osdi.check/osdi $osdi.check/from] {
+    if {![file isfile $f] || [veriloga_text_stamp $f] ne $stamp} continue
+    set from {}
+    catch {set fd [open $fromfile r] ; set from [read $fd] ; close $fd}
+    if {$from eq $note} { return [list $said] }
+  }
+  return {}
 }
 proc veriloga_same_note {from note ccline} {
   set fromcc {}
@@ -2022,6 +2046,7 @@ proc veriloga_compile_end_check {job rc said code timed} {
       if {![catch {file rename -- $dir $osdi.check} e]} { break }
       if {$k == 20} { error $e }
     }
+    veriloga_words_keep $osdi $osdi.check/osdi [dict get $job note] $said
   } e]} { set r [list unwritable $e {}] }
   catch {file delete -force -- $dir}
   return $r
@@ -2045,6 +2070,7 @@ proc veriloga_compile_end {job rc said code} {
   if {[catch {
     file rename -force -- $tmp $osdi
     set fd [open $osdi.from w] ; puts -nonewline $fd [dict get $job note] ; close $fd
+    veriloga_words_keep $osdi $osdi [dict get $job note] $said
   } e]} {
     catch {file delete -- $tmp}
     return [list unwritable $e {}]
@@ -2428,7 +2454,8 @@ proc veriloga_view_file {lib cell view} {
   return {}
 }
 
-# $check: 1 compiles always, 2 not where the compiled file is of the texts of now (issue 2447).
+# $check: 1 compiles always, 2 not where the compiled file is of the texts of now and its
+# compiler's words are known (the answer's `said`; issue 2447).
 proc veriloga_check_begin {ref {view veriloga} {check 1}} {
   set lib {} ; set cell {} ; set path {} ; set sym {} ; set symref {} ; set sch {}
   if {[view_type_of_ext [file extension $ref]] eq {veriloga} && [file isfile $ref]} {
@@ -2481,6 +2508,7 @@ proc veriloga_check_begin {ref {view veriloga} {check 1}} {
     set job [veriloga_compile_begin $path [file join $tmpdir $cell.osdi] $files 1]
   }
   if {[dict exists $job answer]} { dict set ctx answer [dict get $job answer] } else { dict set ctx job $job }
+  if {[dict exists $job said]} { dict set ctx said [dict get $job said] }
   return $ctx
 }
 
