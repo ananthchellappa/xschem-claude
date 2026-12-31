@@ -535,11 +535,11 @@ proc libmgr::ctx_compile_check {} {
   set lcv [libmgr::current_view]
   if {$lcv eq {}} return
   lassign $lcv lib cell view
-  libmgr::do_compile_check $lib/$cell $view
+  libmgr::compile_check $lib/$cell $view
 }
 
 # Answers 1 where a check was started (or done), 0 where none was.
-proc libmgr::do_compile_check {ref view} {
+proc libmgr::compile_check {ref view} {
   variable vacheck
   if {![info exists vacheck(run)]} { set vacheck(run) 0 }
   if {$vacheck(run)} {
@@ -671,7 +671,7 @@ proc libmgr::vacheck_window {} {
   ttk::frame $w.b
   ttk::button $w.b.open  -text "Open in Editor" -command libmgr::vacheck_open
   ttk::button $w.b.again -text "Check Again" \
-    -command {libmgr::do_compile_check $libmgr::vacheck(ref) $libmgr::vacheck(view)}
+    -command {libmgr::compile_check $libmgr::vacheck(ref) $libmgr::vacheck(view)}
   ttk::button $w.b.close -text Close -command [list destroy $w]
   pack $w.b.open $w.b.again -side left -padx 4
   pack $w.b.close -side right -padx 4

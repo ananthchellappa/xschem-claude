@@ -11754,7 +11754,7 @@ startup_quiz::add veriloga-compile-and-check {
        at the first error. veriloga_check lib/cell does it in the Command window (issue 2443).}
   proof {[P_has src/library_manager.tcl {-label "Compile and Check" -command libmgr::ctx_compile_check}]
          && [P_proc ::veriloga_check]
-         && [P_body ::libmgr::do_compile_check {veriloga_check_begin}]
+         && [P_body ::libmgr::compile_check {veriloga_check_begin}]
          && [P_body ::veriloga_check_begin {veriloga_compile_begin}]
          && [P_body ::veriloga_check_end {veriloga_block_netlist}]}
 }

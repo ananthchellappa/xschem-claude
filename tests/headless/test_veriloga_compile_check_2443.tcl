@@ -1,6 +1,6 @@
 # issue 2443: Compile and Check of a Verilog-A view: the Library Manager's right-click entry, its
 # window, and the command veriloga_check (veriloga_check_begin, veriloga_check_end and
-# veriloga_block_netlist in src/library_defs.tcl; libmgr::do_compile_check and libmgr::vacheck_*
+# veriloga_block_netlist in src/library_defs.tcl; libmgr::compile_check and libmgr::vacheck_*
 # in src/library_manager.tcl; `xschem veriloga_symbol` in src/spice_netlist.c).
 #   C2443-A*  the answers, with a stand-in compiler: good, warnings, errors with file and line,
 #             words of a compiler we do not know, none installed, one that hangs
@@ -274,12 +274,12 @@ if {![info exists ::has_x] || !$::has_x} {
   check {C2443-G3 the session log gets the command that a replay runs} $log {{veriloga_check vl/good veriloga}}
   check {C2443-G4 the status bar of the Library Manager says it too} [.libmgr.status cget -text] {vl/good veriloga: No errors: module good}
   set tops [llength [winfo children .]]
-  safe libmgr::do_compile_check vl/odd veriloga ; until {[idle]}
-  safe libmgr::do_compile_check vl/ports veriloga ; until {[idle]}
+  safe libmgr::compile_check vl/odd veriloga ; until {[idle]}
+  safe libmgr::compile_check vl/ports veriloga ; until {[idle]}
   check {C2443-G5 the next check fills the same window} [list [head] [regexp {moon} [body]] [regexp {port 'bias'} [body]] [expr {[llength [winfo children .]] - $tops}]] {{4 errors} 0 1 0}
   put $D/vl/bad/veriloga/bad.va [va_text bad {in out}]
   set ::editor $D/ed/gvim
-  safe libmgr::do_compile_check vl/bad veriloga ; until {[idle]}
+  safe libmgr::compile_check vl/bad veriloga ; until {[idle]}
   set btn [safe .vacheck.b.open cget -text]
   rename edit_file edit_file_2443
   proc edit_file {args} { set ::edit_got $args }
@@ -287,7 +287,7 @@ if {![info exists ::has_x] || !$::has_x} {
   rename edit_file {} ; rename edit_file_2443 edit_file
   check {C2443-G6 the button opens the view at the first error} [list $btn $::edit_got] [list {Open at Line 8} [list $D/vl/bad/veriloga/bad.va 8]]
   set ::editor $D/ed/myedit
-  safe libmgr::do_compile_check vl/bad veriloga ; until {[idle]}
+  safe libmgr::compile_check vl/bad veriloga ; until {[idle]}
   check {C2443-G7 an editor that takes no line: the button does not promise one, the text says it} [list [safe .vacheck.b.open cget -text] [regexp {bad\.va, line 8} [body]]] {{Open in Editor} 1}
   set ::editor no_such_editor_2443
   set wins [winfo children .]
@@ -302,14 +302,14 @@ if {![info exists ::has_x] || !$::has_x} {
     set ::veriloga_compile_timeout 3
     set n [runs]
     set t0 [clock milliseconds]
-    safe libmgr::do_compile_check vl/hang veriloga
+    safe libmgr::compile_check vl/hang veriloga
     set back [expr {[clock milliseconds] - $t0 < 2500}]
     set alive 0 ; after 200 {set ::alive 1}
     until {$::alive}
     until {[runs] > $::n}
     set mid [list $back $::alive [idle] [head] [safe .vacheck.b.again instate disabled]]
-    safe libmgr::do_compile_check vl/hang veriloga
-    safe libmgr::do_compile_check vl/good veriloga
+    safe libmgr::compile_check vl/hang veriloga
+    safe libmgr::compile_check vl/good veriloga
     set st [.libmgr.status cget -text]
     check {C2443-G9 while the compiler runs the press has returned, the program's timers run, the window says so} $mid {1 1 0 Compiling… 1}
     until {[idle]}
@@ -320,7 +320,7 @@ if {![info exists ::has_x] || !$::has_x} {
     rename auto_execok auto_execok_2443
     proc auto_execok {n} { if {$n eq {timeout}} { return {} } ; uplevel 1 [list auto_execok_2443 $n] }
     set ::veriloga_compile_timeout 1
-    safe libmgr::do_compile_check vl/hang veriloga
+    safe libmgr::compile_check vl/hang veriloga
     set ok [until {[idle]}]
     rename auto_execok {} ; rename auto_execok_2443 auto_execok
     check {C2443-G12 also where the machine has no program `timeout`} [list $ok [regexp {did not end in time} [body]]] {1 1}
@@ -331,7 +331,7 @@ if {![info exists ::has_x] || !$::has_x} {
   put $D/bin/longcc "#!/bin/sh\ni=0\nwhile \[ \$i -lt 60 \] ; do echo \"error: [string repeat {a long word or two } 20]\" ; echo \"  --> \$1:8:1\" ; echo ; i=\$((i+1)) ; done\nexit 1\n"
   file attributes $D/bin/longcc -permissions 0755
   set ::veriloga_compiler $D/bin/longcc
-  safe libmgr::do_compile_check vl/good veriloga ; until {[idle]}
+  safe libmgr::compile_check vl/good veriloga ; until {[idle]}
   proc seen {} {
     update
     set r {}
@@ -351,8 +351,8 @@ if {![info exists ::has_x] || !$::has_x} {
   catch {destroy .vacheck} ; update
   set ::veriloga_compiler $D/bin/cc
   set ::veriloga_compile_timeout 4
-  safe libmgr::do_compile_check vl/hang veriloga ; catch {destroy .vacheck} ; update
-  check {C2443-G15 the window closed during a check comes back with the next press, which starts no second compiler} [list [safe libmgr::do_compile_check vl/hang veriloga] [winfo exists .vacheck] [idle]] {0 1 0}
+  safe libmgr::compile_check vl/hang veriloga ; catch {destroy .vacheck} ; update
+  check {C2443-G15 the window closed during a check comes back with the next press, which starts no second compiler} [list [safe libmgr::compile_check vl/hang veriloga] [winfo exists .vacheck] [idle]] {0 1 0}
   until {[idle]}
 }
 if {$tmpwas eq {}} { unset -nocomplain ::env(TMPDIR) } else { set ::env(TMPDIR) $tmpwas }
