@@ -11780,7 +11780,7 @@ startup_quiz::add veriloga-compile-and-check {
 
 # issue 2447: a Verilog-A view is checked each time its editor closes.
 startup_quiz::add veriloga-check-at-the-close {
-  type mc  kind shipped  topic {Verilog-A views}
+  type mc  kind howto  topic {Verilog-A views}
   q   {You edit a cell's Verilog-A view, save it and close the editor. What does the program do?}
   a   {{It compiles and checks the view, and opens a window only if there is something to say}
        {Nothing, until the next Netlist of a bench that uses the cell}
