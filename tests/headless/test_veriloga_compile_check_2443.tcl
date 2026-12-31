@@ -98,6 +98,8 @@ case "$v" in
 */warn.va) printf '\033[1mwarning[L011]\033[0m: unknown is not standard compliant\n  \033[1m-->\033[0m %s:9:5\n   |\n9 |   I(out) <+ V(in);\n   |   ^^^^^^ here\n   |\n   = note: fine\n\nwarning: `warn.va` generated 1 warning\n\nFinished building warn.va in 0.07s\n' "$v" ;;
 */bad.va) printf "\033[31merror\033[0m: unexpected token ';'; expected '(', identifier, literal, \n'~' or '-'\n --> %s:8:12\n  |\n8 |  x = foo + ;\n  |            ^ unexpected_token\n\nwarning[L004]: macro 'X' was overwritten\n --> /no/such/inc.vams:3:1\n  |\n3 | define X 2\n\nerror: 'foo' was not found in the current scope\n --> %s:9:6\n  |\n9 |  x = foo\n  |      ^^^ not found\n\nerror: could not compile \`bad.va\` due to 2 previous errors; 1 warning emitted\n\n" "$v" "$v" ; exit 65 ;;
 */odd.va) echo 'Segmentation of the moon' ; echo 'no idea where' ; exit 3 ;;
+*/nofile.va) exit 0 ;;
+*/order.va) for k in 1 2 ; do printf 'warning: w%s\n --> %s:%s:1\n\n' $k "$v" $k ; done ; printf 'error: e\n --> %s:7:1\n\n' "$v" ; exit 1 ;;
 */hang.va) echo 'thinking' ; exec sleep 60 ;;
 esac
 echo osdi > "$o"
@@ -145,6 +147,25 @@ check {C2443-A11 no such view, a view of another kind, no such library: a Tcl er
 check {C2443-A12 a file by its path, outside every library, against the symbol beside it} \
   [list [safe veriloga_check $D/loose/lone.va] [lindex [said *] 0] [has {*no symbol*}]] {0 {lone.va: No errors: module lone} 0}
 
+mkcell nofile $IO {} [va_text nofile {in out}]
+mkcell dotted $IO {} [va_text dotted {in out}]
+mkcell dotted.v2 $IO {} [va_text other {in out}]
+mkcell order $IO {} [va_text order {in out}]
+put $D/vl/nomod/veriloga/nomod.va "// nothing here\n"
+put $D/vl/badread/veriloga/badread.va "`define X 1\n`undef X electrical y;\n[va_text badread {in out}]"
+check {C2443-A13 a compiler that ends well and makes no file} [list [safe veriloga_check vl/nofile] [has "error: The compiler ($D/bin/cc) ended without an error and made no compiled file."]] {1 1}
+check {C2443-A14 a view that holds no module, and no symbol: not "No errors"} [list [safe veriloga_check vl/nomod] [lindex [said *] 0] [has {error: The view holds no module.}]] {1 {vl/nomod veriloga: 1 error} 1}
+check {C2443-A15 a view the netlister cannot read, and no symbol: its sentence, with the line} [list [safe veriloga_check vl/badread] [has {error: The netlister cannot read the view: */badread.va, line *then check again.}]] {1 1}
+file attributes $D/vl/dotted/symbol/dotted.sym -permissions 0000
+if {[file readable $D/vl/dotted/symbol/dotted.sym]} { skip C2443-A16 {this user reads every file} } else {
+  check {C2443-A16 a symbol that cannot be read is an error, not a type} [list [safe veriloga_check vl/dotted] [has "error: The symbol ($D/vl/dotted/symbol/dotted.sym) cannot be read*"] [has {*missing*}]] {1 1 0}
+}
+file attributes $D/vl/dotted/symbol/dotted.sym -permissions 0644
+check {C2443-A17 a cell with a dot in its name is that cell, not the one before the dot} [list [safe veriloga_check vl/dotted.v2] [said {error: *}]] \
+  {1 {{error: Symbol vl/dotted.v2.sym: cell 'dotted.v2' has a Verilog-A view that holds no module named 'dotted.v2' (it holds: other). Name the module as the cell, then check again.}}}
+check {C2443-A18 the errors stand before the warnings} [list [safe veriloga_check vl/order] [lmap l [said {*order.va, line*}] {lindex [split $l :] 1}]] {1 {{ error} { warning} { warning}}}
+set lib_before [tree_of $D/vl]
+
 # ---- S: the view against the symbol
 check {C2443-S1 a module of another name than the cell} [list [safe veriloga_check vl/wname] [said {error: *}]] \
   {1 {{error: Symbol vl/wname.sym: cell 'wname' has a Verilog-A view that holds no module named 'wname' (it holds: other). Name the module as the cell, then check again.}}}
@@ -163,20 +184,22 @@ check {C2443-S6 no symbol: one line, no error} [list [safe veriloga_check vl/nos
 check {C2443-S7 a symbol that is no subcircuit: said, not compared} [list [safe veriloga_check vl/prim] [has {The symbol's type is 'primitive'*}]] {0 1}
 check {C2443-S8 a cell that has a schematic: Netlist takes that, said} [list [safe veriloga_check vl/sch] [has {The cell has a schematic: Netlist takes that, not this view.}]] {0 1}
 set ::flat_netlist 1
-check {C2443-S9 the flat netlist option is no fault of the view} [safe veriloga_check vl/good] 0
+check {C2443-S9 the flat netlist option is no fault of the view, and that Netlist refuses it is said} \
+  [list [safe veriloga_check vl/good] [has {The option Flat netlist is ticked: Netlist refuses every Verilog-A view while it is.}] [has {*next Netlist*}]] {0 1 0}
 set ::flat_netlist 0
 
 # ---- F: the compiled file
 file delete -force $D/net ; file mkdir $D/net
 safe veriloga_check vl/good
-check {C2443-F1 the compiled file is where Netlist looks for it, with its note, and that is said} \
-  [list [lmap f [tree_of $D/net] {file tail $f}] [has "Compiled into $D/net/vl__good.osdi: the next Netlist takes it as it is."]] {{vl__good.osdi vl__good.osdi.from} 1}
+set NEXT {The view is compiled: the next Netlist takes that compile and makes none, unless a file changes before.}
+check {C2443-F1 the compile is in the netlist folder, with its note, beside Netlist's own file, and that is said} \
+  [list [lmap f [tree_of $D/net] {string range $f [string length $D/net/] end}] [has $NEXT]] {{vl__good.osdi.check/from vl__good.osdi.check/osdi} 1}
 put $D/tb.sch "${HEAD}C {vl/good.sym} 0 0 0 0 {name=x1}\nC {devices/lab_pin.sym} -80 0 0 0 {name=l1 lab=in}\nC {devices/vsource.sym} -300 0 0 0 {name=V1 value=1}\nC {devices/gnd.sym} -300 30 0 0 {name=l0 lab=0}\nC {devices/lab_pin.sym} -300 -30 0 0 {name=l3 lab=in}\nC {devices/lab_pin.sym} -80 20 0 0 {name=l2 lab=out}\n"
 xschem load $D/tb.sch
 xschem set netlist_type spice
 set n [runs]
 set rc [safe xschem netlist]
-check {C2443-F2 the next Netlist compiles nothing and holds the device} [list $rc [expr {[runs] - $n}] [regexp {N1 in out good_va m=\{m\}} [get $D/net/tb.spice]]] {0 0 1}
+check {C2443-F2 the next Netlist compiles nothing and holds the device} [list $rc [expr {[runs] - $n}] [regexp {N1 in out good_va m=\{m\}} [get $D/net/tb.spice]] [lmap f [tree_of $D/net] {file tail $f}]] {0 0 1 {tb.spice vl__good.osdi vl__good.osdi.from}}
 set n [runs]
 set got [safe veriloga_check vl/good]
 check {C2443-F3 a check compiles each time: the warnings of a file that is up to date are not lost} [list $got [expr {[runs] - $n}]] {0 1}
@@ -189,7 +212,59 @@ check {C2443-F5 a netlist folder that cannot be written: compiled aside, not kep
   [list [safe veriloga_check vl/good] [has {The netlist folder cannot be written*}] [glob -nocomplain $D/tmp/*]] {0 1 {}}
 set ::netlist_dir $D/net
 safe veriloga_check vl/bad
-check {C2443-F6 a view that no longer compiles leaves no half file} [glob -nocomplain $D/net/*.tmp] {}
+check {C2443-F6 a view that no longer compiles leaves no half file} [glob -nocomplain $D/net/*.tmp $D/net/*.tmp/*] {}
+
+# a compile that has read its text and is slow: it writes that text as the compiled file when the
+# file `hold` is gone. The stand-in for a netlist of the same time is quick (no `hold` for it).
+put $D/bin/slowcc "#!/bin/sh\necho run >> $D/bin/runs\nt=`cat \"\$1\" $D/vl/race/veriloga/*.inc`\ncase \"\$3\" in *.check*) echo in > $D/started ; k=0 ; while \[ -e $D/hold -a \$k -lt 600 \] ; do sleep 0.05 ; k=\$((k+1)) ; done ;; esac\necho \"\$t\" > \"\$3\"\n"
+file attributes $D/bin/slowcc -permissions 0755
+proc race_va {g} { put $::D/vl/race/veriloga/race.va "`include \"part.inc\"\n[va_text race {in out} "V(out) <+ $g*V(in);"]" }
+proc race_inc {g} { put $::D/vl/race/veriloga/part.inc "// part $g\n" }
+mkcell race $IO {} {} ; race_va 1 ; race_inc 1
+put $D/tbr.sch "${HEAD}C {vl/race.sym} 0 0 0 0 {name=x1}\nC {devices/lab_pin.sym} -80 0 0 0 {name=l1 lab=in}\nC {devices/vsource.sym} -300 0 0 0 {name=V1 value=1}\nC {devices/gnd.sym} -300 30 0 0 {name=l0 lab=0}\nC {devices/lab_pin.sym} -300 -30 0 0 {name=l3 lab=in}\nC {devices/lab_pin.sym} -80 20 0 0 {name=l2 lab=out}\n"
+xschem load $D/tbr.sch
+set ::veriloga_compiler $D/bin/slowcc
+# a check with $script run between the compiler's reading and its end; answers {errors head}
+proc between {script} {
+  file delete $::D/started ; put $::D/hold x
+  set ctx [veriloga_check_begin vl/race]
+  set ch [open "|[dict get $ctx job cmd] 2>@1" r]
+  for {set k 0} {$k < 400 && ![file exists $::D/started]} {incr k} { after 25 }
+  uplevel #0 $script
+  file delete $::D/hold
+  set said [read $ch] ; set rc [catch {close $ch}]
+  set ::bres [veriloga_check_end $ctx [veriloga_compile_end [dict get $ctx job] $rc $said $::errorCode] $said]
+  return [list [dict get $::bres errors] [dict get $::bres head]]
+}
+proc loads {} { regexp {<\+ ([0-9]+)\*} [get $::D/net/vl__race.osdi] -> g ; regexp {part ([0-9]+)} [get $::D/net/vl__race.osdi] -> h ; return [list [expr {[info exists g] ? $g : {-}}] [expr {[info exists h] ? $h : {-}}]] }
+proc next {} { return [expr {[lsearch -glob [dict get $::bres notes] {*next Netlist*}] >= 0}] }
+check {C2443-F8 the view edited and netlisted while a check compiles the older text: the netlist's file stays, the window says it} \
+  [list [safe between {race_va 3 ; xschem netlist}] [loads] [safe next]] {{1 {race.va was changed while it was checked: check again.}} {3 1} 0}
+check {C2443-F9 the same with an included file alone} \
+  [list [safe between {race_inc 7 ; xschem netlist}] [loads] [safe next]] {{1 {part.inc was changed while it was checked: check again.}} {3 7} 0}
+check {C2443-F10 a Netlist in between with nothing changed: its file is not replaced, the check is good} \
+  [list [safe between {file delete $D/net/vl__race.osdi ; xschem netlist ; file stat $D/net/vl__race.osdi st1}] [loads] \
+     [expr {![catch {file stat $D/net/vl__race.osdi st2}] && $st1(ino) == $st2(ino)}]] {{0 {No errors: module race}} {3 7} 1}
+xschem netlist
+race_va 4
+set got [safe veriloga_check vl/race]
+check {C2443-F11 a check never changes what a netlist written before it loads} [list $got [loads]] {0 {3 7}}
+set n [runs] ; xschem netlist
+check {C2443-F12 the next Netlist takes the check's compile and makes none} [list [expr {[runs] - $n}] [loads]] {0 {4 7}}
+safe veriloga_check vl/race ; race_va 5 ; set n [runs] ; xschem netlist
+check {C2443-F13 a check's compile of a text that was edited since is not taken} [list [expr {[runs] - $n}] [loads]] {1 {5 7}}
+check {C2443-F14 a text changed and changed back while the compiler read it} \
+  [safe between {race_va 6 ; race_va 5 ; file mtime $D/vl/race/veriloga/race.va [expr {[clock seconds] + 5}]}] {1 {race.va was changed while it was checked: check again.}}
+race_va 5
+put $D/child.tcl "set ::netlist_dir {$D/net}\nset ::local_netlist_dir 0\nset ::XSCHEM_LIBRARY_DEFS {$D/library.defs}\nset ::veriloga_compiler {$D/bin/slowcc}\nxschem load {$D/tbr.sch}\nxschem set netlist_type spice\nxschem netlist\nexit 0\n"
+check {C2443-F15 a second program edits and netlists while this one checks: its file stays} \
+  [list [safe between {race_va 8 ; catch {exec timeout 60 [info nameofexecutable] --nogui --pipe -q --nolog --script $D/child.tcl < /dev/null 2>@1} ::child}] [loads]] {{1 {race.va was changed while it was checked: check again.}} {8 7}}
+check {C2443-F16 the view removed during the check} [lindex [safe between {file delete $D/vl/race/veriloga/race.va}] 0] 1
+check {C2443-F17 ... which is said} [string match {The view is not there any more: *race.va.} [lindex [safe dict get $::bres items] 0 4]] 1
+check {C2443-F18 no folder or half file of a check is left} [glob -nocomplain $D/net/*.tmp] {}
+file delete -force $D/vl/race
+set ::veriloga_compiler $D/bin/cc
+xschem load $D/tb.sch
 check {C2443-F7 nothing new is in the library} [expr {[tree_of $D/vl] eq $lib_before}] 1
 
 # ---- N: what does not move
@@ -220,6 +295,8 @@ foreach e {gvim emacs kate code myedit xterm} { file copy -force $D/bin/cc $D/ed
 check {C2443-E1 editors that take a line get it; another gets the file alone; a terminal is asked about what it runs} \
   [list [ed "$D/ed/gvim -f"] [ed $D/ed/emacs] [ed $D/ed/kate] [ed $D/ed/code] [ed $D/ed/myedit] [ed "$D/ed/xterm -e vim"] [ed "$D/ed/xterm -e mine"]] \
   {{+8 {/a b.va}} {+8 {/a b.va}} {-l 8 {/a b.va}} {-g {/a b.va:8}} {{/a b.va}} {+8 {/a b.va}} {{/a b.va}}}
+foreach e {viewnior viewer vim rview} { file copy -force $D/bin/cc $D/ed/$e }
+check {C2443-E3 a program whose name only begins as an editor's is not told a line} [lmap e {viewnior viewer vim rview} {llength [ed $D/ed/$e]}] {1 1 2 2}
 set ::editor $D/ed/gvim ; set ::exec_got {}
 rename execute execute_2443
 proc execute {args} { set ::exec_got $args ; return 0 }
@@ -236,7 +313,7 @@ if {[auto_execok $real_cc] eq {}} {
 } else {
   set ::veriloga_compiler $real_cc
   safe veriloga_check vl/good
-  check {C2443-R1 a good view: no error, a compiled file of its own} [list [lindex [said *] 0] [expr {[file size $D/net/vl__good.osdi] > 1000}]] {{vl/good veriloga: No errors: module good} 1}
+  check {C2443-R1 a good view: no error, a compiled file of its own} [list [lindex [said *] 0] [string match {[0-9][0-9][0-9][0-9]*} [safe file size $D/net/vl__good.osdi.check/osdi]]] {{vl/good veriloga: No errors: module good} 1}
   put $D/vl/bad/veriloga/bad.va [va_text bad {in out} "I(out) <+ nope*V(in);\n  I(out) <+ V(in,out,in);"]
   check {C2443-R2 two errors, each with its line} [list [safe veriloga_check vl/bad] [lmap l [said {*: error: *}] {regexp -inline {^bad\.va, line [0-9]+} $l}]] {2 {{{bad.va, line 8}} {{bad.va, line 9}}}}
   put $D/vl/bad/veriloga/part.inc "real x;\nanalog x = nope;\n"
@@ -250,7 +327,7 @@ if {[auto_execok $real_cc] eq {}} {
 
 # ---- G: the menu entry and the window
 if {![info exists ::has_x] || !$::has_x} {
-  skip {C2443-G1 to C2443-G15} {no display}
+  skip {C2443-G1 to C2443-G18} {no display}
 } else {
   proc until {script {ms 20000}} {
     set t [expr {[clock milliseconds] + $ms}]
@@ -345,15 +422,41 @@ if {![info exists ::has_x] || !$::has_x} {
     return $r
   }
   check {C2443-G13 sixty long errors: the buttons are in view, nothing runs off to the right} [list [head] [seen] [safe .vacheck.f.t xview]] {{60 errors} {1 1 1} {0.0 1.0}}
-  catch {wm geometry .vacheck 400x170}
-  until {[winfo width .vacheck] == 400} 3000
-  check {C2443-G14 also in a window dragged small} [seen] {1 1 1}
+  set w0 [safe winfo width .vacheck]
+  catch {wm geometry .vacheck 100x50}
+  until {[winfo width .vacheck] < $::w0} 3000
+  check {C2443-G14 also in a window dragged as small as it goes} [list [expr {[safe winfo width .vacheck] < $w0}] [seen]] {1 {1 1 1}}
   catch {destroy .vacheck} ; update
   set ::veriloga_compiler $D/bin/cc
   set ::veriloga_compile_timeout 4
   safe libmgr::compile_check vl/hang veriloga ; catch {destroy .vacheck} ; update
   check {C2443-G15 the window closed during a check comes back with the next press, which starts no second compiler} [list [safe libmgr::compile_check vl/hang veriloga] [winfo exists .vacheck] [idle]] {0 1 0}
+  check {C2443-G16 ... with what is going on in it} [list [head] [safe wm title .vacheck] [safe .vacheck.b.again instate disabled]] {Compiling… {Compile and Check: vl/hang veriloga} 1}
   until {[idle]}
+  set ::veriloga_compile_timeout 120
+
+  put $D/bin/wild "#!/bin/sh\nawk 'BEGIN { for(i = 0; i < 300; i++) printf \"warning: w%d\\n --> x.va:%d:1\\n\\n\", i, i + 1 ; print \"error: the one\\n --> x.va:9:1\" ; for(i = 0; i < 60000; i++) print \"  this goes on and on\" }'\nexit 1\n"
+  file attributes $D/bin/wild -permissions 0755
+  set ::veriloga_compiler $D/bin/wild
+  safe libmgr::compile_check vl/good veriloga ; until {[idle]}
+  check {C2443-G17 a compiler run wild: the error is the first line, and each cut is said} \
+    [list [head] [string match {*x.va, line 9, column 1: error: the one} [lindex [split [body] \n] 0]] [regexp {and [0-9]+ more lines} [body]] \
+       [regexp {and 101 more that are not shown} [body]] [regexp {the rest was dropped} [body]] [expr {[llength [split [body] \n]] < 1000}]] {{1 error, 300 warnings} 1 1 1 1 1}
+  # an error of an included file with a long name, and a large font
+  put $D/bin/inccc "#!/bin/sh\nprintf 'error: e\\n --> $D/a_very_long_name_of_an_included_file.vams:12345:1\\n\\n'\nexit 1\n"
+  file attributes $D/bin/inccc -permissions 0755
+  put $D/a_very_long_name_of_an_included_file.vams x
+  set ::veriloga_compiler $D/bin/inccc ; set ::editor $D/ed/gvim
+  catch {destroy .vacheck} ; update
+  set size [font configure TkDefaultFont -size]
+  font configure TkDefaultFont -size 20
+  safe libmgr::compile_check vl/good veriloga ; until {[idle]}
+  set big [list [safe .vacheck.b.open cget -text] [seen]]
+  catch {wm geometry .vacheck 100x50} ; update ; after 300 ; lappend big [seen]
+  font configure TkDefaultFont -size $size
+  check {C2443-G18 a font of 20, an error of an included file: the buttons are in view, also dragged small} $big {{Open at Line 12345} {1 1 1} {1 1 1}}
+  set ::editor $keep_ed
+  catch {destroy .vacheck}
 }
 if {$tmpwas eq {}} { unset -nocomplain ::env(TMPDIR) } else { set ::env(TMPDIR) $tmpwas }
 

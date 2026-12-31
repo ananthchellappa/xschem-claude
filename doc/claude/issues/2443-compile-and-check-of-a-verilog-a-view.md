@@ -28,7 +28,7 @@ amp.va, line 9, column 7: error: 'gian' was not found in the current scope
   |       ^^^^ not found
 ```
 
-The text wraps. **Open at Line 9** opens the view in the program's editor at the first error the
+Errors stand before warnings. The text wraps. **Open at Line 9** opens the view in the program's editor at the first error the
 compiler names (also when that is in an included file). An editor that is not known to take a line
 is opened without one, and the button is then `Open in Editor`. **Check Again** repeats it.
 
@@ -43,9 +43,19 @@ is opened without one, and the button is then `Open in Editor`. **Check Again** 
   name. The symbol file is read anew (`xschem veriloga_symbol`), and the sheet in the window is
   not touched. No symbol: one line, no error. Where the text does not compile, the comparison
   waits until it does.
-* **The compiled file** goes where Netlist looks for it, in the netlist folder, and the next Netlist
-  compiles nothing. Nothing is written into the library. Where that folder cannot be written, or the
+* **The compiled file** goes into the netlist folder, beside Netlist's own (`<lib>__<cell>.osdi.check/`),
+  and the next Netlist takes it from there and compiles nothing, where the view, every file it includes and
+  the compiler are still what the check read (`veriloga_take_checked`). A check never touches the file a
+  netlist loads: it can end after an edit and a Netlist, of this program or of another one, and the
+  netlist would then be simulated with the older text. Nor does a check of an edited view change what a
+  netlist written before the edit gives. Nothing is written into the library. Where that folder cannot be written, or the
   view is not the one Netlist takes, a temporary folder is used and removed, and the window says so.
+* **A file that moves during the check** (the view, or one it includes): `vamp.va was changed while it was
+  checked: check again.` It counts as an error, and that compile is dropped.
+* **"No errors"** is said only where a module was compiled. A view without a module, one the netlister cannot
+  read, one that is gone, a symbol that cannot be read, a compiler that ends without making a file: each is
+  an error with a sentence of its own. With the option Flat netlist ticked the window says that Netlist
+  refuses the view.
 * **No compiler**: `The view was not compiled, and the compiler 'openvaf-r' was not found on PATH.
   Install it, or name the compiler in the Tcl variable veriloga_compiler (in your xschemrc), then
   check again.` The ports are compared all the same.
@@ -63,13 +73,17 @@ blank to the editor as one word.
 ## Limits
 
 - One check at a time, for all cells.
+- One misspelt port is two errors: the port is no pin, and the pin is no port. Both lines name what they miss.
+- The window shows 200 errors and warnings, and 100 lines below one of them, and drops what a compiler writes
+  after a million characters; each cut is said.
+- Two Netlists of two programs into one netlist folder at once are as before: the later one to end stays.
 - An ASE-L state with a run directory of its own netlists there: its first run compiles again.
 - The messages are read in the form `openvaf-r` writes them. What another compiler says is shown
   whole, as one error, without a line to open.
 - A cell whose symbol is no `subcircuit`: the view is compiled, the ports are not compared.
 - Two faults of another kind (a bad range and a missing pin) are said one after the other, as at
   Netlist.
-- Quitting the program during a check leaves the compiler's unfinished file in the netlist folder.
+- Quitting the program during a check leaves the compiler's unfinished file in the netlist folder, in a folder `<name>.osdi.<number>.check.tmp`.
 
 ## Open (the user's to decide)
 

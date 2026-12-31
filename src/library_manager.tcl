@@ -547,6 +547,7 @@ proc libmgr::compile_check {ref view} {
       libmgr::status "one check at a time: $vacheck(ref) $vacheck(view) is still being compiled"
     }
     libmgr::vacheck_window
+    libmgr::vacheck_running   ;# (the window may be a new one: closed meanwhile)
     raise_activate_toplevel .vacheck
     return 0
   }
@@ -557,6 +558,7 @@ proc libmgr::compile_check {ref view} {
   set vacheck(view) $view
   set vacheck(ctx) $ctx
   set vacheck(said) {}
+  set vacheck(cut) 0
   set vacheck(first) [list [dict get $ctx path] 0]
   libmgr::vacheck_window
   raise_activate_toplevel .vacheck
@@ -576,11 +578,20 @@ proc libmgr::compile_check {ref view} {
   set vacheck(timer) {}
   set limit $::veriloga_compile_timeout
   if {$limit > 0} { set vacheck(timer) [after [expr {$limit * 1000 + 3000}] libmgr::vacheck_late] }
-  libmgr::vacheck_fill "Compiling…" [list [list {} "[dict get $ctx path]"] \
+  libmgr::vacheck_running
+  return 1
+}
+
+# The window while the compiler works.
+proc libmgr::vacheck_running {} {
+  variable vacheck
+  if {![winfo exists .vacheck]} return
+  set limit $::veriloga_compile_timeout
+  libmgr::vacheck_fill "Compiling…" [list [list {} [dict get $vacheck(ctx) path]] \
     [list {} "$::veriloga_compiler is at work[expr {$limit > 0 ? ", for at most $limit s" : {}}]. The program can be used meanwhile."]]
   .vacheck.b.open configure -text "Open in Editor"
   .vacheck.b.again configure -state disabled
-  return 1
+  libmgr::vacheck_least
 }
 
 proc libmgr::vacheck_read {} {
@@ -588,7 +599,7 @@ proc libmgr::vacheck_read {} {
   set ch $vacheck(chan)
   if {[catch {read $ch 65536} got]} { set got {} }
   ## (what a compiler run wild writes is read and dropped)
-  if {[string length $vacheck(said)] < 1000000} { append vacheck(said) $got }
+  if {[string length $vacheck(said)] < 1000000} { append vacheck(said) $got } elseif {$got ne {}} { set vacheck(cut) 1 }
   if {![eof $ch]} return
   fconfigure $ch -blocking 1
   set rc [catch {close $ch} e]
@@ -622,21 +633,35 @@ proc libmgr::vacheck_show {answer} {
   if {![winfo exists .vacheck]} return
   set lines {} ; set n 0
   foreach it [dict get $res items] {
-    if {[incr n] > 200} { lappend lines [list {} "… and [expr {[llength [dict get $res items]] - 200}] more"] ; break }
+    if {[incr n] > 200} { lappend lines [list item "… and [expr {[llength [dict get $res items]] - 200}] more that are not shown."] ; break }
     lappend lines [list item [veriloga_item_line $it [dict get $res path]]]
     foreach d [lindex $it 5] { lappend lines [list code $d] }
     lappend lines {{} {}}
   }
+  if {$vacheck(cut)} { lappend lines [list item "The compiler wrote more than a million characters: the rest was dropped, and errors in it are neither shown nor counted."] }
   foreach l [dict get $res notes] { lappend lines [list {} $l] }
   libmgr::vacheck_fill [dict get $res head] $lines
   lassign $vacheck(first) f ln
   set txt "Open in Editor"
   if {$ln > 0 && [llength [editor_line_args $f $ln]] > 1} {
     set txt "Open at Line $ln"
-    if {$f ne [dict get $res path]} { set txt "Open [string range [file tail $f] 0 30] at Line $ln" }
   }
   .vacheck.b.open configure -text $txt
   .vacheck.b.again configure -state normal
+  libmgr::vacheck_least
+}
+
+# The window is never narrower than its row of buttons, nor lower than that row, the sentence
+# above and a few lines between: asked of the widgets, whose size goes with the font.
+proc libmgr::vacheck_least {} {
+  set w .vacheck
+  update idletasks
+  if {![winfo exists $w]} return
+  set wd [expr {min([winfo reqwidth $w.b] + 8, [winfo screenwidth $w])}]
+  set ht [expr {min([winfo reqheight $w.b] + 12 + 3 * [winfo reqheight $w.b.close], [winfo screenheight $w] - 60)}]
+  wm minsize $w $wd $ht
+  if {![regexp {^([0-9]+)x([0-9]+)} [wm geometry $w] -> gw gh] || $gw <= 1} { set gw $::libmgr::vacheck(w) ; set gh $::libmgr::vacheck(h) }
+  if {$gw < $wd || $gh < $ht} { wm geometry $w [expr {max($gw, $wd)}]x[expr {max($gh, $ht)}] }
 }
 
 # $lines: {tag text} each
@@ -667,7 +692,8 @@ proc libmgr::vacheck_window {} {
   set wd [expr {min(820, [winfo screenwidth $w] - 60)}]
   set ht [expr {min(420, [winfo screenheight $w] - 120)}]
   wm geometry $w ${wd}x$ht
-  wm minsize $w 380 160
+  set ::libmgr::vacheck(w) $wd
+  set ::libmgr::vacheck(h) $ht
   ttk::frame $w.b
   ttk::button $w.b.open  -text "Open in Editor" -command libmgr::vacheck_open
   ttk::button $w.b.again -text "Check Again" \

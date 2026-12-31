@@ -2820,7 +2820,8 @@ proc editor_line_args {filename line} {
   set e [string tolower [file rootname [file tail [lindex $editor [expr {$k >= 0 ? $k + 1 : 0}]]]]]
   if {$line > 0} {
     if {![editor_exists]} { return [list +$line $filename] } ;# the program's own text window
-    if {[regexp {^(g|n)?(vi|vim|view)(\.?[a-z]+)?$|^emacs|^(nano|gedit|pluma|xed|micro|joe)$} $e]} {
+    if {$e in {vi vim gvim nvim evim vimx view gview nview rvim rview rgvim rgview vimdiff gvimdiff
+               emacs emacsclient xemacs nano gedit pluma xed micro joe}} {
       return [list +$line $filename]
     }
     if {$e in {kate kwrite}} { return [list -l $line $filename] }
