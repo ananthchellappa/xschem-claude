@@ -18,7 +18,7 @@
 #   D  the other doors: Ctrl-R, Direct Plot, a save's note, Results > Select
 #   V  what the viewer holds already: Append, New SubWin, a net plotted by hand,
 #      a Direct Plot, a saved and restored sheet (the real viewer)
-#   H  the results file's headers are read once per press
+#   H  the rule reads the results file's headers once per press
 #   N  the same with a results file the ngspice on PATH writes (skips by name)
 #
 # Fixtures: results files written here (an operating point, a DC sweep of 11
@@ -160,6 +160,8 @@ group R2 {
     check "T2446-R15 a phase row that names no analysis is drawn from S-parameters, and keeps them; without it the DC sweep; a scattering parameter's row under a transient that does not hold it is drawn from the S-parameters" \
         [list [pn_type [pn_an op dc sp] [pn_rows is(v1) ph(d)] $F_SP] [pn_type [pn_an op dc sp] [pn_rows is(v1) vf(d)] $F_SP] \
               [pn_type [pn_an op dc sp tran] [pn_rows S_1_1] $F_SP]] {sp dc sp}
+    check "T2446-R17 a row that reads the name of a formula row counts where that one is drawn: a formula of the DC sweep and its name give the DC sweep, a formula of AC and its name AC" \
+        [list [pn_type $A3 [pn_rows is(v1)*2 r1] $F_ALL] [pn_type $A3 [pn_rows is(v1)*2 db20(r1)] $F_ALL] [pn_type $A3 [pn_rows vf(d)*2 r1 is(v1)] $F_ALL]] {dc dc ac}
     set vcd [file join $scratch d.vcd]
     set f [open $vcd w] ; puts $f "\$scope module top \$end\n\$var wire 1 ! clk \$end\n\$enddefinitions \$end\n#0\n0!" ; close $f
     set st [dict replace [pn_st $A3 [pn_rows is(v1) top.clk]] plot_vcd [list $vcd]]
@@ -360,6 +362,22 @@ group V {
             [list [pn_view $key] [pcall dict get $vd shows]] {{dc i(v1) 0} dc}
         pn_close $key
 
+        ## the ticks changed after the plot, and nothing plotted before the save
+        foreach {n what rows} [list v7b {a row of AC ticked too} [pn_rows is(v1) vf(d)] v7c {the row unticked} [pn_rows !is(v1)]] {
+            set key [pn_open $n [pn_rows is(v1)] $A3]
+            rw_plot $key
+            pn_outs $key $rows
+            pcall ase::ui::viewer_snapshot $key
+            set vd [ase::state_get [ase::session_state $key] viewer]
+            catch {wviewer::close $key} ; update
+            pcall ase::session_update $key [dict replace [ase::session_state $key] viewer $vd]
+            pcall ase::ui::viewer_restore $key
+            rw_ready $key
+            check "T2446-V7 ...and with $what before the save: the analysis the VIEWER shows is saved" \
+                [list [pn_view $key] [pcall dict get $vd shows]] {{dc i(v1) 0} dc}
+            pn_close $key
+        }
+
         ## AC and the transient ticked under Append
         set ::rw_fixture $F_4
         set key [pn_open v8 [pn_rows vt(d)] [pn_an op dc ac tran]]
@@ -385,7 +403,7 @@ group H {
     proc pn_read {args} { if {[info level] > 1 && [lindex [info level -1] 0] in {ase::raw_heads ::ase::raw_heads}} { incr ::pn_n } }
     pcall ase::ui::plot_outputs $key
     trace remove execution ::ase::cap_raw_plots enter pn_read
-    check "T2446-H1 the headers of the results file are read once for one press of the plot button, and not kept after it" [list $::pn_n $::ase::headhold $::ase::heads] {1 0 {}}
+    check "T2446-H1 the rule (ase::raw_heads) reads the headers of the results file once for one press of the plot button, and does not keep them after it" [list $::pn_n $::ase::headhold $::ase::heads] {1 0 {}}
     pn_close $key
 }
 

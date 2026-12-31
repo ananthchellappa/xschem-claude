@@ -27300,13 +27300,22 @@ proc ase::ui::viewer_snapshot {key} {
   if {$st eq {}} { return 0 }
   set prev [ase::state_get $st viewer]
   set vd [wviewer::snapshot $key $prev]
-  ## issue 2446: a sheet that shows a lower analysis than the order prefers is
-  ## saved with that analysis (`shows`), for ase::ui::viewer_restore. Every
-  ## other sheet is written as before, without the key.
+  ## issue 2446: a sheet whose curves are of another analysis than the one
+  ## ase::ui::viewer_restore would take is saved with it (`shows`). The VIEWER is
+  ## asked, not the rows: they can be ticked otherwise since the plot. Only a
+  ## TICKED analysis, the only kind the plot's rule brings: one that a single
+  ## picked trace brought in (issue 1727, ase::plot_difference_for_current ac)
+  ## would redraw the sheet's other curves from it. Every other sheet is
+  ## written as before, without the key.
   catch {
     if {[ase::state_get $vd open 0] eq {1}} {
-      set low [ase::ui::plot_state_for $key $st [ase::last_rawfile $key] net]
-      if {[llength [ase::state_get $low plot_over {}]]} { dict set vd shows [ase::plot_sim_type $low] }
+      set was [wviewer::dget [wviewer::attach_db_of $key] type {}]
+      set own [ase::plot_shown_type [dict replace $st plot_keep 1] [ase::last_rawfile $key]]
+      set on {}
+      foreach a [ase::state_get $st analyses] {
+        if {[ase::state_get $a enabled 0] eq {1}} { lappend on [string map {sp ac} [ase::state_get $a type]] }
+      }
+      if {$was ni {{} op <NULL>} && $was in $on && $was in [ase::ui::plot_stays $key] && $was ne [expr {$own eq {sp} ? {ac} : $own}]} { dict set vd shows $was }
     }
   }
   ## ISSUE 1705 (R915): with no viewer window the snapshot cannot ask the
@@ -30036,7 +30045,7 @@ proc ase::ui::plot_refusal_cure {st ex sim_t} {
   if {$want in [ase::state_get $st plot_over {}]} {
     set word [calc::analysis_word $want]
     if {$want in [ase::state_get $st plot_gone {}]} { return "the result holds no $word curve: run to plot the $word rows" }
-    return "the $word result gives this row no curve either: check the names in it"
+    return "the $word result gives this row no curve either: check the names and functions in it"
   }
   set sim [ase::state_get $st simulator ngspice]
   set rank [dict create]
@@ -31449,8 +31458,8 @@ proc ase::ui::plot_shown {st sim_t raw} {
 #   plot   the plot of the ticked rows: what stays is every curve but ASE-L's
 #          own in the subwindow a plot under Replace fills;
 #   view   a reload and its sentences: every curve stays;
-#   net    a Direct Plot of nets, and what a saved sheet shows: the lower one
-#          only where the viewer shows it already.
+#   net    a Direct Plot of nets: the lower one only where the viewer shows it
+#          already.
 # The rows left out for their Value (ase::ui::plot_targets' test) draw nothing
 # and do not count.
 proc ase::ui::plot_state_for {key st raw {door plot}} {

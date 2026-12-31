@@ -22,8 +22,8 @@ changes. The Command window says it once for each plot that draws something:
 ase: the plot shows the DC sweep, not AC: no row ticked Plot can be drawn from AC
 ```
 
-The rule helps a plot that would draw nothing of the ticked rows. **It never changes what is already
-drawn**: where curves of another analysis would stay in the viewer, the plot and its sentences are as
+The rule helps a plot that would draw nothing of the ticked rows. **It does not bring a lower analysis over
+curves that are already drawn**: where curves of another analysis would stay in the viewer, the plot and its sentences are as
 before this issue.
 
 A row can be drawn from an analysis when two things hold. Its text allows it (`ase::plot_row_need`):
@@ -50,7 +50,7 @@ What the viewer holds is asked by `ase::ui::plot_state_for`, the one question of
 | a finished run's plot, the plot button, `~` | unless a curve of another analysis stays: under `Append`, `New SubWin` and `New Win` any curve in the viewer; under `Replace` a net plotted by hand, another subwindow or tab |
 | Ctrl-R and its sentences | unless the viewer holds a curve of another analysis |
 | a Direct Plot of nets | only where the viewer shows it already: a net names no analysis |
-| a session opened with its viewer | only where the sheet was saved with it: the state then holds `viewer.shows` |
+| a session opened with its viewer | only where the viewer showed it at the save, whatever rows were ticked then (the analysis itself still ticked): the state holds `viewer.shows` |
 
 Where the lower one is not shown for that reason, the refusal's cure works: `untick the AC analysis and
 press ~ to plot the DC sweep rows`. A session saved by an older version comes back as it did.
@@ -63,6 +63,9 @@ analysis is ticked.
 
 ## Limits
 
+- The way back up is not held off. With the DC sweep in view, a row of AC ticked as well brings AC at the
+  next plot or Direct Plot, as a ticked row that uses AC always did: the rows of the DC sweep are refused
+  with their sentence, and a net plotted by hand is then drawn from AC, with no line about it.
 - Rows of two analyses, none of the preferred one: the higher is drawn, the others are refused with
   the sentence they had.
 - A sheet that showed the DC sweep beside AC is opened by an older version as AC: it does not know

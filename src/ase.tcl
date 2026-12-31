@@ -30611,15 +30611,16 @@ proc ase::plot_row_reads {ex} {
 }
 # Does the analysis `t` draw a row that reads `r` (ase::plot_row_reads)?
 # `ix` is the index of the names its plot holds (wviewer::name_index, the
-# viewer's own lookup); `made` the names of the formula rows before it, which
-# the viewer's data holds by then.
-proc ase::plot_row_drawn {r t ix {made {}}} {
+# viewer's own lookup). A row that reads the name of a formula row before it is
+# drawn where that one is, so the first drawn row, the one asked for, is never
+# such a row.
+proc ase::plot_row_drawn {r t ix} {
   lassign $r need ph names
   if {$need eq {none}} { return 0 }
   if {$need eq {any}} { if {$t eq {noise}} { return 0 }
   } elseif {$need ne $t && !($t eq {sp} && $ph)} { return 0 }
   foreach n $names {
-    if {$n in $made || [wviewer::name_lookup $ix $n] eq {ok}} { continue }
+    if {[wviewer::name_lookup $ix $n] eq {ok}} { continue }
     ## issue 2074: a device's parameter under the results' own name for it
     if {[string match {@*} $n] && [wviewer::name_lookup $ix "i($n)"] eq {ok}} { continue }
     return 0
@@ -30657,15 +30658,13 @@ proc ase::plot_state_needed {state raw} {
   set have [ase::raw_curves $raw]
   if {![dict size $have]} { return $state }
   set left [ase::state_get $state plot_left {}]
-  set reads {} ; set made {} ; set i -1
+  set reads {} ; set i -1
   foreach o [ase::state_get $state outputs] {
     incr i
     if {[ase::state_get $o plot 0] ne {1} || ![dict exists $o expr] || $i in $left} { continue }
     set ex [ase::state_get $o expr]
     if {[catch {ase::plot_row_reads $ex} r]} { return $state }
-    lappend reads [list $r $made]
-    set nm [ase::state_get $o name]
-    if {$nm ne {} && ![ase::output_is_plain $ex]} { lappend made $nm }
+    lappend reads $r
   }
   if {![llength $reads]} { return $state }
   set best {}
@@ -30677,7 +30676,7 @@ proc ase::plot_state_needed {state raw} {
     set ix [wviewer::name_index [dict get $have $ht]]
     lappend seen $ix
     foreach q $reads {
-      if {[ase::plot_row_drawn [lindex $q 0] $ty $ix [lindex $q 1]]} { set best $ty ; break }
+      if {[ase::plot_row_drawn $q $ty $ix]} { set best $ty ; break }
     }
     if {$best ne {}} { break }
   }
@@ -30685,7 +30684,7 @@ proc ase::plot_state_needed {state raw} {
   set vcds [ase::state_get $state plot_vcd {}]
   if {[llength $vcds]} {
     foreach q $reads {
-      lassign [lindex $q 0] need ph names
+      lassign $q need ph names
       if {$need ne {any} || [llength $names] != 1} { continue }
       set in 0
       foreach ix $seen { if {[wviewer::name_lookup $ix [lindex $names 0]] eq {ok}} { set in 1 } }
