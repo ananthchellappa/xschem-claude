@@ -108,9 +108,7 @@ group S2072-2 {
     rw_plot $key
     pcall ase::ui::set_plot_dest $key append
     ## the transient is in view: the phase row is refused before it reaches
-    ## the viewer, and nothing is appended (AC unticked: with AC ticked beside
-    ## the transient this row is drawn from AC since issue 2446)
-    rw_analyses $key $::RW_TR
+    ## the viewer, and nothing is appended
     au_outs $key [list $R_PH]
     set d0 [au_depth $key]
     rw_hush

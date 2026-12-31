@@ -5096,8 +5096,8 @@ startup_quiz::add ase-plot-shows-what-the-rows-need {
   ok  0
   why {The viewer shows one analysis at a time: a transient before AC, AC before a DC
        sweep. Where no row ticked Plot can be drawn from the first of them, it shows the
-       highest ticked one that a row needs. One row of AC, or a row that names no
-       analysis (v(out)), keeps AC, and the DC rows are then refused with a line each.}
+       highest ticked one that a row can. One row that AC draws, or curves of AC that
+       stay in the viewer (Append), keep AC, and each DC row is refused with a line.}
   proof {[ase::plot_row_need is(v1)] eq {dc} && [ase::plot_row_need vf(out)] eq {ac} && [ase::plot_row_need v(out)] eq {any}
          && [ase::plot_sim_type [dict create simulator ngspice analyses {{type dc enabled 1} {type ac enabled 1}}]] eq {ac}
          && [P_body ::ase::plot_state_shown {return [ase::plot_state_needed $state $raw]}]

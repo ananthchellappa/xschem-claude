@@ -9528,12 +9528,10 @@ proc ase::ui::dp_finish {key queue {qcolors {}}} {
   catch {ase::ui::sel_file_lift $key}
   set st [ase::session_state $key]
   ## issue 2147: the analysis the session's own plot shows (the one rule)
-  ## issue 2446: not noise in the place of a higher analysis: the signals
-  ## picked here are nets, which a noise result does not hold
-  catch {
-    set low2446 [ase::plot_state_shown $st [ase::last_rawfile $key]]
-    if {[ase::plot_sim_type $low2446] ne {noise} || [ase::plot_sim_type $st] eq {noise}} { set st $low2446 }
-  }
+  ## issue 2446: a net names no analysis, so it is drawn from the one the
+  ## order prefers; from a lower one only where the viewer shows that already
+  ase::heads_hold hold2446
+  catch {set st [ase::ui::plot_state_for $key $st [ase::last_rawfile $key] net]}
   lassign [ase::ui::plot_picked_as $key [ase::plot_sim_type $st]] pf sim_t
   # WITH NO PICK IN FORCE, A RESULT THAT DOES NOT HOLD THE ANALYSIS THE SESSION
   # PLOTS IS READ AS THE ANALYSIS OF THE ROW RESULTS > SELECT NOTED (the check
@@ -25455,7 +25453,7 @@ proc ase::ui::rsel_kept_how {key kind type shown} {
   }
   set st [ase::session_state $key]
   ## issue 2147: the analysis the session's own plot shows (the one rule)
-  catch {set st [ase::plot_state_shown $st [ase::live_rawfile $key]]}
+  catch {set st [ase::ui::plot_state_for $key $st [ase::live_rawfile $key]]}
   if {$type eq {} || $type eq [ase::plot_sim_type $st]} { return all }
   return [expr {$bypath ? {all} : {keys}}]
 }
@@ -27302,6 +27300,15 @@ proc ase::ui::viewer_snapshot {key} {
   if {$st eq {}} { return 0 }
   set prev [ase::state_get $st viewer]
   set vd [wviewer::snapshot $key $prev]
+  ## issue 2446: a sheet that shows a lower analysis than the order prefers is
+  ## saved with that analysis (`shows`), for ase::ui::viewer_restore. Every
+  ## other sheet is written as before, without the key.
+  catch {
+    if {[ase::state_get $vd open 0] eq {1}} {
+      set low [ase::ui::plot_state_for $key $st [ase::last_rawfile $key] net]
+      if {[llength [ase::state_get $low plot_over {}]]} { dict set vd shows [ase::plot_sim_type $low] }
+    }
+  }
   ## ISSUE 1705 (R915): with no viewer window the snapshot cannot ask the
   ## engine what is selected, so the session's own record (Results > Select…)
   ## is what reaches `viewer.rawfile`: a saved result by its path, and back to
@@ -27453,7 +27460,14 @@ proc ase::ui::viewer_restore {key} {
   }
   set sim_t [ase::plot_sim_type $st]
   ## issue 2147: of the file it restores (the one rule)
-  catch {set sim_t [ase::plot_shown_type $st $rf]}
+  ## issue 2446: AS IT WAS SAVED. The rows ticked now do not say what the sheet
+  ## showed: the analysis is the preferred one, or the lower one the sheet was
+  ## saved with (`shows`), while the file holds a curve of it
+  catch {
+    set sim_t [ase::plot_shown_type [dict replace $st plot_keep 1] $rf]
+    set was [ase::state_get $vd shows {}]
+    if {$was ne {} && [expr {$was eq {sp} ? {ac} : $was}] in [ase::raw_curve_types $rf]} { set sim_t $was }
+  }
   ## ISSUE 1705 (R915): a saved view restores as the type it was saved as
   catch {
     set _sv [ase::result_view $key]
@@ -29886,7 +29900,7 @@ proc ase::ui::reload_source {key} {
   }
   if {$rf eq {}} { return {} }
   ## issue 2446: as the plot of the ticked rows reads it (the one rule)
-  catch {set sim_t [lindex [ase::ui::plot_lowered $key [ase::session_state $key] $sim_t $rf [ase::ui::reload_noted $key]] 0]}
+  catch {set sim_t [lindex [ase::ui::plot_lowered $key [ase::session_state $key] $sim_t $rf [ase::ui::reload_noted $key] view] 0]}
   return [list $rf $sim_t $vcds]
 }
 ## repair pass 3 (N1): WHETHER THE RESULT THAT RESULTS > SELECT NOTED IS NOTED
@@ -29955,7 +29969,7 @@ proc ase::ui::plot_targets {key {picked 0} {view {}}} {
   ## spectrum a ticked row names). Asked here, of the session's own ticks,
   ## so a result of another analysis picked in Results > Select keeps the
   ## Select cure (repair pass 2: pass 1 had the callers hand the answer in)
-  catch {set st [ase::plot_state_shown $st [ase::live_rawfile $key]]}
+  catch {set st [ase::ui::plot_state_for $key $st [ase::live_rawfile $key]]}
   set sim_t [ase::plot_sim_type $st]
   set own_t $sim_t
   if {$view ni {{} op <NULL>} && $sim_t ni {op {}}} { set sim_t $view }
@@ -30017,9 +30031,12 @@ proc ase::ui::plot_refusal_cure {st ex sim_t} {
   if {$want eq {}} { set want ac }
   if {$want eq $sim_t} { return {} }
   if {$want eq {op}} { return "an operating point has no waveform to plot" }
-  ## issue 2446: ticked, and passed over because the result holds no curve of it
+  ## issue 2446: ticked and passed over: the result holds no curve of it, or
+  ## none that this row's names are in
   if {$want in [ase::state_get $st plot_over {}]} {
-    return "the result holds no [calc::analysis_word $want] curve: run to plot the [calc::analysis_word $want] rows"
+    set word [calc::analysis_word $want]
+    if {$want in [ase::state_get $st plot_gone {}]} { return "the result holds no $word curve: run to plot the $word rows" }
+    return "the $word result gives this row no curve either: check the names in it"
   }
   set sim [ase::state_get $st simulator ngspice]
   set rank [dict create]
@@ -30784,7 +30801,7 @@ proc ase::ui::reload_undrawn {key type dead {exprs 0} {quiet 0}} {
   # one that can be followed (ase::ui::reload_refuse has the same rule)
   set stc2064 $st
   ## issue 2147: as the session's own plot reads it (the one rule)
-  catch {set stc2064 [ase::plot_state_shown $st [ase::live_rawfile $key]]}
+  catch {set stc2064 [ase::ui::plot_state_for $key $st [ase::live_rawfile $key] view]}
   if {[lindex [ase::ui::rsel_noted $key] 0] ne {}} { set stc2064 {} }
   set rest {}
   set by [dict create]
@@ -30917,7 +30934,7 @@ proc ase::ui::reload_refuse {key type {drop 1}} {
   if {![llength $ticked]} { return {} }
   set st2064 [ase::session_state $key]
   ## issue 2147: as the session's own plot reads it (the one rule)
-  catch {set st2064 [ase::plot_state_shown $st2064 [ase::live_rawfile $key]]}
+  catch {set st2064 [ase::ui::plot_state_for $key $st2064 [ase::live_rawfile $key] view]}
   set own2064 {}
   catch {set own2064 [ase::plot_sim_type $st2064]}
   # ...and only where NO result is chosen in Results > Select (ase::ui::rsel_noted):
@@ -31176,6 +31193,7 @@ proc ase::ui::evaluate_outputs {key} {
 # -> 1 when it evaluated, or had a picked file to plot; 0 when there was
 # nothing to evaluate against.
 proc ase::ui::plot_outputs {key} {
+  ase::heads_hold hold2446
   if {[catch {ase::session_exists $key} ok] || !$ok} { return 0 }
   ## issue 2277: with the selected saved result's own FILE out of reach this
   ## press reads the last run, as with its folder gone (ase::ui::sel_file_lift)
@@ -31289,6 +31307,8 @@ proc ase::ui::plot_outputs {key} {
     if {[llength $r2147] == 4 && !([lindex $r2147 2] eq {} && [ase::ui::noted_noise_held $key [ase::last_rawfile $key]])} {
       set otype [lindex $r2147 0]
     }
+    ## issue 2446: and the lower analysis, where that was asked for
+    catch {set otype [lindex [ase::ui::plot_lowered $key [ase::session_state $key] $otype [ase::last_rawfile $key] [ase::ui::reload_noted $key]] 0]}
     if {$otype ni {op {}}} {
       catch {::ase::echo [ase::ui::lbl_plot_picked_unread [ase::last_rawfile $key] $otype 0 $ticked] error}
     }
@@ -31419,33 +31439,105 @@ proc ase::ui::plot_shown {st sim_t raw} {
   }
   return [list $below $lines $stop $below]
 }
-# ISSUE 2446: THE ANALYSIS A PLOT READS WHERE NO TICKED ROW CAN BE DRAWN FROM
-# THE PREFERRED ONE (the rule is the core's, ase::plot_state_needed), for the
-# doors that read the session's own file: ase::ui::auto_plot and
-# ase::ui::reload_source. `sim_t` is what the caller is about to read. A result
-# that Results > Select noted as an analysis is read as that analysis: the
-# designer chose it. -> {type line}: `line` is the one sentence that says which
-# analysis is shown and why, {} where nothing is lowered.
-proc ase::ui::plot_lowered {key st sim_t raw {noted 0}} {
+# ISSUE 2446: THE STATE AS A PLOT OF THIS SESSION READS IT: the core's rule
+# (ase::plot_state_shown), AND WHAT THE VIEWER HOLDS. The rule helps a plot that
+# would draw nothing of the ticked rows; it never changes what is drawn. The
+# viewer shows one analysis at a time, so where curves of another one would
+# stay in it the state is answered without the lower choice (noise's rule
+# alone, as before issue 2446), and the rows' refusals say what to untick.
+# `door`:
+#   plot   the plot of the ticked rows: what stays is every curve but ASE-L's
+#          own in the subwindow a plot under Replace fills;
+#   view   a reload and its sentences: every curve stays;
+#   net    a Direct Plot of nets, and what a saved sheet shows: the lower one
+#          only where the viewer shows it already.
+# The rows left out for their Value (ase::ui::plot_targets' test) draw nothing
+# and do not count.
+proc ase::ui::plot_state_for {key st raw {door plot}} {
+  set base [ase::plot_state_shown [dict replace $st plot_keep 1] $raw]
+  catch {dict unset base plot_keep}
+  if {[ase::plot_sim_type $base] in {{} op noise}} { return $base }
+  set ask $st
+  set res [ase::session_getattr $key results]
+  set out {}
+  set i -1
+  foreach o [ase::state_get $st outputs] {
+    incr i
+    if {[ase::state_get $o plot 0] ne {1} || ![dict exists $o expr]} { continue }
+    set v [ase::ui::output_value $o $res]
+    if {[string trim $v] eq {}} { continue }
+    set k [ase::ui::value_rank $v]
+    if {$k == 1 || ($k == 0 && ![ase::output_is_plain [ase::state_get $o expr]])} { lappend out $i }
+  }
+  set vcds {}
+  catch {set vcds [ase::last_vcdfiles $key]}
+  set low [ase::plot_state_shown [dict replace $ask plot_left $out plot_vcd $vcds] $raw]
+  if {![llength [ase::state_get $low plot_over {}]]} { return $base }
+  set low [dict remove $low plot_left plot_vcd]
+  set t [ase::plot_sim_type $low]
+  if {$door eq {net} && $t eq {noise}} { return $base }
+  set leave {}
+  if {$door eq {plot} && [ase::plot_dest_of $st] eq {replace} && [wviewer::window_for $key] ne {}} {
+    lassign [wviewer::sw_range [dict get [wviewer::layout_for $key] graphs] [wviewer::target_index $key]] f l
+    for {set i $f} {$i <= $l} {incr i} { lappend leave o$i }
+  }
+  set stay [ase::ui::plot_stays $key $leave]
+  set shown [expr {$t eq {sp} ? {ac} : $t}]
+  foreach s $stay { if {$s ne $shown} { return $base } }
+  if {$door eq {net} && ![llength $stay]} { return $base }
+  return $low
+}
+# The analyses of the curves in the viewer of `key`, of every tab, each once
+# (`?` where the viewer cannot say), without those `leave` names
+# (wviewer::all_graphs). A curve that names a database of its own (a digital
+# result, a Calculator wave) is of no analysis: no load turns it. {} for no
+# viewer or an empty one.
+proc ase::ui::plot_stays {key {leave {}}} {
+  if {[wviewer::window_for $key] eq {}} { return {} }
+  set cur {}
+  set out {}
+  foreach G [wviewer::all_graphs $key $leave] {
+    foreach tr [wviewer::dget $G traces {}] {
+      if {[catch {dict size $tr}]} { continue }
+      if {[wviewer::trace_held $tr]} {
+        set t [wviewer::dget $tr sim_type {}]
+      } elseif {[wviewer::db_suffix $tr] ne {}} {
+        continue
+      } else {
+        if {$cur eq {}} { set cur [wviewer::dget [wviewer::attach_db_of $key] type {}] ; if {$cur in {{} <NULL>}} { set cur ? } }
+        set t $cur
+      }
+      if {$t eq {}} { set t ? }
+      if {$t ni $out} { lappend out $t }
+    }
+  }
+  return $out
+}
+# THE ANALYSIS A PLOT READS WHERE NO TICKED ROW CAN BE DRAWN FROM THE PREFERRED
+# ONE, for the doors that read the session's own file: ase::ui::auto_plot,
+# ase::ui::plot_outputs and ase::ui::reload_source. `sim_t` is what the caller
+# is about to read. A result that Results > Select noted as an analysis is read
+# as that analysis: the designer chose it. -> {type line}: `line` is the one
+# sentence that says which analysis is shown and why, {} where nothing is
+# lowered.
+proc ase::ui::plot_lowered {key st sim_t raw {noted 0} {door plot}} {
   if {$noted || $sim_t in {{} op noise}} { return [list $sim_t {}] }
-  if {[ase::plot_sim_type $st] ne $sim_t} { return [list $sim_t {}] }
-  set low [ase::plot_state_shown $st $raw]
-  if {![llength [ase::state_get $low plot_over {}]]} { return [list $sim_t {}] }
-  return [list [ase::plot_sim_type $low] [ase::ui::plot_lowered_line $low $raw]]
+  set low [ase::ui::plot_state_for $key $st $raw $door]
+  if {![llength [ase::state_get $low plot_over {}]] || $sim_t ni [ase::state_get $low plot_over {}]} { return [list $sim_t {}] }
+  return [list [ase::plot_sim_type $low] [ase::ui::plot_lowered_line $low]]
 }
 # That sentence, of a state that ase::plot_state_shown answered; {} for one it
 # did not lower. No Tk.
-proc ase::ui::plot_lowered_line {low raw} {
+proc ase::ui::plot_lowered_line {low} {
   set over [ase::state_get $low plot_over {}]
   if {![llength $over]} { return {} }
-  set have [ase::raw_curve_types $raw]
   set names [dict create tran {the transient} ac AC dc {the DC sweep} noise {the noise analysis} sp {the S-parameters}]
   set words {} ; set gone {}
   foreach t $over {
     set w $t
     if {[dict exists $names $t]} { set w [dict get $names $t] }
     lappend words $w
-    if {[expr {$t eq {sp} ? {ac} : $t}] ni $have} { lappend gone $w }
+    if {$t in [ase::state_get $low plot_gone {}]} { lappend gone $w }
   }
   set words [calc::et_join $words or]
   set s "ase: the plot shows [dict get $names [ase::plot_sim_type $low]], not $words: no row ticked Plot can be drawn from $words"
@@ -31582,6 +31674,7 @@ proc ase::ui::plot_why_left {key} {
 # auto_plot_idle (after idle + catch): a viewer failure must never break the
 # status pipeline.
 proc ase::ui::auto_plot {key {why user}} {
+  ase::heads_hold hold2446   ;# issue 2446: the results file's headers, once per press
   set st [ase::session_state $key]
   set sim_t [ase::plot_sim_type $st]
   set dest [ase::plot_dest_of $st]
@@ -31650,8 +31743,9 @@ proc ase::ui::auto_plot {key {why user}} {
     }
   }
   ## issue 2446: no ticked row can be drawn from the analysis the order
-  ## prefers: the highest one that a ticked row needs is read, and one line
-  ## says so (ase::ui::plot_lowered; not over a file or a result picked by hand)
+  ## prefers: the highest one that draws a ticked row is read, and one line
+  ## says so once a row is drawn (ase::ui::plot_lowered; not over a file or a
+  ## result picked by hand, nor where curves of another analysis stay)
   if {$pf eq {}} {
     set low2446 {}
     catch {
@@ -31661,7 +31755,6 @@ proc ase::ui::auto_plot {key {why user}} {
     if {[lindex $low2446 1] ne {}} {
       if {[lindex $low2446 0] eq {noise}} { set below2147 $sim_t ; set lownz2446 1 }
       lassign $low2446 sim_t line2446
-      catch {::ase::echo $line2446 note}
     }
   }
   # R208c/R208d: a row qualified for an analysis the viewer does not show is
@@ -32009,6 +32102,7 @@ proc ase::ui::auto_plot {key {why user}} {
     ## issue 2019: the row is drawn (for the lines after the rows)
     if {$err eq {}} { dict set plt_ [ase::ui::output_result_key $o] $ex }
   }
+  if {[info exists line2446] && [dict size $plt_]} { catch {::ase::echo $line2446 note} }
   catch {ase::ui::nocurve_note $key $nocv_}
   ## issue 2137: this plot had rows to draw: the mark of a plot with none goes
   catch {ase::ui::nowave_note $key 0}

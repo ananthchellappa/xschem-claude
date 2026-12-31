@@ -6,13 +6,19 @@
 # refused all five ("Cannot plot is(): the waveform viewer shows AC; ..."), and
 # nothing was drawn. The rule (ase::plot_state_needed): where no ticked row can
 # be drawn from the analysis the registry's order prefers, the plot shows the
-# highest ticked one below it that a ticked row needs and the results file holds
-# a curve of; one line in the Command window says which and why.
+# highest ticked one below it that a ticked row can be drawn from (its text
+# allows it and the results file's plot of it holds the row's names); one line
+# in the Command window says which and why. It never changes what is already
+# drawn: where curves of another analysis would stay in the viewer, the plot is
+# as it was before this issue.
 #
 #   K  what the text of a row asks for (ase::plot_row_need)
 #   R  the rule, over ticks, rows and what the file holds (ase::plot_shown_type)
 #   P  a finished run's plot and the plot button; the rows that stay refused
 #   D  the other doors: Ctrl-R, Direct Plot, a save's note, Results > Select
+#   V  what the viewer holds already: Append, New SubWin, a net plotted by hand,
+#      a Direct Plot, a saved and restored sheet (the real viewer)
+#   H  the results file's headers are read once per press
 #   N  the same with a results file the ngspice on PATH writes (skips by name)
 #
 # Fixtures: results files written here (an operating point, a DC sweep of 11
@@ -35,6 +41,7 @@ proc pn_raw {path types} {
             dc1   { set nm {DC transfer characteristic} ; set np 1 ; set vars {{v(v-sweep) voltage} {v(d) voltage} {i(v1) current} {i(v2) current}} }
             ac    { set nm {AC Analysis} ; set np 21 ; set cx 1 ; set vars {{frequency frequency} {v(d) voltage} {i(v1) current} {i(v2) current}} }
             tran  { set nm {Transient Analysis} ; set np 11 ; set vars {{time time} {v(d) voltage} {i(v1) current} {i(v2) current}} }
+            sp    { set nm {SP Analysis} ; set np 11 ; set cx 1 ; set vars {{frequency frequency} {S_1_1 voltage} {v(d) voltage} {i(v1) current}} }
             noise { set nm {Noise Spectral Density Curves} ; set np 11 ; set vars {{frequency frequency} {onoise_spectrum voltage} {inoise_spectrum voltage} {onoise_m1 voltage}} }
         }
         puts $f "Title: * issue 2446\nDate: Wed Dec 30 12:00:00  2026\nPlotname: $nm\nFlags: [expr {$cx ? {complex} : {real}}]"
@@ -44,7 +51,7 @@ proc pn_raw {path types} {
         puts $f "Values:"
         for {set p 0} {$p < $np} {incr p} {
             for {set i 0} {$i < $nv} {incr i} {
-                set y [expr {$i == 0 && $t in {ac noise} ? pow(10, $p / 5.0) : ($p + 1) * ($i + 1) * 1e-2}]
+                set y [expr {$i == 0 && $t in {ac noise sp} ? pow(10, $p / 5.0) : ($p + 1) * ($i + 1) * 1e-2}]
                 set s [format %.15e $y]
                 if {$cx} { append s ",[format %.15e 0.0]" }
                 puts $f [expr {$i == 0 ? " $p\t$s" : "\t$s"}]
@@ -62,12 +69,13 @@ set F_DC1   [pn_raw [file join $scratch f_dc1.raw]   {op dc1 ac}]
 set F_OP    [pn_raw [file join $scratch f_op.raw]    {op}]
 set F_4     [pn_raw [file join $scratch f_4.raw]     {op dc ac tran}]
 set F_NZ    [pn_raw [file join $scratch f_nz.raw]    {op dc noise ac}]
+set F_SP    [pn_raw [file join $scratch f_sp.raw]    {op dc sp}]
 set F_NONE  [file join $scratch no_such.raw]
 set ::rw_fixture $F_ALL
 
 proc pn_an {args} {
     set out {}
-    foreach t {op dc ac tran noise} { lappend out [list type $t enabled [expr {$t in $args}]] }
+    foreach t {op dc ac tran noise sp} { lappend out [list type $t enabled [expr {$t in $args}]] }
     return $out
 }
 ## rows ticked Plot, one for each text; a text with a leading ! is not ticked
@@ -83,6 +91,7 @@ proc pn_rows {args} {
 proc pn_st {an rows} { return [dict create simulator ngspice analyses $an outputs $rows] }
 proc pn_type {an rows f} { return [pcall ase::plot_shown_type [pn_st $an $rows] $f] }
 
+## R12's sentences: the state answered for the rows and the file
 set SAY "ase: the plot shows the DC sweep, not AC: no row ticked Plot can be drawn from AC"
 
 group K {
@@ -115,8 +124,8 @@ group R {
               [pn_type $A3 [concat $DCR [pn_rows is(v1)/vf(d)]] $F_ALL] [pn_type $A3 [concat $DCR [pn_rows v(d)*2]] $F_ALL]] {dc dc dc dc}
     check "T2446-R4 what the file does not hold is not chosen: no DC sweep in it, a DC sweep of one point, an operating point alone, no file" \
         [list [pn_type $A3 $DCR $F_NODC] [pn_type $A3 $DCR $F_DC1] [pn_type $A3 $DCR $F_OP] [pn_type $A3 $DCR $F_NONE] [pn_type $A3 $DCR {}]] {ac ac ac ac ac}
-    check "T2446-R5 AC ticked after the run, so not in the file: a row of AC does not hold the plot on it; a net's row does" \
-        [list [pn_type $A3 [concat $DCR [pn_rows vf(d)]] $F_NOAC] [pn_type $A3 [concat $DCR [pn_rows v(d)]] $F_NOAC]] {dc ac}
+    check "T2446-R5 AC ticked after the run, so not in the file: neither a row of AC nor a net's row holds the plot on it: the DC sweep draws one" \
+        [list [pn_type $A3 [concat $DCR [pn_rows vf(d)]] $F_NOAC] [pn_type $A3 [concat $DCR [pn_rows v(d)]] $F_NOAC]] {dc dc}
     check "T2446-R6 only a TICKED analysis is chosen: the DC sweep in the file and unticked" [pn_type [pn_an op ac] $DCR $F_ALL] ac
     set A4 [pn_an op dc ac tran]
     check "T2446-R7 the HIGHEST one that a row needs: with the transient ticked too, rows of the DC sweep and of AC give ac, of the DC sweep alone dc, one of the transient tran" \
@@ -133,12 +142,29 @@ group R {
         [list [expr {[ase::plot_state_shown [pn_st $A3 [pn_rows vf(d)]] $F_ALL] eq [pn_st $A3 [pn_rows vf(d)]]}] \
               [ase::state_get [ase::plot_state_shown [pn_st $A3 $DCR] $F_ALL] plot_over]] {1 ac}
     check "T2446-R12 the sentence: one analysis passed over, two, and one that the result does not hold" \
-        [list [pcall ase::ui::plot_lowered_line [ase::plot_state_shown [pn_st $A3 $DCR] $F_ALL] $F_ALL] \
-              [pcall ase::ui::plot_lowered_line [ase::plot_state_shown [pn_st $A4 $DCR] $F_4] $F_4] \
-              [pcall ase::ui::plot_lowered_line [ase::plot_state_shown [pn_st $A4 $DCR] $F_ALL] $F_ALL]] \
+        [list [pcall ase::ui::plot_lowered_line [ase::plot_state_shown [pn_st $A3 $DCR] $F_ALL]] \
+              [pcall ase::ui::plot_lowered_line [ase::plot_state_shown [pn_st $A4 $DCR] $F_4]] \
+              [pcall ase::ui::plot_lowered_line [ase::plot_state_shown [pn_st $A4 $DCR] $F_ALL]]] \
         [list $SAY \
               "ase: the plot shows the DC sweep, not the transient or AC: no row ticked Plot can be drawn from the transient or AC" \
               "ase: the plot shows the DC sweep, not the transient or AC: no row ticked Plot can be drawn from the transient or AC (the result holds no curve of the transient)"]
+}
+
+group R2 {
+    set A3 [pn_an op dc ac]
+    set got {}
+    foreach e {vf(nosuch) v(nosuch) GBW @m1[gm] {v(nosuch) 2 *} db20(vf(nosuch))} { lappend got [pn_type $A3 [pn_rows is(v1) $e] $F_ALL] }
+    check "T2446-R13 A NAME THE RESULTS DO NOT HOLD BLANKS NO OTHER ROW: a misspelt net, a script's name, a device's parameter that was not saved, alone and in a formula, beside a row of the DC sweep" $got {dc dc dc dc dc dc}
+    check "T2446-R14 no row that any analysis draws: the preferred one, with no lower choice" \
+        [list [pn_type $A3 [pn_rows vs(nosuch)] $F_ALL] [pn_type $A3 [pn_rows nosuch vf(nosuch)] $F_ALL]] {ac ac}
+    check "T2446-R15 a phase row that names no analysis is drawn from S-parameters, and keeps them; without it the DC sweep; a scattering parameter's row under a transient that does not hold it is drawn from the S-parameters" \
+        [list [pn_type [pn_an op dc sp] [pn_rows is(v1) ph(d)] $F_SP] [pn_type [pn_an op dc sp] [pn_rows is(v1) vf(d)] $F_SP] \
+              [pn_type [pn_an op dc sp tran] [pn_rows S_1_1] $F_SP]] {sp dc sp}
+    set vcd [file join $scratch d.vcd]
+    set f [open $vcd w] ; puts $f "\$scope module top \$end\n\$var wire 1 ! clk \$end\n\$enddefinitions \$end\n#0\n0!" ; close $f
+    set st [dict replace [pn_st $A3 [pn_rows is(v1) top.clk]] plot_vcd [list $vcd]]
+    check "T2446-R16 a digital signal's row keeps the preferred analysis; one that no digital result declares does not" \
+        [list [pcall ase::plot_shown_type $st $F_ALL] [pcall ase::plot_shown_type [dict replace $st outputs [pn_rows is(v1) top.clkk]] $F_ALL]] {ac dc}
 }
 
 proc pn_open {sub rows an {f {}}} {
@@ -243,6 +269,124 @@ group D {
     } else {
         puts "skip: T2446-D3, T2446-D4, T2446-D5 need a display (the real viewer: a Direct Plot, Ctrl-R)"
     }
+}
+
+## what the viewer shows: the analysis, the texts, the logarithmic X
+proc pn_view {key} { update ; return [list [rw_cur $key] [concat {*}[rw_texts $key]] [lsort -unique [rw_logs $key]]] }
+proc pn_outs {key rows} {
+    pcall ase::session_update $key [dict replace [ase::session_state $key] outputs $rows]
+    ase::session_setattr $key results [ase::ui::results_from_disk $key]
+    rw_hush
+}
+set CURE {untick the AC analysis and press ~ to plot the DC sweep rows}
+
+group P2 {
+    foreach {n e} {p8 vf(nosuch) p9 GBW p10 @m1[gm]} {
+        set key [pn_open $n [pn_rows is(v1) vs(d) $e] [pn_an op dc ac]]
+        rw_plot $key
+        check "T2446-P8 $e BESIDE TWO ROWS OF THE DC SWEEP: the two are drawn, the third is refused by itself, and it is not told that the result holds no AC" \
+            [list [lmap e {i(v1) v(d)} {expr {$e in [pn_texts $key]}}] [llength [rw_said {ase: the plot shows *}]] [llength [rw_said {*holds no AC curve*}]]] {{1 1} 1 0}
+        pn_close $key
+    }
+    set key [pn_open p11 [pn_rows vs(nosuch)] [pn_an op dc ac]]
+    rw_plot $key
+    check "T2446-P9 nothing drawn, no line of a lower analysis" [llength [rw_said {ase: the plot shows *}]] 0
+    pn_close $key
+}
+
+group V {
+    if {!$GUI} {
+        puts "skip: T2446-V1 to T2446-V7 need a display (what the real viewer holds)"
+    } else {
+        set A3 [pn_an op dc ac]
+        foreach {n dest} {v1 append v2 newsubwin} {
+            set key [pn_open $n [pn_rows vf(d)] $A3]
+            pcall ase::ui::set_plot_dest $key $dest
+            rw_plot $key
+            set v0 [pn_view $key]
+            pn_outs $key [pn_rows is(v1)]
+            rw_plot $key
+            check "T2446-V1 $dest: CURVES OF AC THAT STAY ARE NOT TURNED INTO THE DC SWEEP: the viewer as it was, the row refused with a cure" \
+                [list [expr {[pn_view $key] eq $v0}] [pn_said] [string match "*$CURE" [lindex [rw_said {*Cannot plot*}] 0]]] {1 {0 1} 1}
+            rw_analyses $key [pn_an op dc]
+            rw_hush
+            rw_plot $key
+            check "T2446-V2 $dest: that cure, followed, draws the row" [list [rw_cur $key] [expr {{i(v1)} in [pn_texts $key]}] [lindex [pn_said] 1]] {dc 1 0}
+            pcall ase::ui::set_plot_dest $key replace
+            pn_close $key
+        }
+        foreach how {button run} {
+            set key [pn_open v3$how [pn_rows vf(d)] $A3]
+            pcall ase::ui::dp_finish $key [list i(v2)]
+            rw_plot $key
+            pn_outs $key [pn_rows is(v1)]
+            if {$how eq {run}} { rw_finished $key } else { rw_plot $key }
+            check "T2446-V3 Replace, a net of AC plotted by hand ($how): it stays AC on its logarithmic X, the row is refused with a cure" \
+                [list [pn_view $key] [pn_said]] {{ac i(v2) 1} {0 1}}
+            pn_close $key
+        }
+        set key [pn_open v4 [pn_rows vf(d)] $A3]
+        rw_plot $key
+        pn_outs $key [pn_rows is(v1)]
+        rw_plot $key
+        check "T2446-V4 Replace, nothing but ASE-L's own row in view: the DC sweep, on a linear X" [list [pn_view $key] [pn_said]] {{dc i(v1) 0} {1 0}}
+        pn_close $key
+
+        set key [pn_open v5 [pn_rows is(v1)] $A3]
+        pcall ase::ui::dp_finish $key [list v(d)]
+        check "T2446-V5 A DIRECT PLOT OF A NET with nothing in view is drawn from AC, as before, whatever rows are ticked" [pn_view $key] {ac v(d) 1}
+        rw_hush
+        rw_key $key <Control-r>
+        check "T2446-V5 ...and Ctrl-R keeps it so" [pn_view $key] {ac v(d) 1}
+        pcall ase::ui::viewer_snapshot $key
+        set vd [ase::state_get [ase::session_state $key] viewer]
+        catch {wviewer::close $key} ; update
+        pcall ase::session_update $key [dict replace [ase::session_state $key] viewer $vd]
+        pcall ase::ui::viewer_restore $key
+        rw_ready $key
+        check "T2446-V6 A SAVED SHEET COMES BACK AS IT WAS SAVED: a net of AC with only a row of the DC sweep ticked; the state holds nothing new" \
+            [list [pn_view $key] [dict exists $vd shows]] {{ac v(d) 1} 0}
+        pn_close $key
+
+        set key [pn_open v7 [pn_rows is(v1)] $A3]
+        rw_plot $key
+        pcall ase::ui::viewer_snapshot $key
+        set vd [ase::state_get [ase::session_state $key] viewer]
+        catch {wviewer::close $key} ; update
+        pcall ase::session_update $key [dict replace [ase::session_state $key] viewer $vd]
+        pcall ase::ui::viewer_restore $key
+        rw_ready $key
+        check "T2446-V7 ...and one that shows the DC sweep for its rows is saved with that analysis and comes back so" \
+            [list [pn_view $key] [pcall dict get $vd shows]] {{dc i(v1) 0} dc}
+        pn_close $key
+
+        ## AC and the transient ticked under Append
+        set ::rw_fixture $F_4
+        set key [pn_open v8 [pn_rows vt(d)] [pn_an op dc ac tran]]
+        pcall ase::ui::set_plot_dest $key append
+        rw_plot $key
+        pn_outs $key [pn_rows vf(d)]
+        rw_plot $key
+        check "T2446-V8 Append, AC and the transient ticked: a row of AC after one of the transient leaves the transient as it is" [list [pn_view $key] [pn_said]] {{tran v(d) 0} {0 1}}
+        catch {wviewer::close $key} ; update
+        rw_hush
+        rw_plot $key
+        check "T2446-V8 ...and in an empty viewer it is drawn from AC" [list [pn_view $key] [pn_said]] {{ac v(d) 1} {1 0}}
+        pcall ase::ui::set_plot_dest $key replace
+        pn_close $key
+        set ::rw_fixture $F_ALL
+    }
+}
+
+group H {
+    set key [pn_open h1 [pn_rows is(v1) vs(d)] [pn_an op dc ac]]
+    set ::pn_n 0
+    trace add execution ::ase::cap_raw_plots enter pn_read
+    proc pn_read {args} { if {[info level] > 1 && [lindex [info level -1] 0] in {ase::raw_heads ::ase::raw_heads}} { incr ::pn_n } }
+    pcall ase::ui::plot_outputs $key
+    trace remove execution ::ase::cap_raw_plots enter pn_read
+    check "T2446-H1 the headers of the results file are read once for one press of the plot button, and not kept after it" [list $::pn_n $::ase::headhold $::ase::heads] {1 0 {}}
+    pn_close $key
 }
 
 group N {

@@ -15,52 +15,60 @@ results file held the sweep.
 ## What it does now
 
 **If no row ticked Plot can be drawn from the preferred analysis, the plot shows the highest ticked
-one below it that a ticked row does need.** If one ticked row uses the preferred one, nothing
-changes. The Command window says it once for each plot:
+one below it that a ticked row can be drawn from.** If the preferred one draws a ticked row, nothing
+changes. The Command window says it once for each plot that draws something:
 
 ```text
 ase: the plot shows the DC sweep, not AC: no row ticked Plot can be drawn from AC
 ```
 
-The rule is one place, `ase::plot_state_needed`, asked by `ase::plot_state_shown` after the rule of
-noise (issue 2147). So every door that asked that rule follows: the plot of a finished run, the plot
-button and `~`, Ctrl-R, a Direct Plot, the viewer restored with a session, a reload's sentences, the
-sentence of Results > `Select…`, and the analysis a saved result is noted as. `ase::plot_sim_type`
-keeps the order.
+The rule helps a plot that would draw nothing of the ticked rows. **It never changes what is already
+drawn**: where curves of another analysis would stay in the viewer, the plot and its sentences are as
+before this issue.
 
-What each kind of row asks for (`ase::plot_row_need`):
+A row can be drawn from an analysis when two things hold. Its text allows it (`ase::plot_row_need`):
 
 | row ticked Plot | asks for |
 |---|---|
-| `vt()`, `it()`; `vf()`, `if()`, `ph()`; `vs()`, `is()`; in a formula too | the transient; AC; the DC sweep |
-| `v(out)`, a bare net, a digital signal, `@m1[gm]` | any analysis: the preferred one stays |
+| `vt()`, `it()`; `vf()`, `if()`; `vs()`, `is()`; in a formula too | the transient; AC; the DC sweep |
+| `ph(out)` | AC or S-parameters |
+| `v(out)`, a bare net, `S_1_1`, `@m1[gm]` | any analysis |
 | `vdc()`, `idc()` | the operating point, which has no curve and is never chosen |
-| a measurement call, a row that mixes two analyses, a formula that names no analysis (`v(a)*2`), a number, a noise total | none: it gets no curve from any analysis, so it does not count |
-| `onoise_spectrum`, a device's share of the noise | noise, where the file holds that vector |
+| a measurement call, a row that mixes two analyses, a formula that names no analysis (`v(a)*2`), a number, a noise total | none: it has no curve |
+| `onoise_spectrum`, a device's share of the noise | noise |
 
-What the results file holds counts too:
+And **the results file's plot of that analysis holds every name the row reads** (`ase::plot_row_drawn`,
+with the viewer's own lookup of names). So a misspelt net, a script's name (`GBW`) or a parameter that was
+not saved is refused by itself and blanks no other row, and an analysis that failed or was ticked after the
+run draws nothing. A row that the plot leaves out for its Value does not count either. A digital signal's
+row keeps the preferred analysis: it is drawn beside any.
 
-- An analysis that did not run, failed, or left one point is not chosen. With no other choice the plot
-  and its sentences are as before.
-- A row that names the preferred analysis keeps it only if the file holds a curve of it. With AC ticked
-  after the run, a DC row and an AC row ticked: the DC row is drawn, the line ends `(the result holds no
-  curve of AC)`, and the AC row is told to run.
-- An analysis that is in the file but not ticked is not chosen.
+What the viewer holds is asked by `ase::ui::plot_state_for`, the one question of every door:
 
-An analysis chosen in Results > `Select…` is read as chosen; the rule does not touch it.
+| door | the lower analysis is shown |
+|---|---|
+| a finished run's plot, the plot button, `~` | unless a curve of another analysis stays: under `Append`, `New SubWin` and `New Win` any curve in the viewer; under `Replace` a net plotted by hand, another subwindow or tab |
+| Ctrl-R and its sentences | unless the viewer holds a curve of another analysis |
+| a Direct Plot of nets | only where the viewer shows it already: a net names no analysis |
+| a session opened with its viewer | only where the sheet was saved with it: the state then holds `viewer.shows` |
 
-With AC and noise ticked and only a spectrum's row ticked Plot, noise is shown (it was refused). A net
-picked by a Direct Plot then is drawn from AC, as before: a noise result holds no net.
+Where the lower one is not shown for that reason, the refusal's cure works: `untick the AC analysis and
+press ~ to plot the DC sweep rows`. A session saved by an older version comes back as it did.
+
+An analysis chosen in Results > `Select…` is read as chosen. A result is saved with the analysis that its
+rows are drawn from (`ase::saved_viewtype`). `ase::plot_sim_type` keeps the order.
+
+The results file's headers are read once for a press (`ase::heads_hold`), and not at all where no lower
+analysis is ticked.
 
 ## Limits
 
-- A row that names an analysis counts for it, also when the file does not hold its signal (a misspelt
-  `vf(outt)`): AC stays, and the row is told so by the sentence it had.
-- A bare name that is a script's value (`GBW`) reads like a net: it keeps the preferred analysis.
-- With `Append` the plot follows the same rule: a row of AC plotted after rows of a transient brings AC in
-  view, and what is in the viewer already is treated as after unticking the transient.
 - Rows of two analyses, none of the preferred one: the higher is drawn, the others are refused with
   the sentence they had.
+- A sheet that showed the DC sweep beside AC is opened by an older version as AC: it does not know
+  `viewer.shows`.
+- A digital signal is known by the last part of its name in the run's digital results.
+- What a saved result is noted as is asked of the rows' texts and the file, not of their Values.
 
 ## Open (the user's to decide)
 
@@ -73,4 +81,5 @@ picked by a Direct Plot then is drawn from AC, as before: a noise result holds n
 ## Rows
 
 `tests/headless/test_plot_needed_analysis_2446.tcl` (both arms): `K` the text of a row, `R` the rule,
-`P` the run's plot and the plot button, `D` the other doors, `N` a file written by the ngspice on PATH.
+`P` the run's plot and the plot button, `D` the other doors, `V` what the viewer holds already (a display),
+`H` one read of the headers, `N` a file written by the ngspice on PATH.
