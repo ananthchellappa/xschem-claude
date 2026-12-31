@@ -5615,25 +5615,22 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 - **2443** was TAKEN on 2026-12-30 (2438 to 2442 and 2444 are held by other work of that day): a Verilog-A view is compiled and checked against its symbol from the Library Manager's right click (Compile and Check) or by `veriloga_check`. File: `2443-compile-and-check-of-a-verilog-a-view.md`.
 - **2444** was TAKEN on 2026-12-30 (2438 to 2443 are held by other work of that day): the `R=` the ten other sky130 resistor symbols print (metal, local interconnect, diffusion, 48 ohm poly, p-well) is the one of the combined model library, and `R=?` for a size that is no positive number. File: `2444-the-printed-resistance-of-the-other-sky130-resistors.md`; suite `test_sky130_generic_res_text_2444`.
 
-**The next free number is 2452.**
 ~~**The next free number is 2446.**~~
 - **2446** was TAKEN on 2026-12-30: with a DC sweep and AC ticked and only rows of the DC sweep ticked Plot, the plot chose AC and refused every row; it shows the highest ticked analysis that a ticked row needs. File: `2446-the-plot-shows-an-analysis-a-ticked-row-needs.md`; suite `test_plot_needed_analysis_2446`.
 
 ~~**The next free number is 2447.**~~
 - **2447** was TAKEN on 2026-12-31: a Verilog-A view is compiled and checked each time its editor closes; a window comes up only where there are errors or warnings. File: `2447-a-verilog-a-view-is-checked-each-time-its-editor-closes.md`; suite `test_veriloga_check_on_close_2447`.
 
-**The next free number is 2448.**
 ~~**The next free number is 2446.**~~
 - **2449** was TAKEN on 2026-12-31 (2446 to 2448 are held by other work of that day): the rest of issue 2381's points: in a busy window `Open symbol` / `Open schematic` make no tab over a form, `Close tab` and File > `Close schematic` do not close the sheet whose form is up, the short refusal goes when the window is free, `tab_ctx_cmd` answers 1 or 0, and a close with another window current leaves the tab the main window shows. File: `2449-the-tab-menu-beside-a-form-the-remaining-points.md`; suite `test_tab_menu_busy_window_rest_2449`.
 
-**The next free number is 2450.**
 ~~**The next free number is 2446.**~~
 
 - **2448** was TAKEN on 2026-12-31 (2446 and 2447 are held by other work of that day): the points left of the three forms that put a thing in hand, after 2378, 2399 and 2430. File: `2448-the-three-placing-forms-the-points-left-after-2430.md`.
 
 - **2452** was TAKEN on 2026-12-31 (a number given by the coordinator; 2449 to 2451 are held by other work of that day): the way up with a net highlighted, after the sheet above was written meanwhile, ended the program. File: `2452-the-way-up-after-the-sheet-above-was-rewritten-ended-the-program.md`.
 
-**The next free number is 2449.**
+**The next free number is 2453.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then
