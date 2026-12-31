@@ -1923,17 +1923,19 @@ proc veriloga_compile_begin {view osdi files {check 0}} {
   set fromcc {}
   regexp {^(.*\n|)(compiler\t[^\n]*\n)$} $from -> from fromcc
   if {!$check && [file isfile $osdi] && $from eq $note && ($cc eq {} || $fromcc eq $ccline)} { return {answer {}} }
-  if {!$check && [veriloga_take_checked $osdi $note $ccline]} { return {answer {}} }
-  if {$cc eq {}} { return {answer {nocompiler {} {}}} }
   set dir [file dirname $osdi]
-  if {![file isdirectory $dir] || ![file writable $dir]
-      || ([file exists $osdi] && (![file isfile $osdi] || ![file writable $osdi]))} {
-    return {answer {unwritable {} {}}}
-  }
+  set shut [expr {![file isdirectory $dir] || ![file writable $dir]
+      || ([file exists $osdi] && (![file isfile $osdi] || ![file writable $osdi]))}]
+  if {!$check && !$shut && [veriloga_take_checked $osdi $note $ccline]} { return {answer {}} }
+  if {$cc eq {}} { return {answer {nocompiler {} {}}} }
+  if {$shut} { return {answer {unwritable {} {}}} }
   set tmp $osdi.[pid].tmp
   if {$check} {
-    if {[catch {file delete -force -- $osdi.[pid].check.tmp ; file mkdir $osdi.[pid].check.tmp}]} { return {answer {unwritable {} {}}} }
-    set tmp $osdi.[pid].check.tmp/osdi
+    ## a folder of its own for every check: the window's and a typed one can run at one time
+    global veriloga_check_serial
+    set tmp $osdi.[pid].[incr veriloga_check_serial].check.tmp
+    if {[catch {file delete -force -- $tmp ; file mkdir $tmp}]} { return {answer {unwritable {} {}}} }
+    append tmp /osdi
   }
   set cmd [concat $cc [list $view -o $tmp]]
   set to [auto_execok timeout]
@@ -2005,8 +2007,12 @@ proc veriloga_compile_end_check {job rc said code timed} {
   elseif {![file isfile $dir/osdi]} { set r [list nofile $said {}] } \
   elseif {[catch {
     set fd [open $dir/from w] ; puts -nonewline $fd [dict get $job note] ; close $fd
-    file delete -force -- $osdi.check
-    file rename -- $dir $osdi.check
+    ## another program can put its own check there between the two lines
+    for {set k 0} {1} {incr k} {
+      file delete -force -- $osdi.check
+      if {![catch {file rename -- $dir $osdi.check} e]} { break }
+      if {$k == 20} { error $e }
+    }
   } e]} { set r [list unwritable $e {}] }
   catch {file delete -force -- $dir}
   return $r

@@ -259,6 +259,21 @@ race_va 5
 put $D/child.tcl "set ::netlist_dir {$D/net}\nset ::local_netlist_dir 0\nset ::XSCHEM_LIBRARY_DEFS {$D/library.defs}\nset ::veriloga_compiler {$D/bin/slowcc}\nxschem load {$D/tbr.sch}\nxschem set netlist_type spice\nxschem netlist\nexit 0\n"
 check {C2443-F15 a second program edits and netlists while this one checks: its file stays} \
   [list [safe between {race_va 8 ; catch {exec timeout 60 [info nameofexecutable] --nogui --pipe -q --nolog --script $D/child.tcl < /dev/null 2>@1} ::child}] [loads]] {{1 {race.va was changed while it was checked: check again.}} {8 7}}
+## a second check of the view begun while the first compiles (the window's and a typed one): each has
+## a folder of its own, so the second's file is made from the text the second read
+race_va 9
+set got [safe between {race_va 2 ; set ::c2 [veriloga_check_begin vl/race]}]
+set rc [catch {eval exec [dict get $::c2 job cmd]} said]
+lappend got [safe dict get [veriloga_check_end $::c2 [veriloga_compile_end [dict get $::c2 job] $rc $said $::errorCode] $said] head]
+xschem netlist
+check {C2443-F19 two checks of one view at a time: each its own answer, and the netlist loads the text of now} \
+  [list $got [loads]] {{1 {race.va was changed while it was checked: check again.} {No errors: module race}} {2 7}}
+race_va 3 ; safe veriloga_check vl/race ; file attributes $D/net/vl__race.osdi -permissions 0444
+if {[file writable $D/net/vl__race.osdi]} { skip C2443-F20 {this user writes write-protected files} } else {
+  safe xschem netlist
+  check {C2443-F20 a write-protected compiled file is not replaced by a check's} [list [loads] [llength $::veriloga_refused]] {{2 7} 1}
+}
+file attributes $D/net/vl__race.osdi -permissions 0644
 check {C2443-F16 the view removed during the check} [lindex [safe between {file delete $D/vl/race/veriloga/race.va}] 0] 1
 check {C2443-F17 ... which is said} [string match {The view is not there any more: *race.va.} [lindex [safe dict get $::bres items] 0 4]] 1
 check {C2443-F18 no folder or half file of a check is left} [glob -nocomplain $D/net/*.tmp] {}

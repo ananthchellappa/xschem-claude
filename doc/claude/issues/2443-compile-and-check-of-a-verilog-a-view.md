@@ -83,7 +83,9 @@ blank to the editor as one word.
 - A cell whose symbol is no `subcircuit`: the view is compiled, the ports are not compared.
 - Two faults of another kind (a bad range and a missing pin) are said one after the other, as at
   Netlist.
-- Quitting the program during a check leaves the compiler's unfinished file in the netlist folder, in a folder `<name>.osdi.<number>.check.tmp`.
+- Quitting the program during a check leaves the compiler's unfinished file in the netlist folder, in a folder
+  `<name>.osdi.<process>.<number>.check.tmp`; a Netlist that is killed while it takes a check's file over can
+  leave `<name>.osdi.<process>.take.tmp`. Nothing removes them.
 
 ## Open (the user's to decide)
 
