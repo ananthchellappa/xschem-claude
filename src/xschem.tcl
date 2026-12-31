@@ -2886,6 +2886,10 @@ proc veriloga_closing {filename closing} {
     if {$p ne {} && [file normalize $p] eq $path} { return [list $lib/$cell $view] }
   }
   set sym [file rootname $path].sym
+  ## a cell of a library whose folder is a link: <cell>/<view>/<cell>.va beside <cell>/symbol/<cell>.sym
+  set c [file rootname [file tail $path]]
+  set d [file dirname [file dirname $path]]
+  if {![file isfile $sym] && [file tail $d] eq $c} { set sym $d/symbol/$c.sym }
   set p {}
   if {[file isfile $sym]} { catch {set p [cellview_sibling_path $sym veriloga]} }
   if {$p eq {} || [file normalize $p] ne $path} { return {} }

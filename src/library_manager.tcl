@@ -516,7 +516,10 @@ proc libmgr::open_text_view {lib cell view {ro 0}} {
   set path [xschem cellview_path "$lib/$cell" $view]
   if {$path eq {}} { libmgr::status "no $view view for $lib/$cell"; return 0 }
   ## (a Verilog-A view that is opened to be read is not checked when it is closed: issue 2447)
-  if {$ro && [view_type_of_ext [file extension $path]] eq {veriloga}} { edit_file $path 0 none } else { edit_file $path }
+  ## (the view is named here: a library whose folder is a link is not found from the path)
+  set closing {}
+  if {[view_type_of_ext [file extension $path]] eq {veriloga}} { set closing [expr {$ro ? {none} : [list $lib/$cell $view]}] }
+  edit_file $path 0 $closing
   set note [expr {$ro ? " (an external editor cannot be forced read-only)" : ""}]
   libmgr::status "opened $lib/$cell/$view in the text editor$note"
   return 1
@@ -710,6 +713,8 @@ proc libmgr::vacheck_show {answer} {
     if {[lindex $e 0] ne $vacheck(rref) || [lindex $e 1] ne $vacheck(rview)} continue
     if {[lindex $answer 0] eq {changed} || ![lindex $e 2]} { libmgr::vacheck_next ; return }
     set vacheck(queue) [lreplace $vacheck(queue) $k $k]
+    ## said as a close's is: the window of a press may be gone by now
+    set vacheck(quiet) 1
     break
   }
   if {$vacheck(quiet) && [lindex $answer 0] eq {changed}} {

@@ -186,6 +186,15 @@ set told {} ; set n [runs]
 put $D/vl/inc/veriloga/defs.va "// only definitions\n" ; put $D/loose/defs.va "// only definitions\n"
 foreach f [list $D/vl/inc/veriloga/defs.va $D/loose/defs.va] { set ::nopen [opened] ; safe edit_file $f ; until {[opened] > $::nopen} ; leave defs.va ; still 500 }
 check {V2447-C15 a file of definitions, no cell's view, opened by edit_file: no check} [list $told [runs]] [list {} $n]
+# the library's own folder is a link: by the Library Manager's door and by a path alone (Alt-2)
+file link -symbolic $D/lnk $D/vl ; put $D/library.defs "DEFINE vl vl\nDEFINE sl lnk\n"
+set told {} ; set ::nopen [opened]
+safe libmgr::open_text_view sl good veriloga ; until {[opened] > $::nopen} ; leave good.va ; tell 1 ; set mid $told
+set told {} ; set ::nopen [opened]
+safe edit_file $D/lnk/bad/veriloga/bad.va ; until {[opened] > $::nopen} ; leave bad.va ; tell 1
+check {V2447-C19 a library whose folder is a link: checked by both doors} \
+  [list [llength $mid] [string match {sl/good veriloga: No errors: module good*} [lindex $mid 0]] [llength $told] [string match {*: 1 error} [lindex $told 0]]] {1 1 1 1}
+put $D/library.defs "DEFINE vl vl\n"
 # a compile whose warnings nobody was shown, or that another program made
 put $D/tb.sch "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {}\nV {}\nS {}\nF {}\nE {}\nC {vl/warn.sym} 0 0 0 0 {name=x1}\nC {vl/slow.sym} 300 0 0 0 {name=x2}\nC {devices/lab_pin.sym} -80 0 0 0 {name=l1 lab=in}\nC {devices/lab_pin.sym} -80 20 0 0 {name=l2 lab=out}\nC {devices/lab_pin.sym} 220 0 0 0 {name=l4 lab=in}\nC {devices/lab_pin.sym} 220 20 0 0 {name=l5 lab=out2}\nC {devices/vsource.sym} -300 0 0 0 {name=V1 value=1}\nC {devices/gnd.sym} -300 30 0 0 {name=l0 lab=0}\nC {devices/lab_pin.sym} -300 -30 0 0 {name=l3 lab=in}\n"
 xschem load $D/tb.sch
@@ -418,6 +427,11 @@ if {![info exists ::has_x] || !$::has_x} {
   set ::nopen [opened] ; .vacheck.b.open invoke ; until {[opened] > $::nopen} ; leave slow.va ; tell 1 ; still 200
   check {V2447-G17 Open in Editor from that window, closed with nothing saved: the warning stays in it} \
     [list [head] [regexp {warning: a hint} [body]] $told [expr {[runs] - $n}]] {{No errors: module slow (1 warning)} 1 {{vl/slow veriloga: No errors: module slow (1 warning)}} 0}
+  destroy .vacheck
+  put [va slow] "[va_text slow {in out}]// SLOW ERROR pressed, window closed\n"
+  set told {} ; edit slow ; safe libmgr::compile_check vl/slow veriloga ; destroy .vacheck ; leave slow.va ; tell 1
+  check {V2447-G21 Compile and Check pressed, its window closed, then the editor closed with nothing saved: the error is said and the window comes up} \
+    [list $told [until {[winfo exists .vacheck]} 5000] [head]] {{{vl/slow veriloga: 1 error}} 1 {1 error}}
   destroy .vacheck
   set logged {}
   put [va slow] "[va_text slow {in out}]// SLOW joined\n"
