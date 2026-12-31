@@ -168,7 +168,7 @@ check "VH13 the text handler exists and is callable" \
 # to run them headless; libmgr::status is already catch-wrapped.
 proc libmgr::current_view {} { return $::STUB_LCV }
 rename edit_file __real_edit_file
-proc edit_file {f} { lappend ::EDITED $f; return {} }
+proc edit_file {f args} { lappend ::EDITED $f; return {} }
 set ::STUB_LCV [list vlib counter verilog]
 set ::EDITED {}
 set schname_before [xschem get schname]

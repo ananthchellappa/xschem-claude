@@ -2855,11 +2855,14 @@ proc edit_file {filename {line 0} {closing {}}} {
  }
  # since $editor can be an executable with options (gvim -f) I *need* to use eval
  # (the file's words as a list: a path with a blank is one word)
+ # (issue 2447: the text as it is BEFORE the start: an editor that saves at once has changed it)
+ set t0 [clock milliseconds]
+ set was [veriloga_text_stamp $filename]
  set id_ [eval execute 0  $editor  [editor_line_args $filename $line]]
  if {[llength $closing] && [string is integer -strict $id_] && [info exists ::execute(pipe,$id_)]} {
    veriloga_editor_open $filename 1
    set ::execute(callback,$id_) [list veriloga_editor_ended $filename $closing [veriloga_editor_waits $editor] \
-     [clock milliseconds] [veriloga_text_stamp $filename]]
+     $t0 $was]
  }
  return {}
 }

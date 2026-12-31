@@ -286,6 +286,18 @@ set told {}
 set ::editor $D/ed/mysaver
 safe libmgr::open_view ; tell 1
 check {V2447-B3 ... and one that changed the text was an editor: checked} $told {{vl/good veriloga: No errors: module good}}
+# the editor saves and ends before edit_file goes on after its start
+set told {} ; set size0 [file size [va good]]
+rename execute execute_2447
+proc execute {args} {
+  set r [uplevel 1 [linsert $args 0 execute_2447]]
+  for {set k 0} {$k < 1000 && [file size [va good]] == $::size0} {incr k} { after 10 }
+  return $r
+}
+safe libmgr::open_view
+rename execute {} ; rename execute_2447 execute
+tell 1
+check {V2447-B6 ... also where it saved before xschem went on after starting it} [list [expr {[file size [va good]] > $size0}] $told] {1 {{vl/good veriloga: No errors: module good}}}
 if {[file isdirectory /proc/[pid]] && [auto_execok setsid] ne {}} {
   set told {} ; set n [runs]
   set ::editor $D/ed/gvim

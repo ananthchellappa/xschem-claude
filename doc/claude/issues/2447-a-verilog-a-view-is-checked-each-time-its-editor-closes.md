@@ -87,6 +87,12 @@ is closed: `gvim -f` (as shipped), `vim` or `nano` in an `xterm`, `emacs`, `gedi
   (`<name>.osdi.<process>.<number>.check.tmp`) in the netlist folder.
 - One view open in two editors: each close checks what is on the disk then.
 
+## After the landing (31 December 2026): the text is read before the editor starts
+
+`edit_file` read the text's time and size after it had started the editor. An editor that saved in that moment
+was taken for one that changed nothing, and its text was not checked. Both are read before the start now. The
+whole regression of the private tree's patch met it once (row `V2447-B3`); row `V2447-B6` forces the order.
+
 ## Open (the user's to decide)
 
 1. The question before an unsaved Verilog-A text goes, in the program's own text window: the same window on
