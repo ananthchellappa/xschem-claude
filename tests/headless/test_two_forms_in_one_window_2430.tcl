@@ -437,6 +437,10 @@ if {$::tabbed_interface} {
   check "R7-2430 the tab of the symbol closed while it waits: none comes in the tab that is left, nor at a click" [lrange [after_it] 0 2] {0 paused 0}
 }
 ## the forms that wait: the Descend form, and one that has the grab
+## The display's own pointer off the window first. A suite before this one on the same display can
+## leave it over the sheet; a form closed above it then brings the pointer into the sheet, and the symbol with
+## it, before R8 moves the pointer itself.
+event generate . <Motion> -x 1500 -y 900 -warp 1 ; settle
 set ::seen {}
 wired $FC
 wire_over ; xschem unselect_all ; xschem select instance 0
