@@ -3,7 +3,7 @@
 ## issue's table: doc/claude/issues/2448-*.md
 ##
 ## Rows H on every arm, the rest where there is a display (with the pointer of that display).
-## H  the engine alone: H4 a log given again with a symbol, a pin, a paste or a move in hand;
+## H  the engine alone: H4 a log given again with a symbol, a pin or a paste in hand;
 ##    H5 a net label's line on a wire with no name; H7 two put-downs and the engine's own line.
 ## B  a move under way in one tab and a thing in hand in another: the move is still judged.
 ## A  the engine's own line `re-armed` where a window with a thing in hand is closed, and where
@@ -127,7 +127,6 @@ foreach {what cmd} {
   symbol {xschem place_symbol tlib/dev}
   pin    {xschem add_symbol_pin -place IN1 input}
   paste  {xschem select instance 0 ; xschem copy ; xschem unselect_all ; xschem paste}
-  move   {xschem select instance 0 ; xschem callback .drw 6 200 200 0 0 0 0 ; xschem callback .drw 2 200 200 109 0 0 0 ; xschem callback .drw 6 260 240 0 0 0 0}
 } {
   fresh ; set at0 [xschem instance_coord 0]
   uplevel #0 $cmd

@@ -32064,9 +32064,11 @@ proc replay_action_log {file {src {}} {bytes {}}} {
   xschem log_action -suppress push
   ## issue 2448: A LOG IS REPLAYED WITH AN EMPTY HAND. A symbol, a text, a pin or a paste in hand
   ## was put down by the first line of the log that lets the selection go: a device of its own
-  ## that the session never had. It is given up here, as before a save, and so is a move or a
-  ## copy under way; a placing form says that its placing is paused.
-  if {![catch {xschem give_up_under_way save} gave_] && $gave_ > 0} {
+  ## that the session never had. It is given up here, as before a save; a placing form says that
+  ## its placing is paused. A move or a copy on the pointer makes no device of its own and is
+  ## left as it is (issue 2303). The bits: a symbol or a text to be placed, a paste.
+  if {![catch {xschem get ui_state} st_] && ($st_ & (8192 | 16384 | 256))
+      && ![catch {xschem give_up_under_way save} gave_] && $gave_ > 0} {
     catch {formplace::taken}
     catch {ciw_echo "# what was in hand was given up before the log was replayed" result}
   }
@@ -32222,8 +32224,9 @@ proc replay_door_tool_given_up {} {
 ## where it is): by the menu's door it lies under the schematic window, and a refusal nobody
 ## sees names no cure. NOT asked at a
 ## script's call of the runner, by the older command `replay_action_log <file>`, by `source`,
-## nor for a door's line read inside a replay: there the log runs, and what was in hand is
-## given up first (issue 2448, replay_action_log; a `source` gives nothing up). Answers 1 when the window holds such a thing.
+## nor for a door's line read inside a replay: there the log runs as before (the issue's
+## Limits), but a symbol, a text, a pin or a paste in hand is given up first (issue 2448,
+## replay_action_log; a `source` gives nothing up). Answers 1 when the window holds such a thing.
 proc replay_door_in_hand {} {
   set r 0 ; catch {set r [xschem in_hand_or_begun]}
   return $r

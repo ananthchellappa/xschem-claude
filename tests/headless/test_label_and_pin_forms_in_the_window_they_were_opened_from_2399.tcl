@@ -971,8 +971,8 @@ foreach {T K FORM NS DEV AGAIN MENU WHAT} {
 
     t_debt_at_rest
     t_key Shift_L
-    check "K4$T-2399 $WHAT, A KEY THAT IS ONLY A MODIFIER (Shift) pays nothing: the debt stands, the form's name of before is still in hand and the sentence stands (debts, in hand, the names on the sheet, the line)" \
-      [list [dict size $::formplace::owed] [hand $WA] [labs $WA] [says]] [list 1 1 n1 $OTHER]
+    check "K4$T-2399 $WHAT, A KEY THAT IS ONLY A MODIFIER (Shift) pays nothing: the debt stands, the form's name of before is still in hand and its line says how to go on (issue 2448) (debts, in hand, the names on the sheet, the line)" \
+      [list [dict size $::formplace::owed] [hand $WA] [labs $WA] [says]] [list 1 1 n1 "not placing: click once in this sheet or $AGAIN"]
     catch {destroy $FORM} ; update
 
     # ── G: the press that pays is used up whole ──

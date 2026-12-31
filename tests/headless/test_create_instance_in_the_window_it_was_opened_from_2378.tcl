@@ -977,8 +977,8 @@ if {![t_debt_at_rest]} {
 
   t_debt_at_rest
   t_key Shift_L
-  check "K4-2378 A KEY THAT IS ONLY A MODIFIER (Shift) pays nothing: the debt stands, the form's symbol of before is still in hand and the sentence stands (debts, in hand, devices, the line)" \
-    [list [dict size $::formplace::owed] [hand $WA] [names $WA] [says]] [list 1 1 {RA X1} $OTHERS]
+  check "K4-2378 A KEY THAT IS ONLY A MODIFIER (Shift) pays nothing: the debt stands, the form's symbol of before is still in hand and its line says how to go on (issue 2448) (debts, in hand, devices, the line)" \
+    [list [dict size $::formplace::owed] [hand $WA] [names $WA] [says]] [list 1 1 {RA X1} "not placing: click once in this sheet or press i"]
   catch {destroy .ciform} ; update
 
   # ── G: the press that pays is used up whole ──

@@ -33,7 +33,8 @@ own on the code before the change, and what was done. Suite:
   `fluid_gesture_drop()`, src/move.c): one for each tab and window, made and freed with it. The
   check after a move (`fluid_check_move_invariants()`) leaves out the pins of what a placement
   has just put down (`fluid_pin_is_new()`).
-- `replay_action_log` calls `xschem give_up_under_way save` before the first line, inside the
+- `replay_action_log` calls `xschem give_up_under_way save` before the first line where a
+  symbol, a text, a pin or a paste is in hand, inside the
   part that writes nothing to the session log.
 - `xschem instance ... selected` calls `prepare_netlist_structs()` with `fluid_editing` on, as
   the end of the live placement does.
@@ -55,6 +56,8 @@ the symbol back.
 
 - **`source <log>`** gives nothing up: it is Tcl's own command. A symbol in hand stays on the
   sheet there, as before.
+- **A move or a copy on the pointer** when a script or a typed `replay_action_log <file>` gives
+  a log stays as issue 2303 left it: it makes no device of its own.
 - **A tool that only waits for its first click** when a script gives a log waits on, as before
   (issue 2303 has the menu's door end it).
 - **Point 2 changed no net in any sequence tried**: the block of issue 2352, moved by the key
