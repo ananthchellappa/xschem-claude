@@ -57,6 +57,8 @@ picked by a Direct Plot then is drawn from AC, as before: a noise result holds n
 - A row that names an analysis counts for it, also when the file does not hold its signal (a misspelt
   `vf(outt)`): AC stays, and the row is told so by the sentence it had.
 - A bare name that is a script's value (`GBW`) reads like a net: it keeps the preferred analysis.
+- With `Append` the plot follows the same rule: a row of AC plotted after rows of a transient brings AC in
+  view, and what is in the viewer already is treated as after unticking the transient.
 - Rows of two analyses, none of the preferred one: the higher is drawn, the others are refused with
   the sentence they had.
 
