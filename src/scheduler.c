@@ -269,6 +269,7 @@ static int statusmsg_refusal_cause(const char *word)
  *   given up) is kept and the count stands behind it.
  *   IT COMES DOWN when the next netlist of the window, whoever asked it, does not bear it out:
  *   nothing to count, another count, an error. A script's netlist (no -erc) never puts it up.
+ *   It goes with its sheet too (netlist_notice_down()).
  *   With `always` the window itself is up and the line is not said; with `never` it is.
  * A click on the line opens the window (netlist_notice_click, xschem.tcl).
  * Suite tests/headless/test_netlist_warning_notice_2455.tcl. */
@@ -314,6 +315,26 @@ static int netlist_notice_reads(const char *s, const char *note)
   return !strcmp(t, note) && t[-1] == ' ' && (t[-2] == ',' || t[-2] == ';');
 }
 
+/* the notice comes down where this window's line still reads it: at a netlist that does not bear
+ * it out (below), and where another sheet comes into the window: every load that opens a sheet for
+ * the user (load_schematic() with reset_undo: Open, Open recent, Reload, the way down and up) and
+ * clear_schematic(). The netlister's own walk over the blocks loads with reset_undo 0 and does not
+ * touch it; an undo stays on its sheet. The answer of the command under way is kept. */
+void netlist_notice_down(void)
+{
+  if(!xctx || !strstr(xctx->statusmsg_text, NETLIST_NOTICE_WHERE)) return;
+  statusmsg_hold_clear();
+  /* a tab that is not in view has its record blanked alone, as in statusmsg_refusal_down() */
+  if(statusmsg_in_view(xctx, xctx->current_win_path)) {
+    Tcl_Obj *saved = NULL;
+    if(has_x) { saved = Tcl_GetObjResult(interp); Tcl_IncrRefCount(saved); }
+    statusmsg(" ", 1);
+    if(saved) { Tcl_SetObjResult(interp, saved); Tcl_DecrRefCount(saved); }
+  } else {
+    my_strncpy(xctx->statusmsg_text, " ", S(xctx->statusmsg_text));
+  }
+}
+
 /* err: the netlister's answer; say: the netlist was asked in the editor */
 void netlist_notice_end(int err, int say)
 {
@@ -322,15 +343,11 @@ void netlist_notice_end(int err, int say)
   int n;
 
   if(!xctx) return;
-  n = err ? 0 : netlist_notice_words(note, S(note));
+  /* on a symbol's sheet no netlist is written (a box says so) and the text is an earlier one's */
+  n = (err || xctx->netlist_type == CAD_SYMBOL_ATTRS) ? 0 : netlist_notice_words(note, S(note));
   mode = tclgetvar("show_infowindow_after_netlist");
   if(!n || !say || (mode && (!strcmp(mode, "always") || !strcmp(mode, "1")))) {
-    if(strstr(xctx->statusmsg_text, NETLIST_NOTICE_WHERE) && !(n && netlist_notice_reads(xctx->statusmsg_text, note))) {
-      statusmsg_hold_clear();
-      /* a tab that is not in view has its record blanked alone, as in statusmsg_refusal_down() */
-      if(statusmsg_in_view(xctx, xctx->current_win_path)) statusmsg(" ", 1);
-      else my_strncpy(xctx->statusmsg_text, " ", S(xctx->statusmsg_text));
-    }
+    if(!(n && netlist_notice_reads(xctx->statusmsg_text, note))) netlist_notice_down();
     return;
   }
   if(statusmsg_held() && xctx->statusmsg_hold_ms != netlist_notice_hold0 && xctx->statusmsg_text[0])

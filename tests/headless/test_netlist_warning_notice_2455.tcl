@@ -90,6 +90,11 @@ C {[file join $work tdev.sym]} 0 500 0 0 {name=RR1 val=\"2*\\\\\\{N\"}
 C {devices/lab_pin.sym} 0 480 0 0 {name=lg lab=G}
 C {devices/lab_pin.sym} 0 520 0 0 {name=lh lab=G}"
 
+## a block that holds one pair, and a sheet with one pair of its own that places it
+w_sheet blk.sch "[pair 1 0 Y1]\nC {devices/iopin.sym} 0 200 0 0 {name=pg lab=G}"
+w_file blk.sym "v {xschem version=3.4.8RC file_version=1.3}\nG {}\nK {type=subcircuit\nformat=\"@name @pinlist @symname\"\ntemplate=\"name=x1\"}\nV {}\nS {}\nE {}\nB 5 -2.5 17.5 2.5 22.5 {name=G dir=inout}"
+w_sheet top.sch "[pair 1 0 Y1]\nC {[file join $work blk.sym]} 400 0 0 0 {name=xb}\nC {devices/lab_pin.sym} 400 20 0 0 {name=lx lab=G}"
+
 set WHERE {View > Show / Hide > Show ERC Info window}
 proc said {} { return [string trim [xschem get statusmsg]] }
 proc fresh {f} { xschem load [file join $::work $f] ; xschem statusmsg { } }
@@ -154,6 +159,43 @@ set ::show_infowindow_after_netlist always
 check "N16 always: the window itself is up, no line" [nl two.sch] {}
 set ::show_infowindow_after_netlist onerror
 check "N17 the setting is as it was after the netlists" $::show_infowindow_after_netlist onerror
+
+## a symbol's sheet: no netlist is written there (a box says so: stood in), so none is counted
+if {[info commands ::tk_messageBox] ne {}} { rename ::tk_messageBox ::kept_mb } ; proc ::tk_messageBox args {return ok}
+nl two.sch
+xschem load [file join $work drv.sym] ; xschem statusmsg { }
+xschem netlist -erc
+set r [list [said] [xschem get netlist_type]]
+xschem statusmsg -hold "Netlist written, 2 warnings: $WHERE"
+xschem netlist -erc
+lappend r [said]
+rename ::tk_messageBox {} ; if {[info commands ::kept_mb] ne {}} { rename ::kept_mb ::tk_messageBox }
+check "N20 on a symbol's sheet the key says no line, and an older one goes" $r {{} symbol {}}
+
+## another sheet comes into the window: the line goes with the sheet it was about
+set line "Netlist written, 2 warnings: $WHERE"
+proc gone {what script} {
+  nl two.sch ; set a [said]
+  uplevel #0 $script
+  check "N21 $what: the line is gone" [list $a [said]] [list $::line {}]
+}
+gone "another sheet loaded" {xschem load [file join $work clean.sch]}
+gone "the sheet read again (Reload)" {xschem reload}
+gone "a file that is not there" {xschem load -noalert [file join $work notthere.sch]}
+gone "File > Clear Schematic" {xschem clear force}
+gone "File > Clear Symbol" {xschem clear force symbol}
+xschem set netlist_type spice ;# (a sheet opened after that one is still in symbol mode)
+gone "Open recent's door" {xschem load -gui -nodraw [file join $work clean.sch]}
+nl top.sch ; set a [said]
+xschem unselect_all ; xschem select instance xb ; xschem descend
+set b [list [xschem get currsch] [said]]
+xschem netlist -erc ; set c [said]
+xschem go_back ; set d [list [xschem get currsch] [said]]
+check "N22 the way down takes the line of the sheet above, the way up that of the block" [list $a $b $c $d] \
+  [list $line {1 {}} "Netlist written, 1 warning: $WHERE" {0 {}}]
+nl two.sch
+xschem unselect_all ; xschem push_undo ; xschem select instance R1a ; xschem delete ; xschem undo
+check "N23 an undo stays on its sheet, and so does the line" [list [file tail [xschem get schname]] [said]] [list two.sch $line]
 
 ## a line said by the same netlist stays in front
 set r [nl lacks.sch]

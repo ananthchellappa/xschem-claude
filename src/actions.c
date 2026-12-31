@@ -9342,6 +9342,7 @@ void clear_schematic(int cancel, int symbol)
          * after a question answered Cancel or a walk up that stopped. The lists put aside
          * for the sheets above (issue 2008) go too, with their step files. */
         last_sheet_given_up();
+        netlist_notice_down(); /* issue 2455 */
       }
 }
 

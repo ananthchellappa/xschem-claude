@@ -27,6 +27,11 @@ Netlist written, 1 warning: View > Show / Hide > Show ERC Info window (also 1 op
 - The next netlist of the window that does not bear the line out takes it down: nothing to
   say, another count, an error. That holds for a script's or ASE-L's netlist too, which
   never puts the line up and answers as before.
+- It goes with its sheet: another sheet opened in the same window or tab (Open, Open recent),
+  the same one read again (Reload), Clear Schematic and Clear Symbol, the way down into a
+  block and the way back up. Undo and redo stay on the sheet, and the line stays.
+- On a symbol's sheet no netlist is written (a box says to set the netlisting mode), and no
+  line is said there.
 - Where the same netlist said a line of its own (`The netlist lacks R12: ...`, a flat
   netlist's warning, a move given up), that line stays in front and the count stands behind.
 - `show_infowindow_after_netlist` keeps its values and default. With `always` the window is
@@ -59,6 +64,11 @@ adders (width mismatches) and four test sheets.
 - After a tool's own netlist of the same window (`xschem netlist -internal`) the Info window
   holds that netlist's messages, while the line stands.
 - The line says how many lines the netlister wrote: one fault in two blocks counts twice.
+- The Info window shows the last text put into it. Selecting an object writes that object's
+  properties there (as before): after a selection the menu entry shows the object, and so does
+  a click on a line that still stands (a selection made by a script or a placement; a mouse
+  press ends the line's reading time). Netlist again to read the warnings.
+- `xschem load -noundoreset`, which the program's own tools use, leaves the line.
 - A line behind another sentence of the same netlist can be cut at the right in a narrow window.
 
 ## Open

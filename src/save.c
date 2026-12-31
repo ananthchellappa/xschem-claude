@@ -11702,6 +11702,7 @@ int load_schematic(int load_symbols, const char *fname, int reset_undo, int aler
    * regression, 0683 section 7). */
   annot_show_check_root();
   op_values_loaded(); /* issue 1962: a sheet with no reference gets the sheet as loaded as one */
+  if(reset_undo) netlist_notice_down(); /* issue 2455: the notice was the sheet's that is gone */
   return ret;
 }
 
