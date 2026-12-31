@@ -9964,3 +9964,50 @@ The two items the user chose on 30 December 2026, two lanes side by side, joined
   rerun: 1389 cases in 35.0 minutes, 1232 rows skipped. Both reds are in `FLAKES.tsv`. Only this section
   and that table came after it.
 - Landed on `fluid-editing` by fast-forward, not pushed.
+
+## Batch 19: the plot takes the analysis the ticked rows need; a Verilog-A view is checked when its editor closes; the rest of the placing forms and of Close tab; the well diodes (issues 2446 to 2452)
+
+The five items the user chose on 30 December 2026, four lanes side by side; 2451 is a repair of issue 2440
+and 2452 an older fault met by a reader.
+
+### What a designer gets
+
+- **With OP, a DC sweep and AC ticked and only DC rows ticked Plot, the DC sweep is drawn** (2446); all rows
+  were refused before. One line in the Command window says so. One ticked row that AC draws keeps AC.
+  A name that is not in the results file is refused alone and blanks no other row.
+- **A Verilog-A view is compiled and checked each time its editor closes** (2447). All well: one line in
+  the Command window. Errors or warnings: the Compile and Check window, without taking the keyboard.
+  `veriloga_check_on_close 0` turns it off. Unsaved Verilog-A text in the program's own window is asked about.
+- **Create Instance, Add Wire Label and Add Pin** (2448): the first click after the pointer comes in places;
+  two windows no longer share one record of a gesture; a replayed log leaves no device nobody placed.
+- **Close tab beside a form** (2449): a value typed and not applied is not dropped; the tab in front stays in
+  front; `Open symbol` makes no tab over a form.
+- **P-well and long p-diffusion resistors simulate right at their pins** (2450): the two well diodes of the
+  combined library have a series resistance of 900, not 900e-12, on the user's word.
+- A label picked together with its wire stops at the wire's end (2451).
+- **The way up no longer ends the program** when a net is highlighted and the sheet above was written
+  meanwhile with fewer devices (2452).
+
+### Readings and repairs
+
+- 2446, second reader: a restored session and curves already in view turned to another analysis; a misspelt
+  name kept AC. The rule now helps only a plot that would draw none of the ticked rows. Closing read by
+  the builder: a session saved after the ticks were changed.
+- 2447, second reader: a warning lost when a check was overtaken, or when Netlist had compiled the view.
+  Closing read: an error said nowhere with the window closed; a library whose folder is a link.
+- 2448, second reader: a text in hand was not given up at a replay; the form shrank while a refusal stood.
+- 2449, second reader: the refusal of a tab behind was written where nobody saw it.
+
+### Found beside, for the user
+
+- Nine other diodes of the combined library have the same factor in their series resistance. No fault was
+  measured with them; not changed.
+
+### The join, the checks and the landing
+
+- Four lanes picked into one copy; one live pointer in `NUMBERING.md` (2453). No separate wide gate: the
+  batch reaches most suites, so the whole regression followed the join at once.
+- The whole regression of `1eac7bdbb` in four parts on this PC: green on its first run, 1399 cases in 39.0
+  minutes, 1248 rows skipped. Only papers came after it: this section, one limit in issue 2448 and a line of
+  `FLAKES.tsv`.
+- Landed on `fluid-editing` by fast-forward, not pushed.

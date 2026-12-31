@@ -62,6 +62,9 @@ name, as their line says.
   sheet there, as before.
 - **A move or a copy on the pointer** when a script or a typed `replay_action_log <file>` gives
   a log stays as issue 2303 left it: it makes no device of its own.
+- **A copy on the pointer in one window while a form's thing, or a paste, is in hand in another**: a replay
+  gives up the other thing, and the copy is gone, with no word, when the pointer comes back to its
+  sheet. The sheet is as it was; the copy is taken again with `c`. A move is not touched.
 - **A tool that only waits for its first click** when a script gives a log waits on, as before
   (issue 2303 has the menu's door end it).
 - **Point 2, what it could do to a net**: a resistor moved in one tab while another was moved in a
