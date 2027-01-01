@@ -5646,7 +5646,11 @@ to a checkout this branch cannot see. Do not "reclaim" them.
 
 After the join of batch 20 (2456 is held for the crossed nodes of an unused text, not cured):
 
-**The next free number is 2457.**
+~~**The next free number is 2457.**~~ (2457 taken)
+
+- **2457** was TAKEN on 2027-01-01: thirteen more diodes of the combined sky130 library have the series resistance of the PDK's older library, not 1e-12 of it. File: `2457-thirteen-more-sky130-diodes-have-their-series-resistance-back.md`.
+
+**The next free number is 2458.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

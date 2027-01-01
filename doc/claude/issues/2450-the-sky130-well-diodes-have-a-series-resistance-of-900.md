@@ -1,12 +1,20 @@
 # 2450 - The two well diodes of the combined sky130 library have a series resistance of 900
 
-**STAMP:** `v1 claim=fixed tree=5c4f01a34 stamped=2026-12-31 fix=taken open=1`
+**STAMP:** `v1 claim=fixed tree=5c4f01a34 stamped=2026-12-31 fix=taken open=0`
 
 ## What a designer saw
 
 A divider of two equal p-well resistors (`res_iso_pw`, 2.65 by 26.5) on 1.8 V, the body at 1.8 V, read 0.67 V in
 the middle with ngspice's sparse matrix solver and 0.69 V with KLU, where 0.91 V is right. Long
 p-diffusion resistors (`res_generic_pd`) were off too. No message.
+
+A transient with the 16 V transistors can stop with `doAnalyses: TRAN: Timestep too small`. Another
+session of the user's met it on 2026-12-31 with a copy of the library without this fix (ngspice 55; its
+measurements of the bench, not repeated here): a buck power stage with a floating gate driver stopped at 2.2 ns of
+4.25 us after more than nine minutes. Looser tolerances did not cure it. With `rs = 900` the same bench
+ran to its end in 19 s. A circuit of seven transistors from that session stops here too with the
+former value, between 2.4 and 3.1 ns of 8 ns, in ngspice 55 and in stock 45.2 with either matrix solver,
+and runs to its end with 900.
 
 ## Why
 
@@ -41,10 +49,9 @@ one's not. Stock ngspice 45.2 gave the same figures.
 
 ## Open
 
-1. Other diodes of the same file have the same factor in their `rs`. They are not changed: no fault was
-   measured with them, and it is the PDK's file.
+Nothing. The other diodes of the file with the same factor are corrected in issue 2457.
 
 ## The rows
 
-`tests/headless/test_sky130_well_diode_rs_2450.tcl`: the value in the library, and four dividers with every
-`ngspice` found and both matrix solvers.
+`tests/headless/test_sky130_well_diode_rs_2450.tcl`: the value in the library, four dividers, and the
+transient of the seven transistors, with every `ngspice` found and both matrix solvers.

@@ -36,4 +36,11 @@ Changed in the xschem tree (issue 2450): in continuous/models_diodes.spice the
 subcircuits sky130_fd_pr__model__parasitic__diode_pw2dn and
 sky130_fd_pr__model__parasitic__diode_pd2nw had rs = {900*1e-12}; they have
 rs = 900 here.  With the former value ngspice gives a wrong current at the pins
-of the p-well and long p-diffusion resistors, which hold these diodes.
+of the p-well and long p-diffusion resistors, which hold these diodes, and a
+transient with the 16 V transistors can stop with "Timestep too small".
+
+Changed likewise (issue 2457), from a value with the factor 1e-12: rs = 900 in
+sky130_fd_pr__model__parasitic__diode_ps2dn, _ps2dn__extended_drain and
+_pw2dn_defet and in sky130_fd_pr__photodiode; 981 in sky130_fd_pr__diode_pw2nd_05v5,
+_05v5_defet, _05v5_lvt and _11v0; 600 in sky130_fd_pr__diode_pw2nd_05v5_nvt and in
+sky130_fd_pr__diode_pd2nw_05v5, _05v5_hvt, _05v5_lvt and _11v0.

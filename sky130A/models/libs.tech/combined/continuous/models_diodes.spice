@@ -67,7 +67,8 @@ Dsky130_fd_pr__model__parasitic__diode_ps2dn__extended_drain a c sky130_fd_pr__m
 + js = 6.1049e-017
 + jsw = 8.1115e-016
 + n = 0.9891
-+ rs = {900*1e-12}
+* xschem tree, issue 2457: was {900*1e-12}, see the README of this folder
++ rs = 900
 + ik = {2.08e-009/1e-12}
 + ikr = 0
 ******set to 40V so design can evaluate circuits using up to 36V
@@ -145,7 +146,8 @@ Dsky130_fd_pr__model__parasitic__diode_ps2dn a c sky130_fd_pr__model__parasitic_
 + js = 6.1049e-017
 + jsw = 8.1115e-016
 + n = 1.0791
-+ rs = {900*1e-12}
+* xschem tree, issue 2457: was {900*1e-12}, see the README of this folder
++ rs = 900
 + ik = {2.08e-009/1e-12}
 + ikr = {0/1e-12}
 + bv = {16.95/(1+0.2*(sw_func_dnw_sub_cj-1))}
@@ -221,7 +223,8 @@ Dsky130_fd_pr__model__parasitic__diode_pw2dn_defet a c diodeint area = {area} pj
 + js = 1.4693e-017
 + jsw = 7.41e-018
 + n = 1.0791
-+ rs = {900*1e-12}
+* xschem tree, issue 2457: was {900*1e-12}, see the README of this folder
++ rs = 900
 + ik = {2.08e-009/1e-12}
 + ikr = {0/1e-12}
 ******set to 40V so design can evaluate circuits using up to 36V
@@ -374,7 +377,8 @@ Dsky130_fd_pr__diode_pw2nd_05v5_defet a c diodeint area = {area} pj = {perim}
 + js = 2.75e-015
 + jsw = 6e-016
 + n = 1.2928
-+ rs = {981*1e-12}
+* xschem tree, issue 2457: was {981*1e-12}, see the README of this folder
++ rs = 981
 + ik = {1.3e-009/1e-12}
 + ikr = {0/1e-12}
 + bv = {11.7/sw_func_nsd_pw_cj}
@@ -491,7 +495,8 @@ Dsky130_fd_pr__diode_pw2nd_05v5_lvt a c diodeint area = {area} pj = {perim}
 + js = 2.75e-015
 + jsw = 6e-016
 + n = 1.2928
-+ rs = {981*1e-12}
+* xschem tree, issue 2457: was {981*1e-12}, see the README of this folder
++ rs = 981
 + ik = {1.3e-009/1e-12}
 + ikr = {0/1e-12}
 + bv = {11.9/sw_func_nsd_pw_cj}
@@ -565,7 +570,8 @@ Dsky130_fd_pr__diode_pw2nd_05v5_nvt a c diodeint area = {area} pj = {perim}
 + js = 4.2966e-016
 + jsw = 8.04e-016
 + n = 1.5764
-+ rs = {600*1e-12}
+* xschem tree, issue 2457: was {600*1e-12}, see the README of this folder
++ rs = 600
 + ik = {4.76e-008/1e-12}
 + ikr = {0/1e-12}
 + bv = {12.69/sw_func_nsd_pw_cj}
@@ -610,7 +616,8 @@ Dsky130_fd_pr__diode_pw2nd_05v5_nvt a c diodeint area = {area} pj = {perim}
 
 .subckt  sky130_fd_pr__diode_pw2nd_05v5 a c mult=1
 + area=1 perim=1 
-.param  rs_int = {981*1e-12}
+* xschem tree, issue 2457: was {981*1e-12}, see the README of this folder
+.param  rs_int = 981
 
 Dsky130_fd_pr__diode_pw2nd_05v5 a c ndiode area = {area} pj = {perim}
 
@@ -686,7 +693,8 @@ Dsky130_fd_pr__diode_pw2nd_05v5 a c ndiode area = {area} pj = {perim}
 
 .subckt  sky130_fd_pr__diode_pw2nd_11v0 a c mult=1
 + area=1 perim=1 
-.param  rs_int = {981*1e-12}
+* xschem tree, issue 2457: was {981*1e-12}, see the README of this folder
+.param  rs_int = 981
 
 Dsky130_fd_pr__diode_pw2nd_11v0 a c ndiode_h area = {area} pj = {perim}
 
@@ -869,7 +877,8 @@ Dsky130_fd_pr__photodiode a c diodeint area = {area} pj = {perim}
 + js = 6.1049e-017
 + jsw = 8.1115e-016
 + n = 1.0791
-+ rs = {900*1e-12}
+* xschem tree, issue 2457: was {900*1e-12}, see the README of this folder
++ rs = 900
 + ik = {2.08e-009/1e-12}
 + ikr = {0/1e-12}
 + bv = {16.95/sw_func_psd_nw_cj}
@@ -988,7 +997,8 @@ Dsky130_fd_pr__diode_pd2nw_05v5_hvt a c diodeint area = {area} pj = {perim}
 + js = 2.17e-017
 + jsw = 8.2e-016
 + n = 1.2556
-+ rs = {600*1e-12}
+* xschem tree, issue 2457: was {600*1e-12}, see the README of this folder
++ rs = 600
 + ik = {4.76e-008/1e-12}
 + ikr = {0/1e-12}
 + bv = {12.8/sw_func_psd_nw_cj}
@@ -1064,7 +1074,8 @@ Dsky130_fd_pr__diode_pd2nw_05v5_lvt a c  diodeint area = {area} pj = {perim}
 + js = 2.1483e-017
 + jsw = 1.447e-16
 + n = 1.3632
-+ rs = {600*1e-12}
+* xschem tree, issue 2457: was {600*1e-12}, see the README of this folder
++ rs = 600
 + ik = {4.76e-008/1e-12}
 + ikr = {0/1e-12}
 + bv = {12.69/sw_func_psd_nw_cj}
@@ -1109,7 +1120,8 @@ Dsky130_fd_pr__diode_pd2nw_05v5_lvt a c  diodeint area = {area} pj = {perim}
 
 .subckt  sky130_fd_pr__diode_pd2nw_05v5 a c mult=1
 + area=1 perim=1 
-.param  rs_int = {600*1e-12}
+* xschem tree, issue 2457: was {600*1e-12}, see the README of this folder
+.param  rs_int = 600
 
 Dsky130_fd_pr__diode_pd2nw_05v5 a c pdiode area = {area} pj = {perim}
 
@@ -1186,7 +1198,8 @@ Dsky130_fd_pr__diode_pd2nw_05v5 a c pdiode area = {area} pj = {perim}
 
 .subckt  sky130_fd_pr__diode_pd2nw_11v0 a c mult=1
 + area=1 perim=1 
-.param  rs_int = {600*1e-12}
+* xschem tree, issue 2457: was {600*1e-12}, see the README of this folder
+.param  rs_int = 600
 
 Dsky130_fd_pr__diode_pd2nw_11v0 a c pdiode_h area = {area} pj = {perim}
 
