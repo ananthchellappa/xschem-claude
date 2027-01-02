@@ -13521,13 +13521,14 @@ static const char *pointer_canvas(void)
 }
 
 static int handle_window_switching(int event, int tabbed_interface, const char *win_path,
-                                   char *restore_win, int own_key)
+                                   char *restore_win, int own_key,
+                                   int width, int height)
 {
   int redraw_only = 0;
   const char *canvas = win_path; /* the widget the event came through, whatever context it shows */
   int n = get_tab_or_window_number(win_path);
   Xschem_ctx **save_xctx = get_save_xctx();
-  int win_is_real, cur_is_real, step_size;
+  int win_is_real, cur_is_real, step_size, size_other;
   /* THE MAIN CANVAS SHOWS THE TAB IN FRONT (issue 1720, the user's ruling of 2026-11-28: the main
    * window acts on its own sheet). Every event of the main window arrives with `.drw`, and `.drw`
    * is also the name of its FIRST tab. With tabs and a separate window open together, an event
@@ -13557,13 +13558,22 @@ static int handle_window_switching(int event, int tabbed_interface, const char *
    * keep the drawing area and the zoom of the full screen in its own smaller frame. So the
    * size event of a window that is not current and owes such a zoom (xctx->step_fullzoom,
    * toggle_fullscreen() in xinit.c) borrows that window, as an Expose does, and resetwin()
-   * pays the zoom there. Every other size event is carried out as it was. This visit
+   * pays the zoom there. This visit
    * carries the visited window's own Tcl settings, there and back (the grid, the colours:
    * the window was drawn with those of the window that is current, its grid gone where the
    * other window has none), unless the current window is busy: then it is the visit of an
    * Expose. Rows G2351-B* and G2351-S1 of
-   * tests/headless/test_fullscreen_step_leaves_no_guard_2351.tcl. */
-  step_size = (event == ConfigureNotify && n >= 0 && save_xctx[n] && save_xctx[n] != xctx &&
+   * tests/headless/test_fullscreen_step_leaves_no_guard_2351.tcl.
+   * SO IS EVERY SIZE EVENT THAT BRINGS A SIZE THE WINDOW HAS NOT NOTED. A window
+   * made smaller by its border, the pointer on no canvas, while another window was current kept its
+   * old drawing area: the other window measured itself instead, and Zoom Full then fitted the
+   * sheet to the old size, its right and lower part outside the window. (width and height: the event's,
+   * 0 from a caller that has none.) Not held back by a window that is being opened (pending_fullzoom,
+   * below), as an Expose is not: the size would be lost. tests/headless/test_resize_other_window.tcl. */
+  size_other = (event == ConfigureNotify && n >= 0 && save_xctx[n] && save_xctx[n] != xctx &&
+                width > 1 && height > 1 &&
+                (width != save_xctx[n]->xrect[0].width || height != save_xctx[n]->xrect[0].height));
+  step_size = size_other || (event == ConfigureNotify && n >= 0 && save_xctx[n] && save_xctx[n] != xctx &&
                save_xctx[n]->step_fullzoom);
   if(!tabbed_interface || win_is_real || cur_is_real) {
     if((event == FocusIn  || event == Expose || event == EnterNotify || event == KeyPress ||
@@ -13599,7 +13609,7 @@ static int handle_window_switching(int event, int tabbed_interface, const char *
        * typed in another window edited the sheet of the window that had been stepped. The
        * step's zoom is owed by a count of its own now (xctx->step_fullzoom,
        * toggle_fullscreen(), xinit.c; issue 2351), which is not asked here. */
-      if(xctx->pending_fullzoom == 1 && event != Expose) return 0;
+      if(xctx->pending_fullzoom == 1 && event != Expose && !size_other) return 0;
       dbg(1, "handle_window_switching(): event=%d, ui_state=%d win_path=%s\n",
           event, xctx->ui_state, win_path);
       /* This will switch context only when copying stuff across windows
@@ -13812,7 +13822,7 @@ int key_window_switch(const char *win_path)
   if(!has_x || !xctx || !win_path || win_path[0] != '.') return 0;
   if(get_tab_or_window_number(win_path) < 0) return 0; /* not a canvas of ours */
   restore_win[0] = '\0';
-  handle_window_switching(KeyPress, tclgetboolvar("tabbed_interface"), win_path, restore_win, 0);
+  handle_window_switching(KeyPress, tclgetboolvar("tabbed_interface"), win_path, restore_win, 0, 0, 0);
   return xctx != before;
 }
 
@@ -13925,7 +13935,7 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
      * reads it below once NumLock and CapsLock are taken out of the state), issue 2345 */
     own_key = (event == KeyPress && key == '\\' &&
                !(state & ((1 << 13) - 1) & ~Mod2Mask & ~LockMask));
-    redraw_only = handle_window_switching(event, tabbed_interface, win_path, restore_win, own_key);
+    redraw_only = handle_window_switching(event, tabbed_interface, win_path, restore_win, own_key, button, aux);
     /* issue 1720: a key typed in a window that was not the current one has just made that window
      * current, and the key runs there. The settings read at the top of this function are
      * per-window Tcl variables and the state of the window that WAS current: read them again for
@@ -14236,7 +14246,7 @@ int callback(const char *win_path, int event, int mx, int my, KeySym key, int bu
 
       back[0] = '\0';
       /* an Enter that only borrows the window (a copy in hand there) is handed straight back */
-      if(handle_window_switching(EnterNotify, tclgetboolvar("tabbed_interface"), p, back, 0) && back[0])
+      if(handle_window_switching(EnterNotify, tclgetboolvar("tabbed_interface"), p, back, 0, 0, 0) && back[0])
         new_schematic("switch_no_tcl_ctx", back, "", 1);
     }
   }
