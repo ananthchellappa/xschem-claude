@@ -131,7 +131,10 @@ group J {
         # file_dialog_ok_goes_in and whether the form went at the press
         proc jt_ok_poll {name} {
             if {[incr ::jt_n] > 300} { catch {destroy .load} ; return }
-            if {![winfo exists .load.buttons_bot.ok] || ![winfo viewable .load]} { after 50 [list jt_ok_poll $name] ; return }
+            # the form is ready when its last binding stands: file_dialog_set_home runs an `update` while the
+            # form is half built, and on a busy machine this poll fell due in there
+            if {![winfo exists .load.buttons_bot.ok] || ![winfo viewable .load] ||
+                [bind .load.l.paneright.f.list <KeyRelease-Down>] eq {}} { after 50 [list jt_ok_poll $name] ; return }
             incr ::jt_forms
             .load.buttons_bot.entry delete 0 end
             .load.buttons_bot.entry insert 0 $name
