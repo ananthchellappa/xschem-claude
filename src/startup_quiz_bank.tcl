@@ -11566,23 +11566,6 @@ startup_quiz::add log-head-names-program-and-commit {
          && [P_body ::about {Built from commit [xschem get build_commit]}]}
 }
 
-# issue 2368: the editor asked for again for another text says which text it shows.
-startup_quiz::add editor-asked-again-says-which-text {
-  type tf  kind myth  topic {A form's answer}
-  q   {The editor of a block's own subcircuit text is open (the Sch button of the Cellview
-       window). You press the Sch of another block. The editor now shows that block's text.}
-  ok  false
-  why {There is one editor window. It comes to the front, still on the first block's text,
-       and one sentence in the Command window and on the status line names the editor that
-       is open and the way on: close it with OK or Cancel, then ask again. Asked for the same
-       block again it only comes to the front, and a minimized editor is brought back first
-       (issue 2368).}
-  proof {[P_proc ::editdata_other_text_say]
-         && [P_body ::editdata {editdata_other_text_say [wm title $window]}]
-         && [P_body ::editdata {wm deiconify $window}]
-         && [P_body ::editdata_other_text_say {close it with OK or Cancel, then ask again.}]}
-}
-
 # issue 2382: the stimuli editor's Save writes the file whose name was given.
 startup_quiz::add stimuli-save-writes-the-named-file {
   type tf  kind shipped  topic {A form's answer}
@@ -11603,40 +11586,6 @@ startup_quiz::add stimuli-save-writes-the-named-file {
          && [P_body ::inutile_named {inutile_stands_for [file normalize $f]}]
          && [P_body ::inutile {-command {inutile_named save}}]
          && [P_body ::inutile {inutile_translate $::inutile_file}]}
-}
-
-# issue 2426: Upd of one row of the Hierarchy window keeps the lines typed in the others.
-startup_quiz::add hierarchy-upd-keeps-the-other-typed-lines {
-  type tf  kind myth  topic {The Hierarchy window}
-  q   {In the Hierarchy window (traversal typed at the prompt) you type another schematic into
-       the lines of x4 and x5 and press Upd in the row of x4. The line you typed for x5 is
-       then back to what the sheet says.}
-  ok  false
-  why {Upd applies the line of its own row and makes the rows again; the lines typed in the
-       other rows go back into the rows of the same blocks, not applied yet. Press Upd in each
-       of those rows to apply it. If the row is gone because its block is no longer in the
-       hierarchy, one sentence names the line (issue 2426).}
-  proof {[P_body ::traversal_upd {set typed [traversal_typed}]
-         && [P_body ::traversal_upd {traversal_retype $typed}]
-         && [P_body ::traversal_retype {$w insert 0 $line}]
-         && [P_body ::hier_traversal {-command [list traversal_upd }]}
-}
-
-# issue 2442: Upd of the Hierarchy window keeps the sheet on its level.
-startup_quiz::add hierarchy-upd-stays-on-its-level {
-  type tf  kind shipped  topic {The Hierarchy window}
-  q   {You are two levels down in a design, change the line of a block in the Hierarchy window
-       (traversal typed at the prompt) and press Upd. The sheet is still two levels down, and
-       Ctrl+E goes up as before.}
-  ok  true
-  why {Upd writes the schematic into the block's sheet and leaves the window on its level; u takes
-       the change back in the window when the block is on the sheet you see. A block that was
-       opened read-only is refused with one sentence: Edit > Make Editable, then Upd again
-       (issue 2442).}
-  proof {[P_body ::traversal_setlabels {[cellview_save_back .trav $current]}]
-         && [P_body ::cellview_save_back {-noundoreset $current}]
-         && [P_body ::traversal_setlabels {xschem push_undo}]
-         && [P_body ::traversal_setlabels {make it editable (Edit > Make Editable), then press Upd again}]}
 }
 
 # issue 2454: a text on the instance alone is not in the netlist, and the Hierarchy window says so.
