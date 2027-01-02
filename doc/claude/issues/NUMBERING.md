@@ -5654,7 +5654,11 @@ After the join of batch 20 (2456 is held for the crossed nodes of an unused text
 
 - **2458** was TAKEN on 2027-01-01: a net without a label keeps the `#net<N>` its wires carry in the file (a hand-off of the private tree). File: `2458-a-net-without-a-label-keeps-its-stored-name.md`.
 
-**The next free number is 2459.**
+~~**The next free number is 2459.**~~ (2459 taken)
+
+- **2459** was TAKEN on 2027-01-01: a window resized while another is current takes its new size (a hand-off of the private tree). File: `2459-a-window-resized-while-another-is-current-takes-its-size.md`.
+
+**The next free number is 2460.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

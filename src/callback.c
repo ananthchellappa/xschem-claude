@@ -13569,7 +13569,8 @@ static int handle_window_switching(int event, int tabbed_interface, const char *
    * old drawing area: the other window measured itself instead, and Zoom Full then fitted the
    * sheet to the old size, its right and lower part outside the window. (width and height: the event's,
    * 0 from a caller that has none.) Not held back by a window that is being opened (pending_fullzoom,
-   * below), as an Expose is not: the size would be lost. tests/headless/test_resize_other_window.tcl. */
+   * below), as an Expose is not: the size would be lost. Issue 2459,
+   * tests/headless/test_resize_other_window_2459.tcl. */
   size_other = (event == ConfigureNotify && n >= 0 && save_xctx[n] && save_xctx[n] != xctx &&
                 width > 1 && height > 1 &&
                 (width != save_xctx[n]->xrect[0].width || height != save_xctx[n]->xrect[0].height));

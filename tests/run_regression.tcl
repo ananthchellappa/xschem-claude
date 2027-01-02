@@ -2724,7 +2724,7 @@ set dcases [list "headless/test_op_annot" "headless/test_annot_show_menu" \
                  "headless/test_push_schematic_menu_asks_already_open_2350" \
                  "headless/test_fullscreen_own_window_2345" \
                  "headless/test_fullscreen_step_leaves_no_guard_2351" \
-                 "headless/test_resize_other_window" \
+                 "headless/test_resize_other_window_2459" \
                  "headless/test_fullscreen_state_belongs_to_frame_2347" \
                  "headless/test_ase_checkpointed_tran_that_fails_2353" \
                  "headless/test_ase_tran_infotimes_2354" \
