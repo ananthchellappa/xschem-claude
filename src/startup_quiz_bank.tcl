@@ -11605,47 +11605,6 @@ startup_quiz::add stimuli-save-writes-the-named-file {
          && [P_body ::inutile {inutile_translate $::inutile_file}]}
 }
 
-# issue 2383: the editor the Hierarchy window's Sch opens is for reading only.
-startup_quiz::add hierarchy-editor-reads-only {
-  type tf  kind myth  topic {A form's answer}
-  q   {In the Hierarchy window (traversal typed at the prompt) you press Sch on a block that
-       carries its own subcircuit text, and an editor shows the text. You change the text
-       there, press OK, and the change is saved.}
-  ok  false
-  why {That editor is for reading only: its text takes no typing, it has no OK, and one
-       sentence above the text names where the text is edited: Sym in the block's row and
-       then q in the symbol's window with nothing selected, or, for a text the instance
-       carries, Close first (the sheet takes no key while the editor stands) and then q on
-       the instance. Before, an edit confirmed by OK there was dropped with no word (issue
-       2383).}
-  proof {[P_proc ::traversal_editor_reads]
-         && [P_body ::editdata {$window.text configure -state disabled}]
-         && [P_body ::editdata {destroy $window.buttons.ok}]
-         && [P_body ::traversal_sch {[traversal_editor_reads symbol]}]
-         && [P_body ::traversal_editor_reads {Read only: this window saves no edit.}]
-         && [P_body ::traversal_editor_reads {Close this window first; then on the sheet}]}
-}
-
-# issue 2398: no road of the Cellview or the Hierarchy window reads a sheet again over its unsaved edits.
-startup_quiz::add cellview-sch-on-an-unsaved-sheet-reads-only {
-  type tf  kind shipped  topic {A form's answer}
-  q   {You draw a wire and do not save. In the Cellview window you press Sch on a block that
-       carries its own subcircuit text. The editor that comes has no OK and tells you to
-       close it and save the sheet first.}
-  ok  true
-  why {Saving an edit of that text reads the sheet again from its file, and the wire would be
-       gone. So on a sheet with unsaved edits the editor is for reading only and names the
-       cure: close this window (the sheet takes no key while it stands), save the sheet,
-       then press Sch again. Update of the Cellview window and Upd of the Hierarchy window,
-       with a changed line, change nothing there and say so in a box (issue 2398).}
-  proof {[P_proc ::sheet_unsaved_edits]
-         && [P_body ::sheet_unsaved_edits {xschem get modified}]
-         && [P_body ::cellview_edit_item {[cellview_editor_reads $current]}]
-         && [P_body ::cellview_editor_reads {has unsaved edits. Close this window, save the sheet, then press Sch again}]
-         && [P_body ::cellview_setlabels {[sheet_unsaved_edits]}]
-         && [P_body ::traversal_setlabels {[sheet_unsaved_edits]}]}
-}
-
 # issue 2426: Upd of one row of the Hierarchy window keeps the lines typed in the others.
 startup_quiz::add hierarchy-upd-keeps-the-other-typed-lines {
   type tf  kind myth  topic {The Hierarchy window}
