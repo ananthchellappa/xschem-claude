@@ -872,10 +872,26 @@ int is_auto_net_name(const char *s)
   return 1;
 }
 
+/* wire n's lab says its net's name, for the file and for what works with wires by name */
+static void wire_lab_from_node(int n)
+{
+  my_strdup(_ALLOC_ID_, &xctx->wire[n].prop_ptr, subst_token(xctx->wire[n].prop_ptr, "lab", xctx->wire[n].node));
+}
+
+/* is number n no net's yet? "net<n>" is a user's name, "#net<n>" one given out already (or typed by a user) */
+static int unnamed_node_is_free(int n)
+{
+  char tmp_str[30];
+  my_snprintf(tmp_str, S(tmp_str), "#net%d", n);
+  return bus_node_hash_lookup(tmp_str + 1, "", XLOOKUP, 0, "", "", "", "") == NULL &&
+         bus_node_hash_lookup(tmp_str, "", XLOOKUP, 0, "", "", "", "") == NULL;
+}
+
 /* what==0 -> initialize  */
 /* what==1 -> get new node name, net##   */
 /* what==2 -> update multiplicity   */
 /* what==3 -> get node multiplicity */
+/* what==4 -> take number `node` for a net, the caller having seen that it is free */
 int get_unnamed_node(int what, int mult,int node)
 {
   dbg(2, "get_unnamed_node(): what=%d mult=%d node=%d\n", what, mult, node);
@@ -885,21 +901,20 @@ int get_unnamed_node(int what, int mult,int node)
     xctx->node_mult_size=0;
     return 0;
   }
-  else if(what==1) { /* get a new unique unnamed node */
-    char tmp_str[30];
-    do {
-      ++xctx->new_node;
-      my_snprintf(tmp_str, S(tmp_str), "net%d", xctx->new_node);
-    /* JL avoid autonamed nets clash with user defined 'net#' names */
-    } while (bus_node_hash_lookup(tmp_str, "", XLOOKUP, 0, "", "", "", "")!=NULL);
-    if(xctx->new_node >= xctx->node_mult_size) { /* enlarge array and zero it */
+  else if(what==1 || what==4) { /* get a new unique unnamed node, or take number `node` */
+    if(what==1) {
+      /* JL avoid autonamed nets clash with user defined 'net#' names */
+      do { ++xctx->new_node; } while(!unnamed_node_is_free(xctx->new_node));
+      node = xctx->new_node;
+    }
+    if(node >= xctx->node_mult_size) { /* enlarge array and zero it */
       int oldsize = xctx->node_mult_size;
-      xctx->node_mult_size = xctx->new_node + CADCHUNKALLOC;
+      xctx->node_mult_size = node + CADCHUNKALLOC;
       my_realloc(_ALLOC_ID_, &xctx->node_mult, sizeof(xctx->node_mult[0]) * xctx->node_mult_size );
       memset(xctx->node_mult + oldsize, 0, (xctx->node_mult_size - oldsize) * sizeof(xctx->node_mult[0]));
     }
-    xctx->node_mult[xctx->new_node]=mult;
-    return xctx->new_node;
+    xctx->node_mult[node]=mult;
+    return node;
   }
   /* Guard the node_mult[] accesses below (issue 0156). `node` is derived from a net NAME --
    * atoi(name + 4) at the call sites -- so it is user-reachable and completely unvalidated.
@@ -1196,7 +1211,7 @@ static int wirecheck(int k)    /* recursive routine */
         if( touches ) {
           if(!wire[n].node) {
             my_strdup(_ALLOC_ID_, &wire[n].node, wire[k].node);
-            my_strdup(_ALLOC_ID_, &wire[n].prop_ptr, subst_token(wire[n].prop_ptr, "lab", wire[n].node));
+            wire_lab_from_node(n);
             err |= name_attached_inst_to_net(n, tmpi, tmpj);
             err |= wirecheck(n); /* recursive check */
           } else {
@@ -1220,7 +1235,7 @@ static int name_attached_nets(double x0, double y0, int sqx, int sqy, const char
     if(touch(wire[n].x1, wire[n].y1, wire[n].x2, wire[n].y2, x0,y0)) {
       if(!wire[n].node) {
         my_strdup(_ALLOC_ID_,  &wire[n].node, node);
-        my_strdup(_ALLOC_ID_, &wire[n].prop_ptr, subst_token(wire[n].prop_ptr, "lab", wire[n].node));
+        wire_lab_from_node(n);
         err |= wirecheck(n);
       } else {
         if(for_netlist>0) err |= signal_short("Net", wire[n].node, node);
@@ -1727,32 +1742,82 @@ static int name_nodes_of_pins_labels_and_propagate()
   return err;
 }
 
-static int set_unnamed_net(int i)
+/* name the net of wire i #net<num>; num 0: the next number that is free */
+static int set_unnamed_net(int i, int num)
 {
   int err = 0;
   char tmp_str[30];
   if(skip_wire(i)) return err;
-  my_snprintf(tmp_str, S(tmp_str), "#net%d", get_unnamed_node(1,0,0));
+  my_snprintf(tmp_str, S(tmp_str), "#net%d", num ? get_unnamed_node(4, 0, num) : get_unnamed_node(1,0,0));
   my_strdup(_ALLOC_ID_, &xctx->wire[i].node, tmp_str);
-  my_strdup(_ALLOC_ID_, &xctx->wire[i].prop_ptr, subst_token(xctx->wire[i].prop_ptr, "lab", tmp_str));
+  wire_lab_from_node(i);
   /* insert unnamed wire name in hash table */
   bus_node_hash_lookup(tmp_str, "", XINSERT, 0,"","","","");
   err |= wirecheck(i);
   return err;
 }
 
+/* The number of the auto name "#net<N>" wire i carries in its lab, 0 when it has none that can be
+ * kept: another name, a number not written as the program writes it, or one of more than five
+ * digits (node_mult[] is as long as the greatest number). */
+static int stored_net_number(int i)
+{
+  const char *s = get_tok_value(xctx->wire[i].prop_ptr, "lab", 0);
+  size_t l;
+  if(!is_auto_net_name(s)) return 0;
+  s += 4;
+  l = strlen(s);
+  if(l > 5 || s[0] == '0' || strspn(s, "0123456789") != l) return 0;
+  return atoi(s);
+}
+
+typedef struct { int num; int wire; } Stored_net;
+
+static int stored_net_cmp(const void *a, const void *b)
+{
+  const Stored_net *p = (const Stored_net *)a, *q = (const Stored_net *)b;
+  if(p->num != q->num) return p->num < q->num ? -1 : 1;
+  return p->wire < q->wire ? -1 : p->wire > q->wire;
+}
+
+/* name nets that do not touch ipin opin alias instances.
+ * A NET KEEPS THE #net<N> ITS WIRES CARRY (from the file, or from the last time the nets
+ * were named). They were numbered from 1 in the order of the wires each time, so deleting, adding or
+ * merging a wire renamed other nets, and the next save wrote that. The names are given out from
+ * the lowest number up, so the order of the wires has no say in which of two joined nets' names
+ * stays; of two nets with one name (a copied wire, a net cut in two) the one with the earlier wire
+ * keeps it. What is left gets the numbers that are free. */
 static int name_unlabeled_nets()
 {
   int err = 0;
-  int i;
-  /* name nets that do not touch ipin opin alias instances */
+  int i, n = 0;
+  Stored_net *st = NULL;
+
   dbg(2, "name_unlabeled_nets(): naming nets that dont touch labels\n");
+  if(xctx->wires > 0) st = my_malloc(_ALLOC_ID_, sizeof(Stored_net) * xctx->wires);
   for (i = 0; i < xctx->wires; ++i)
   {
-    if(skip_wire(i)) continue;
-    if(xctx->wire[i].node == NULL)
+    if(skip_wire(i) || xctx->wire[i].node) continue;
+    st[n].num = stored_net_number(i);
+    st[n].wire = i;
+    if(st[n].num) ++n;
+  }
+  if(n > 1) qsort(st, n, sizeof(Stored_net), stored_net_cmp);
+  for (i = 0; i < n; ++i)
+  {
+    if(xctx->wire[st[i].wire].node == NULL && unnamed_node_is_free(st[i].num)) {
+      err |= set_unnamed_net(st[i].wire, st[i].num);
+    }
+  }
+  if(st) my_free(_ALLOC_ID_, &st);
+  /* a wire without length last: a load drops it after this (issue 2331), and its number with it */
+  for (n = 0; n < 2; ++n) for (i = 0; i < xctx->wires; ++i)
+  {
+    xWire *w = &xctx->wire[i];
+    if(skip_wire(i) || (w->x1 == w->x2 && w->y1 == w->y2) != n) continue;
+    if(w->node == NULL)
     {
-      err |= set_unnamed_net(i);
+      err |= set_unnamed_net(i, 0);
     }
   }
   return err;

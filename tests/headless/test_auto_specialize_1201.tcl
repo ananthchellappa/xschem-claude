@@ -1142,6 +1142,8 @@ set AS_SHIPPED [list \
 # That utility's own check held both to the same circuit but for the ammeters
 # (compare_netlists; tests/headless/test_probes_to_saves_1901.tcl rows PS10), and the
 # four other decks did not move.
+# AND AGAIN on 2027-01-01: an unnamed net keeps the number the file has, so the unnamed nets
+# of those two decks have other numbers, one for one; nothing else in them changed.
 set AS_FP {}
 set AS_SEEN 0
 foreach s $AS_SHIPPED {
@@ -1157,7 +1159,7 @@ check {AS26 NO OTHER DECK MOVES: every shipped sheet this change could possibly\
  the same deck it writes today, to the byte. A single one of these moving is a\
  stop, not a detail} \
   [list $AS_SEEN $AS_FP] \
-  {6 {ef8229a9 49351792 ac4eacfe 80a18240 561e2e30 64c14554}}
+  {6 {ef8229a9 875b6607 ac4eacfe 44554ef1 561e2e30 64c14554}}
 
 set AS_TB 0
 set AS_TBLOST 0
