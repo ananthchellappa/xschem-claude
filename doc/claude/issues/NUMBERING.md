@@ -5650,7 +5650,11 @@ After the join of batch 20 (2456 is held for the crossed nodes of an unused text
 
 - **2457** was TAKEN on 2027-01-01: thirteen more diodes of the combined sky130 library have the series resistance of the PDK's older library, not 1e-12 of it. File: `2457-thirteen-more-sky130-diodes-have-their-series-resistance-back.md`.
 
-**The next free number is 2458.**
+~~**The next free number is 2458.**~~ (2458 taken)
+
+- **2458** was TAKEN on 2027-01-01: a net without a label keeps the `#net<N>` its wires carry in the file (a hand-off of the private tree). File: `2458-a-net-without-a-label-keeps-its-stored-name.md`.
+
+**The next free number is 2459.**
 
 ⚠ **Read that pointer line with your eyes, not with the recipe's `grep -o '[0-9][0-9]*' | tail -n1`.**
 It used to carry a trailing clause naming the number just taken, and the recipe's `tail -n1` then

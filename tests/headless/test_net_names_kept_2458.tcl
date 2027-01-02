@@ -1,4 +1,4 @@
-# A net without a label keeps the #net<N> its wires carry in the file.
+# Issue 2458. A net without a label keeps the #net<N> its wires carry in the file.
 #   NK1  loading and naming the nets keeps the file's names, with autotrim_wires 0 and 1
 #   NK2  deleting a wire renames no other net; a save and a load keep the names
 #   NK3  a new net gets a number that is free
@@ -8,7 +8,8 @@
 #   NK7  a number the program doesn't write (#net07, #net1234567, #foo) is not kept
 #   NK8  the netlist has the file's names
 #   NK9  a net that was labelled, its label deleted, gets a free number
-# Run: tests/headless/run_suites.sh --nogui test_net_names_kept
+#   NK10 a label typed as #net2: no unnamed net gets that name too (it joined the two in the netlist)
+# Run: tests/headless/run_suites.sh --nogui test_net_names_kept_2458
 set here [file normalize [file dirname [info script]]]
 source [file join $here scratch.tcl]
 set scr [test_scratch net_names_kept]
@@ -80,6 +81,8 @@ set f [open [file join $scr f.spice]]; set t [read $f]; close $f
 check "NK8 the netlist's nets of R1" [lrange [lindex [regexp -inline -line {^R1 .*$} $t] 0] 1 2] {net9 net4}
 sheet g {{0 0 100 0 VX} {0 100 100 100 #net2}}
 check "NK9 a label that is gone" [nets] {0 #net1 100 #net2}
+sheet h {{0 0 100 0 {}} {0 100 100 100 {}} {0 200 100 200 {}}} "C {devices/lab_pin} 0 200 0 0 {name=l1 lab=#net2}\n"
+check "NK10 a label typed as #net2" [nets] {0 #net1 100 #net3 200 #net2}
 if {$fail == 0} { puts "OVERALL: ok ($npass checks)"; puts "RESULT: ALL PASS ($npass checks)" } else { puts "OVERALL: notok"; puts "RESULT: $fail FAILED ($npass passed)" }
 flush stdout
 exit [expr {$fail == 0 ? 0 : 1}]
